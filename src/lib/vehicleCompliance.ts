@@ -13,12 +13,14 @@ function dateOnly(value?: string | null): string | null {
 }
 // Only use an explicit DVSA first-test date for a matching, newly registered
 // vehicle when DVLA reports no MOT details. Do not infer exemption from age.
-export function verifiedFirstMotDue(result: VehicleLookupResult | null): string | null {
+export function verifiedFirstMotDue(result: VehicleLookupResult | null, now = new Date()): string | null {
   if (result?.dvsaStatus !== "ok" || !result.dvsa || !result.registration ||
       normalizeRegistration(result.dvsa.registration) !== normalizeRegistration(result.registration) ||
       !result.make || !result.dvsa.make || result.make.trim().toUpperCase() !== result.dvsa.make.trim().toUpperCase() ||
       result.motStatus?.trim().toLowerCase() !== "no details held by dvla" || result.motExpiryDate ||
       result.dvsa.motTests.length !== 0 || !result.dvsaCheckedAt) return null;
+  const checked = Date.parse(result.dvsaCheckedAt);
+  if (!Number.isFinite(checked) || checked > now.getTime() + 60000 || now.getTime() - checked > 86400000) return null;
   const due = dateOnly(result.dvsa.firstMotDueDate);
   const registered = dateOnly(result.dvsa.registrationDate);
   if (!due || !registered || due <= registered ||
@@ -40,10 +42,12 @@ export function complianceNotices(result: VehicleLookupResult | null, registrati
   const tax = result.taxStatus?.trim().toLowerCase();
   if (result.markedAsScrapped === true) notices.push({ severity: "stop", message: "Scrapped marker reported. Do not drive; contact admin." });
   if (result.markedForExport === true) notices.push({ severity: "review", message: "Export marker reported. Confirm UK road-use eligibility with admin." });
-  const firstDue = verifiedFirstMotDue(result);
+  const firstDue = verifiedFirstMotDue(result, now);
   if (firstDue && firstDue > today && (!earliest || firstDue > earliest)) {
     if ((Date.parse(firstDue) - Date.parse(today)) / 86400000 <= 7) notices.push({ severity: "review", message: "First MOT due within seven days. Verify it covers the full journey." });
     else notices.push({ severity: "info", message: "DVSA reports a future first MOT due date. Confirm applicable vehicle class and lawful use before driving." });
+  } else if (firstDue && (firstDue <= today || (earliest && firstDue <= earliest))) {
+    notices.push({ severity: "review", message: "First MOT due by the planned movement. Confirm a current MOT or lawful exemption before driving." });
   } else {
     notices.push(...motNotices(mot, expiry, earliest, today));
   }
