@@ -730,9 +730,11 @@ export const JobForm = () => {
       setVehicleMake(result.make);
       setCustomMake(!known);
       setCustomMakeValue(known ? "" : result.make);
-      setCustomModel(!known);
-      setVehicleModel("");
-      setCustomModelValue("");
+      const model = result.model?.trim() ?? "";
+      const listedModel = known && model ? getModelsForMake(result.make).find(m => m.toUpperCase() === model.toUpperCase()) : undefined;
+      setCustomModel(!known || (!!model && !listedModel));
+      setVehicleModel(listedModel || model);
+      setCustomModelValue(listedModel ? "" : model);
     }
     if (result.colour) setDvlaInputValue("vehicle_colour", result.colour);
     if (result.year) setDvlaInputValue("vehicle_year", result.year);
