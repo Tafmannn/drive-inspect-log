@@ -1,3 +1,4 @@
+import { createDvsaLookup } from "./dvsa.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { checkStaff } from "../_shared/staffAuth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -5,6 +6,7 @@ import { createIpRateLimiter } from "../_shared/rateLimit.ts";
 
 // Same per-IP throttle as the other lookup functions; protects the DVLA quota.
 const rateLimiter = createIpRateLimiter(corsHeaders);
+const lookupDvsa = createDvsaLookup(name => Deno.env.get(name));
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -44,7 +46,7 @@ serve(async (req) => {
 
     const registration = body.registration.replace(/\s+/g, "").toUpperCase();
 
-    if (registration.length < 2 || registration.length > 8) {
+    if (!/^[A-Z0-9]{2,8}$/.test(registration)) {
       return jsonResponse({ success: false, error: "Invalid registration" }, 400);
     }
 
@@ -96,9 +98,17 @@ serve(async (req) => {
       year = vehicle.monthOfFirstRegistration.split("-")[0];
     }
 
+    const dvsa = await lookupDvsa(registration);
+    const dvsaVehicle = dvsa.status === "ok" ? dvsa.vehicle : undefined;
+    const makeMatches = dvsaVehicle?.make && vehicle.make && dvsaVehicle.make.toUpperCase() === String(vehicle.make).toUpperCase();
     return jsonResponse(
       {
         success: true,
+        dvsaStatus: dvsa.status,
+        dvsaCheckedAt: dvsa.checkedAt ?? null,
+        dvsa: dvsaVehicle ?? null,
+        model: makeMatches ? dvsaVehicle?.model ?? null : null,
+        monthOfFirstRegistration: typeof vehicle.monthOfFirstRegistration === "string" ? vehicle.monthOfFirstRegistration : null,
         registration: vehicle.registrationNumber || registration,
         make: (vehicle.make || "").toUpperCase(),
         colour: (vehicle.colour || "").toUpperCase(),
