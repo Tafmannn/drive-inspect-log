@@ -6,6 +6,19 @@ export interface VehicleLookupResult {
   make?: string;
   colour?: string;
   year?: string;
+  model?: string | null;
+  monthOfFirstRegistration?: string | null;
+  dvsaStatus?: "disabled" | "not_configured" | "ok" | "not_found" | "unavailable" | "invalid_response";
+  dvsaCheckedAt?: string | null;
+  dvsa?: {
+    registration: string;
+    make: string | null;
+    model: string | null;
+    registrationDate: string | null;
+    firstMotDueDate: string | null;
+    hasOutstandingRecall: string | null;
+    motTests: { completedDate: string; testResult: string; expiryDate: string | null; odometerValue: string | null; odometerUnit: string | null; defects: { type: string; text: string; dangerous: boolean }[] }[];
+  } | null;
   fuelType?: string | null;
   engineCapacity?: number | null;
   taxStatus?: string | null;
