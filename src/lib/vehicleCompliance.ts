@@ -11,6 +11,20 @@ function dateOnly(value?: string | null): string | null {
   const d = new Date(value + "T00:00:00Z");
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === value ? value : null;
 }
+// Only use an explicit DVSA first-test date for a matching, newly registered
+// vehicle when DVLA reports no MOT details. Do not infer exemption from age.
+export function verifiedFirstMotDue(result: VehicleLookupResult | null): string | null {
+  if (result?.dvsaStatus !== "ok" || !result.dvsa || !result.registration ||
+      normalizeRegistration(result.dvsa.registration) !== normalizeRegistration(result.registration) ||
+      !result.make || !result.dvsa.make || result.make.trim().toUpperCase() !== result.dvsa.make.trim().toUpperCase() ||
+      result.motStatus?.trim().toLowerCase() !== "no details held by dvla" || result.motExpiryDate ||
+      result.dvsa.motTests.length !== 0 || !result.dvsaCheckedAt) return null;
+  const due = dateOnly(result.dvsa.firstMotDueDate);
+  const registered = dateOnly(result.dvsa.registrationDate);
+  if (!due || !registered || due <= registered ||
+      (result.monthOfFirstRegistration && registered.slice(0, 7) !== result.monthOfFirstRegistration)) return null;
+  return due;
+}
 export type ComplianceSeverity = "stop" | "review" | "info";
 export type ComplianceNotice = { severity: ComplianceSeverity; message: string };
 
@@ -26,7 +40,22 @@ export function complianceNotices(result: VehicleLookupResult | null, registrati
   const tax = result.taxStatus?.trim().toLowerCase();
   if (result.markedAsScrapped === true) notices.push({ severity: "stop", message: "Scrapped marker reported. Do not drive; contact admin." });
   if (result.markedForExport === true) notices.push({ severity: "review", message: "Export marker reported. Confirm UK road-use eligibility with admin." });
-  notices.push(...motNotices(mot, expiry, earliest, today), ...taxNotices(tax, result.taxDueDate, today));
+  const firstDue = verifiedFirstMotDue(result);
+  if (firstDue && firstDue > today && (!earliest || firstDue > earliest)) {
+    if ((Date.parse(firstDue) - Date.parse(today)) / 86400000 <= 7) notices.push({ severity: "review", message: "First MOT due within seven days. Verify it covers the full journey." });
+    else notices.push({ severity: "info", message: "DVSA reports a future first MOT due date. Confirm applicable vehicle class and lawful use before driving." });
+  } else {
+    notices.push(...motNotices(mot, expiry, earliest, today));
+  }
+  if (result.dvsaStatus === "ok" && result.dvsa) {
+    if (result.dvsa.make && result.make && result.dvsa.make.trim().toUpperCase() !== result.make.trim().toUpperCase()) notices.push({ severity: "review", message: "DVLA and DVSA vehicle makes differ. Verify the vehicle identity." });
+    const latest = result.dvsa.motTests[0];
+    if (latest?.testResult.toUpperCase() === "FAILED") notices.push({ severity: latest.defects.some(d => d.dangerous) ? "stop" : "review", message: "Latest DVSA MOT test failed. Verify current roadworthiness and subsequent repairs before driving." });
+    const passed = result.dvsa.motTests.find(t => t.testResult.toUpperCase() === "PASSED");
+    if (expiry && passed?.expiryDate && passed.expiryDate !== expiry) notices.push({ severity: "review", message: "DVLA and DVSA MOT expiry dates differ. Verify before driving." });
+    if (result.dvsa.hasOutstandingRecall?.toLowerCase() === "yes") notices.push({ severity: "review", message: "DVSA reports an outstanding safety recall. Verify the manufacturer guidance." });
+  }
+  notices.push(...taxNotices(tax, result.taxDueDate, today));
   if (!result.checkedAt || !Number.isFinite(Date.parse(result.checkedAt)) || Date.parse(result.checkedAt) > now.getTime() + 60000 || now.getTime() - Date.parse(result.checkedAt) > 86400000) notices.push({ severity: "review", message: "Check timestamp missing or stale. Refresh before relying on these details." });
   if (!notices.length) notices.push({ severity: "info", message: "No MOT or tax warning identified from this response. This is not roadworthiness, insurance or legal clearance." });
   return notices;
