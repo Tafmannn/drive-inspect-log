@@ -128,3 +128,54 @@ describe("JobForm client requirement", () => {
     expect(screen.queryByText(CLIENT_ERROR)).not.toBeInTheDocument();
   });
 });
+
+describe("Create Job V2 booking workspace", () => {
+  it("retains vehicle fields when a section is collapsed and reopened", () => {
+    renderForm("/jobs/new");
+    const registration = screen.getByLabelText("Registration *") as HTMLInputElement;
+    fireEvent.change(registration, { target: { value: "AB21 CDE" } });
+    const toggle = screen.getByRole("button", { name: /Vehicle details/i });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(registration.value).toBe("AB21 CDE");
+    expect(new FormData(registration.form!).get("vehicle_reg")).toBe("AB21 CDE");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(registration.value).toBe("AB21 CDE");
+  });
+  it("expands incomplete journey details when review validation fails", () => {
+    renderForm("/jobs/new");
+    const journey = screen.getByRole("button", { name: /Collection & delivery/i });
+    expect(journey.getAttribute("aria-expanded")).toBe("false");
+    submit();
+    expect(journey.getAttribute("aria-expanded")).toBe("true");
+    expect(createJob).not.toHaveBeenCalled();
+  });
+  it("requires explicit confirmation before creating a valid one-off booking", async () => {
+    renderForm("/jobs/new");
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.change(screen.getByLabelText(/Source/), { target: { value: "movex" } });
+    const set = (name: string, value: string) => {
+      const control = document.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`);
+      expect(control).not.toBeNull();
+      fireEvent.change(control!, { target: { value } });
+    };
+    set("vehicle_reg", "AB21 CDE");
+    set("vehicle_make", "BMW");
+    set("vehicle_model", "X5");
+    set("vehicle_colour", "Black");
+    fireEvent.click(screen.getByRole("button", { name: /Collection & delivery/i }));
+    for (const side of ["pickup", "delivery"]) {
+      set(`${side}_contact_name`, "Test contact");
+      set(`${side}_contact_phone`, "07000000000");
+      set(`${side}_address_line1`, "1 Test Road");
+      set(`${side}_city`, "Leeds");
+      set(`${side}_postcode`, "LS1 1AA");
+    }
+    submit();
+    expect(await screen.findByRole("dialog", { name: "Review job" })).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Back to edit" }));
+    expect(createJob).not.toHaveBeenCalled();
+  });
+});
