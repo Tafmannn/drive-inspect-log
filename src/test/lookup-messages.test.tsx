@@ -197,6 +197,7 @@ describe("Find Address on the new-job form", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
+    fireEvent.click(screen.getByRole("button", { name: /Collection & delivery/ }));
   }
   const input = (name: string) => document.querySelector(`input[name="${name}"]`) as HTMLInputElement;
   async function findPickupAddress(postcode = "SW1A 2AA") {
