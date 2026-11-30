@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
+import { UKPlate } from "@/components/UKPlate";
+import { VehicleComplianceSummary } from "@/features/jobs/components/VehicleComplianceCard";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 // Native select used instead of Radix Select to avoid BubbleSelect DOM crash
 import { useCreateJob, useUpdateJob, useJob } from "@/hooks/useJobs";
@@ -39,7 +40,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { useAuth } from "@/context/AuthContext";
 import { SectionCard, SectionHeader, AdvisoryNote, StatusPill } from "@/components/ui-kit";
-import { PoundSterling, Plus, Building2, CarFront, Route, CalendarDays, ChevronDown, CheckCircle2, ArrowRight } from "lucide-react";
+import { PoundSterling, Plus, Building2, CarFront, Route, CalendarDays, ChevronDown, CheckCircle2, ArrowRight, Clock } from "lucide-react";
 import { BODY_TYPES, BODY_TYPE_LABELS, isBodyType } from "@/features/damage/bodyTypes";
 import { inferBodyTypeFromModel } from "@/features/damage/bodyTypeFromModel";
 type ErrorMap = Record<string, string>;
@@ -53,8 +54,8 @@ function sectionForField(field: string): BookingSection {
   if (field.startsWith("job-")) return "pricing";
   return "booking";
 }
-function BookingPanel({ id, number, title, icon, summary, complete, open, onToggle, children, optional }: Readonly<{
-  id: BookingSection; number: string; title: string; icon: ReactNode; summary: string; complete?: boolean; open: boolean; onToggle: () => void; children: ReactNode; optional?: boolean;
+function BookingPanel({ id, number, title, icon, summary, complete, open, onToggle, children, optional, collapsedContent }: Readonly<{
+  id: BookingSection; number: string; title: string; icon: ReactNode; summary: string; complete?: boolean; open: boolean; onToggle: () => void; children: ReactNode; optional?: boolean; collapsedContent?: ReactNode;
 }>) {
   return <section data-booking-section={id} className="min-w-0 rounded-xl border border-border bg-card shadow-sm">
     <h2>
@@ -69,6 +70,7 @@ function BookingPanel({ id, number, title, icon, summary, complete, open, onTogg
         <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </button>
     </h2>
+    {!open && collapsedContent && <div className="px-3 pb-3 sm:px-4">{collapsedContent}</div>}
     <div id={`booking-panel-${id}`} hidden={!open} className="border-t border-border p-3 sm:p-4">{children}</div>
   </section>;
 }
@@ -100,6 +102,8 @@ export const JobForm = () => {
   const [expanded, setExpanded] = useState<Record<BookingSection, boolean>>({ booking: true, vehicle: true, journey: isEdit, pricing: isEdit, dispatch: isEdit });
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [dvlaResult, setDvlaResult] = useState<VehicleLookupResult | null>(null);
+  const [clientDisplayName, setClientDisplayName] = useState("");
   const [draftStatus, setDraftStatus] = useState<"idle" | "saving" | "saved" | "unavailable">("idle");
   const submitLock = useRef(false);
   const toggleSection = (id: BookingSection) => setExpanded(prev => ({ ...prev, [id]: !prev[id] }));
@@ -859,7 +863,7 @@ export const JobForm = () => {
             <p className="mt-2 text-xs text-muted-foreground">Pricing and driver assignment can be completed later.</p>
           </div>
           <div className="min-w-0 space-y-4">
-            <BookingPanel id="booking" number="01" title="Client & booking" icon={<Building2 className="h-5 w-5" aria-hidden="true" />} summary={[selectedClientId ? "Client selected" : oneOffJob ? "One-off booking" : "Choose a client", formValues.job_source].filter(Boolean).join(" · ")} complete={bookingComplete} open={expanded.booking} onToggle={() => toggleSection("booking")}>
+            <BookingPanel id="booking" number="01" title="Client & booking" icon={<Building2 className="h-5 w-5" aria-hidden="true" />} summary={[selectedClientId ? (clientDisplayName || "Client selected") : oneOffJob ? "One-off booking" : "Choose a client", formValues.job_source].filter(Boolean).join(" · ")} complete={bookingComplete} open={expanded.booking} onToggle={() => toggleSection("booking")}>
           {/* CLIENT PROFILE — required for new jobs unless marked one-off */}
           <div className="space-y-3">
             <h3 className="font-semibold text-lg">Client{!isEdit && " *"}</h3>
@@ -870,8 +874,9 @@ export const JobForm = () => {
               <ClientPickerCombobox
                 className="flex-1 min-w-0"
                 value={selectedClientId}
-                onSelect={(id) => {
+                onSelect={(id, name) => {
                   setSelectedClientId(id);
+                  setClientDisplayName(name ?? "");
                   if (id) {
                     setOneOffJob(false);
                     setErrors((prev) => {
@@ -912,16 +917,16 @@ export const JobForm = () => {
             <ErrorText field="client" />
             {/* Job Number */}
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="external_job_number" className="text-sm font-medium">
                 Job Number
               </Label>
               <Input
-                name="external_job_number"
+                id="external_job_number" name="external_job_number"
                 placeholder="Auto-generated if left blank"
                 defaultValue={
                   existingJob?.external_job_number ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="external_job_number" />
             </div>
@@ -935,7 +940,7 @@ export const JobForm = () => {
                 id="job_source"
                 name="job_source"
                 defaultValue={existingJob?.job_source ?? ""}
-                className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
+                className="flex min-h-12 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
               >
                 <option value="">{isEdit ? "Not recorded" : "Select source"}</option>
                 {jobSourceOptions(existingJob?.job_source).map((o) => (
@@ -949,7 +954,7 @@ export const JobForm = () => {
 
 
 </BookingPanel>
-            <BookingPanel id="vehicle" number="02" title="Vehicle details" icon={<CarFront className="h-5 w-5" aria-hidden="true" />} summary={vehicleSummary} complete={vehicleComplete} open={expanded.vehicle} onToggle={() => toggleSection("vehicle")}>
+            <BookingPanel id="vehicle" number="02" title="Vehicle details" icon={<CarFront className="h-5 w-5" aria-hidden="true" />} summary={vehicleSummary} complete={vehicleComplete} collapsedContent={formValues.vehicle_reg ? <div className="space-y-2"><UKPlate reg={formValues.vehicle_reg} size="standard" /><VehicleComplianceSummary registration={formValues.vehicle_reg} result={dvlaResult} earliestDelivery={formValues.earliest_delivery_date} showHeading={false} /></div> : undefined} open={expanded.vehicle} onToggle={() => toggleSection("vehicle")}>
           {/* VEHICLE DETAILS */}
           <div className="space-y-4">
             <h3 className="font-semibold text-lg">
@@ -957,10 +962,11 @@ export const JobForm = () => {
             </h3>
 
             {/* Registration + DVLA Lookup */}
-            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyDvlaResult}>
+            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyDvlaResult} onResultChange={setDvlaResult} earliestDelivery={formValues.earliest_delivery_date}>
               <ErrorText field="vehicle_reg" />
             </JobVehicleLookup>
 
+            {formValues.vehicle_reg && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/40 p-3"><UKPlate reg={formValues.vehicle_reg} size="standard" /><div className="min-w-0"><p className="font-semibold">{[getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" ") || "Vehicle identification"}</p><p className="text-xs text-muted-foreground">{[formValues.vehicle_year, formValues.vehicle_colour].filter(Boolean).join(" · ") || "Confirm vehicle details below"}</p></div></div>}
             {/* Make — fully controlled */}
             <div>
               <Label className="text-sm font-medium">Make *</Label>
@@ -1087,11 +1093,11 @@ export const JobForm = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-sm font-medium">
+                <Label htmlFor="vehicle_colour" className="text-sm font-medium">
                   Colour *
                 </Label>
                 <Input
-                  name="vehicle_colour"
+                  id="vehicle_colour" name="vehicle_colour"
                   placeholder="e.g. Metallic Black"
                   defaultValue={
                     existingJob?.vehicle_colour ?? ""
@@ -1101,11 +1107,11 @@ export const JobForm = () => {
                 <ErrorText field="vehicle_colour" />
               </div>
               <div>
-                <Label className="text-sm font-medium">
+                <Label htmlFor="vehicle_year" className="text-sm font-medium">
                   Year
                 </Label>
                 <Input
-                  name="vehicle_year"
+                  id="vehicle_year" name="vehicle_year"
                   type="number"
                   inputMode="numeric"
                   placeholder="e.g. 2020"
@@ -1127,7 +1133,7 @@ export const JobForm = () => {
                   markBodyTypeTouched(true);
                   saveDraftFromForm();
                 }}
-                className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm"
+                className="mt-1 min-h-12 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm"
               >
                 <option value="">Not set (driver chooses at inspection)</option>
                 {BODY_TYPES.map((bt) => (
@@ -1153,9 +1159,9 @@ export const JobForm = () => {
 
 </BookingPanel>
             <BookingPanel id="journey" number="03" title="Collection & delivery" icon={<Route className="h-5 w-5" aria-hidden="true" />} summary={journeySummary} complete={journeyComplete} open={expanded.journey} onToggle={() => toggleSection("journey")}>
-<div className="space-y-4 xl:grid xl:grid-cols-2 xl:gap-4 xl:space-y-0">          {/* PICKUP */}
-          <div className="space-y-4 xl:!col-span-1">
-            <h3 className="font-semibold text-lg">Pickup</h3>
+<div className="space-y-4">          {/* PICKUP */}
+          <div className="min-w-0 space-y-4 rounded-xl border border-border p-3">
+            <h3 className="flex items-center gap-2 text-base font-semibold"><MapPin className="h-4 w-4 text-primary" aria-hidden="true" />Collection</h3><p className="text-xs text-muted-foreground">Search a business, address or postcode first.</p>
             <div>
               <Label className="text-sm font-medium">
                 Company
@@ -1182,51 +1188,13 @@ export const JobForm = () => {
                 }
               />
             </div>
-            <div>
-              <Label className="text-sm font-medium">
-                Address Line 1 *
-              </Label>
-              <Input
-                name="pickup_address_line1"
-                defaultValue={
-                  existingJob?.pickup_address_line1 ?? ""
-                }
-                className="mt-1"
-              />
-              <ErrorText field="pickup_address_line1" />
-            </div>
-            <div>
-              <Label className="text-sm font-medium">
-                Address Line 2
-              </Label>
-              <Input
-                name="pickup_address_line2"
-                defaultValue={
-                  existingJob?.pickup_address_line2 ?? ""
-                }
-                className="mt-1"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="flex items-end gap-2"><div className="min-w-0 flex-1">
               <div>
-                <Label className="text-sm font-medium">
-                  City *
-                </Label>
-                <Input
-                  name="pickup_city"
-                  defaultValue={
-                    existingJob?.pickup_city ?? ""
-                  }
-                  className="mt-1"
-                />
-                <ErrorText field="pickup_city" />
-              </div>
-              <div>
-                <Label className="text-sm font-medium">
+                <Label htmlFor="pickup_postcode" className="text-sm font-medium">
                   Postcode *
                 </Label>
                 <Input
-                  name="pickup_postcode"
+                  id="pickup_postcode" name="pickup_postcode"
                   defaultValue={
                     existingJob?.pickup_postcode ?? ""
                   }
@@ -1242,19 +1210,19 @@ export const JobForm = () => {
                 />
                 <ErrorText field="pickup_postcode" />
               </div>
-            </div>
+</div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="w-full"
+              className="min-h-12 shrink-0"
               disabled={pickupLookupLoading}
               onClick={() => handleFindAddress("pickup")}
             >
               {pickupLookupLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Search className="h-4 w-4 mr-2" />}
-              Find Address
+              Find address
             </Button>
-            <AddressCheck formRef={formRef} side="pickup" />
+</div>
             {pickupLookupError && (
               <p className="text-xs text-muted-foreground">{pickupLookupError}</p>
             )}
@@ -1279,12 +1247,53 @@ export const JobForm = () => {
                 </button>
               </div>
             )}
+
+            <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3"><p className="text-xs font-semibold text-muted-foreground">Confirm or enter address manually</p>            <div>
+              <Label htmlFor="pickup_address_line1" className="text-sm font-medium">
+                Address Line 1 *
+              </Label>
+              <Input
+                id="pickup_address_line1" name="pickup_address_line1"
+                defaultValue={
+                  existingJob?.pickup_address_line1 ?? ""
+                }
+                className="mt-1"
+              />
+              <ErrorText field="pickup_address_line1" />
+            </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="pickup_address_line2" className="text-sm font-medium">
+                Address Line 2
+              </Label>
+              <Input
+                id="pickup_address_line2" name="pickup_address_line2"
+                defaultValue={
+                  existingJob?.pickup_address_line2 ?? ""
+                }
+                className="mt-1"
+              />
+            </div>
+              <div>
+                <Label htmlFor="pickup_city" className="text-sm font-medium">
+                  City *
+                </Label>
+                <Input
+                  id="pickup_city" name="pickup_city"
+                  defaultValue={
+                    existingJob?.pickup_city ?? ""
+                  }
+                  className="mt-1"
+                />
+                <ErrorText field="pickup_city" />
+              </div>
+            <AddressCheck formRef={formRef} side="pickup" />
+</div>
+            <div>
+              <Label htmlFor="pickup_contact_name" className="text-sm font-medium">
                 Contact Name *
               </Label>
               <Input
-                name="pickup_contact_name"
+                id="pickup_contact_name" name="pickup_contact_name"
                 defaultValue={
                   existingJob?.pickup_contact_name ?? ""
                 }
@@ -1293,11 +1302,11 @@ export const JobForm = () => {
               <ErrorText field="pickup_contact_name" />
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="pickup_contact_phone" className="text-sm font-medium">
                 Phone *
               </Label>
               <Input
-                name="pickup_contact_phone"
+                id="pickup_contact_phone" name="pickup_contact_phone" type="tel" inputMode="tel" autoComplete="tel"
                 defaultValue={
                   existingJob?.pickup_contact_phone ?? ""
                 }
@@ -1320,11 +1329,11 @@ export const JobForm = () => {
               <ErrorText field="pickup_contact_email" />
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="pickup_notes" className="text-sm font-medium">
                 Pickup Notes
               </Label>
               <Textarea
-                name="pickup_notes"
+                id="pickup_notes" name="pickup_notes"
                 defaultValue={existingJob?.pickup_notes ?? ""}
                 className="mt-1"
               />
@@ -1332,8 +1341,8 @@ export const JobForm = () => {
           </div>
 
           {/* DELIVERY */}
-          <div className="space-y-4 xl:!col-span-1">
-            <h3 className="font-semibold text-lg">Delivery</h3>
+          <div className="min-w-0 space-y-4 rounded-xl border border-border p-3">
+            <h3 className="flex items-center gap-2 text-base font-semibold"><MapPin className="h-4 w-4 text-primary" aria-hidden="true" />Delivery</h3><p className="text-xs text-muted-foreground">Search a business, address or postcode first.</p>
             <div>
               <Label className="text-sm font-medium">
                 Company
@@ -1360,51 +1369,13 @@ export const JobForm = () => {
                 }
               />
             </div>
-            <div>
-              <Label className="text-sm font-medium">
-                Address Line 1 *
-              </Label>
-              <Input
-                name="delivery_address_line1"
-                defaultValue={
-                  existingJob?.delivery_address_line1 ?? ""
-                }
-                className="mt-1"
-              />
-              <ErrorText field="delivery_address_line1" />
-            </div>
-            <div>
-              <Label className="text-sm font-medium">
-                Address Line 2
-              </Label>
-              <Input
-                name="delivery_address_line2"
-                defaultValue={
-                  existingJob?.delivery_address_line2 ?? ""
-                }
-                className="mt-1"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="flex items-end gap-2"><div className="min-w-0 flex-1">
               <div>
-                <Label className="text-sm font-medium">
-                  City *
-                </Label>
-                <Input
-                  name="delivery_city"
-                  defaultValue={
-                    existingJob?.delivery_city ?? ""
-                  }
-                  className="mt-1"
-                />
-                <ErrorText field="delivery_city" />
-              </div>
-              <div>
-                <Label className="text-sm font-medium">
+                <Label htmlFor="delivery_postcode" className="text-sm font-medium">
                   Postcode *
                 </Label>
                 <Input
-                  name="delivery_postcode"
+                  id="delivery_postcode" name="delivery_postcode"
                   defaultValue={
                     existingJob?.delivery_postcode ?? ""
                   }
@@ -1420,19 +1391,19 @@ export const JobForm = () => {
                 />
                 <ErrorText field="delivery_postcode" />
               </div>
-            </div>
+</div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="w-full"
+              className="min-h-12 shrink-0"
               disabled={deliveryLookupLoading}
               onClick={() => handleFindAddress("delivery")}
             >
               {deliveryLookupLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Search className="h-4 w-4 mr-2" />}
-              Find Address
+              Find address
             </Button>
-            <AddressCheck formRef={formRef} side="delivery" />
+</div>
             {deliveryLookupError && (
               <p className="text-xs text-muted-foreground">{deliveryLookupError}</p>
             )}
@@ -1457,12 +1428,53 @@ export const JobForm = () => {
                 </button>
               </div>
             )}
+
+            <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3"><p className="text-xs font-semibold text-muted-foreground">Confirm or enter address manually</p>            <div>
+              <Label htmlFor="delivery_address_line1" className="text-sm font-medium">
+                Address Line 1 *
+              </Label>
+              <Input
+                id="delivery_address_line1" name="delivery_address_line1"
+                defaultValue={
+                  existingJob?.delivery_address_line1 ?? ""
+                }
+                className="mt-1"
+              />
+              <ErrorText field="delivery_address_line1" />
+            </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="delivery_address_line2" className="text-sm font-medium">
+                Address Line 2
+              </Label>
+              <Input
+                id="delivery_address_line2" name="delivery_address_line2"
+                defaultValue={
+                  existingJob?.delivery_address_line2 ?? ""
+                }
+                className="mt-1"
+              />
+            </div>
+              <div>
+                <Label htmlFor="delivery_city" className="text-sm font-medium">
+                  City *
+                </Label>
+                <Input
+                  id="delivery_city" name="delivery_city"
+                  defaultValue={
+                    existingJob?.delivery_city ?? ""
+                  }
+                  className="mt-1"
+                />
+                <ErrorText field="delivery_city" />
+              </div>
+            <AddressCheck formRef={formRef} side="delivery" />
+</div>
+            <div>
+              <Label htmlFor="delivery_contact_name" className="text-sm font-medium">
                 Contact Name *
               </Label>
               <Input
-                name="delivery_contact_name"
+                id="delivery_contact_name" name="delivery_contact_name"
                 defaultValue={
                   existingJob?.delivery_contact_name ?? ""
                 }
@@ -1471,11 +1483,11 @@ export const JobForm = () => {
               <ErrorText field="delivery_contact_name" />
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="delivery_contact_phone" className="text-sm font-medium">
                 Phone *
               </Label>
               <Input
-                name="delivery_contact_phone"
+                id="delivery_contact_phone" name="delivery_contact_phone" type="tel" inputMode="tel" autoComplete="tel"
                 defaultValue={
                   existingJob?.delivery_contact_phone ?? ""
                 }
@@ -1498,11 +1510,11 @@ export const JobForm = () => {
               <ErrorText field="delivery_contact_email" />
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="delivery_notes" className="text-sm font-medium">
                 Delivery Notes
               </Label>
               <Textarea
-                name="delivery_notes"
+                id="delivery_notes" name="delivery_notes"
                 defaultValue={
                   existingJob?.delivery_notes ?? ""
                 }
@@ -1514,26 +1526,24 @@ export const JobForm = () => {
 
 </div>          {/* Route estimate (Maps) */}
           {mapsEnabled && (routeLoading || routeResult) && (
-            <div className="rounded-lg border border-border p-4 space-y-2">
+            <div className="mt-4 space-y-3 rounded-xl border border-border bg-muted/40 p-4">
               <h3 className="font-semibold text-sm flex items-center gap-2">
-                <Navigation className="h-4 w-4 text-primary" /> Route Estimate
+                <Navigation className="h-4 w-4 text-primary" /> Journey overview
               </h3>
               {routeLoading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" /> Calculating route…
                 </div>
               ) : routeResult?.valid ? (
-                <div className="flex gap-4">
-                  <Badge variant="outline" className="text-sm">
-                    <MapPin className="h-3 w-3 mr-1" /> {routeResult.distanceText ?? `${routeResult.distanceMiles} mi`}
-                  </Badge>
-                  <Badge variant="outline" className="text-sm">
-                    🕐 {routeResult.durationText ?? `${routeResult.etaMinutes} min`}
-                  </Badge>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-lg border border-border bg-card p-3"><p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="h-4 w-4 text-primary" aria-hidden="true" />Distance</p><p className="mt-1 text-xl font-semibold tabular-nums">{routeResult.distanceText ?? `${routeResult.distanceMiles} mi`}</p></div>
+                  <div className="rounded-lg border border-border bg-card p-3"><p className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-4 w-4 text-primary" aria-hidden="true" />Driving time</p><p className="mt-1 text-xl font-semibold tabular-nums">{routeResult.durationText ?? `${routeResult.etaMinutes} min`}</p></div>
                 </div>
               ) : (
                 <p className="text-xs text-destructive">{routeResult?.error || "No route found"}</p>
               )}
+              {cazRisk && <div className="flex justify-between gap-2 border-t pt-2 text-sm"><span>Potential CAZ / ULEZ charges</span><strong>£{cazRisk.estimatedCost.toFixed(2)}</strong></div>}
+              <p className="text-xs text-muted-foreground">Estimates only; confirm route and charges before dispatch.</p>
             </div>
           )}
 
@@ -1630,7 +1640,7 @@ export const JobForm = () => {
                     variant="outline"
                     role="combobox"
                     aria-expanded={driverPickerOpen}
-                    className="w-full justify-between mt-1 font-normal"
+                    className="w-full min-h-12 justify-between mt-1 font-normal"
                   >
                     {selectedDriverName ? (
                       <span className="flex items-center gap-1.5">
@@ -1681,7 +1691,7 @@ export const JobForm = () => {
                           <button
                             type="button"
                             key={d.id}
-                            className={`w-full flex items-center justify-between px-3 py-2 text-left text-xs transition-colors ${
+                            className={`w-full flex items-center justify-between px-3 py-3 text-left text-sm transition-colors ${
                               isSelected ? "bg-primary/10 font-medium" : "hover:bg-muted/60"
                             }`}
                             onClick={() => {
@@ -1693,7 +1703,7 @@ export const JobForm = () => {
                           >
                             <div className="flex flex-col">
                               <span className="text-foreground">{label}</span>
-                              <span className="text-[10px] text-muted-foreground">
+                              <span className="text-xs text-muted-foreground">
                                 {[d.phone, d.trade_plate_number].filter(Boolean).join(" • ")}
                               </span>
                             </div>
@@ -1707,11 +1717,11 @@ export const JobForm = () => {
               </Popover>
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="earliest_delivery_date" className="text-sm font-medium">
                 Earliest Delivery Date
               </Label>
               <Input
-                name="earliest_delivery_date"
+                id="earliest_delivery_date" name="earliest_delivery_date"
                 type="date"
                 defaultValue={
                   existingJob?.earliest_delivery_date ?? ""
@@ -1739,8 +1749,8 @@ export const JobForm = () => {
           <DialogContent className="max-h-[85dvh] overflow-y-auto">
             <DialogHeader><DialogTitle>Review job</DialogTitle></DialogHeader>
             <div className="space-y-3 text-sm">
-              <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Client & booking</p><p className="font-medium">{oneOffJob ? "One-off booking" : "Client selected"} · {formValues.job_source}</p><p>{formValues.external_job_number || "Reference auto-generated"}</p></div>
-              <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Vehicle</p><p className="font-medium">{vehicleSummary}</p><p>{formValues.vehicle_colour} {formValues.vehicle_year}</p><p className="mt-1 text-xs text-muted-foreground">Review DVLA notices in Vehicle details before dispatch.</p></div>
+              <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Client & booking</p><p className="font-medium">{oneOffJob ? "One-off booking" : (clientDisplayName || "Client selected")} · {formValues.job_source}</p><p>{formValues.external_job_number || "Reference auto-generated"}</p></div>
+              <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Vehicle</p><p className="font-medium">{vehicleSummary}</p><p>{formValues.vehicle_colour} {formValues.vehicle_year}</p><div className="mt-3"><VehicleComplianceSummary registration={formValues.vehicle_reg || ""} result={dvlaResult} earliestDelivery={formValues.earliest_delivery_date} showHeading={false} /></div></div>
               {["pickup", "delivery"].map(side => <div key={side} className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{side === "pickup" ? "Collection" : "Delivery"}</p><p className="font-medium">{[formValues[`${side}_address_line1`], formValues[`${side}_address_line2`], formValues[`${side}_city`], formValues[`${side}_postcode`]].filter(Boolean).join(", ")}</p><p>{formValues[`${side}_contact_name`]} · {formValues[`${side}_contact_phone`]}</p></div>)}
               {canEditPricing && <div className="flex justify-between rounded-lg bg-muted p-3"><span>Agreed job price</span><strong>{priceLabel}</strong></div>}
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Driver & scheduling</p><p>{selectedDriverName || "Unassigned"} · {formValues.earliest_delivery_date || "No earliest delivery date"}</p>{selectedDriverId && <p className="text-xs text-muted-foreground">The assigned driver may receive a notification when the job is created.</p>}</div>
@@ -1756,6 +1766,7 @@ export const JobForm = () => {
           onOpenChange={setNewClientOpen}
           onCreated={(c) => {
             setSelectedClientId(c.id);
+            setClientDisplayName(c.name);
             setOneOffJob(false);
             setErrors((prev) => {
               if (!prev.client) return prev;
