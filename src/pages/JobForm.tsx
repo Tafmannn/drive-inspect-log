@@ -846,7 +846,7 @@ export const JobForm = () => {
       <div className="mx-auto max-w-7xl space-y-4 p-3 sm:p-5 lg:p-8">
         <form
           ref={formRef}
-          className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0"
+          className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0"
           onChange={() => { updateFormValues(); saveDraftFromForm(); }}
           onInput={updateFormValues}
           onInvalidCapture={e => { const el = e.target as HTMLInputElement; const id = sectionForField(el.name || el.id); setExpanded(prev => ({ ...prev, [id]: true })); }}
@@ -887,7 +887,7 @@ export const JobForm = () => {
                   }
                 }}
               />
-              <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => setNewClientOpen(true)}>
+              <Button type="button" variant="outline" size="sm" className="min-h-12 shrink-0" onClick={() => setNewClientOpen(true)}>
                 <Plus className="h-4 w-4 mr-1" /> New
               </Button>
             </div>
@@ -940,7 +940,7 @@ export const JobForm = () => {
                 id="job_source"
                 name="job_source"
                 defaultValue={existingJob?.job_source ?? ""}
-                className="flex min-h-12 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
+                className="flex min-h-12 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
               >
                 <option value="">{isEdit ? "Not recorded" : "Select source"}</option>
                 {jobSourceOptions(existingJob?.job_source).map((o) => (
@@ -1016,7 +1016,7 @@ export const JobForm = () => {
                         setCustomModelValue("");
                       }
                     }}
-                    className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
+                    className="flex min-h-12 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
                   >
                     <option value="">Select make</option>
                     {CAR_MAKES.map((m) => (
@@ -1076,7 +1076,7 @@ export const JobForm = () => {
                       }
                     }}
                     disabled={!vehicleMake}
-                    className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 mt-1"
+                    className="flex min-h-12 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 mt-1"
                   >
                     <option value="">
                       {vehicleMake ? "Select model" : "Select make first"}
@@ -1102,7 +1102,7 @@ export const JobForm = () => {
                   defaultValue={
                     existingJob?.vehicle_colour ?? ""
                   }
-                  className="mt-1"
+                  className="mt-1 min-h-12 text-base sm:text-sm"
                 />
                 <ErrorText field="vehicle_colour" />
               </div>
@@ -1116,7 +1116,7 @@ export const JobForm = () => {
                   inputMode="numeric"
                   placeholder="e.g. 2020"
                   defaultValue={existingJob?.vehicle_year ?? ""}
-                  className="mt-1"
+                  className="mt-1 min-h-12 text-base sm:text-sm"
                 />
               </div>
             </div>
@@ -1174,7 +1174,7 @@ export const JobForm = () => {
                   return (new FormData(formRef.current).get("pickup_postcode") as string) || undefined;
                 })()}
                 onSelect={(r) => handleBusinessSelect("pickup", r)}
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
             </div>
             <div>
@@ -1182,7 +1182,7 @@ export const JobForm = () => {
                 Search address
               </Label>
               <AddressSearchInput
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
                 onSelect={(p) =>
                   handleBusinessSelect("pickup", { placeId: p.placeId, name: p.main, address: p.text, types: [] }, { focusNumber: true })
                 }
@@ -1198,7 +1198,7 @@ export const JobForm = () => {
                   defaultValue={
                     existingJob?.pickup_postcode ?? ""
                   }
-                  className="mt-1"
+                  className="mt-1 min-h-12 text-base sm:text-sm"
                   onChange={(e) => {
                     const deliveryPC = formRef.current ? new FormData(formRef.current).get("delivery_postcode") as string : "";
                     if (deliveryPC) triggerRouteCalc(e.target.value, deliveryPC);
@@ -1220,7 +1220,7 @@ export const JobForm = () => {
               onClick={() => handleFindAddress("pickup")}
             >
               {pickupLookupLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Search className="h-4 w-4 mr-2" />}
-              Find address
+              Find Address
             </Button>
 </div>
             {pickupLookupError && (
@@ -1257,7 +1257,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.pickup_address_line1 ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="pickup_address_line1" />
             </div>
@@ -1270,7 +1270,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.pickup_address_line2 ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
             </div>
               <div>
@@ -1282,7 +1282,7 @@ export const JobForm = () => {
                   defaultValue={
                     existingJob?.pickup_city ?? ""
                   }
-                  className="mt-1"
+                  className="mt-1 min-h-12 text-base sm:text-sm"
                 />
                 <ErrorText field="pickup_city" />
               </div>
@@ -1297,7 +1297,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.pickup_contact_name ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="pickup_contact_name" />
             </div>
@@ -1310,7 +1310,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.pickup_contact_phone ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="pickup_contact_phone" />
             </div>
@@ -1324,7 +1324,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.pickup_contact_email ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="pickup_contact_email" />
             </div>
@@ -1335,7 +1335,7 @@ export const JobForm = () => {
               <Textarea
                 id="pickup_notes" name="pickup_notes"
                 defaultValue={existingJob?.pickup_notes ?? ""}
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
             </div>
           </div>
@@ -1355,7 +1355,7 @@ export const JobForm = () => {
                   return (new FormData(formRef.current).get("delivery_postcode") as string) || undefined;
                 })()}
                 onSelect={(r) => handleBusinessSelect("delivery", r)}
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
             </div>
             <div>
@@ -1363,7 +1363,7 @@ export const JobForm = () => {
                 Search address
               </Label>
               <AddressSearchInput
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
                 onSelect={(p) =>
                   handleBusinessSelect("delivery", { placeId: p.placeId, name: p.main, address: p.text, types: [] }, { focusNumber: true })
                 }
@@ -1379,7 +1379,7 @@ export const JobForm = () => {
                   defaultValue={
                     existingJob?.delivery_postcode ?? ""
                   }
-                  className="mt-1"
+                  className="mt-1 min-h-12 text-base sm:text-sm"
                   onChange={(e) => {
                     const pickupPC = formRef.current ? new FormData(formRef.current).get("pickup_postcode") as string : "";
                     if (pickupPC) triggerRouteCalc(pickupPC, e.target.value);
@@ -1401,7 +1401,7 @@ export const JobForm = () => {
               onClick={() => handleFindAddress("delivery")}
             >
               {deliveryLookupLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Search className="h-4 w-4 mr-2" />}
-              Find address
+              Find Address
             </Button>
 </div>
             {deliveryLookupError && (
@@ -1438,7 +1438,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.delivery_address_line1 ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="delivery_address_line1" />
             </div>
@@ -1451,7 +1451,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.delivery_address_line2 ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
             </div>
               <div>
@@ -1463,7 +1463,7 @@ export const JobForm = () => {
                   defaultValue={
                     existingJob?.delivery_city ?? ""
                   }
-                  className="mt-1"
+                  className="mt-1 min-h-12 text-base sm:text-sm"
                 />
                 <ErrorText field="delivery_city" />
               </div>
@@ -1478,7 +1478,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.delivery_contact_name ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="delivery_contact_name" />
             </div>
@@ -1491,7 +1491,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.delivery_contact_phone ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="delivery_contact_phone" />
             </div>
@@ -1505,7 +1505,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.delivery_contact_email ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
               <ErrorText field="delivery_contact_email" />
             </div>
@@ -1518,7 +1518,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.delivery_notes ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
             </div>
 
@@ -1565,11 +1565,12 @@ export const JobForm = () => {
               <AdvisoryNote>
                 Manually set the final job price here. This is what invoices will use. Leave per-mile / minimum blank to fall back to the client rate card or org defaults.
               </AdvisoryNote>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-3">
                 <div>
-                  <Label htmlFor="job-total-price" className="text-xs">Job price £ (final)</Label>
+                  <Label htmlFor="job-total-price" className="text-sm font-medium">Agreed job price (£)</Label>
                   <Input
                     id="job-total-price"
+                    className="mt-1 h-14 text-xl font-semibold tabular-nums"
                     type="number"
                     step="0.01"
                     min={0}
@@ -1579,6 +1580,9 @@ export const JobForm = () => {
                     placeholder="e.g. 250.00"
                   />
                 </div>
+                <details open={!!ratePerMileInput || !!minimumChargeInput || undefined} className="rounded-lg border border-border p-3">
+                  <summary className="cursor-pointer text-sm font-medium">Advanced pricing options</summary>
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="job-rate-per-mile" className="text-xs">Rate £/mile (override)</Label>
                   <Input
@@ -1605,6 +1609,9 @@ export const JobForm = () => {
                     placeholder="defaults to client/org"
                   />
                 </div>
+
+                  </div>
+                </details>
               </div>
             </SectionCard>
           )}
@@ -1726,7 +1733,7 @@ export const JobForm = () => {
                 defaultValue={
                   existingJob?.earliest_delivery_date ?? ""
                 }
-                className="mt-1"
+                className="mt-1 min-h-12 text-base sm:text-sm"
               />
             </div>
           </div>
