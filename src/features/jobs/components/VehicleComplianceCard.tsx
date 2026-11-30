@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { ShieldCheck, RefreshCw } from "lucide-react";
+import { ShieldCheck, RefreshCw, CheckCircle2, XCircle, AlertTriangle, HelpCircle, Clock, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { lookupVehicle, type VehicleLookupResult } from "@/lib/vehicleLookupApi";
 import { complianceNotices, normalizeRegistration, type ComplianceSeverity } from "@/lib/vehicleCompliance";
@@ -10,28 +10,97 @@ function noticePrefix(severity: ComplianceSeverity) {
   return "";
 }
 
-export function VehicleComplianceSummary({ registration, result, earliestDelivery }: Readonly<{ registration: string; result: VehicleLookupResult | null; earliestDelivery?: string | null }>) {
+type StatusTone = "success" | "danger" | "warning" | "neutral";
+
+const statusStyles = {
+  success: { surface: "border-success bg-success-soft", text: "text-success", Icon: CheckCircle2 },
+  danger: { surface: "border-destructive bg-danger-soft", text: "text-destructive", Icon: XCircle },
+  warning: { surface: "border-warning bg-warning-soft", text: "text-warning", Icon: AlertTriangle },
+  neutral: { surface: "border-border bg-muted", text: "text-muted-foreground", Icon: HelpCircle },
+} as const;
+
+const noticeStyles = {
+  stop: { surface: "border-destructive bg-danger-soft", text: "text-destructive", Icon: AlertTriangle },
+  review: { surface: "border-warning bg-warning-soft", text: "text-warning", Icon: AlertTriangle },
+  info: { surface: "border-border bg-info-soft", text: "text-info", Icon: Info },
+} as const;
+
+// DVLA dates are calendar dates, not local timestamps. Preserve unexpected
+// source strings rather than silently turning them into a different date.
+const dateFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+function displayDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? dateFormatter.format(date) : value;
+}
+
+// Colour reflects the reported status only; the existing compliance notices
+// remain authoritative for expiry, freshness and operational warnings.
+function statusTone(kind: "mot" | "tax", status?: string | null): StatusTone {
+  const normalized = status?.trim().toLowerCase();
+  if (kind === "mot") {
+    if (normalized === "valid") return "success";
+    if (normalized === "not valid") return "danger";
+  } else {
+    if (normalized === "taxed") return "success";
+    if (normalized === "untaxed" || normalized === "not taxed for on road use") return "danger";
+    if (normalized === "sorn") return "warning";
+  }
+  return "neutral";
+}
+
+function StatusTile({ label, status, tone, date, dateLabel, unavailable }: Readonly<{
+  label: string; status?: string | null; tone: StatusTone; date?: string | null; dateLabel: string; unavailable: string;
+}>) {
+  const { surface, text, Icon } = statusStyles[tone];
+  return (
+    <div className={`min-w-0 rounded-lg border p-3 ${surface}`}>
+      <div className={`flex items-center gap-1.5 ${text}`}>
+        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <p className="text-xs font-medium text-foreground">{label}</p>
+      </div>
+      <p className={`mt-1.5 break-words text-base font-semibold leading-tight ${text}`}>{status || "Unverified"}</p>
+      <div className="mt-2 space-y-0.5">
+        {date ? <>
+          <p className="text-xs text-muted-foreground">{dateLabel}</p>
+          <p className="break-words text-xs font-medium tabular-nums text-foreground">{displayDate(date)}</p>
+        </> : <p className="text-xs text-muted-foreground">{unavailable}</p>}
+      </div>
+    </div>
+  );
+}
+
+export function VehicleComplianceSummary({ registration, result, earliestDelivery, showHeading = true }: Readonly<{ registration: string; result: VehicleLookupResult | null; earliestDelivery?: string | null; showHeading?: boolean }>) {
   const valid = result?.success && result.registration && normalizeRegistration(result.registration) === normalizeRegistration(registration) ? result : null;
   const notices = complianceNotices(valid, registration, earliestDelivery);
   return (
-    <div className="space-y-2">
+    <div className={`space-y-3 ${showHeading ? "rounded-xl border border-border bg-card p-3 sm:p-4" : ""}`}>
+      {showHeading && <div className="flex items-center gap-2.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground">Vehicle compliance</h3>
+          <p className="text-xs text-muted-foreground">DVLA vehicle check</p>
+        </div>
+      </div>}
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg border border-border p-3 min-w-0">
-          <p className="text-xs text-muted-foreground">MOT</p>
-          <p className="text-sm font-semibold break-words">{valid?.motStatus || "Unverified"}</p>
-          <p className="text-xs text-muted-foreground">{valid?.motExpiryDate ? "Expires " + valid.motExpiryDate : "Expiry not available"}</p>
-        </div>
-        <div className="rounded-lg border border-border p-3 min-w-0">
-          <p className="text-xs text-muted-foreground">Road tax</p>
-          <p className="text-sm font-semibold break-words">{valid?.taxStatus || "Unverified"}</p>
-          <p className="text-xs text-muted-foreground">{valid?.taxDueDate ? "Due " + valid.taxDueDate : "Due date not available"}</p>
-        </div>
+        <StatusTile label="MOT" status={valid?.motStatus} tone={statusTone("mot", valid?.motStatus)} date={valid?.motExpiryDate} dateLabel="Expiry date" unavailable="Expiry not available" />
+        <StatusTile label="Road tax" status={valid?.taxStatus} tone={statusTone("tax", valid?.taxStatus)} date={valid?.taxDueDate} dateLabel="Tax due date" unavailable="Due date not available" />
       </div>
-      <div aria-live="polite" className="space-y-1">
-        {notices.map(n => <p key={n.message} className={`text-xs leading-relaxed ${n.severity === "stop" ? "text-destructive font-semibold" : "text-foreground"}`}>{noticePrefix(n.severity)}{n.message}</p>)}
+      <div aria-live="polite" className="space-y-2">
+        {notices.map(n => {
+          const { surface, text, Icon } = noticeStyles[n.severity];
+          return <div key={n.message} className={`flex items-start gap-2 rounded-md border p-2.5 ${surface}`}>
+            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${text}`} aria-hidden="true" />
+            <p className={`min-w-0 break-words text-xs leading-relaxed ${n.severity === "stop" ? "font-semibold text-destructive" : "text-foreground"}`}>{noticePrefix(n.severity)}{n.message}</p>
+          </div>;
+        })}
       </div>
-      <p className="text-xs text-muted-foreground">DVLA · {valid?.checkedAt && Number.isFinite(Date.parse(valid.checkedAt)) ? new Date(valid.checkedAt).toLocaleString("en-GB", { timeZone: "Europe/London" }) + " UK" : "No verified timestamp"}</p>
-      <p className="text-xs text-muted-foreground">Always verify insurance, roadworthiness and authorised trade plate use independently.</p>
+      <div className="space-y-2 border-t border-border pt-2.5 text-xs text-muted-foreground">
+        <p className="flex items-start gap-2"><Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>DVLA · {valid?.checkedAt && Number.isFinite(Date.parse(valid.checkedAt)) ? "Checked " + new Date(valid.checkedAt).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " UK" : "No verified timestamp"}</span></p>
+        <p className="flex items-start gap-2 leading-relaxed"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>Always verify insurance, roadworthiness and authorised trade plate use independently.</span></p>
+      </div>
     </div>
   );
 }
@@ -54,10 +123,10 @@ export function VehicleComplianceCard({ registration, earliestDelivery }: Readon
   }
   return <section className="rounded-xl border border-border bg-card p-4 space-y-3" aria-label="Vehicle compliance">
     <div className="flex items-center justify-between gap-2">
-      <h2 className="text-sm font-semibold flex items-center gap-2"><ShieldCheck className="h-4 w-4" />Vehicle compliance</h2>
-      <Button type="button" size="sm" variant="outline" disabled={busy || !registration.trim()} onClick={refresh}><RefreshCw className={`h-4 w-4 mr-1 ${busy ? "animate-spin" : ""}`} />{busy ? "Checking…" : "Check DVLA"}</Button>
+      <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"><ShieldCheck className="h-5 w-5" aria-hidden="true" /></span><div className="min-w-0"><h2 className="text-sm font-semibold">Vehicle compliance</h2><p className="text-xs text-muted-foreground">DVLA vehicle check</p></div></div>
+      <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={busy || !registration.trim()} onClick={refresh}><RefreshCw className={`h-4 w-4 mr-1 ${busy ? "animate-spin" : ""}`} />{busy ? "Checking…" : "Check DVLA"}</Button>
     </div>
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-    <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} />
+    <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} showHeading={false} />
   </section>;
 }
