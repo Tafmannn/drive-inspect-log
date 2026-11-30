@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject, type ReactNode } from "react";
-import { Search } from "lucide-react";
+import { Search, CheckCircle2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,6 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
       }
       setResult(next);
       onFound(next);
-      toast({ title: `Found: ${next.make} (${next.colour})` });
     } catch {
       toast({ title: "DVLA lookup failed", variant: "destructive" });
     } finally {
@@ -59,6 +58,7 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
         <Search className="w-4 h-4" />{busy ? "Checking…" : "DVLA"}
       </Button>
     </div>
+    <div role="status" aria-live="polite">{result && <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-success"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /><span>Vehicle found: {[result.make, result.colour].filter(Boolean).join(" · ")}</span></p>}</div>
     {children}
     {result ? <div className="mt-3"><VehicleComplianceSummary registration={result.registration ?? ""} result={result} /></div> : <p className="mt-2 text-xs text-muted-foreground">MOT and tax unverified until DVLA lookup succeeds.</p>}
   </div>;
