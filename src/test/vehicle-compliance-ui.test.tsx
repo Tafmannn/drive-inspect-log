@@ -28,8 +28,11 @@ describe("DVLA lookup on the job form", () => {
     fireEvent.click(screen.getByRole("button", { name: "DVLA" }));
     await waitFor(() => expect(found).toHaveBeenCalledWith(valid));
     expect(screen.getByText("Valid")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Vehicle found: Ford · Blue");
+    expect(toast).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Registration *"), { target: { value: "ZZ99ZZZ" } });
     expect(screen.queryByText("Valid")).toBeNull();
+    expect(screen.queryByText(/Vehicle found:/)).toBeNull();
   });
   it("rejects a mismatched vehicle", async () => {
     lookup.mockResolvedValue({ ...valid, registration: "ZZ99ZZZ" }); const found = form();
@@ -85,5 +88,26 @@ describe("manual pre-pickup compliance", () => {
     render(<VehicleComplianceSummary registration="ZZ99ZZZ" result={valid} />);
     expect(screen.queryByText("Valid")).toBeNull();
     expect(screen.getByText(/DVLA status unverified/)).toBeTruthy();
+  });
+  it("formats date-only fields in UK presentation without changing source values", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={valid} />);
+    expect(screen.getByText("1 January 2099")).toBeTruthy();
+    expect(screen.getByText("1 February 2099")).toBeTruthy();
+  });
+  it("does not colour a reported valid MOT green when the expiry has passed", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, motExpiryDate: "2000-01-01" }} />);
+    expect(screen.getByText("Valid").classList.contains("text-destructive")).toBe(true);
+    expect(screen.getByText(/Do not drive — MOT not valid/)).toBeTruthy();
+  });
+  it("visually distinguishes stale DVLA results from current ones", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, checkedAt: new Date(Date.now() - 172800000).toISOString() }} />);
+    expect(screen.getByText("Valid").classList.contains("text-warning")).toBe(true);
+    expect(screen.getByText("Taxed").classList.contains("text-warning")).toBe(true);
+    expect(screen.getByText(/Recheck required/)).toBeTruthy();
+  });
+  it("preserves review warning and untaxed status for trade plate checks", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, taxStatus: "Untaxed" }} />);
+    expect(screen.getByText("Untaxed").classList.contains("text-destructive")).toBe(true);
+    expect(screen.getByText(/Review — Untaxed: verify authorised trade plate use/)).toBeTruthy();
   });
 });
