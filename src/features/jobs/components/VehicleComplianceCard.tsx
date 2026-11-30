@@ -2,7 +2,7 @@ import { useState, useRef } from "react";
 import { ShieldCheck, RefreshCw, CheckCircle2, XCircle, AlertTriangle, HelpCircle, Clock, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { lookupVehicle, type VehicleLookupResult } from "@/lib/vehicleLookupApi";
-import { complianceNotices, normalizeRegistration, type ComplianceSeverity } from "@/lib/vehicleCompliance";
+import { complianceNotices, normalizeRegistration, todayInUk, type ComplianceSeverity } from "@/lib/vehicleCompliance";
 
 function noticePrefix(severity: ComplianceSeverity) {
   if (severity === "stop") return "Do not drive — ";
@@ -13,9 +13,9 @@ function noticePrefix(severity: ComplianceSeverity) {
 type StatusTone = "success" | "danger" | "warning" | "neutral";
 
 const statusStyles = {
-  success: { surface: "border-success bg-success-soft", text: "text-success", Icon: CheckCircle2 },
-  danger: { surface: "border-destructive bg-danger-soft", text: "text-destructive", Icon: XCircle },
-  warning: { surface: "border-warning bg-warning-soft", text: "text-warning", Icon: AlertTriangle },
+  success: { surface: "border-border bg-success-soft", text: "text-success", Icon: CheckCircle2 },
+  danger: { surface: "border-border bg-danger-soft", text: "text-destructive", Icon: XCircle },
+  warning: { surface: "border-border bg-warning-soft", text: "text-warning", Icon: AlertTriangle },
   neutral: { surface: "border-border bg-muted", text: "text-muted-foreground", Icon: HelpCircle },
 } as const;
 
@@ -28,25 +28,34 @@ const noticeStyles = {
 // DVLA dates are calendar dates, not local timestamps. Preserve unexpected
 // source strings rather than silently turning them into a different date.
 const dateFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-function displayDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+function calendarDate(value?: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(value + "T00:00:00Z");
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? dateFormatter.format(date) : value;
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : null;
+}
+function displayDate(value: string) {
+  const date = calendarDate(value);
+  return date ? dateFormatter.format(date) : value;
 }
 
-// Colour reflects the reported status only; the existing compliance notices
-// remain authoritative for expiry, freshness and operational warnings.
-function statusTone(kind: "mot" | "tax", status?: string | null): StatusTone {
+// Presentation only: never imply a fresh pass when the existing notice
+// rules require a recheck. Reported DVLA text and notices remain unchanged.
+function statusTone(kind: "mot" | "tax", status: string | null | undefined, date: string | null | undefined, fresh: boolean, today: string, earliestDelivery?: string | null): StatusTone {
   const normalized = status?.trim().toLowerCase();
+  const parsed = calendarDate(date);
+  const dateKey = parsed?.toISOString().slice(0, 10);
   if (kind === "mot") {
-    if (normalized === "valid") return "success";
-    if (normalized === "not valid") return "danger";
-  } else {
-    if (normalized === "taxed") return "success";
-    if (normalized === "untaxed" || normalized === "not taxed for on road use") return "danger";
-    if (normalized === "sorn") return "warning";
+    if (normalized === "not valid" || (dateKey && dateKey < today)) return "danger";
+    if (normalized !== "valid") return "neutral";
+    if (!parsed || !dateKey || !fresh) return "warning";
+    if (earliestDelivery && calendarDate(earliestDelivery) && dateKey < earliestDelivery) return "danger";
+    if ((parsed.getTime() - Date.parse(today)) / 86400000 <= 7) return "warning";
+    return "success";
   }
-  return "neutral";
+  if (normalized === "untaxed" || normalized === "not taxed for on road use") return "danger";
+  if (normalized === "sorn") return "warning";
+  if (normalized !== "taxed") return "neutral";
+  return !fresh || (dateKey && dateKey <= today) ? "warning" : "success";
 }
 
 function StatusTile({ label, status, tone, date, dateLabel, unavailable }: Readonly<{
@@ -72,7 +81,11 @@ function StatusTile({ label, status, tone, date, dateLabel, unavailable }: Reado
 
 export function VehicleComplianceSummary({ registration, result, earliestDelivery, showHeading = true }: Readonly<{ registration: string; result: VehicleLookupResult | null; earliestDelivery?: string | null; showHeading?: boolean }>) {
   const valid = result?.success && result.registration && normalizeRegistration(result.registration) === normalizeRegistration(registration) ? result : null;
-  const notices = complianceNotices(valid, registration, earliestDelivery);
+  const now = new Date();
+  const today = todayInUk(now);
+  const notices = complianceNotices(valid, registration, earliestDelivery, now);
+  const checkedAt = valid?.checkedAt ? Date.parse(valid.checkedAt) : NaN;
+  const fresh = Number.isFinite(checkedAt) && checkedAt <= now.getTime() + 60000 && now.getTime() - checkedAt <= 86400000;
   return (
     <div className={`space-y-3 ${showHeading ? "rounded-xl border border-border bg-card p-3 sm:p-4" : ""}`}>
       {showHeading && <div className="flex items-center gap-2.5">
@@ -84,9 +97,9 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
           <p className="text-xs text-muted-foreground">DVLA vehicle check</p>
         </div>
       </div>}
-      <div className="grid grid-cols-2 gap-2">
-        <StatusTile label="MOT" status={valid?.motStatus} tone={statusTone("mot", valid?.motStatus)} date={valid?.motExpiryDate} dateLabel="Expiry date" unavailable="Expiry not available" />
-        <StatusTile label="Road tax" status={valid?.taxStatus} tone={statusTone("tax", valid?.taxStatus)} date={valid?.taxDueDate} dateLabel="Tax due date" unavailable="Due date not available" />
+      <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2">
+        <StatusTile label="MOT" status={valid?.motStatus} tone={statusTone("mot", valid?.motStatus, valid?.motExpiryDate, fresh, today, earliestDelivery)} date={valid?.motExpiryDate} dateLabel="Expiry date" unavailable="Expiry not available" />
+        <StatusTile label="Road tax" status={valid?.taxStatus} tone={statusTone("tax", valid?.taxStatus, valid?.taxDueDate, fresh, today)} date={valid?.taxDueDate} dateLabel="Tax due date" unavailable="Due date not available" />
       </div>
       <div aria-live="polite" className="space-y-2">
         {notices.map(n => {
@@ -98,7 +111,7 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
         })}
       </div>
       <div className="space-y-2 border-t border-border pt-2.5 text-xs text-muted-foreground">
-        <p className="flex items-start gap-2"><Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>DVLA · {valid?.checkedAt && Number.isFinite(Date.parse(valid.checkedAt)) ? "Checked " + new Date(valid.checkedAt).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " UK" : "No verified timestamp"}</span></p>
+        <p className="flex items-start gap-2"><Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>DVLA · {valid?.checkedAt && Number.isFinite(Date.parse(valid.checkedAt)) ? "Checked " + new Date(valid.checkedAt).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " UK" : "No verified timestamp"}{valid && !fresh && <span className="block font-semibold text-warning">Recheck required — data may be out of date</span>}</span></p>
         <p className="flex items-start gap-2 leading-relaxed"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>Always verify insurance, roadworthiness and authorised trade plate use independently.</span></p>
       </div>
     </div>
