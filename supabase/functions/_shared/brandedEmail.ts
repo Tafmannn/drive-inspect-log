@@ -7,6 +7,8 @@
 import { pickAppOrigin } from "./appOrigin.ts";
 import { resolveLightEmailLogoUrl } from "./podEmail.ts";
 import { emailDeliveryGate } from "./deliveryGuard.ts";
+import { senderFor, SENDER_NOT_CONFIGURED } from "./emailSender.ts";
+import { SUPPORT_EMAIL as REPLY_TO_SUPPORT } from "./actionEmail.ts";
 
 export function escapeHtml(s: string): string {
   return String(s)
@@ -53,14 +55,14 @@ export async function sendBrandedEmail(opts: {
   to: string;
   subject: string;
   html: string;
-}): Promise<{ ok: boolean; detail?: unknown }> {
+}): Promise<{ ok: boolean; id?: string | null; detail?: unknown }> {
   const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
   if (!RESEND_API_KEY) return { ok: false, detail: "RESEND_API_KEY not configured" };
 
-  const fromAddress =
-    Deno.env.get("INVITE_EMAIL_FROM") ||
-    Deno.env.get("POD_EMAIL_FROM") ||
-    "Axentra Vehicle Logistics <onboarding@resend.dev>";
+  // Never fall back to Resend's sandbox sender. Callers already fall back to
+  // Supabase's own auth email when this returns ok:false.
+  const fromAddress = senderFor("auth");
+  if (!fromAddress) return { ok: false, detail: SENDER_NOT_CONFIGURED };
 
   const gate = emailDeliveryGate(opts.to);
   if (!gate.send) return { ok: false, detail: gate.reason };
@@ -76,11 +78,15 @@ export async function sendBrandedEmail(opts: {
       to: [opts.to],
       subject: opts.subject,
       html: opts.html,
+      // Replies (e.g. "this link expired") reach the monitored support inbox
+      // named in the email footer rather than the sending-only address.
+      reply_to: REPLY_TO_SUPPORT,
     }),
   });
   if (!resp.ok) {
     const detail = await resp.json().catch(() => ({}));
     return { ok: false, detail };
   }
-  return { ok: true };
+  const data = await resp.json().catch(() => ({}));
+  return { ok: true, id: typeof data?.id === "string" ? data.id : null };
 }

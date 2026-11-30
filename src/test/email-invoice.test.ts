@@ -76,6 +76,7 @@ describe("emailInvoice", () => {
     expect(result).toEqual({
       recipient: "billing@client.com",
       pdfPath: "org-1/AXENTRA_INV_AX-INV-0042.pdf",
+      providerId: null,
     });
     expect(uploadMock).toHaveBeenCalledWith(
       "org-1/AXENTRA_INV_AX-INV-0042.pdf",
@@ -88,6 +89,13 @@ describe("emailInvoice", () => {
         invoiceId: "inv-1",
         downloadUrl: "https://example.com/signed.pdf",
       },
+    });
+  });
+
+  it("passes the send attempt id through for provider-side de-duplication", async () => {
+    await emailInvoice({ ...input, sendAttemptId: "3f0e6c1a-8d1b-4c5e-9d1a-2b3c4d5e6f70" });
+    expect(invokeMock).toHaveBeenCalledWith("send-invoice-email", {
+      body: expect.objectContaining({ sendAttemptId: "3f0e6c1a-8d1b-4c5e-9d1a-2b3c4d5e6f70" }),
     });
   });
 

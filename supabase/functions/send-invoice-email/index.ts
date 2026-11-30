@@ -2,8 +2,11 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { authenticateCaller, corsHeaders, inactiveAccountError } from "../_shared/auth.ts";
 import { pickAppOrigin } from "../_shared/appOrigin.ts";
 import { resolveLogoUrl } from "../_shared/podEmail.ts";
-import { invoiceEmailSubject, renderInvoiceEmailHtml } from "../_shared/invoiceEmail.ts";
+import { invoiceEmailSubject, renderInvoiceEmailHtml, renderInvoiceEmailText } from "../_shared/invoiceEmail.ts";
 import { emailDeliveryGate } from "../_shared/deliveryGuard.ts";
+import { resolveReplyTo, senderFor, SENDER_NOT_CONFIGURED } from "../_shared/emailSender.ts";
+import { fetchResendLastEvent } from "../_shared/resendStatus.ts";
+import { invoiceEmailIdempotencyKey, summariseDeliveries, type DeliveryRecord } from "../_shared/invoiceDelivery.ts";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_COPY_RECIPIENTS = 10;
@@ -87,10 +90,49 @@ serve(async (req) => {
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-    const fromAddress =
-      Deno.env.get("INVOICE_EMAIL_FROM") ||
-      Deno.env.get("POD_EMAIL_FROM") ||
-      "Axentra Vehicle Logistics <onboarding@resend.dev>";
+
+    // ─── Read-only delivery lookup. Reports what Resend knows about this
+    // invoice's recorded sends (accepted ≠ delivered). It never touches the
+    // invoice's financial status.
+    if (body?.action === "delivery-status") {
+      const invoiceId = typeof body.invoiceId === "string" ? body.invoiceId : "";
+      const { data: inv } = invoiceId
+        ? await admin.from("invoices").select("org_id").eq("id", invoiceId).maybeSingle()
+        : { data: null };
+      if (!inv || (!caller.isSuperAdmin && inv.org_id !== caller.orgId)) {
+        return new Response(JSON.stringify({ error: "FORBIDDEN" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+      const { data: rows } = await admin
+        .from("admin_audit_log")
+        .select("created_at, after_state")
+        .eq("action", "invoice_emailed")
+        .eq("target_org_id", inv.org_id)
+        .contains("after_state", { invoice_id: invoiceId })
+        .order("created_at", { ascending: false })
+        .limit(5);
+      const records: DeliveryRecord[] = [];
+      for (const row of rows ?? []) {
+        const s = (row.after_state ?? {}) as Record<string, unknown>;
+        const providerId = typeof s.provider_id === "string" ? s.provider_id : null;
+        const lastEvent = await fetchResendLastEvent(RESEND_API_KEY, providerId);
+        records.push({
+          sentAt: String(row.created_at ?? ""),
+          recipient: typeof s.recipient === "string" ? s.recipient : "",
+          providerId,
+          lastEvent,
+        });
+      }
+      return new Response(JSON.stringify({ deliveries: summariseDeliveries(records) }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    // Never fall back to Resend's sandbox sender: an unset/invalid sender fails closed.
+    const fromAddress = senderFor("invoice");
+    if (!fromAddress) {
+      return new Response(
+        JSON.stringify({ error: SENDER_NOT_CONFIGURED }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     const { to, invoiceId, downloadUrl } = body ?? {};
 
@@ -167,7 +209,7 @@ serve(async (req) => {
     }
     const issueDate = String(invoice.issue_date ?? invoice.created_at ?? "").slice(0, 10);
     const subject = invoiceEmailSubject(String(invoice.invoice_number ?? ""), invoice.document_type);
-    const html = renderInvoiceEmailHtml({
+    const emailContent = {
       logoUrl: resolveLogoUrl('/axentra-logo.png', pickAppOrigin(Deno.env.get('APP_URL'), Deno.env.get('APP_ALLOWED_ORIGINS'), req.headers.get('origin'))),
       invoiceNumber: String(invoice.invoice_number ?? ""),
       documentType: invoice.document_type,
@@ -177,7 +219,19 @@ serve(async (req) => {
       dueDate: invoice.due_date ? String(invoice.due_date).slice(0, 10) : null,
       downloadHref,
       packHref,
-    });
+    };
+    const html = renderInvoiceEmailHtml(emailContent);
+    // Explicit plain-text part (previously auto-derived from the HTML by Resend).
+    const text = renderInvoiceEmailText(emailContent);
+
+    // Replies go to the org's monitored contact address — the same Reply-To
+    // the POD and customer-status emails already use — not the sending address.
+    const { data: org } = await admin
+      .from("organisations")
+      .select("main_contact_email")
+      .eq("id", invoice.org_id)
+      .maybeSingle();
+    const replyTo = resolveReplyTo([org?.main_contact_email]);
 
     // Every recipient, copies included, must pass the environment guard (staging never
     // e-mails a real customer through a cc / bcc).
@@ -191,11 +245,15 @@ serve(async (req) => {
       }
     }
 
+    // A retry of the same send attempt (e.g. a timed-out request) is
+    // de-duplicated by Resend for 24h instead of emailing the client twice.
+    const idempotencyKey = invoiceEmailIdempotencyKey(invoiceId, body?.sendAttemptId);
     const resendResp = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${RESEND_API_KEY}`,
         "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: fromAddress,
@@ -204,6 +262,8 @@ serve(async (req) => {
         ...(bcc.length ? { bcc } : {}),
         subject,
         html,
+        text,
+        ...(replyTo ? { reply_to: replyTo } : {}),
       }),
     });
 
@@ -227,6 +287,28 @@ serve(async (req) => {
         .is("sent_at", null);
     } catch (e) {
       console.error("send-invoice-email: sent_at stamp failed", e instanceof Error ? e.message : e);
+    }
+
+    // Record the provider message ID so delivery can be checked later
+    // (provider acceptance is not delivery). Best-effort, like sent_at.
+    try {
+      await admin.from("admin_audit_log").insert({
+        performed_by: caller.id,
+        performed_by_email: caller.email || "unknown",
+        action: "invoice_emailed",
+        target_org_id: invoice.org_id,
+        after_state: {
+          invoice_id: invoiceId,
+          invoice_number: invoice.invoice_number ?? null,
+          recipient: to.trim(),
+          cc_count: cc.length,
+          bcc_count: bcc.length,
+          provider: "resend",
+          provider_id: typeof resendData?.id === "string" ? resendData.id : null,
+        },
+      });
+    } catch (e) {
+      console.error("send-invoice-email: delivery record failed", e instanceof Error ? e.message : e);
     }
 
     return new Response(

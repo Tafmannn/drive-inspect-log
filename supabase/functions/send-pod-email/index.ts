@@ -24,6 +24,7 @@ import {
 } from "../_shared/podEmail.ts";
 import { pickAppOrigin } from "../_shared/appOrigin.ts";
 import { emailDeliveryGate } from "../_shared/deliveryGuard.ts";
+import { senderFor, SENDER_NOT_CONFIGURED } from "../_shared/emailSender.ts";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -55,7 +56,11 @@ serve(async (req) => {
     if (!RESEND_API_KEY) {
       return fail(500, "EMAIL_NOT_CONFIGURED", "Email sending isn't set up yet.");
     }
-    const fromAddress = Deno.env.get("POD_EMAIL_FROM") || "Axentra Vehicle Logistics <onboarding@resend.dev>";
+    // Never fall back to Resend's sandbox sender: an unset/invalid sender fails closed.
+    const fromAddress = senderFor("pod");
+    if (!fromAddress) {
+      return fail(500, SENDER_NOT_CONFIGURED, "Email sending isn't set up yet.");
+    }
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 
     const body = await req.json().catch(() => null);
