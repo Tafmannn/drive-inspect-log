@@ -1,7 +1,7 @@
-import { useRef, useState, type RefObject, type ReactNode } from "react";
+import { useId, useRef, useState, type RefObject, type ReactNode } from "react";
 import { UKPlate } from "@/components/UKPlate";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { Search } from "lucide-react";
+import { Search, Pencil, ChevronUp } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ type Props = Readonly<{
   /** Called once when the registration is edited away from the checked vehicle. */
   onStale?: () => void;
   children?: ReactNode;
+  identityFields?: ReactNode;
+  identityErrors?: boolean;
 }>;
 
 function readRegistration(form: HTMLFormElement | null) {
@@ -29,12 +31,30 @@ function readRegistration(form: HTMLFormElement | null) {
 }
 const list = (fields: AutofillField[]) => fields.map(f => AUTOFILL_LABEL[f]).join(", ");
 
-export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFound, onStale, children }: Props) {
+export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFound, onStale, children, identityFields, identityErrors }: Props) {
   const online = useOnlineStatus();
   const [result, setResult] = useState<VehicleLookupResult | null>(null);
   const [kept, setKept] = useState<AutofillField[]>([]);
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+  const [edited, setEdited] = useState(false);
+  const fieldId = useId();
+  const applying = useRef(false);
   const inFlight = useRef(false);
+  const identity = resolveVehicleIdentity(result, result?.registration ?? "");
+  const complete = Boolean(identity.make && identity.model && identity.colour && !identity.conflicts.length);
+  const canCollapse = complete && !kept.length && !edited && !identityErrors;
+  const showFields = expanded || !canCollapse;
+  function apply(next: VehicleLookupResult, overwrite?: boolean) {
+    applying.current = true;
+    try {
+      const nextKept = (overwrite ? onFound(next, true) : onFound(next)) || [];
+      setKept(nextKept);
+      setEdited(false);
+      setExpanded(nextKept.length > 0);
+      return nextKept;
+    } finally { applying.current = false; }
+  }
   const revision = useRef(0);
   const checked = useRef<string | null>(null);
   async function check() {
@@ -46,7 +66,7 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
     }
     const started = revision.current;
     inFlight.current = true;
-    setBusy(true); setResult(null); setKept([]);
+    setBusy(true); setResult(null); setKept([]); setExpanded(true); setEdited(false);
     try {
       const next = await lookupVehicle(reg);
       // Discard a response for a registration that is no longer in the field.
@@ -59,8 +79,7 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
         return;
       }
       checked.current = normalizeRegistration(reg);
-      const keptFields = onFound(next) || [];
-      setKept(keptFields);
+      const keptFields = apply(next);
       const name = [identity.make?.value, identity.model?.value].filter(Boolean).join(" ") || "Vehicle";
       if (!identity.dvlaMatched) toast({ title: `Found: ${name} (DVSA)`, description: `${next.error ?? "DVLA unavailable."} Road tax and DVLA MOT status remain unverified.` });
       else toast({ title: `Found: ${name}${identity.colour ? ` (${identity.colour.value})` : ""}`, description: keptFields.length ? `Kept your entries for ${list(keptFields)}.` : undefined });
@@ -72,13 +91,13 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
   }
   function registrationEdited(value: string) {
     revision.current++;
-    setResult(null); setKept([]);
+    setResult(null); setKept([]); setExpanded(true); setEdited(false);
     if (checked.current && normalizeRegistration(value) !== checked.current) {
       checked.current = null;
       onStale?.();
     }
   }
-  return <div>
+  return <div className="space-y-2">
     <Label htmlFor="vehicle_reg" className="text-sm font-medium">Registration *</Label>
     <div className="flex gap-2 mt-1">
       <Input id="vehicle_reg" name="vehicle_reg" placeholder="Vehicle registration" defaultValue={initialRegistration} autoCapitalize="characters" className="flex-1 min-w-0" onChange={e => registrationEdited(e.target.value)} />
@@ -90,12 +109,21 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
     {busy && <p className="mt-2 text-xs text-muted-foreground" role="status">Checking DVLA and DVSA…</p>}
     {children}
     {result ? <div className="mt-3 space-y-2 min-w-0">
-      <UKPlate size="standard" reg={result.registration} />
+      {(identity.dvlaMatched || identity.dvsaMatched) && <UKPlate size="standard" reg={result.registration} />}
       {kept.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs">
         <span className="min-w-0 flex-1">Kept your entries for {list(kept)}; they differ from the lookup.</span>
-        <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => { onFound(result, true); setKept([]); }}>Use lookup details</Button>
+        <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => apply(result, true)}>Use lookup details</Button>
       </div>}
       <VehicleComplianceSummary registration={result.registration ?? ""} result={result} />
     </div> : !busy && <p className="mt-2 text-xs text-muted-foreground">MOT and tax unverified until DVLA lookup succeeds.</p>}
+    {identityFields && <>
+      {edited && result && <p className="text-xs text-muted-foreground">Vehicle details edited — compare your entries with the lookup above.</p>}
+      {canCollapse && <Button type="button" variant="ghost" size="sm" className="w-full justify-between text-primary" aria-expanded={showFields} aria-controls={fieldId} onClick={() => setExpanded(v => !v)}>
+        {showFields ? "Hide vehicle details" : "Edit vehicle details"}{showFields ? <ChevronUp className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
+      </Button>}
+      <div id={fieldId} hidden={!showFields} className="space-y-4" onChangeCapture={() => { if (!applying.current) { setEdited(true); setExpanded(true); } }} onClickCapture={event => { if ((event.target as HTMLElement).closest("button")) { setEdited(true); setExpanded(true); } }}>
+        {identityFields}
+      </div>
+    </>}
   </div>;
 }

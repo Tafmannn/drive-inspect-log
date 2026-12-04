@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { History, AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import { History, ChevronDown, AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import type { MotHistory } from "@/lib/motHistory";
 import { readings, historyWarnings } from "@/lib/motHistory";
 
@@ -37,19 +37,19 @@ function MileageChart({ history }: Readonly<{ history: MotHistory }>) {
 export function MotHistoryPanel({ history, collectionMiles }: Readonly<{ history: MotHistory; collectionMiles?: string }>) {
   const list = readings(history), last = list[list.length-1]?.test, latest = history.tests?.[0];
   const warnings = historyWarnings(history, collectionMiles);
-  return <section className="rounded-lg border border-border bg-muted/20 p-3 space-y-3 min-w-0" aria-label="DVSA MOT history">
+  return <section className="border-t border-border pt-3 space-y-2 min-w-0" aria-label="DVSA MOT history">
     <div className="flex items-center gap-2 text-sm font-semibold"><History className="h-4 w-4 text-primary" />MOT history <span className="ml-auto text-xs font-normal text-muted-foreground">DVSA</span></div>
     {history.status !== "available" ? <p className="text-xs text-muted-foreground" role="status">{statusText[history.status]}. DVLA verification is separate.</p> : <>
       {history.outstandingRecall === "yes" && <p className="text-xs font-medium text-warning">Outstanding safety recall reported. Confirm details with the manufacturer.</p>}
       {history.outstandingRecall === "unknown" && <p className="text-xs text-muted-foreground">Recall status unverified — DVSA did not confirm whether a recall is outstanding.</p>}
       {history.outstandingRecall === "no" && <p className="text-xs text-muted-foreground">No outstanding recall reported by this response.</p>}
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg bg-card border border-border p-3 min-w-0">
+        <div className="min-w-0">
           <p className="text-xs text-muted-foreground">Latest recorded mileage</p>
-          <p className="text-lg font-semibold tabular-nums break-words">{last && last.mileage !== null ? number(last.mileage) + " " + last.unit : "Unavailable"}</p>
+          <p className="text-base font-semibold tabular-nums break-words">{last && last.mileage !== null ? number(last.mileage) + " " + last.unit : "Unavailable"}</p>
           {last && <p className="text-xs text-muted-foreground">{formatDate(last.completedDate)}</p>}
         </div>
-        <div className="rounded-lg bg-card border border-border p-3 min-w-0">
+        <div className="min-w-0">
           <p className="text-xs text-muted-foreground">Latest test</p>
           <p className="text-sm font-semibold flex items-center gap-1">{latest?.result === "PASSED" ? <><CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />Pass</> : latest?.result === "FAILED" ? <><XCircle className="h-4 w-4 text-destructive" aria-hidden="true" />Fail</> : latest?.result ?? "Unavailable"}</p>
           <p className="text-xs text-muted-foreground">{latest ? formatDate(latest.completedDate) : history.firstMotDueDate ? "First MOT due " + formatDate(history.firstMotDueDate) : history.tests?.length === 0 ? "No recorded tests" : "No history supplied"}</p>
@@ -58,7 +58,7 @@ export function MotHistoryPanel({ history, collectionMiles }: Readonly<{ history
       </div>
       {warnings.map(w => <p key={w} className="flex gap-2 text-xs text-foreground"><AlertTriangle className="h-4 w-4 text-warning shrink-0" />{w}</p>)}
       {!!history.tests?.length && <details className="group">
-        <summary className="text-sm font-medium cursor-pointer text-primary min-h-[44px] flex items-center">View MOT history ({history.tests.length} {history.tests.length === 1 ? "test" : "tests"})</summary>
+        <summary className="text-xs font-medium cursor-pointer text-primary min-h-[40px] flex items-center justify-between list-none">View MOT history ({history.tests.length} {history.tests.length === 1 ? "test" : "tests"})<ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary>
         <MileageChart history={history} />
         <p className="mt-3 text-xs text-muted-foreground">Defects below were recorded at each historical test and may since have been repaired. They are not confirmed current defects.</p>
         <ol className="space-y-2 mt-3">

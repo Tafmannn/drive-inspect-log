@@ -116,6 +116,26 @@ describe("JobForm vehicle lookup autofill", () => {
     expect(field("vehicle_year").value).toBe("2016");
   });
 
+  it("collapses complete identity without unmounting fields or losing submitted values", async () => {
+    lookupVehicle.mockResolvedValue(both);
+    renderForm("/jobs/new");
+    await check();
+    const edit = await screen.findByRole("button", { name: "Edit vehicle details" });
+    const colour = field("vehicle_colour");
+    expect(colour).not.toBeVisible();
+    expect(new FormData(colour.closest("form")!).get("vehicle_model")).toBe("Range Rover Evoque");
+    expect(new FormData(colour.closest("form")!).get("vehicle_colour")).toBe("White");
+    fireEvent.click(edit);
+    expect(colour).toBeVisible();
+    fireEvent.change(colour, { target: { value: "Fuji White" } });
+    expect(colour).toBeVisible();
+    expect(screen.getByText(/Vehicle details edited/)).toBeTruthy();
+    expect(new FormData(colour.closest("form")!).get("vehicle_colour")).toBe("Fuji White");
+    fireEvent.change(screen.getByLabelText("Registration *"), { target: { value: "ZZ99 ZZZ" } });
+    expect(colour).toBeVisible();
+    expect(colour.value).toBe("Fuji White");
+  });
+
   it("fills the model even when DVLA fails", async () => {
     lookupVehicle.mockResolvedValue(dvsaOnly);
     renderForm("/jobs/new");

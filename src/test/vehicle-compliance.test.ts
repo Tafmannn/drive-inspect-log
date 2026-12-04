@@ -8,7 +8,18 @@ describe("DVLA compliance notices", () => {
   it("never treats successful status as legal clearance", () => expect(check()[0].message).toContain("not roadworthiness"));
   it("stops invalid MOT", () => expect(check({ motStatus: "Not valid" }).some(n => n.severity === "stop")).toBe(true));
   it("stops expired date even when status is valid", () => expect(check({ motExpiryDate: "2026-11-24" }).some(n => n.severity === "stop")).toBe(true));
-  it("warns rather than blocks untaxed vehicles", () => expect(check({ taxStatus: "Untaxed" }).map(n => n.severity)).toEqual(["review"]));
+  it("treats ordinary untaxed vehicles as informational for authorised trade plate movements", () => {
+    expect(check({ taxStatus: "Untaxed" }).map(n => n.severity)).toEqual(["info"]);
+    expect(check({ taxStatus: "Not taxed for on road use" })[0].message).toContain("valid trade plates");
+  });
+  it("never lets an untaxed vehicle hide an invalid or expired MOT", () => {
+    expect(check({ taxStatus: "Untaxed", motStatus: "Not valid" }).map(n => n.severity)).toEqual(["stop", "info"]);
+    expect(check({ taxStatus: "Untaxed", motExpiryDate: "2026-11-24" })[0].severity).toBe("stop");
+  });
+  it("keeps an unknown tax status and SORN as review states", () => {
+    expect(check({ taxStatus: null })[0].severity).toBe("review");
+    expect(check({ taxStatus: "SORN" })[0].severity).toBe("review");
+  });
   it("reviews SORN and no results", () => expect(check({ motStatus: "No results returned", taxStatus: "SORN" }).map(n => n.severity)).toEqual(["review", "review"]));
   it("does not infer exemption from a missing expiry", () => expect(check({ motExpiryDate: null })[0].severity).toBe("review"));
   it("rejects an impossible expiry", () => expect(check({ motExpiryDate: "2027-02-30" })[0].severity).toBe("review"));

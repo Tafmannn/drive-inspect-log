@@ -1,10 +1,10 @@
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useState, useRef, type ReactNode } from "react";
-import { ShieldCheck, RefreshCw, CheckCircle2, AlertTriangle, XCircle, HelpCircle, Car } from "lucide-react";
+import { ShieldCheck, RefreshCw, CheckCircle2, AlertTriangle, XCircle, HelpCircle, Car, ChevronDown, Truck } from "lucide-react";
 import { MotHistoryPanel } from "./MotHistoryPanel";
 import { Button } from "@/components/ui/button";
 import { lookupVehicle, type VehicleLookupResult, type DvlaStatus } from "@/lib/vehicleLookupApi";
-import { complianceNotices, normalizeRegistration, todayInUk, type ComplianceSeverity } from "@/lib/vehicleCompliance";
+import { complianceNotices, normalizeRegistration, todayInUk, dateOnly, type ComplianceSeverity } from "@/lib/vehicleCompliance";
 import { resolveVehicleIdentity, type VehicleIdentity } from "@/lib/vehicleIdentity";
 import type { MotHistory } from "@/lib/motHistory";
 
@@ -33,25 +33,23 @@ export function StatusPill({ tone, children }: Readonly<{ tone: Tone; children: 
 
 /** dd/mm/yyyy for a strict ISO calendar date; anything else is shown as unavailable. */
 function ukDisplayDate(value?: string | null): string | null {
-  if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return null;
-  const [y, m, d] = value.slice(0, 10).split("-");
+  if (!dateOnly(value)) return null;
+  const [y, m, d] = value!.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;
 }
 const timeUk = (iso?: string | null) => iso && Number.isFinite(Date.parse(iso))
   ? new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/London", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) + " UK"
   : null;
 
-function motTone(status: string | null | undefined, expiry: string | null | undefined, today = todayInUk()): Tone {
-  const s = status?.trim().toLowerCase();
-  if (s === "not valid" || (expiry && /^\d{4}-\d{2}-\d{2}$/.test(expiry) && expiry < today)) return "bad";
-  if (s === "valid") return "good";
-  return "neutral";
+function motPresentation(status?: string | null, expiry?: string | null): { tone: Tone; label: string } {
+  const s = status?.trim().toLowerCase(), date = dateOnly(expiry), today = todayInUk();
+  if (s === "not valid") return { tone: "bad", label: "Not valid" };
+  if (date && date < today) return { tone: "bad", label: "Expired" };
+  if (s !== "valid" || !date) return { tone: "neutral", label: "Unverified" };
+  return { tone: (Date.parse(date) - Date.parse(today)) / 86400000 <= 7 ? "warn" : "good", label: "Valid" };
 }
 function taxTone(status: string | null | undefined): Tone {
-  const s = status?.trim().toLowerCase();
-  if (s === "taxed") return "good";
-  if (s === "untaxed" || s === "sorn" || s === "not taxed for on road use") return "warn";
-  return "neutral";
+  return status?.trim().toLowerCase() === "sorn" ? "warn" : "neutral";
 }
 
 const DVLA_STATE: Record<DvlaStatus, [Tone, string]> = {
@@ -83,16 +81,20 @@ function IdentityGrid({ identity }: Readonly<{ identity: VehicleIdentity }>) {
     ["Engine", identity.engineCapacity ? `${identity.engineCapacity.value.toLocaleString("en-GB")} cc` : undefined, identity.engineCapacity?.source],
   ];
   if (!rows.some(r => r[1])) return null;
-  return <div className="rounded-lg border border-border p-3 min-w-0" aria-label="Vehicle identity" role="group">
-    <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground"><Car className="h-3.5 w-3.5 text-primary" aria-hidden="true" />Vehicle identity</p>
-    <dl className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2">
-      {rows.map(([label, value, source]) => <div key={label} className="min-w-0">
-        <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</dt>
-        <dd className="text-sm font-medium break-words">{value ?? <span className="text-muted-foreground font-normal">Not supplied</span>}
-          {value && source && <span className="ml-1 text-[10px] font-normal text-muted-foreground">{source}</span>}</dd>
-      </div>)}
-    </dl>
-    {identity.conflicts.map(c => <p key={c} className="mt-2 flex gap-1.5 text-xs text-foreground"><AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" /><span><span className="font-semibold">Review — </span>{c}</span></p>)}
+  return <div className="min-w-0 space-y-1" aria-label="Vehicle identity" role="group">
+    <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-muted-foreground"><Car className="h-4 w-4 text-primary" aria-hidden="true" />Vehicle identity</p>
+    <p className="text-lg font-semibold leading-tight break-words">{identity.conflicts.length ? "Identity requires review" : [identity.make?.value, identity.model?.value].filter(Boolean).join(" ") || "Vehicle details incomplete"}</p>
+    <p className="text-xs text-muted-foreground">{rows.slice(2).map(r => r[1]).filter(Boolean).join(" · ")}</p>
+    <details className="group">
+      <summary className="flex cursor-pointer items-center gap-1 text-xs font-medium text-primary py-1.5 list-none">Identity sources <ChevronDown className="h-3.5 w-3.5 group-open:rotate-180" /></summary>
+      <dl className="grid grid-cols-2 gap-2 pt-1">
+        {rows.map(([label, value, source]) => <div key={label} className="min-w-0">
+          <dt className="text-[11px] text-muted-foreground">{label}</dt>
+          <dd className="text-xs font-medium break-words">{value ?? "Not supplied"} {source && <span className="text-muted-foreground font-normal">{source}</span>}</dd>
+        </div>)}
+      </dl>
+    </details>
+    {identity.conflicts.map(c => <p key={c} className="flex gap-1.5 text-xs text-foreground"><AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" /><span><span className="font-semibold">Review — </span>{c}</span></p>)}
   </div>;
 }
 
@@ -108,32 +110,37 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
   const dvlaState: [Tone, string] = valid ? DVLA_STATE.available : sameVehicle && result?.dvlaStatus ? DVLA_STATE[result.dvlaStatus] : ["neutral", "Not verified"];
   const motExpiry = ukDisplayDate(valid?.motExpiryDate);
   const taxDue = ukDisplayDate(valid?.taxDueDate);
+  const mot = motPresentation(valid?.motStatus, valid?.motExpiryDate);
+  const stop = notices.some(n => n.severity === "stop");
+  const review = notices.some(n => n.severity === "review") || identity.conflicts.length > 0 || !online;
+  const trade = ["untaxed", "not taxed for on road use"].includes(valid?.taxStatus?.trim().toLowerCase() ?? "");
   return (
-    <div className="space-y-2 min-w-0">
-      {!online && <p className="text-xs font-medium text-warning">Offline — displayed information is from the previous check, not live verification.</p>}
+    <section className="rounded-xl border border-border bg-card p-3 space-y-3 min-w-0" aria-label="Vehicle lookup results">
       <IdentityGrid identity={identity} />
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg border border-border p-3 min-w-0 space-y-1">
-          <p className="text-xs text-muted-foreground">MOT</p>
-          <StatusPill tone={valid ? motTone(valid.motStatus, valid.motExpiryDate) : "neutral"}>{valid?.motStatus || "Unverified"}</StatusPill>
-          <p className="text-xs text-muted-foreground">{motExpiry ? "Expires " + motExpiry : "Expiry not available"}</p>
+      <div className={`rounded-lg border p-3 space-y-1 ${TONE_CLASS[mot.tone]}`} aria-label="MOT status">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide">MOT status</p>
+          {stop ? <StatusPill tone="bad">Do not dispatch</StatusPill> : review ? <StatusPill tone="warn">Review required</StatusPill> : null}
         </div>
-        <div className="rounded-lg border border-border p-3 min-w-0 space-y-1">
-          <p className="text-xs text-muted-foreground">Road tax</p>
-          <StatusPill tone={valid ? taxTone(valid.taxStatus) : "neutral"}>{valid?.taxStatus || "Unverified"}</StatusPill>
-          <p className="text-xs text-muted-foreground">{taxDue ? "Due " + taxDue : "Due date not available"}</p>
-        </div>
+        <div className="flex items-center gap-2"><span className="text-xl font-bold">{mot.label}</span><span className="text-xs">{motExpiry ? "Expires " + motExpiry : "Expiry not available"}</span></div>
       </div>
-      <ul className="space-y-1.5 rounded-lg border border-border p-3" aria-label="Independent verification">
+      {!online && <p className="text-xs font-medium text-warning">Offline — displayed information is from the previous check, not live verification.</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+        <div><p className="text-xs text-muted-foreground">Road tax</p><p className="text-sm font-semibold">{valid?.taxStatus || "Unverified"}</p></div>
+        <span className="text-xs text-muted-foreground">{taxDue ? "Due " + taxDue : "Due date not available"}</span>
+        {taxTone(valid?.taxStatus) === "warn" && <StatusPill tone="warn">Review</StatusPill>}
+      </div>
+      {trade && <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3"><Truck className="h-4 w-4 mt-0.5 shrink-0 text-primary" aria-hidden="true" /><div><p className="text-sm font-semibold text-primary">Trade plate movement</p><p className="text-xs text-muted-foreground">Use valid trade plates for the authorised journey.</p></div></div>}
+      <div aria-live="polite" className="space-y-2">
+        {notices.filter(n => !(trade && n.message.startsWith("Trade plate movement:"))).map(n => <p key={n.message} className={`text-xs leading-relaxed ${n.severity === "stop" ? "rounded-lg border border-destructive/30 bg-destructive/10 p-2 text-destructive font-semibold" : n.severity === "review" ? "rounded-lg border border-warning/30 bg-warning/10 p-2 text-foreground" : "text-muted-foreground"}`}>{noticePrefix(n.severity)}{n.message}</p>)}
+      </div>
+      {history && <MotHistoryPanel history={history} collectionMiles={collectionMiles} />}
+      <ul className="space-y-1.5 border-t border-border pt-2" aria-label="Independent verification">
         <ProviderRow name="DVLA" role="Tax & MOT status" state={dvlaState} at={valid ? timeUk(valid.checkedAt) ?? "No verified timestamp" : "No verified timestamp"} />
         <ProviderRow name="DVSA" role="Model & MOT history" state={history ? DVSA_STATE[history.status] : ["neutral", "Not checked"]} at={history?.status === "available" ? timeUk(history.checkedAt) : null} />
       </ul>
-      <div aria-live="polite" className="space-y-1">
-        {notices.map(n => <p key={n.message} className={`text-xs leading-relaxed ${n.severity === "stop" ? "text-destructive font-semibold" : "text-foreground"}`}>{noticePrefix(n.severity)}{n.message}</p>)}
-      </div>
-      {history && <MotHistoryPanel history={history} collectionMiles={collectionMiles} />}
-      <p className="text-xs text-muted-foreground">Always verify insurance, roadworthiness and authorised trade plate use independently.</p>
-    </div>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">Always verify insurance, roadworthiness and authorised trade plate use independently.</p>
+    </section>
   );
 }
 

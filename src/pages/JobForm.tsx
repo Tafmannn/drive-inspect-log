@@ -915,10 +915,7 @@ export const JobForm = () => {
             </div>
 
             {/* Registration + DVLA Lookup */}
-            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyLookupResult} onStale={clearStaleLookup}>
-              <ErrorText field="vehicle_reg" />
-            </JobVehicleLookup>
-
+            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyLookupResult} onStale={clearStaleLookup} identityErrors={Boolean(errors.vehicle_make || errors.vehicle_model || errors.vehicle_colour)} identityFields={<>
             {/* Make — fully controlled */}
             <div>
               <Label className="text-sm font-medium">Make *</Label>
@@ -1072,6 +1069,9 @@ export const JobForm = () => {
                 />
               </div>
             </div>
+            </>}>
+              <ErrorText field="vehicle_reg" />
+            </JobVehicleLookup>
             <div>
               <Label htmlFor="vehicle_type" className="text-sm font-medium">
                 Body type
