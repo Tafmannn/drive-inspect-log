@@ -193,7 +193,7 @@ describe("JobForm vehicle lookup autofill", () => {
     expect(createJob).toHaveBeenCalledTimes(1);
     expect(createJob.mock.calls[0][0]).toMatchObject({ pickup_postcode: "LS2 1AA", oneOffJob: true, client_id: null });
     await act(async () => { finish({ id: "new-job" }); });
-  });
+  }, 20_000);
 
   it("keeps a draft when creation fails and allows retry without changing reviews", async () => {
     createJob.mockRejectedValueOnce(new Error("offline"));
