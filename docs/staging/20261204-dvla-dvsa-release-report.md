@@ -1,8 +1,8 @@
 # DVLA + DVSA vehicle lookup — staging release report (4 Dec 2026)
 
-**Verdict: NO-GO — production deployment not recommended.**
+**Verdict: GO, by owner waiver.** The owner waived the live staging test for this release on 4 Dec 2026. Merging and the production deploy each still need the owner's explicit approval.
 
-The code is complete, tested against mocks and deployed to staging. The live provider checks and the authenticated end-to-end checks were **not run**. The owner chose to skip them because the staging fixture password could not be made available to the test session. A GO needs `scripts/staging/regression/vehicle-lookup-smoke.mjs` to pass, followed by the end-to-end Create Job run.
+The code is complete, tested against mocks and deployed to staging, and CI passes on PR #202. The live provider checks and the authenticated end-to-end checks were **not run**. The staging fixture password could not be made available to the test session, so the owner waived them for this release only. They remain **BLOCKED**, not passed. The first lookup of an authorised vehicle in production (step 3 of the deployment sequence) is therefore the first live check of this code. Run `scripts/staging/regression/vehicle-lookup-smoke.mjs` once the password is available.
 
 ## Scope and environment
 
@@ -35,7 +35,7 @@ The response contract is backward compatible. The existing top-level fields keep
 | Lint on touched files | No new errors. The 1 error in `JobForm.tsx` (`no-explicit-any`) was there before |
 | Deno type-check | `_shared/dvlaVes.ts`, `vehicleLookupCore.ts`, `dvsaMot.ts` pass. The entrypoint was not checked (`deno.land` blocked from the test environment) |
 | Secrets in the frontend bundle or git history | None found |
-| CI | **Not run.** Workflows trigger only on PRs to / pushes to `main` |
+| CI (PR #202, `955ca5ec`) | **Pass.** `validate`, SonarQube (quality gate passed, 93.3% coverage on new code) and `conditions` all pass. `validate` had been red on `main` because a rollback file was missing for `20261127200000_client_self_billing`; that file is added here. The live realtime probe [15] still warns, and it doesn't block |
 
 ## Requirement status
 
@@ -56,12 +56,12 @@ The response contract is backward compatible. The existing top-level fields keep
 | Permitted-use review (DVLA/DVSA terms) | BLOCKED | Documentation hosts unreachable from the test environment. The owner must confirm commercial use, caching and display terms |
 | Lookup timings | BLOCKED | The smoke script records them |
 
-## Before GO
+## Before GO (items 1–2 waived by the owner for this release; 4 done)
 
 1. Add `STAGING_FIXTURE_PASSWORD` (letters and digits only) to the `drive-inspect-log` cloud environment, start a new session, and run `node scripts/staging/regression/vehicle-lookup-smoke.mjs`. It needs to pass, with DVLA `available`, DVSA `available` and a model present.
 2. Run the end-to-end Create Job flow on staging and check the saved job's identity.
 3. Confirm the DVLA VES and DVSA MOT History terms for Axentra's use.
-4. Open a PR to `main` and get CI green.
+4. ~~Open a PR to `main` and get CI green.~~ Done: PR #202 passes CI.
 
 **Security note:** a fixture password was shown in a screenshot in the working session on 4 Dec. It must be replaced (SQL update on the `zz-*@axentra-staging.test` accounts) and never reused.
 
