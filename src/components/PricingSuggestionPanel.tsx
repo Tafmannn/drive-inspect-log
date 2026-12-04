@@ -208,39 +208,23 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
     }
   };
 
-  const confidenceTone =
-    suggestion?.confidence === "high"
-      ? "success"
-      : suggestion?.confidence === "medium"
-        ? "info"
-        : "warning";
+  const confidenceTone = suggestion?.confidence === "high" ? "success" : "warning";
+  const displayConfidenceTone = suggestion?.confidence === "medium" ? "info" : confidenceTone;
 
-  return (
-    <SectionCard>
-      <SectionHeader
-        icon={<Sparkles className="h-4 w-4" />}
-        eyebrow={props.compact ? undefined : "Pricing"}
-        title="Suggested Price"
-        adminOnly
-        right={
-          <>
-            {rateCard?.agreedPrice != null || rateCard?.ratePerMile != null ? (
-              <StatusPill tone="info">Rate card</StatusPill>
-            ) : null}
-            <StatusPill tone="advisory">Advisory</StatusPill>
-            {computing && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-          </>
-        }
-      />
+  const unavailableMessage = () => {
+    if (!props.compact) return "No suggestion available — see missing inputs below.";
+    return hasRouteMiles ? "No suggestion available." : "Route distance unavailable — complete both addresses first.";
+  };
 
-      {suggestion?.suggestedPrice != null ? (
+  const renderMetrics = () => (
+      suggestion?.suggestedPrice != null ? (
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <MetricBlock
             label="Suggested"
             tone="headline"
             value={`£${suggestion.suggestedPrice.toFixed(2)}`}
             trailing={
-              <StatusPill tone={confidenceTone}>{suggestion.confidence}</StatusPill>
+              <StatusPill tone={displayConfidenceTone}>{suggestion.confidence}</StatusPill>
             }
           />
           <MetricBlock
@@ -265,10 +249,12 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {props.compact ? (hasRouteMiles ? "No suggestion available." : "Route distance unavailable — complete both addresses first.") : "No suggestion available — see missing inputs below."}
+          {unavailableMessage()}
         </p>
-      )}
+      )
+  );
 
+  const renderDetails = () => (<>
       {suggestion && suggestion.reasons.length > 0 && (
         <ul className="text-xs text-muted-foreground space-y-0.5 list-disc list-inside">
           {suggestion.reasons.map((r, i) => (
@@ -293,6 +279,9 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
         </WarningCallout>
       )}
 
+  </>);
+
+  const renderActions = () => (
       <div className="flex flex-wrap gap-2 pt-1 items-center">
         {(!props.compact || !!props.jobId) && <Button
           type="button"
@@ -320,6 +309,31 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
           </span>
         )}
       </div>
+  );
+
+  return (
+    <SectionCard>
+      <SectionHeader
+        icon={<Sparkles className="h-4 w-4" />}
+        eyebrow={props.compact ? undefined : "Pricing"}
+        title="Suggested Price"
+        adminOnly
+        right={
+          <>
+            {rateCard?.agreedPrice != null || rateCard?.ratePerMile != null ? (
+              <StatusPill tone="info">Rate card</StatusPill>
+            ) : null}
+            <StatusPill tone="advisory">Advisory</StatusPill>
+            {computing && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+          </>
+        }
+      />
+
+      {renderMetrics()}
+
+      {renderDetails()}
+
+      {renderActions()}
 
       <AdvisoryNote>
         Advisory only — never used as the invoice total. Invoices always use the saved job price.

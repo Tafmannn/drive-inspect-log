@@ -829,72 +829,41 @@ export const JobForm = () => {
     ) : null;
 
   const has = (...fields: string[]) => fields.every(field => !!snapshot[field]?.trim());
-  const complete: Record<WorkspaceSection, boolean> = {
+  const getCompletion = (): Record<WorkspaceSection, boolean> => ({
     vehicle: has("vehicle_reg", "vehicle_colour") && !!getEffectiveMake().trim() && !!getEffectiveModel().trim() && (isEdit || (!!snapshot.job_source?.trim() && (!!selectedClientId || oneOffJob))),
     pickup: has("pickup_contact_name", "pickup_contact_phone", "pickup_address_line1", "pickup_city", "pickup_postcode"),
     delivery: has("delivery_contact_name", "delivery_contact_phone", "delivery_address_line1", "delivery_city", "delivery_postcode"),
     operations: true,
-  };
+  });
+  const complete = getCompletion();
   const sectionCount = Number(complete.vehicle) + Number(complete.pickup) + Number(complete.delivery);
   const addressSummary = (side: "pickup" | "delivery") => ({
     primary: [snapshot[side + "_address_line1"], snapshot[side + "_address_line2"], snapshot[side + "_city"], snapshot[side + "_postcode"]].filter(Boolean).join(", ") || "Add address",
     secondary: [snapshot[side + "_company"], snapshot[side + "_contact_name"], snapshot[side + "_contact_phone"]].filter(Boolean).join(" · ") || "Add contact",
   });
-  const summaries = {
-    vehicle: { primary: [snapshot.vehicle_reg, getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, oneOffJob ? "One-off job" : selectedClientId ? "Client linked" : "Client not linked", snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
+  const clientSummary = () => {
+    if (oneOffJob) return "One-off job";
+    return selectedClientId ? "Client linked" : "Client not linked";
+  };
+  const routeSummary = () => {
+    if (routeLoading) return "Calculating route…";
+    if (!routeResult?.valid) return "Route distance unavailable";
+    return [routeResult.distanceText ?? `${routeResult.distanceMiles} mi`, routeResult.durationText ?? `${routeResult.etaMinutes} min`].join(" · ");
+  };
+  const priceSummary = () => {
+    if (!canEditPricing) return null;
+    return adminPriceInput.trim() ? `Job price £${adminPriceInput}` : "Job price not set";
+  };
+  const getSummaries = () => ({
+    vehicle: { primary: [snapshot.vehicle_reg, getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, clientSummary(), snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
     pickup: addressSummary("pickup"),
     delivery: addressSummary("delivery"),
-    operations: { primary: routeLoading ? "Calculating route…" : routeResult?.valid ? [routeResult.distanceText ?? `${routeResult.distanceMiles} mi`, routeResult.durationText ?? `${routeResult.etaMinutes} min`].join(" · ") : "Route distance unavailable", secondary: [selectedDriverName || "No driver assigned", canEditPricing ? (adminPriceInput.trim() ? `Job price £${adminPriceInput}` : "Job price not set") : null].filter(Boolean).join(" · ") },
-  };
+    operations: { primary: routeSummary(), secondary: [selectedDriverName || "No driver assigned", priceSummary()].filter(Boolean).join(" · ") },
+  });
+  const summaries = getSummaries();
   const compliance = <CompactVehicleStatus result={lookupPresentation} registration={snapshot.vehicle_reg ?? ""} />;
 
-  return (
-    <div className="min-h-screen bg-background pb-32">
-      {/* Draft restore prompt */}
-      <Dialog open={showDraftPrompt} onOpenChange={setShowDraftPrompt}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Resume draft?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">You have an unsaved job form from a previous session. Would you like to restore it?</p>
-          <div className="flex gap-2 justify-end pt-2">
-            <Button type="button" variant="outline" onClick={handleDiscardDraft}>Discard</Button>
-            <Button type="button" onClick={handleRestoreDraft}>Restore Draft</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <div className="sticky top-0 z-40">
-        <AppHeader title={isEdit ? "Edit Job" : "New Job"} subtitle="Booking workspace" showBack onBack={() => navigate(backTarget)}>
-          <Button type="button" size="sm" variant={view === "overview" ? "secondary" : "outline"} onClick={() => changeView("overview")}>Overview</Button>
-        </AppHeader>
-        <WorkspaceNav view={view} onChange={changeView} complete={complete} />
-      </div>
-      <div className="p-4 space-y-4 max-w-lg lg:max-w-3xl mx-auto">
-        <form
-          ref={formRef}
-          className="space-y-4 min-w-0"
-          onChange={saveDraftFromForm}
-          onInvalidCapture={(event) => {
-            const target = event.target as HTMLInputElement;
-            const section = sectionForField(target.name || target.id);
-            if (!formRef.current?.querySelector("[data-native-invalid]")) {
-              target.setAttribute("data-native-invalid", "");
-              if (view !== section) flushSync(() => changeView(section));
-              setTimeout(() => target.removeAttribute("data-native-invalid"), 0);
-            }
-            let disclosure = target.closest("details");
-            while (disclosure) { disclosure.open = true; disclosure = disclosure.parentElement?.closest("details") ?? null; }
-          }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSubmit();
-          }}
-        >
-          {view === "overview" && <WorkspaceOverview summaries={summaries} complete={complete} onChange={changeView} vehicleStatus={compliance} />}
-          {view !== "overview" && view !== "vehicle" && lookupPresentation && <div className="rounded-xl border bg-card p-3">{compliance}<Button type="button" variant="ghost" size="sm" onClick={() => changeView("vehicle")} className="mt-1 text-primary">View vehicle checks</Button></div>}
-          <section hidden={view !== "vehicle"} className="space-y-5" aria-label="Booking and vehicle">
-          {/* CLIENT PROFILE — required for new jobs unless marked one-off */}
+  const renderClient = () => (
           <div className="space-y-3">
             <h3 className="font-semibold text-lg">Client{!isEdit && " *"}</h3>
             <p className="text-xs text-muted-foreground">
@@ -945,34 +914,9 @@ export const JobForm = () => {
             )}
             <ErrorText field="client" />
           </div>
+  );
 
-          {/* VEHICLE DETAILS */}
-          <div className="space-y-4">
-            <h3 className="font-semibold text-lg">
-              Vehicle Details
-            </h3>
-
-            {/* Source — which platform / channel the job came from */}
-            <div>
-              <Label htmlFor="job_source" className="text-sm font-medium">
-                Source{isEdit ? "" : " *"}
-              </Label>
-              <select
-                id="job_source"
-                name="job_source"
-                defaultValue={existingJob?.job_source ?? ""}
-                className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
-              >
-                <option value="">{isEdit ? "Not recorded" : "Select source"}</option>
-                {jobSourceOptions(existingJob?.job_source).map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-              <ErrorText field="job_source" />
-            </div>
-
-            {/* Registration + DVLA Lookup */}
-            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyLookupResult} onStale={clearStaleLookup} onPresentationChange={setLookupPresentation} identityErrors={Boolean(errors.vehicle_make || errors.vehicle_model || errors.vehicle_colour)} identityFields={<>
+  const renderIdentityFields = () => (<>
             {/* Make — fully controlled */}
             <div>
               <Label className="text-sm font-medium">Make *</Label>
@@ -1126,7 +1070,45 @@ export const JobForm = () => {
                 />
               </div>
             </div>
-            </>}>
+  </>);
+
+  const bodyTypeHint = () => {
+    if (!bodyTypeTouched && suggestedBody) return `Suggested from ${effectiveMakeForBody} ${effectiveModelForBody}. Change it if this vehicle is different.`;
+    if (bodyType) return "Picks the vehicle diagram used for damage recording.";
+    if (effectiveModelForBody) return "This model comes in more than one shape. Choose it, or leave unset and the driver picks at inspection.";
+    return "Fills in from the make and model, or choose it now.";
+  };
+
+  const renderVehicleSection = () => (
+          <section hidden={view !== "vehicle"} className="space-y-5" aria-label="Booking and vehicle">
+          {renderClient()}
+          {/* VEHICLE DETAILS */}
+          <div className="space-y-4">
+            <h3 className="font-semibold text-lg">
+              Vehicle Details
+            </h3>
+
+            {/* Source — which platform / channel the job came from */}
+            <div>
+              <Label htmlFor="job_source" className="text-sm font-medium">
+                Source{isEdit ? "" : " *"}
+              </Label>
+              <select
+                id="job_source"
+                name="job_source"
+                defaultValue={existingJob?.job_source ?? ""}
+                className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
+              >
+                <option value="">{isEdit ? "Not recorded" : "Select source"}</option>
+                {jobSourceOptions(existingJob?.job_source).map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+              <ErrorText field="job_source" />
+            </div>
+
+            {/* Registration + DVLA Lookup */}
+            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyLookupResult} onStale={clearStaleLookup} onPresentationChange={setLookupPresentation} identityErrors={Boolean(errors.vehicle_make || errors.vehicle_model || errors.vehicle_colour)} identityFields={renderIdentityFields()}>
               <ErrorText field="vehicle_reg" />
             </JobVehicleLookup>
             <div>
@@ -1154,13 +1136,7 @@ export const JobForm = () => {
                 )}
               </select>
               <p className="mt-1 text-xs text-muted-foreground">
-                {!bodyTypeTouched && suggestedBody
-                  ? `Suggested from ${effectiveMakeForBody} ${effectiveModelForBody}. Change it if this vehicle is different.`
-                  : bodyType
-                    ? "Picks the vehicle diagram used for damage recording."
-                    : effectiveModelForBody
-                      ? "This model comes in more than one shape. Choose it, or leave unset and the driver picks at inspection."
-                      : "Fills in from the make and model, or choose it now."}
+                {bodyTypeHint()}
               </p>
             </div>
           </div>
@@ -1184,8 +1160,9 @@ export const JobForm = () => {
 
           </OptionalFields>
           </section>
+  );
 
-          {/* PICKUP */}
+  const renderPickupSection = () => (
           <section hidden={view !== "pickup"} aria-label="Collection details" className="space-y-4 min-w-0">
             <h3 className="font-semibold text-lg">Collection</h3>
             <div className="rounded-xl border bg-card p-3 space-y-3">
@@ -1382,8 +1359,9 @@ export const JobForm = () => {
             </div>
             </OptionalFields>
           </section>
+  );
 
-          {/* DELIVERY */}
+  const renderDeliverySection = () => (
           <section hidden={view !== "delivery"} aria-label="Delivery details" className="space-y-4 min-w-0">
             <h3 className="font-semibold text-lg">Delivery</h3>
             <div className="rounded-xl border bg-card p-3 space-y-3">
@@ -1595,113 +1573,28 @@ export const JobForm = () => {
               />
             </div>
           </section>
+  );
 
-          <section hidden={view !== "operations"} aria-label="Route, price and driver" className="space-y-4 min-w-0">
-          <h3 className="font-semibold text-lg">Route, price &amp; driver</h3>
-          {(!mapsEnabled || (!routeLoading && !routeResult)) && <div className="rounded-xl border bg-card p-3 text-sm"><p className="font-semibold">Route estimate</p><p className="text-muted-foreground mt-1">Route distance unavailable. Complete collection and delivery addresses to calculate a route.</p></div>}
-          {/* Route estimate (Maps) */}
-          {mapsEnabled && (routeLoading || routeResult) && (
-            <div className="rounded-lg border border-border p-4 space-y-2">
-              <h3 className="font-semibold text-sm flex items-center gap-2">
-                <Navigation className="h-4 w-4 text-primary" /> Route Estimate
-              </h3>
-              {routeLoading ? (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Calculating route…
-                </div>
-              ) : routeResult?.valid ? (
-                <div className="flex gap-4">
-                  <Badge variant="outline" className="text-sm">
-                    <MapPin className="h-3 w-3 mr-1" /> {routeResult.distanceText ?? `${routeResult.distanceMiles} mi`}
-                  </Badge>
-                  <Badge variant="outline" className="text-sm">
-                    🕐 {routeResult.durationText ?? `${routeResult.etaMinutes} min`}
-                  </Badge>
-                </div>
-              ) : (
-                <p className="text-xs text-destructive">{routeResult?.error || "No route found"}</p>
-              )}
-            </div>
-          )}
+  const renderRouteResult = () => {
+    if (routeLoading) return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Calculating route…
+      </div>
+    );
+    if (routeResult?.valid) return (
+      <div className="flex gap-4">
+        <Badge variant="outline" className="text-sm">
+          <MapPin className="h-3 w-3 mr-1" /> {routeResult.distanceText ?? `${routeResult.distanceMiles} mi`}
+        </Badge>
+        <Badge variant="outline" className="text-sm">
+          🕐 {routeResult.durationText ?? `${routeResult.etaMinutes} min`}
+        </Badge>
+      </div>
+    );
+    return <p className="text-xs text-destructive">{routeResult?.error || "No route found"}</p>;
+  };
 
-          {/* Admin-only pricing controls */}
-          {canEditPricing && (
-            <SectionCard className="p-4 space-y-3">
-              <SectionHeader
-                icon={<PoundSterling className="h-4 w-4" />}
-                eyebrow="Pricing"
-                title="Job price"
-                adminOnly
-                right={<StatusPill tone={adminPriceInput.trim() ? "success" : "neutral"}>{adminPriceInput.trim() ? "Manual" : "Not set"}</StatusPill>}
-              />
-              <AdvisoryNote>
-                Invoices use the saved final job price.
-              </AdvisoryNote>
-              <div className="space-y-3">
-                <div>
-                  <Label htmlFor="job-total-price" className="text-xs">Job price £ (final)</Label>
-                  <Input
-                    id="job-total-price"
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    inputMode="decimal"
-                    value={adminPriceInput}
-                    onChange={(e) => setAdminPriceInput(e.target.value)}
-                    placeholder="e.g. 250.00"
-                  />
-                </div>
-                <OptionalFields label="Rate overrides (optional)" populated={!!(ratePerMileInput || minimumChargeInput)}>
-                  <p className="text-xs text-muted-foreground">Leave blank to use the client rate card or organisation defaults.</p>
-                <div>
-                  <Label htmlFor="job-rate-per-mile" className="text-xs">Rate £/mile (override)</Label>
-                  <Input
-                    id="job-rate-per-mile"
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    inputMode="decimal"
-                    value={ratePerMileInput}
-                    onChange={(e) => setRatePerMileInput(e.target.value)}
-                    placeholder="defaults to client/org"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="job-min-charge" className="text-xs">Min charge £ (override)</Label>
-                  <Input
-                    id="job-min-charge"
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    inputMode="decimal"
-                    value={minimumChargeInput}
-                    onChange={(e) => setMinimumChargeInput(e.target.value)}
-                    placeholder="defaults to client/org"
-                  />
-                </div>
-                </OptionalFields>
-              </div>
-            </SectionCard>
-          )}
-
-          {/* Pricing Suggestion (admin advisory only) */}
-          <PricingSuggestionPanel
-            compact
-            jobId={isEdit ? jobId ?? null : null}
-            orgId={(existingJob as { org_id?: string } | undefined)?.org_id ?? null}
-            clientId={selectedClientId ?? (existingJob as { client_id?: string | null } | undefined)?.client_id ?? null}
-            currentTotalPrice={parseNumOrNull(adminPriceInput) ?? (existingJob as { total_price?: number | null } | undefined)?.total_price ?? null}
-            inputs={{
-              routeMiles: routeResult?.valid ? routeResult.distanceMiles : null,
-              urgency: "standard",
-              ratePerMileOverride: parseNumOrNull(ratePerMileInput),
-              minimumChargeOverride: parseNumOrNull(minimumChargeInput),
-              cazRisk,
-            }}
-            onAccepted={(p) => setAdminPriceInput(String(p))}
-          />
-
-          {/* DRIVER ASSIGNMENT */}
+  const renderDriver = () => (
           <div className="space-y-4">
             <h3 className="font-semibold text-lg">Driver Assignment</h3>
             <div>
@@ -1790,8 +1683,152 @@ export const JobForm = () => {
               </Popover>
             </div>
           </div>
+  );
 
+  const renderOperationsSection = () => (
+          <section hidden={view !== "operations"} aria-label="Route, price and driver" className="space-y-4 min-w-0">
+          <h3 className="font-semibold text-lg">Route, price &amp; driver</h3>
+          {(!mapsEnabled || (!routeLoading && !routeResult)) && <div className="rounded-xl border bg-card p-3 text-sm"><p className="font-semibold">Route estimate</p><p className="text-muted-foreground mt-1">Route distance unavailable. Complete collection and delivery addresses to calculate a route.</p></div>}
+          {/* Route estimate (Maps) */}
+          {mapsEnabled && (routeLoading || routeResult) && (
+            <div className="rounded-lg border border-border p-4 space-y-2">
+              <h3 className="font-semibold text-sm flex items-center gap-2">
+                <Navigation className="h-4 w-4 text-primary" /> Route Estimate
+              </h3>
+              {renderRouteResult()}
+            </div>
+          )}
+
+          {/* Admin-only pricing controls */}
+          {canEditPricing && (
+            <SectionCard className="p-4 space-y-3">
+              <SectionHeader
+                icon={<PoundSterling className="h-4 w-4" />}
+                eyebrow="Pricing"
+                title="Job price"
+                adminOnly
+                right={<StatusPill tone={adminPriceInput.trim() ? "success" : "neutral"}>{adminPriceInput.trim() ? "Manual" : "Not set"}</StatusPill>}
+              />
+              <AdvisoryNote>
+                Invoices use the saved final job price.
+              </AdvisoryNote>
+              <div className="space-y-3">
+                <div>
+                  <Label htmlFor="job-total-price" className="text-xs">Job price £ (final)</Label>
+                  <Input
+                    id="job-total-price"
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    inputMode="decimal"
+                    value={adminPriceInput}
+                    onChange={(e) => setAdminPriceInput(e.target.value)}
+                    placeholder="e.g. 250.00"
+                  />
+                </div>
+                <OptionalFields label="Rate overrides (optional)" populated={!!(ratePerMileInput || minimumChargeInput)}>
+                  <p className="text-xs text-muted-foreground">Leave blank to use the client rate card or organisation defaults.</p>
+                <div>
+                  <Label htmlFor="job-rate-per-mile" className="text-xs">Rate £/mile (override)</Label>
+                  <Input
+                    id="job-rate-per-mile"
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    inputMode="decimal"
+                    value={ratePerMileInput}
+                    onChange={(e) => setRatePerMileInput(e.target.value)}
+                    placeholder="defaults to client/org"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="job-min-charge" className="text-xs">Min charge £ (override)</Label>
+                  <Input
+                    id="job-min-charge"
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    inputMode="decimal"
+                    value={minimumChargeInput}
+                    onChange={(e) => setMinimumChargeInput(e.target.value)}
+                    placeholder="defaults to client/org"
+                  />
+                </div>
+                </OptionalFields>
+              </div>
+            </SectionCard>
+          )}
+
+          {/* Pricing Suggestion (admin advisory only) */}
+          <PricingSuggestionPanel
+            compact
+            jobId={isEdit ? jobId ?? null : null}
+            orgId={(existingJob as { org_id?: string } | undefined)?.org_id ?? null}
+            clientId={selectedClientId ?? (existingJob as { client_id?: string | null } | undefined)?.client_id ?? null}
+            currentTotalPrice={parseNumOrNull(adminPriceInput) ?? (existingJob as { total_price?: number | null } | undefined)?.total_price ?? null}
+            inputs={{
+              routeMiles: routeResult?.valid ? routeResult.distanceMiles : null,
+              urgency: "standard",
+              ratePerMileOverride: parseNumOrNull(ratePerMileInput),
+              minimumChargeOverride: parseNumOrNull(minimumChargeInput),
+              cazRisk,
+            }}
+            onAccepted={(p) => setAdminPriceInput(String(p))}
+          />
+
+          {renderDriver()}
           </section>
+  );
+
+  const renderWorkspace = () => (
+    <div className="min-h-screen bg-background pb-32">
+      {/* Draft restore prompt */}
+      <Dialog open={showDraftPrompt} onOpenChange={setShowDraftPrompt}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Resume draft?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">You have an unsaved job form from a previous session. Would you like to restore it?</p>
+          <div className="flex gap-2 justify-end pt-2">
+            <Button type="button" variant="outline" onClick={handleDiscardDraft}>Discard</Button>
+            <Button type="button" onClick={handleRestoreDraft}>Restore Draft</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <div className="sticky top-0 z-40">
+        <AppHeader title={isEdit ? "Edit Job" : "New Job"} subtitle="Booking workspace" showBack onBack={() => navigate(backTarget)}>
+          <Button type="button" size="sm" variant={view === "overview" ? "secondary" : "outline"} onClick={() => changeView("overview")}>Overview</Button>
+        </AppHeader>
+        <WorkspaceNav view={view} onChange={changeView} complete={complete} />
+      </div>
+      <div className="p-4 space-y-4 max-w-lg lg:max-w-3xl mx-auto">
+        <form
+          ref={formRef}
+          className="space-y-4 min-w-0"
+          onChange={saveDraftFromForm}
+          onInvalidCapture={(event) => {
+            const target = event.target as HTMLInputElement;
+            const section = sectionForField(target.name || target.id);
+            if (!formRef.current?.querySelector("[data-native-invalid]")) {
+              target.dataset.nativeInvalid = "";
+              if (view !== section) flushSync(() => changeView(section));
+              setTimeout(() => { delete target.dataset.nativeInvalid; }, 0);
+            }
+            let disclosure = target.closest("details");
+            while (disclosure) { disclosure.open = true; disclosure = disclosure.parentElement?.closest("details") ?? null; }
+          }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSubmit();
+          }}
+        >
+          {view === "overview" && <WorkspaceOverview summaries={summaries} complete={complete} onChange={changeView} vehicleStatus={compliance} />}
+          {view !== "overview" && view !== "vehicle" && lookupPresentation && <div className="rounded-xl border bg-card p-3">{compliance}<Button type="button" variant="ghost" size="sm" onClick={() => changeView("vehicle")} className="mt-1 text-primary">View vehicle checks</Button></div>}
+          {renderVehicleSection()}
+          {renderPickupSection()}
+          {renderDeliverySection()}
+          {renderOperationsSection()}
           {view !== "overview" && <Button type="button" variant="outline" className="w-full" onClick={() => changeView("overview")}>Back to overview</Button>}
           <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto max-w-3xl px-4 pt-2 space-y-1.5">
@@ -1832,4 +1869,6 @@ export const JobForm = () => {
       </div>
     </div>
   );
+
+  return renderWorkspace();
 };
