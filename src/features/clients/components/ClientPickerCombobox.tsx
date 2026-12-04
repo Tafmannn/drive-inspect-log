@@ -15,12 +15,15 @@ interface Props {
   onSelect: (clientId: string | null, clientName?: string) => void;
   className?: string;
   disabled?: boolean;
+  /** Undefined: existing unrestricted use. Null: organisation still loading. */
+  orgId?: string | null;
 }
 
-export function ClientPickerCombobox({ value, onSelect, className, disabled }: Props) {
+export function ClientPickerCombobox({ value, onSelect, className, disabled, orgId }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const { data: clients } = useClients({ search: "" });
+  const { data: allClients } = useClients({ search: "" });
+  const clients = useMemo(() => orgId === undefined ? allClients : allClients?.filter(c => c.org_id === orgId), [allClients, orgId]);
 
   const filtered = useMemo(() => {
     if (!clients) return [];

@@ -5,8 +5,9 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { resolveBackTarget } from "@/lib/navigationUtils";
 import { AppHeader } from "@/components/AppHeader";
 import { FormSkeleton } from "@/components/skeletons";
-import { flushSync } from "react-dom";
-import { WorkspaceNav, WorkspaceOverview, OptionalFields, sectionForField, type WorkspaceView, type WorkspaceSection } from "@/features/jobs/components/JobFormWorkspace";
+import { JobCreatedWithFollowupError } from "@/lib/jobCreationError";
+import { validateBooking, errorsForSection } from "@/features/jobs/bookingValidation";
+import { WorkspaceNav, WorkspaceOverview, OptionalFields, WORKSPACE_SECTIONS, sectionForField, type WorkspaceView, type WorkspaceSection } from "@/features/jobs/components/JobFormWorkspace";
 import { CompactVehicleStatus } from "@/features/jobs/components/VehicleComplianceCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 // Native select used instead of Radix Select to avoid BubbleSelect DOM crash
 import { useCreateJob, useUpdateJob, useJob } from "@/hooks/useJobs";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X } from "lucide-react";
+import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X, ArrowRight, ArrowLeft } from "lucide-react";
 import { CAR_MAKES, getModelsForMake } from "@/lib/carData";
 import { catalogueMake, catalogueModel, planAutofill, resolveVehicleIdentity, type AutofillField } from "@/lib/vehicleIdentity";
 import { isValidUkPostcode, calculateRoute, type RouteResult } from "@/lib/mapsApi";
@@ -36,6 +37,7 @@ import { AddressSearchInput } from "@/components/AddressSearchInput";
 import { getPlaceDetails, type BusinessResult } from "@/lib/businessSearchApi";
 import { logClientEvent } from "@/lib/logger";
 import { supabase } from "@/integrations/supabase/client";
+import { getOrgId } from "@/lib/orgHelper";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ClientPickerCombobox } from "@/features/clients/components/ClientPickerCombobox";
 import { ClientFormModal } from "@/features/clients/components/ClientFormModal";
@@ -65,12 +67,15 @@ export const JobForm = () => {
   const isEdit = !!jobId;
   const backTarget = resolveBackTarget(searchParams, isEdit ? `/jobs/${jobId}` : "/jobs");
 
-  const { data: existingJob, isLoading: jobLoading } = useJob(jobId ?? "");
+  const { data: existingJob, isLoading: jobLoading, refetch: retryJob } = useJob(jobId ?? "");
   const createMutation = useCreateJob();
   const updateMutation = useUpdateJob();
 
   const formRef = useRef<HTMLFormElement | null>(null);
   const [view, setView] = useState<WorkspaceView>("vehicle");
+  const [reviewed, setReviewed] = useState<Partial<Record<WorkspaceSection, string>>>({});
+  const savingRef = useRef(false);
+  const [savingBooking, setSavingBooking] = useState(false);
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const snapshotKey = useRef("");
   const [lookupPresentation, setLookupPresentation] = useState<VehicleLookupResult | null>(null);
@@ -89,6 +94,7 @@ export const JobForm = () => {
   // Programmatic hydration and controlled picker changes are not always DOM change events.
   useLayoutEffect(() => { refreshSummary(); });
   const changeView = (next: WorkspaceView) => {
+    if (savingRef.current) return;
     setView(next);
     if (typeof window !== "undefined" && window.scrollY > 0) window.scrollTo(0, 0);
   };
@@ -130,7 +136,7 @@ export const JobForm = () => {
   const [newClientOpen, setNewClientOpen] = useState(false);
 
   // Admin-only pricing state (manual override + per-job rate overrides)
-  const { isAdmin, isSuperAdmin } = useAuth();
+  const { isAdmin, isSuperAdmin, user } = useAuth();
   const canEditPricing = isAdmin || isSuperAdmin;
   const [adminPriceInput, setAdminPriceInput] = useState<string>("");
   const [ratePerMileInput, setRatePerMileInput] = useState<string>("");
@@ -143,19 +149,27 @@ export const JobForm = () => {
     return Number.isFinite(n) && n >= 0 ? n : null;
   };
 
-  // Fetch active drivers for picker
+  // A super admin can read several organisations; only show drivers/clients of this booking.
+  const { data: bookingOrgId, isError: organisationError } = useQuery({
+    queryKey: ["job-form-organisation", user?.id, jobId ?? "new", (existingJob as { org_id?: string } | undefined)?.org_id],
+    queryFn: async () => (existingJob as { org_id?: string } | undefined)?.org_id ?? await getOrgId(),
+    enabled: !isEdit || !!existingJob,
+    staleTime: 60_000,
+  });
   const { data: activeDrivers } = useQuery({
-    queryKey: ["job-form-drivers"],
+    queryKey: ["job-form-drivers", bookingOrgId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("driver_profiles")
         .select("id, full_name, display_name, phone, is_active, trade_plate_number")
+        .eq("org_id", bookingOrgId!)
         .eq("is_active", true)
         .order("full_name", { ascending: true })
         .limit(100);
       if (error) throw error;
       return data ?? [];
     },
+    enabled: !!bookingOrgId,
     staleTime: 60_000,
   });
 
@@ -174,6 +188,7 @@ export const JobForm = () => {
 
   // Autosave draft state
   const [showDraftPrompt, setShowDraftPrompt] = useState(false);
+  const draftTouched = useRef(false);
   const dk = isEdit ? "" : draftKey("newJob", "create");
 
   // Route calculation state
@@ -184,7 +199,10 @@ export const JobForm = () => {
   const [cazRisk, setCazRisk] = useState<{ zoneCount: number; estimatedCost: number } | null>(null);
   const [mapsEnabled, setMapsEnabled] = useState(false);
   const routeDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const routeGeneration = useRef(0);
+  const routePair = useRef("");
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (autosaveTimer.current) clearTimeout(autosaveTimer.current); }, []);
 
   // Postcode lookup state
   const [pickupSuggestions, setPickupSuggestions] = useState<AddressSuggestion[]>([]);
@@ -193,6 +211,7 @@ export const JobForm = () => {
   const [deliveryLookupLoading, setDeliveryLookupLoading] = useState(false);
   const [pickupLookupError, setPickupLookupError] = useState("");
   const [deliveryLookupError, setDeliveryLookupError] = useState("");
+  const addressRevision = useRef({ pickup: 0, delivery: 0 });
 
   // Track if edit data has been hydrated
   const editHydrated = useRef(false);
@@ -201,26 +220,15 @@ export const JobForm = () => {
     isFeatureEnabled("MAPS_ENABLED").then(setMapsEnabled);
   }, []);
 
-  // Helper: check if draft has all required page-1 fields
-  const isDraftComplete = (d: Record<string, string>): boolean => {
-    const requiredFields = [
-      "vehicle_reg", "pickup_contact_name", "pickup_contact_phone",
-      "pickup_address_line1", "pickup_city", "pickup_postcode",
-      "delivery_contact_name", "delivery_contact_phone",
-      "delivery_address_line1", "delivery_city", "delivery_postcode",
-    ];
-    const hasMake = !!(d.vehicle_make || d.vehicleMake);
-    const hasModel = !!(d.vehicle_model || d.vehicleModel);
-    const hasColour = !!d.vehicle_colour;
-    return hasMake && hasModel && hasColour &&
-      requiredFields.every((f) => !!d[f]?.trim());
-  };
+  // Restore partial drafts too: a booking is often interrupted between sections.
+  const hasDraftContent = (d: Record<string, unknown>) =>
+    ["vehicle_reg", "vehicleMake", "vehicleModel", "job_source", "pickup_contact_name", "pickup_postcode", "delivery_contact_name", "delivery_postcode", "selectedClientId", "oneOffJob"].some(key => !!d[key]);
 
   // ─── AUTOSAVE: check for draft on mount (new job only) ───
   useEffect(() => {
     if (!dk || isEdit) return;
     const draft = loadDraft<Record<string, string> & JobFormDraft>(dk);
-    if (draft?.data && isDraftComplete(draft.data)) {
+    if (draft?.data && hasDraftContent(draft.data)) {
       setShowDraftPrompt(true);
     }
   }, [dk, isEdit]);
@@ -228,7 +236,8 @@ export const JobForm = () => {
   // ─── AUTOSAVE: save draft on form input (new job only) ───
   const saveDraftFromForm = useCallback(() => {
     refreshSummary();
-    if (!dk || isEdit || !formRef.current) return;
+    if (!dk || isEdit || !formRef.current || savingRef.current) return;
+    draftTouched.current = true;
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
     autosaveTimer.current = setTimeout(() => {
       if (!formRef.current) return;
@@ -248,9 +257,10 @@ export const JobForm = () => {
         customModel,
         customMakeValue,
         customModelValue,
+        selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput,
       });
     }, 800);
-  }, [dk, isEdit, vehicleMake, vehicleModel, customMake, customModel, customMakeValue, customModelValue, refreshSummary]);
+  }, [dk, isEdit, vehicleMake, vehicleModel, customMake, customModel, customMakeValue, customModelValue, refreshSummary, selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput]);
 
   // A vehicle lookup runs from an older render's closure and changes make/model
   // state; save through the latest callback once React has rendered that state,
@@ -259,11 +269,28 @@ export const JobForm = () => {
   latestSaveDraft.current = saveDraftFromForm;
   const saveDraftAfterRender = () => setTimeout(() => latestSaveDraft.current(), 0);
 
+  useEffect(() => {
+    if (!isEdit && !showDraftPrompt && (draftTouched.current || selectedClientId || oneOffJob || selectedDriverId || adminPriceInput || ratePerMileInput || minimumChargeInput)) {
+      latestSaveDraft.current();
+    }
+  }, [isEdit, showDraftPrompt, selectedClientId, oneOffJob, selectedDriverId, adminPriceInput, ratePerMileInput, minimumChargeInput]);
+
+  const restoreBookingSelections = (d: JobFormDraft) => {
+    const read = (key: string) => typeof d[key] === "string" ? d[key] as string : "";
+    setSelectedClientId(read("selectedClientId") || null);
+    setOneOffJob(d.oneOffJob === true);
+    setSelectedDriverId(read("selectedDriverId") || null);
+    setSelectedDriverName(read("selectedDriverName") || null);
+    setAdminPriceInput(read("adminPriceInput"));
+    setRatePerMileInput(read("ratePerMileInput"));
+    setMinimumChargeInput(read("minimumChargeInput"));
+  };
   const handleRestoreDraft = () => {
     if (!dk) return;
-    const draft = loadDraft<Record<string, string> & JobFormDraft & { customMakeValue?: string; customModelValue?: string }>(dk);
+    const draft = loadDraft<JobFormDraft & { customMakeValue?: string; customModelValue?: string }>(dk);
     if (draft?.data && formRef.current) {
       const d = draft.data;
+      restoreBookingSelections(d);
       // Restore controlled state
       const restoredMake = d.vehicleMake || "";
       const restoredModel = d.vehicleModel || "";
@@ -272,7 +299,7 @@ export const JobForm = () => {
 
       setCustomMake(isCustomMake);
       setCustomModel(isCustomModel);
-      if (d.vehicle_type) {
+      if (typeof d.vehicle_type === "string" && d.vehicle_type) {
         setBodyType(d.vehicle_type);
         markBodyTypeTouched(true);
       }
@@ -297,11 +324,11 @@ export const JobForm = () => {
         const fields = formRef.current.elements;
         const skipKeys = ["vehicleMake", "vehicleModel", "customMake", "customModel", "customMakeValue", "customModelValue", "vehicle_make", "vehicle_model", "vehicle_type"];
         for (const [key, val] of Object.entries(d)) {
-          if (skipKeys.includes(key)) continue;
+          if (skipKeys.includes(key) || typeof val !== "string") continue;
           const el = fields.namedItem(key);
-          if (el && "value" in el && !(el instanceof RadioNodeList)) (el as HTMLInputElement).value = val as string;
+          if (el && "value" in el && !(el instanceof RadioNodeList)) (el as HTMLInputElement).value = val;
         }
-        refreshSummary();
+        latestSaveDraft.current();
       });
       toast({ title: "Draft restored." });
     }
@@ -309,6 +336,8 @@ export const JobForm = () => {
   };
 
   const handleDiscardDraft = () => {
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    draftTouched.current = false;
     if (dk) clearDraft(dk);
     setShowDraftPrompt(false);
   };
@@ -328,8 +357,12 @@ export const JobForm = () => {
         : null,
     );
 
-    if (!mapsEnabled) return;
+    const generation = ++routeGeneration.current;
+    routePair.current = "";
     if (routeDebounce.current) clearTimeout(routeDebounce.current);
+    setRouteResult(null);
+    setRouteLoading(false);
+    if (!mapsEnabled) return;
     if (!isValidUkPostcode(pickupPC) || !isValidUkPostcode(deliveryPC)) {
       setRouteResult(null);
       return;
@@ -338,14 +371,34 @@ export const JobForm = () => {
     routeDebounce.current = setTimeout(async () => {
       try {
         const result = await calculateRoute(pickupPC, deliveryPC);
-        setRouteResult(result);
+        if (generation === routeGeneration.current) {
+          routePair.current = JSON.stringify([pickupPC.trim(), deliveryPC.trim()]);
+          setRouteResult(result);
+        }
       } catch {
-        setRouteResult(null);
+        if (generation === routeGeneration.current) setRouteResult(null);
       } finally {
-        setRouteLoading(false);
+        if (generation === routeGeneration.current) setRouteLoading(false);
       }
     }, 750);
   }, [mapsEnabled]);
+
+  useEffect(() => {
+    triggerRouteCalc(snapshot.pickup_postcode ?? "", snapshot.delivery_postcode ?? "");
+    return () => {
+      ++routeGeneration.current;
+      if (routeDebounce.current) clearTimeout(routeDebounce.current);
+    };
+  }, [snapshot.pickup_postcode, snapshot.delivery_postcode, triggerRouteCalc]);
+
+  const resetAddressLookup = useCallback((side: "pickup" | "delivery") => {
+    ++addressRevision.current[side];
+    if (side === "pickup") {
+      setPickupSuggestions([]); setPickupLookupError(""); setPickupLookupLoading(false);
+    } else {
+      setDeliverySuggestions([]); setDeliveryLookupError(""); setDeliveryLookupLoading(false);
+    }
+  }, []);
 
   // Postcode lookup handler
   const handleFindAddress = useCallback(async (side: "pickup" | "delivery") => {
@@ -359,18 +412,20 @@ export const JobForm = () => {
     const setLoading = side === "pickup" ? setPickupLookupLoading : setDeliveryLookupLoading;
     const setSuggestions = side === "pickup" ? setPickupSuggestions : setDeliverySuggestions;
     const setError = side === "pickup" ? setPickupLookupError : setDeliveryLookupError;
+    const revision = ++addressRevision.current[side];
     setLoading(true);
     setError("");
     setSuggestions([]);
     try {
       const outcome = await lookupPostcodeDetailed(pc);
+      if (revision !== addressRevision.current[side]) return;
       if (outcome.results.length > 0) setSuggestions(outcome.results);
       // Says what happened: no match, lookup limited, or lookup unreachable.
       setError(postcodeLookupMessage(outcome));
     } catch {
-      setError("Couldn't fetch addresses. Please enter the address manually.");
+      if (revision === addressRevision.current[side]) setError("Couldn't fetch addresses. Please enter the address manually.");
     } finally {
-      setLoading(false);
+      if (revision === addressRevision.current[side]) setLoading(false);
     }
   }, []);
 
@@ -419,13 +474,8 @@ export const JobForm = () => {
     if (side === "pickup") setPickupSuggestions([]);
     else setDeliverySuggestions([]);
 
-    const fd = new FormData(formRef.current);
-    const pickupPC = side === "pickup" ? suggestion.postcode : (fd.get("pickup_postcode") as string || "");
-    const deliveryPC = side === "delivery" ? suggestion.postcode : (fd.get("delivery_postcode") as string || "");
-    if (pickupPC && deliveryPC) triggerRouteCalc(pickupPC, deliveryPC);
-
     saveDraftFromForm();
-  }, [triggerRouteCalc, saveDraftFromForm, focusLine1AtStart]);
+  }, [saveDraftFromForm, focusLine1AtStart]);
 
   // Business search selection handler
   const handleBusinessSelect = useCallback(async (side: "pickup" | "delivery", result: BusinessResult, opts?: { focusNumber?: boolean }) => {
@@ -456,15 +506,13 @@ export const JobForm = () => {
         if (phoneEl && !phoneEl.value.trim()) setVal(`${side}_contact_phone`, result.phone);
       }
 
-      if (fallbackPostcode) {
-        const fd = new FormData(formRef.current!);
-        const pickupPC = side === "pickup" ? fallbackPostcode : (fd.get("pickup_postcode") as string || "");
-        const deliveryPC = side === "delivery" ? fallbackPostcode : (fd.get("delivery_postcode") as string || "");
-        if (pickupPC && deliveryPC) triggerRouteCalc(pickupPC, deliveryPC);
-      }
+
     };
 
+    resetAddressLookup(side);
+    const revision = addressRevision.current[side];
     const details = await getPlaceDetails(result.placeId);
+    if (revision !== addressRevision.current[side] || !formRef.current) return;
     if (!details) {
       applyAddressFallback();
       saveDraftFromForm();
@@ -493,15 +541,8 @@ export const JobForm = () => {
       }
     }
 
-    if (addr.postcode) {
-      const fd = new FormData(formRef.current);
-      const pickupPC = side === "pickup" ? addr.postcode : (fd.get("pickup_postcode") as string || "");
-      const deliveryPC = side === "delivery" ? addr.postcode : (fd.get("delivery_postcode") as string || "");
-      if (pickupPC && deliveryPC) triggerRouteCalc(pickupPC, deliveryPC);
-    }
-
     saveDraftFromForm();
-  }, [triggerRouteCalc, saveDraftFromForm, focusLine1AtStart]);
+  }, [saveDraftFromForm, focusLine1AtStart, resetAddressLookup]);
 
   // Sync make/model + driver when editing once job is loaded
   useEffect(() => {
@@ -566,60 +607,72 @@ export const JobForm = () => {
   // Validation based on FormData (uncontrolled)
   // ─────────────────────────────────────────────
 
-  const validate = (data: FormData): boolean => {
-    const e: ErrorMap = {};
-    const required: [string, string][] = [
-      ["vehicle_reg", "Registration is required"],
-      ["vehicle_make", "Make is required"],
-      ["vehicle_model", "Model is required"],
-      ["vehicle_colour", "Colour is required"],
-      ["pickup_contact_name", "Pickup contact name is required"],
-      ["pickup_contact_phone", "Pickup phone is required"],
-      ["pickup_address_line1", "Pickup address is required"],
-      ["pickup_city", "Pickup city is required"],
-      ["pickup_postcode", "Pickup postcode is required"],
-      ["delivery_contact_name", "Delivery contact name is required"],
-      ["delivery_contact_phone", "Delivery phone is required"],
-      ["delivery_address_line1", "Delivery address is required"],
-      ["delivery_city", "Delivery city is required"],
-      ["delivery_postcode", "Delivery postcode is required"],
-    ];
-
-    for (const [field, msg] of required) {
-      const val = (data.get(field) as string | null)?.trim() ?? "";
-      if (!val) e[field] = msg;
+  const bookingValues = (values: Record<string, unknown>) => ({
+    ...values,
+    vehicle_make: getEffectiveMake(),
+    vehicle_model: getEffectiveModel(),
+    "job-total-price": adminPriceInput,
+    "job-rate-per-mile": ratePerMileInput,
+    "job-min-charge": minimumChargeInput,
+  });
+  const validationOptions = { isEdit, clientSelected: !!selectedClientId, oneOff: oneOffJob };
+  const getBookingErrors = (values: Record<string, unknown>) => {
+    const result = validateBooking(bookingValues(values), validationOptions);
+    for (const control of Array.from(formRef.current?.elements ?? [])) {
+      if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)) continue;
+      if (control.willValidate && !control.validity.valid && (control.name || control.id)) {
+        const key = control.name || control.id;
+        result[key] ??= control.validationMessage || "Check this value.";
+      }
     }
-
-    // New jobs must say where they came from (weekly numbers by channel).
-    if (!isEdit && !((data.get("job_source") as string | null)?.trim())) {
-      e.job_source = "Choose where this job came from.";
+    return result;
+  };
+  const showErrors = (section: WorkspaceSection, fieldErrors: ErrorMap) => {
+    setErrors(fieldErrors);
+    changeView(section);
+    const first = Object.keys(fieldErrors)[0];
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const control = formRef.current?.elements.namedItem(first);
+      if (!(control instanceof HTMLElement)) return;
+      let disclosure = control.closest("details");
+      while (disclosure) { disclosure.open = true; disclosure = disclosure.parentElement?.closest("details") ?? null; }
+      control.focus({ preventScroll: true });
+      control.scrollIntoView?.({ block: "center", behavior: "auto" });
+    });
+  };
+  const liveValues = () => Object.fromEntries(new FormData(formRef.current!));
+  const routeFingerprint = () => {
+    if (routeLoading) return "pending";
+    return routeResult?.valid ? [routeResult.distanceMiles, routeResult.etaMinutes] : null;
+  };
+  const sectionSignature = (section: WorkspaceSection, values: Record<string, unknown>) => {
+    const entries: [string, unknown][] = Object.entries(bookingValues(values)).filter(([key]) => sectionForField(key) === section);
+    if (section === "vehicle") entries.push(["client", selectedClientId], ["oneOff", oneOffJob]);
+    if (section === "operations") entries.push(["driver", selectedDriverId], ["pickup", values.pickup_postcode], ["delivery", values.delivery_postcode], ["client", selectedClientId], ["route", routeFingerprint()]);
+    return JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b)));
+  };
+  const firstUnreviewed = (values: Record<string, unknown>, fieldErrors: ErrorMap) =>
+    WORKSPACE_SECTIONS.find(({ id }) => Object.keys(errorsForSection(fieldErrors, id)).length || reviewed[id] !== sectionSignature(id, values))?.id;
+  const advance = () => {
+    if (!formRef.current || savingRef.current) return;
+    const values = liveValues();
+    const fieldErrors = getBookingErrors(values);
+    if (view === "overview") {
+      const next = firstUnreviewed(values, fieldErrors);
+      if (next) showErrors(next, errorsForSection(fieldErrors, next));
+      return;
     }
-
-    // Only for new jobs: older jobs without a client can still be edited.
-    if (!isEdit && !selectedClientId && !oneOffJob) {
-      e.client = "Choose the client for this job, or tick “One-off job”.";
+    if (view === "operations" && routeLoading) return;
+    const currentErrors = errorsForSection(fieldErrors, view);
+    if (Object.keys(currentErrors).length) {
+      showErrors(view, currentErrors);
+      return;
     }
-
-    setErrors(e);
-
-    if (Object.keys(e).length > 0) {
-      const first = Object.keys(e)[0];
-      changeView(sectionForField(first));
-      requestAnimationFrame(() => {
-        const control = formRef.current?.elements.namedItem(first);
-        if (!(control instanceof HTMLElement)) return;
-        const disclosure = control.closest("details");
-        if (disclosure) disclosure.open = true;
-        control.focus({ preventScroll: true });
-        control.scrollIntoView?.({ block: "center", behavior: "auto" });
-      });
-      toast({
-        title: `Please complete ${Object.keys(e).length} required field(s).`,
-        variant: "destructive",
-      });
-      return false;
-    }
-    return true;
+    setErrors({});
+    setReviewed(prev => ({ ...prev, [view]: sectionSignature(view, values) }));
+    const index = WORKSPACE_SECTIONS.findIndex(({ id }) => id === view);
+    changeView(WORKSPACE_SECTIONS[index + 1]?.id ?? "overview");
   };
 
   const getStr = (data: FormData, key: string): string => {
@@ -627,17 +680,19 @@ export const JobForm = () => {
     return (typeof v === "string" ? v : "").trim();
   };
 
-  const handleSubmit = async () => {
-    if (!formRef.current) return;
-    const data = new FormData(formRef.current);
-
-    // Always set make/model from our controlled state
-    data.set("vehicle_make", getEffectiveMake());
-    data.set("vehicle_model", getEffectiveModel());
-
-    if (!validate(data)) return;
-
-    const payload = {
+  const routePayload = (data: FormData) => {
+    const pickup = getStr(data, "pickup_postcode");
+    const delivery = getStr(data, "delivery_postcode");
+    if (routeResult?.valid && routePair.current === JSON.stringify([pickup, delivery])) {
+      return { route_distance_miles: routeResult.distanceMiles, route_eta_minutes: routeResult.etaMinutes, maps_validated: true };
+    }
+    if (isEdit && existingJob && (pickup !== existingJob.pickup_postcode || delivery !== existingJob.delivery_postcode)) {
+      return { route_distance_miles: null, route_eta_minutes: null, maps_validated: false };
+    }
+    return {};
+  };
+  const buildPayload = (data: FormData) => {
+    return {
       external_job_number: getStr(data, "external_job_number") || null,
       job_source: resolveJobSourceForSave(getStr(data, "job_source"), existingJob?.job_source),
       vehicle_reg: getStr(data, "vehicle_reg"),
@@ -676,16 +731,35 @@ export const JobForm = () => {
       // Driver assignment — canonical FK + display name
       driver_id: selectedDriverId ?? null,
       driver_name: selectedDriverName ?? null,
-      ...(routeResult?.valid ? {
-        route_distance_miles: routeResult.distanceMiles,
-        route_eta_minutes: routeResult.etaMinutes,
-        maps_validated: true,
-      } : {}),
+      ...routePayload(data),
       ...(canEditPricing ? {
         total_price: parseNumOrNull(adminPriceInput),
         rate_per_mile: parseNumOrNull(ratePerMileInput),
       } : {}),
     };
+
+  };
+
+  const clearSavedDraft = () => {
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    if (dk) clearDraft(dk);
+  };
+
+  const handleSubmit = async () => {
+    if (!formRef.current || savingRef.current) return;
+    if (view !== "overview") { advance(); return; }
+    const data = new FormData(formRef.current);
+
+    // Always set make/model from our controlled state
+    data.set("vehicle_make", getEffectiveMake());
+    data.set("vehicle_model", getEffectiveModel());
+
+    const values = Object.fromEntries(data);
+    const fieldErrors = getBookingErrors(values);
+    const next = firstUnreviewed(values, fieldErrors);
+    if (next) { showErrors(next, errorsForSection(fieldErrors, next)); return; }
+
+    const payload = buildPayload(data);
 
     // Client linking writes the client_company/client_name/client_email
     // fields the invoice-prep eligibility matcher depends on (see
@@ -726,6 +800,8 @@ export const JobForm = () => {
       !!selectedDriverId &&
       selectedDriverId !== ((existingJob as any)?.driver_id ?? null);
 
+    savingRef.current = true;
+    setSavingBooking(true);
     try {
       if (isEdit && jobId) {
         await updateMutation.mutateAsync({ jobId, input: payload });
@@ -736,9 +812,8 @@ export const JobForm = () => {
         hapticSuccess();
         navigate(`/jobs/${jobId}`, { replace: true });
       } else {
-        if (dk) clearDraft(dk);
-        const job = await createMutation.mutateAsync(payload);
-        await linkClientAndWarn(job.id);
+        const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob });
+        clearSavedDraft();
         if (driverNewlyAssigned) notifyJobAssigned(job.id);
         const newRef = job.external_job_number || job.id.slice(0, 8);
         toast({ title: `Job ${newRef} created.` });
@@ -746,14 +821,24 @@ export const JobForm = () => {
         navigate(`/jobs/${job.id}`, { replace: true });
       }
     } catch (err) {
+      if (err instanceof JobCreatedWithFollowupError) {
+        clearSavedDraft();
+        logClientEvent("job_post_create_failed", "error", { jobId: err.jobId, message: String(err.cause) });
+        toast({ title: "Job created; review pricing and details", description: "The job exists, but a follow-up operation failed. Edit the saved job instead of creating another.", variant: "destructive" });
+        navigate(`/jobs/${err.jobId}`, { replace: true });
+        return;
+      }
       logClientEvent("job_save_failed", "error", { message: String(err) });
-      toast({ title: "Save failed. Please try again.", variant: "destructive" });
+      toast({ title: "Save failed. Please try again.", description: "Your booking has been kept. Check the required details and try again.", variant: "destructive" });
       hapticError();
+    } finally {
+      savingRef.current = false;
+      setSavingBooking(false);
     }
   };
 
   const isMutating =
-    createMutation.isPending || updateMutation.isPending;
+    savingBooking || createMutation.isPending || updateMutation.isPending;
 
   if (isEdit && jobLoading && !existingJob) {
     return (
@@ -761,6 +846,15 @@ export const JobForm = () => {
         <FormSkeleton fields={6} />
       </div>
     );
+  }
+
+  if (isEdit && !existingJob) {
+    return <div className="min-h-screen bg-background max-w-lg mx-auto">
+      <AppHeader title="Edit Job" showBack onBack={() => navigate(backTarget)} />
+      <div className="p-4 space-y-3"><p role="alert">Could not load this job. No changes have been made.</p>
+        <Button type="button" onClick={() => void retryJob?.()}>Try again</Button>
+      </div>
+    </div>;
   }
 
   function setDvlaInputValue(name: string, value: string) {
@@ -828,15 +922,23 @@ export const JobForm = () => {
       </p>
     ) : null;
 
-  const has = (...fields: string[]) => fields.every(field => !!snapshot[field]?.trim());
-  const getCompletion = (): Record<WorkspaceSection, boolean> => ({
-    vehicle: has("vehicle_reg", "vehicle_colour") && !!getEffectiveMake().trim() && !!getEffectiveModel().trim() && (isEdit || (!!snapshot.job_source?.trim() && (!!selectedClientId || oneOffJob))),
-    pickup: has("pickup_contact_name", "pickup_contact_phone", "pickup_address_line1", "pickup_city", "pickup_postcode"),
-    delivery: has("delivery_contact_name", "delivery_contact_phone", "delivery_address_line1", "delivery_city", "delivery_postcode"),
-    operations: true,
-  });
-  const complete = getCompletion();
-  const sectionCount = Number(complete.vehicle) + Number(complete.pickup) + Number(complete.delivery);
+  const currentErrors = getBookingErrors(snapshot);
+  const complete = Object.fromEntries(WORKSPACE_SECTIONS.map(({ id }) => [
+    id, !Object.keys(errorsForSection(currentErrors, id)).length && reviewed[id] === sectionSignature(id, snapshot),
+  ])) as Record<WorkspaceSection, boolean>;
+  const sectionCount = Object.values(complete).filter(Boolean).length;
+  const nextIncomplete = WORKSPACE_SECTIONS.find(({ id }) => !complete[id]);
+  const currentIndex = WORKSPACE_SECTIONS.findIndex(({ id }) => id === view);
+  const nextSection = WORKSPACE_SECTIONS[currentIndex + 1];
+  const backSection = WORKSPACE_SECTIONS[currentIndex - 1];
+  const readyToSave = view === "overview" && !nextIncomplete;
+  const getPrimaryLabel = () => {
+    if (view === "operations" && routeLoading) return "Calculating route…";
+    if (readyToSave) return isEdit ? "Update Job" : "Create Job";
+    if (view === "overview") return `Review ${nextIncomplete?.label ?? "booking"}`;
+    return nextSection ? `Next · ${nextSection.label}` : "Review booking";
+  };
+  const primaryLabel = getPrimaryLabel();
   const addressSummary = (side: "pickup" | "delivery") => ({
     primary: [snapshot[side + "_address_line1"], snapshot[side + "_address_line2"], snapshot[side + "_city"], snapshot[side + "_postcode"]].filter(Boolean).join(", ") || "Add address",
     secondary: [snapshot[side + "_company"], snapshot[side + "_contact_name"], snapshot[side + "_contact_phone"]].filter(Boolean).join(" · ") || "Add contact",
@@ -869,10 +971,13 @@ export const JobForm = () => {
             <p className="text-xs text-muted-foreground">
               Links the job to the client's portal and their invoices.
             </p>
+            {organisationError && <p className="text-xs text-destructive">Could not load your organisation. Refresh before selecting a client or driver.</p>}
             <div className="flex items-center gap-2">
               <ClientPickerCombobox
                 className="flex-1 min-w-0"
                 value={selectedClientId}
+                orgId={bookingOrgId ?? null}
+                disabled={isMutating || !bookingOrgId}
                 onSelect={(id) => {
                   setSelectedClientId(id);
                   if (id) {
@@ -1068,6 +1173,7 @@ export const JobForm = () => {
                   defaultValue={existingJob?.vehicle_year ?? ""}
                   className="mt-1"
                 />
+                <ErrorText field="vehicle_year" />
               </div>
             </div>
   </>);
@@ -1108,7 +1214,7 @@ export const JobForm = () => {
             </div>
 
             {/* Registration + DVLA Lookup */}
-            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyLookupResult} onStale={clearStaleLookup} onPresentationChange={setLookupPresentation} identityErrors={Boolean(errors.vehicle_make || errors.vehicle_model || errors.vehicle_colour)} identityFields={renderIdentityFields()}>
+            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={isMutating} onFound={applyLookupResult} onStale={clearStaleLookup} onPresentationChange={setLookupPresentation} identityErrors={Boolean(errors.vehicle_make || errors.vehicle_model || errors.vehicle_colour || errors.vehicle_year)} identityFields={renderIdentityFields()}>
               <ErrorText field="vehicle_reg" />
             </JobVehicleLookup>
             <div>
@@ -1162,14 +1268,6 @@ export const JobForm = () => {
           </section>
   );
 
-  const updateRouteForPostcode = (side: "pickup" | "delivery", value: string) => {
-    const otherSide = side === "pickup" ? "delivery" : "pickup";
-    const other = formRef.current ? new FormData(formRef.current).get(`${otherSide}_postcode`) as string : "";
-    if (!other) return;
-    if (side === "pickup") triggerRouteCalc(value, other);
-    else triggerRouteCalc(other, value);
-  };
-
   // Both sections use the same controls, with separate field names and lookup state.
   // Calling the renderer twice keeps both sets of uncontrolled inputs mounted.
   const renderAddressSection = (side: "pickup" | "delivery") => {
@@ -1220,8 +1318,7 @@ export const JobForm = () => {
                     existingJob?.[`${side}_postcode`] ?? ""
                   }
                   className="mt-1"
-                  onChange={(e) => updateRouteForPostcode(side, e.target.value)}
-                  onBlur={(e) => updateRouteForPostcode(side, e.target.value)}
+                  onChange={() => resetAddressLookup(side)}
                 />
                 <ErrorText field={`${side}_postcode`} />
               </div>
@@ -1342,7 +1439,7 @@ export const JobForm = () => {
               <ErrorText field={`${side}_contact_phone`} />
             </div>
             </div>
-            <OptionalFields label="Additional details (optional)" populated={!!(snapshot[`${side}_contact_email`] || snapshot[`${side}_notes`])}>
+            <OptionalFields label="Additional details (optional)" populated={!!(snapshot[`${side}_contact_email`] || snapshot[`${side}_notes`])} forceOpen={!!errors[`${side}_contact_email`]}>
             <div>
               <Label className="text-sm font-medium">
                 Email
@@ -1537,9 +1634,10 @@ export const JobForm = () => {
                     onChange={(e) => setAdminPriceInput(e.target.value)}
                     placeholder="e.g. 250.00"
                   />
+                  <ErrorText field="job-total-price" />
                 </div>
-                <OptionalFields label="Rate overrides (optional)" populated={!!(ratePerMileInput || minimumChargeInput)}>
-                  <p className="text-xs text-muted-foreground">Leave blank to use the client rate card or organisation defaults.</p>
+                <OptionalFields label="Rate overrides (optional)" populated={!!(ratePerMileInput || minimumChargeInput)} forceOpen={!!(errors["job-rate-per-mile"] || errors["job-min-charge"])}>
+                  <p className="text-xs text-muted-foreground">Leave blank to use the client rate card or organisation defaults. The minimum charge is for this estimate only.</p>
                 <div>
                   <Label htmlFor="job-rate-per-mile" className="text-xs">Rate £/mile (override)</Label>
                   <Input
@@ -1552,9 +1650,10 @@ export const JobForm = () => {
                     onChange={(e) => setRatePerMileInput(e.target.value)}
                     placeholder="defaults to client/org"
                   />
+                  <ErrorText field="job-rate-per-mile" />
                 </div>
                 <div>
-                  <Label htmlFor="job-min-charge" className="text-xs">Min charge £ (override)</Label>
+                  <Label htmlFor="job-min-charge" className="text-xs">Min charge £ (estimate only)</Label>
                   <Input
                     id="job-min-charge"
                     type="number"
@@ -1565,6 +1664,7 @@ export const JobForm = () => {
                     onChange={(e) => setMinimumChargeInput(e.target.value)}
                     placeholder="defaults to client/org"
                   />
+                  <ErrorText field="job-min-charge" />
                 </div>
                 </OptionalFields>
               </div>
@@ -1577,7 +1677,7 @@ export const JobForm = () => {
             jobId={isEdit ? jobId ?? null : null}
             orgId={(existingJob as { org_id?: string } | undefined)?.org_id ?? null}
             clientId={selectedClientId ?? (existingJob as { client_id?: string | null } | undefined)?.client_id ?? null}
-            currentTotalPrice={parseNumOrNull(adminPriceInput) ?? (existingJob as { total_price?: number | null } | undefined)?.total_price ?? null}
+            currentTotalPrice={parseNumOrNull(adminPriceInput)}
             inputs={{
               routeMiles: routeResult?.valid ? routeResult.distanceMiles : null,
               urgency: "standard",
@@ -1619,17 +1719,7 @@ export const JobForm = () => {
           ref={formRef}
           className="space-y-4 min-w-0"
           onChange={saveDraftFromForm}
-          onInvalidCapture={(event) => {
-            const target = event.target as HTMLInputElement;
-            const section = sectionForField(target.name || target.id);
-            if (!formRef.current?.querySelector("[data-native-invalid]")) {
-              target.dataset.nativeInvalid = "";
-              if (view !== section) flushSync(() => changeView(section));
-              setTimeout(() => { delete target.dataset.nativeInvalid; }, 0);
-            }
-            let disclosure = target.closest("details");
-            while (disclosure) { disclosure.open = true; disclosure = disclosure.parentElement?.closest("details") ?? null; }
-          }}
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             void handleSubmit();
@@ -1641,24 +1731,20 @@ export const JobForm = () => {
           {renderAddressSection("pickup")}
           {renderAddressSection("delivery")}
           {renderOperationsSection()}
-          {view !== "overview" && <Button type="button" variant="outline" className="w-full" onClick={() => changeView("overview")}>Back to overview</Button>}
           <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto max-w-3xl px-4 pt-2 space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>{sectionCount} of 3 required sections entered</span>
-              {Object.keys(errors).length > 0 && <span className="text-destructive">Review required fields</span>}
-            </div>
-          <Button
-            className="w-full min-h-12"
-            size="lg"
-            type="submit"
-            disabled={isMutating}
-          >
-            {isMutating && (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            )}
-            {isEdit ? "Update Job" : "Create Job"}
-          </Button>
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground" aria-live="polite">
+                <span>{sectionCount} of 4 sections reviewed</span>
+                {Object.keys(errors).length > 0 && <span className="text-destructive">Review highlighted fields</span>}
+              </div>
+              <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${sectionCount * 25}%` }} /></div>
+              <div className="flex gap-2">
+                {(backSection || view === "overview") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0" disabled={isMutating} onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4 mr-1" /> Back</Button>}
+                <Button className="flex-1 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || (view === "operations" && routeLoading)} onClick={readyToSave ? undefined : advance}>
+                  {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {primaryLabel}{!readyToSave && <ArrowRight className="ml-2 h-4 w-4" />}
+                </Button>
+              </div>
             </div>
           </div>
         </form>

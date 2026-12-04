@@ -1,7 +1,9 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Car, MapPin, Flag, PoundSterling, ChevronRight, ChevronDown, CheckCircle2, LayoutGrid } from "lucide-react";
 
-export type WorkspaceSection = "vehicle" | "pickup" | "delivery" | "operations";
+import { bookingSectionForField, type BookingSection } from "../bookingValidation";
+
+export type WorkspaceSection = BookingSection;
 export type WorkspaceView = "overview" | WorkspaceSection;
 export const WORKSPACE_SECTIONS = [
   { id: "vehicle", label: "Vehicle", title: "Booking & vehicle", icon: Car },
@@ -10,12 +12,7 @@ export const WORKSPACE_SECTIONS = [
   { id: "operations", label: "Price & driver", title: "Route, price & driver", icon: PoundSterling },
 ] as const;
 
-export function sectionForField(field: string): WorkspaceSection {
-  if (field.startsWith("pickup_")) return "pickup";
-  if (field.startsWith("delivery_") || field === "earliest_delivery_date") return "delivery";
-  if (field.startsWith("job-") || field.startsWith("driver")) return "operations";
-  return "vehicle";
-}
+export const sectionForField = bookingSectionForField;
 
 export function WorkspaceNav({ view, onChange, complete }: Readonly<{
   view: WorkspaceView; onChange: (id: WorkspaceView) => void; complete: Record<WorkspaceSection, boolean>;
@@ -23,10 +20,10 @@ export function WorkspaceNav({ view, onChange, complete }: Readonly<{
   return <nav aria-label="Booking sections" className="border-b bg-background">
     <div className="mx-auto grid max-w-3xl grid-cols-4 gap-1 px-3 py-2">
       {WORKSPACE_SECTIONS.map(({id,label,icon: Icon}) => <button key={id} type="button" onClick={() => onChange(id)}
-        aria-current={view === id ? "step" : undefined} aria-label={label}
+        aria-current={view === id ? "step" : undefined} aria-label={label} aria-describedby={`section-status-${id}`}
         className={`relative flex min-w-0 min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[11px] font-medium leading-tight sm:text-sm ${view === id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}>
-        <span className="relative"><Icon className="h-4 w-4" aria-hidden="true" />{complete[id] && id !== "operations" && <CheckCircle2 aria-hidden="true" className="absolute -right-2 -top-1 h-3 w-3 rounded-full bg-background text-success" />}</span>
-        <span>{label}</span>
+        <span className="relative"><Icon className="h-4 w-4" aria-hidden="true" />{complete[id] && <CheckCircle2 aria-hidden="true" className="absolute -right-2 -top-1 h-3 w-3 rounded-full bg-background text-success" />}</span>
+        <span>{label}</span><span id={`section-status-${id}`} className="sr-only">{complete[id] ? "Reviewed" : "Not yet reviewed"}</span>
       </button>)}
     </div>
   </nav>;
@@ -43,7 +40,7 @@ export function WorkspaceOverview({ summaries, complete, onChange, vehicleStatus
       <button type="button" onClick={() => onChange(id)} className="flex w-full items-start gap-3 text-left min-h-12" aria-label={`Edit ${title}`}>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Icon className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-2"><span className="text-sm font-semibold">{title}</span>{id !== "operations" && <span className={`text-xs ${complete[id] ? "text-success" : "text-muted-foreground"}`}>{complete[id] ? "Entered" : "Incomplete"}</span>}</span>
+          <span className="flex flex-wrap items-center gap-x-2"><span className="text-sm font-semibold">{title}</span><span className={`text-xs ${complete[id] ? "text-success" : "text-muted-foreground"}`}>{complete[id] ? "Reviewed" : "Review needed"}</span></span>
           <span className="mt-1 block break-words text-sm">{summaries[id].primary}</span>
           {summaries[id].secondary && <span className="mt-0.5 block break-words text-xs text-muted-foreground">{summaries[id].secondary}</span>}
         </span>

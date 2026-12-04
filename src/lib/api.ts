@@ -13,6 +13,9 @@ import { logClientEvent } from './logger';
 import { kickCustomerNotifications } from './customerNotifyApi';
 import { getOrgId } from './orgHelper';
 import { withPricing, withPricingOne, saveJobPricing, omitPricingFields } from './jobPricingApi';
+import { validateBooking } from '@/features/jobs/bookingValidation';
+import { getClient } from './clientApi';
+import { JobCreatedWithFollowupError } from './jobCreationError';
 
 // Statuses that re-open a completed/cancelled job. These go through the
 // reopen_job RPC which soft-archives prior evidence and starts a new run.
@@ -137,17 +140,44 @@ async function generateJobNumber(): Promise<string> {
   return data as string;
 }
 
-export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_pickup_inspection' | 'has_delivery_inspection' | 'completed_at' | 'created_at' | 'updated_at'>> & Pick<Job, 'vehicle_reg' | 'vehicle_make' | 'vehicle_model' | 'vehicle_colour' | 'pickup_contact_name' | 'pickup_contact_phone' | 'pickup_address_line1' | 'pickup_city' | 'pickup_postcode' | 'delivery_contact_name' | 'delivery_contact_phone' | 'delivery_address_line1' | 'delivery_city' | 'delivery_postcode'>): Promise<Job> {
+async function validateBookingDriver(driverId: string | null | undefined, orgId: string) {
+  if (!driverId) return;
+  const { data: driver, error } = await supabase.from('driver_profiles').select('id').eq('id', driverId).eq('org_id', orgId).eq('is_active', true).maybeSingle();
+  if (error) throw error;
+  if (!driver) throw new Error('Choose an active driver in this organisation.');
+}
+
+function validateBookingPrices(amounts: (number | null | undefined)[]) {
+  for (const amount of amounts) {
+    if (amount != null && (!Number.isFinite(amount) || amount < 0)) throw new Error('Prices and rates must be non-negative numbers.');
+  }
+}
+
+export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_pickup_inspection' | 'has_delivery_inspection' | 'completed_at' | 'created_at' | 'updated_at'>> & Pick<Job, 'vehicle_reg' | 'vehicle_make' | 'vehicle_model' | 'vehicle_colour' | 'pickup_contact_name' | 'pickup_contact_phone' | 'pickup_address_line1' | 'pickup_city' | 'pickup_postcode' | 'delivery_contact_name' | 'delivery_contact_phone' | 'delivery_address_line1' | 'delivery_city' | 'delivery_postcode'> & { client_id?: string | null; oneOffJob?: boolean }): Promise<Job> {
+  const { oneOffJob, client_id, ...fields } = input;
+  const errors = validateBooking(fields, { isEdit: false, clientSelected: !!client_id, oneOff: oneOffJob === true });
+  if (Object.keys(errors).length) throw new Error(Object.values(errors).join(' '));
+  if (client_id && oneOffJob) throw new Error('Choose either a client or a one-off job.');
   const orgId = await getOrgId();
-  const payload = { ...input, org_id: orgId } as any;
+  const client = client_id ? await getClient(client_id) : null;
+  if (client_id && (!client || client.org_id !== orgId)) throw new Error('Client does not belong to this organisation.');
+  if (client && client.is_active === false) throw new Error('Choose an active client.');
+  await validateBookingDriver(fields.driver_id, orgId);
+  validateBookingPrices([fields.total_price, fields.rate_per_mile]);
+  const payload = { ...fields, org_id: orgId, ...(client ? { client_id: client.id, client_company: client.company || client.name, client_name: client.name, client_email: client.email } : { client_id: null, client_company: null, client_name: null, client_email: null }) } as any;
   if (!payload.external_job_number) {
     payload.external_job_number = await generateJobNumber();
   }
   const { data, error } = await supabase.from('jobs').insert(omitPricingFields(payload)).select().single();
   if (error) throw error;
-  await saveJobPricing(data.id, payload);
-  await logJobActivity(data.id, 'job_created', undefined, JOB_STATUS.READY_FOR_PICKUP);
-  return withPricingOne(data as Job);
+  try {
+    await saveJobPricing(data.id, payload);
+    await logJobActivity(data.id, 'job_created', undefined, JOB_STATUS.READY_FOR_PICKUP, undefined, true);
+    return await withPricingOne(data as Job);
+  } catch (error) {
+    // The insert is already committed. Never present a retryable create failure.
+    throw new JobCreatedWithFollowupError(data.id, error);
+  }
 }
 
 export async function updateJob(jobId: string, input: Partial<Job>): Promise<Job> {
@@ -511,9 +541,10 @@ export async function logJobActivity(
   fromStatus?: string,
   toStatus?: string,
   notes?: string,
+  strict = false,
 ): Promise<void> {
   const orgId = await getOrgId();
-  await supabase.from('job_activity_log').insert({
+  const { error } = await supabase.from('job_activity_log').insert({
     job_id: jobId,
     action,
     from_status: fromStatus ?? null,
@@ -521,6 +552,7 @@ export async function logJobActivity(
     notes: notes ?? null,
     org_id: orgId,
   } as any);
+  if (strict && error) throw error;
 }
 
 // ─── Dashboard Counts ────────────────────────────────────────────────

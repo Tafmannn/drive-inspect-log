@@ -2,7 +2,7 @@
  * Create/Edit Job: combined DVLA + DVSA autofill on the real form (lookup MOCKED).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -60,8 +60,10 @@ vi.mock("@/hooks/useClients", async () => {
   return { ...actual, useClients: () => ({ data: [] }) };
 });
 
+const maps = vi.hoisted(() => ({ enabled: false, calculateRoute: vi.fn() }));
+vi.mock("@/lib/mapsApi", async () => ({ ...await vi.importActual<typeof import("@/lib/mapsApi")>("@/lib/mapsApi"), calculateRoute: maps.calculateRoute }));
 vi.mock("@/lib/featureFlags", () => ({
-  isFeatureEnabled: () => Promise.resolve(false),
+  isFeatureEnabled: () => Promise.resolve(maps.enabled),
   isFeatureEnabledSync: () => false,
   preloadFlags: () => {},
 }));
@@ -71,7 +73,7 @@ const lookupVehicle = vi.fn();
 vi.mock("@/lib/vehicleLookupApi", () => ({ lookupVehicle: (...a: unknown[]) => lookupVehicle(...a) }));
 
 import { JobForm } from "@/pages/JobForm";
-import { draftKey, loadDraft } from "@/lib/autosave";
+import { draftKey, loadDraft, saveDraft } from "@/lib/autosave";
 
 function renderForm(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -103,6 +105,9 @@ beforeEach(() => {
   mockUseJob.mockReturnValue({ data: undefined, isLoading: false });
   localStorage.clear();
   lookupVehicle.mockReset();
+  createJob.mockReset();
+  maps.enabled = false;
+  maps.calculateRoute.mockReset();
 });
 
 describe("JobForm vehicle lookup autofill", () => {
@@ -139,12 +144,114 @@ describe("JobForm vehicle lookup autofill", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     const source = field("job_source") as HTMLSelectElement;
     fireEvent.change(source, { target: { value: source.options[1].value } });
+    fireEvent.click(screen.getByRole("button", { name: "Next · Collection" }));
     fireEvent.click(screen.getByRole("button", { name: "Overview" }));
-    fireEvent.click(screen.getByRole("button", { name: "Create Job" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review Collection" }));
     await waitFor(() => expect(screen.getByRole("region", { name: "Collection details" })).toBeVisible());
     expect(screen.getByText("Pickup contact name is required")).toBeVisible();
     expect(field("pickup_address_line1")).toBeVisible();
     expect(field("vehicle_reg").value).toBe("AB21 CDE");
+  });
+
+  it("requires all four phases, invalidates reviews after edits, and submits once", async () => {
+    let finish!: (value: { id: string }) => void;
+    createJob.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    lookupVehicle.mockResolvedValue(both);
+    renderForm("/jobs/new");
+    await check();
+    await waitFor(() => expect(field("vehicle_model").value).toBe("Range Rover Evoque"));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.change(field("job_source"), { target: { value: "movex" } });
+    expect(screen.queryByRole("button", { name: "Create Job" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next · Collection" }));
+    expect(screen.getByText("1 of 4 sections reviewed")).toBeVisible();
+    for (const side of ["pickup", "delivery"]) {
+      for (const [key, value] of Object.entries({ contact_name: "Contact", contact_phone: "01130000000", address_line1: "1 Example Road", city: "Leeds", postcode: "LS1 1AA" })) {
+        fireEvent.change(field(side + "_" + key), { target: { value } });
+      }
+      fireEvent.click(screen.getByRole("button", { name: side === "pickup" ? "Next · Delivery" : "Next · Price & driver" }));
+    }
+    expect(screen.getByText("3 of 4 sections reviewed")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(screen.queryByRole("button", { name: "Create Job" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review Price & driver" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review booking" }));
+    expect(screen.getByText("4 of 4 sections reviewed")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Collection" }));
+    fireEvent.change(field("pickup_postcode"), { target: { value: "invalid" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next · Delivery" }));
+    expect(screen.getByText("Enter a valid UK postcode.")).toBeVisible();
+    fireEvent.change(field("pickup_postcode"), { target: { value: "LS2 1AA" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next · Delivery" }));
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(screen.getByRole("button", { name: "Review Price & driver" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Review Price & driver" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review booking" }));
+    const submit = screen.getByRole("button", { name: "Create Job" });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(createJob).toHaveBeenCalledTimes(1);
+    expect(createJob.mock.calls[0][0]).toMatchObject({ pickup_postcode: "LS2 1AA", oneOffJob: true, client_id: null });
+    await act(async () => { finish({ id: "new-job" }); });
+  });
+
+  it("keeps a draft when creation fails and allows retry without changing reviews", async () => {
+    createJob.mockRejectedValueOnce(new Error("offline"));
+    lookupVehicle.mockResolvedValue(both);
+    renderForm("/jobs/new");
+    await check();
+    await waitFor(() => expect(field("vehicle_model").value).toBe("Range Rover Evoque"));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.change(field("job_source"), { target: { value: "movex" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next · Collection" }));
+    for (const side of ["pickup", "delivery"]) {
+      for (const [key, value] of Object.entries({ contact_name: "Contact", contact_phone: "01130000000", address_line1: "1 Example Road", city: "Leeds", postcode: "LS1 1AA" })) {
+        fireEvent.change(field(side + "_" + key), { target: { value } });
+      }
+      fireEvent.click(screen.getByRole("button", { name: side === "pickup" ? "Next · Delivery" : "Next · Price & driver" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Review booking" }));
+    await waitFor(() => expect(loadDraft<Record<string, unknown>>(draftKey("newJob", "create"))?.data.delivery_postcode).toBe("LS1 1AA"), { timeout: 2500 });
+    fireEvent.click(screen.getByRole("button", { name: "Create Job" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Create Job" })).toBeEnabled());
+    expect(loadDraft(draftKey("newJob", "create"))?.data).toBeTruthy();
+    expect(screen.getByText("4 of 4 sections reviewed")).toBeVisible();
+    expect(createJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores a partial booking and its explicit one-off choice", async () => {
+    saveDraft(draftKey("newJob", "create"), { vehicle_reg: "AB21 CDE", job_source: "movex", oneOffJob: true, pickup_contact_name: "Collection contact" });
+    renderForm("/jobs/new");
+    const restore = await screen.findByRole("button", { name: "Restore Draft" });
+    fireEvent.click(restore);
+    await waitFor(() => expect(field("vehicle_reg").value).toBe("AB21 CDE"));
+    expect(field("pickup_contact_name").value).toBe("Collection contact");
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    expect(screen.getByText("0 of 4 sections reviewed")).toBeVisible();
+  });
+
+  it("ignores a stale in-flight route after changing a postcode", async () => {
+    maps.enabled = true;
+    let resolveOld!: (value: unknown) => void;
+    maps.calculateRoute.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }))
+      .mockResolvedValue({ valid: true, distanceMiles: 25, etaMinutes: 45, distanceText: "25 mi" });
+    renderForm("/jobs/new");
+    fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+    fireEvent.change(field("pickup_postcode"), { target: { value: "LS1 1AA" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delivery" }));
+    fireEvent.change(field("delivery_postcode"), { target: { value: "YO1 1AA" } });
+    await waitFor(() => expect(maps.calculateRoute).toHaveBeenCalledTimes(1), { timeout: 2500 });
+    fireEvent.change(field("delivery_postcode"), { target: { value: "WF1 1AA" } });
+    fireEvent.click(screen.getByRole("button", { name: "Price & driver" }));
+    await waitFor(() => expect(maps.calculateRoute).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    expect(await screen.findByText("25 mi")).toBeVisible();
+    await act(async () => { resolveOld({ valid: true, distanceMiles: 999, etaMinutes: 999, distanceText: "999 mi" }); });
+    expect(screen.queryByText("999 mi")).not.toBeInTheDocument();
+    expect(screen.getByText("25 mi")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Delivery" }));
+    fireEvent.change(field("delivery_postcode"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Price & driver" }));
+    await waitFor(() => expect(screen.queryByText("25 mi")).not.toBeInTheDocument());
   });
 
   it("fills make (DVLA) and model (DVSA) from the catalogue", async () => {
