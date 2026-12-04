@@ -105,7 +105,11 @@ const HEALTH_SCORE: Record<EvidenceHealthLevel, number> = {
 // Date.parse() on plannedTo always returns NaN — this used to make isLate()
 // unconditionally return false. Parse it as minutes-since-midnight instead
 // (same convention as the deadline parsing in driverJobSummary.ts) and compare
-// against actualAt's own local time-of-day.
+// against the UK business clock, independent of the device/server time zone.
+// An explicit IANA zone accounts for GMT and BST at the inspection instant.
+const ukInspectionTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 function parseHHMMToMinutes(t: string): number | null {
   const m = t.match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return null;
@@ -118,7 +122,10 @@ function isLate(plannedTo: string | null | undefined, actualAt: string | null | 
   if (plannedMinutes == null) return false;
   const actualDate = new Date(actualAt);
   if (Number.isNaN(actualDate.getTime())) return false;
-  const actualMinutes = actualDate.getHours() * 60 + actualDate.getMinutes();
+  const parts = ukInspectionTime.formatToParts(actualDate);
+  const hour = Number(parts.find(part => part.type === "hour")?.value);
+  const minute = Number(parts.find(part => part.type === "minute")?.value);
+  const actualMinutes = hour * 60 + minute;
   return actualMinutes > plannedMinutes;
 }
 

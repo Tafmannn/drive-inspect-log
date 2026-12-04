@@ -81,6 +81,26 @@ describe("manual pre-pickup compliance", () => {
     render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, motStatus: "Not valid" }} />);
     expect(screen.getByText(/Do not drive — MOT not valid/)).toBeTruthy();
   });
+  it("treats untaxed as a normal trade plate movement, never as dispatch clearance", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, taxStatus: "Untaxed" }} />);
+    expect(screen.getByText("Untaxed")).toBeVisible();
+    expect(screen.getByText("Trade plate movement")).toBeVisible();
+    expect(screen.queryByText("Review required")).toBeNull();
+    expect(screen.queryByText("Do not dispatch")).toBeNull();
+    expect(screen.getByText(/Always verify insurance/)).toBeVisible();
+  });
+  it("prioritises an expired MOT over the trade plate message", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, taxStatus: "Untaxed", motExpiryDate: "2020-01-01" }} />);
+    expect(screen.getByText("Expired")).toBeVisible();
+    expect(screen.getByText("Do not dispatch")).toBeVisible();
+    expect(screen.queryByText("Valid")).toBeNull();
+  });
+  it("does not label a malformed MOT expiry as valid", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, motExpiryDate: "2099-02-31" }} />);
+    expect(screen.getByText("Unverified")).toBeVisible();
+    expect(screen.getByText("Review required")).toBeVisible();
+    expect(screen.queryByText("Valid")).toBeNull();
+  });
   it("does not display a stale vehicle's status", () => {
     render(<VehicleComplianceSummary registration="ZZ99ZZZ" result={valid} />);
     expect(screen.queryByText("Valid")).toBeNull();

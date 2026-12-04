@@ -96,6 +96,47 @@ describe("driverPerformance — late events", () => {
     expect(p.latePickupCount).toBe(0);
   });
 
+  it.each([
+    ["winter GMT, early", "2026-01-01T09:30:00Z", 0],
+    ["winter GMT, exactly on deadline", "2026-01-01T10:00:00Z", 0],
+    ["winter GMT, late", "2026-01-01T10:01:00Z", 1],
+    ["summer BST, early", "2026-07-01T08:30:00Z", 0],
+    ["summer BST, exactly on deadline", "2026-07-01T09:00:00Z", 0],
+    ["summer BST, late", "2026-07-01T09:01:00Z", 1],
+    ["summer BST, explicit UTC offset", "2026-07-01T10:01:00+01:00", 1],
+  ] as const)("uses the UK clock for both collection and delivery: %s", (_name, timestamp, expected) => {
+    const p = calculateDriverPerformance("d1", [baseJob({
+      pickup_time_to: "10:00",
+      pickup_inspected_at: timestamp,
+      delivery_time_to: "10:00",
+      delivery_inspected_at: timestamp,
+    })]);
+    expect(p.latePickupCount).toBe(expected);
+    expect(p.lateDeliveryCount).toBe(expected);
+  });
+
+  it("treats midnight UK time as 00:00, including during BST", () => {
+    const p = calculateDriverPerformance("d1", [baseJob({
+      pickup_time_to: "00:00",
+      pickup_inspected_at: "2026-06-30T23:00:00Z",
+      delivery_time_to: "00:00",
+      delivery_inspected_at: "2026-06-30T23:01:00Z",
+    })]);
+    expect(p.latePickupCount).toBe(0);
+    expect(p.lateDeliveryCount).toBe(1);
+  });
+
+  it("applies the UK clock change at the spring and autumn DST boundaries", () => {
+    const p = calculateDriverPerformance("d1", [
+      baseJob({ pickup_time_to: "01:30", pickup_inspected_at: "2026-03-29T00:59:00Z" }),
+      baseJob({ pickup_time_to: "01:30", pickup_inspected_at: "2026-03-29T01:00:00Z" }),
+      baseJob({ delivery_time_to: "01:30", delivery_inspected_at: "2026-10-25T00:45:00Z" }),
+      baseJob({ delivery_time_to: "01:30", delivery_inspected_at: "2026-10-25T01:15:00Z" }),
+    ]);
+    expect(p.latePickupCount).toBe(1);
+    expect(p.lateDeliveryCount).toBe(1);
+  });
+
   it("ignores when planned/actual missing", () => {
     const p = calculateDriverPerformance("d1", [baseJob({})]);
     expect(p.latePickupCount).toBe(0);

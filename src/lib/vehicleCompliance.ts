@@ -6,7 +6,7 @@ export function todayInUk(now = new Date()) {
   const p = ukDate(now);
   return `${p.year}-${p.month}-${p.day}`;
 }
-function dateOnly(value?: string | null): string | null {
+export function dateOnly(value?: string | null): string | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const d = new Date(value + "T00:00:00Z");
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === value ? value : null;
@@ -28,7 +28,7 @@ export function complianceNotices(result: VehicleLookupResult | null, registrati
   if (result.markedForExport === true) notices.push({ severity: "review", message: "Export marker reported. Confirm UK road-use eligibility with admin." });
   notices.push(...motNotices(mot, expiry, earliest, today), ...taxNotices(tax, result.taxDueDate, today));
   if (earliest && tax === "taxed" && dateOnly(result.taxDueDate) && dateOnly(result.taxDueDate)! < earliest)
-    notices.push({ severity: "review", message: "Tax is due before the earliest permitted delivery date. Recheck taxation or authorised trade plate use before dispatch." });
+    notices.push({ severity: "info", message: "Tax is due before the earliest permitted delivery date. Use valid trade plates for the authorised journey if the vehicle is untaxed." });
   const latest = result.motHistory?.status === "available" && result.motHistory.registration && normalizeRegistration(result.motHistory.registration) === normalizeRegistration(registration) ? result.motHistory.tests?.[0] : undefined;
   if (latest?.result === "PASSED" && latest.expiryDate && expiry && latest.expiryDate !== expiry)
     notices.push({ severity: "review", message: "DVLA MOT expiry differs from the latest passing DVSA test. Verify the current record before dispatch." });
@@ -52,9 +52,9 @@ function motNotices(mot: string | undefined, expiry: string | null, earliest: st
 }
 function taxNotices(tax: string | undefined, taxDueDate: string | null | undefined, today: string): ComplianceNotice[] {
   const notices: ComplianceNotice[] = [];
-  if (tax === "untaxed" || tax === "not taxed for on road use") notices.push({ severity: "review", message: "Untaxed: verify authorised trade plate use before driving." });
+  if (tax === "untaxed" || tax === "not taxed for on road use") notices.push({ severity: "info", message: "Trade plate movement: use valid trade plates for the authorised journey." });
   else if (tax === "sorn") notices.push({ severity: "review", message: "SORN: confirm lawful road use and trade plate eligibility with admin." });
   else if (tax !== "taxed") notices.push({ severity: "review", message: "Tax status unverified. Confirm lawful taxation or trade plate use." });
-  else if (dateOnly(taxDueDate) && dateOnly(taxDueDate)! <= today) notices.push({ severity: "review", message: "Tax due date reached. Recheck current status before driving." });
+  else if (dateOnly(taxDueDate) && dateOnly(taxDueDate)! <= today) notices.push({ severity: "info", message: "Tax due date reached. Use valid trade plates if the vehicle is untaxed; recheck current taxation." });
   return notices;
 }
