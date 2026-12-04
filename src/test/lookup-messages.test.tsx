@@ -235,6 +235,24 @@ describe("Find Address on the new-job form", () => {
     expect(screen.queryByText(/limited right now|unavailable right now|No addresses found/)).toBeNull();
   });
 
+  it("keeps collection and delivery lookup values separate when using the shared address renderer", async () => {
+    h.invoke.mockResolvedValue({ data: { results: [street], source: "google", degraded: false }, error: null });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+    fireEvent.change(input("pickup_postcode"), { target: { value: "SW1A 2AA" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delivery" }));
+    fireEvent.change(input("delivery_postcode"), { target: { value: "LS1 1AA" } });
+    fireEvent.click(screen.getByRole("button", { name: /Find Address/ }));
+    fireEvent.click(await screen.findByText(street.label));
+    expect(input("pickup_postcode").value).toBe("SW1A 2AA");
+    expect(input("pickup_address_line1").value).toBe("");
+    expect(input("delivery_address_line1").value).toBe("10");
+    expect(input("delivery_address_line2").value).toBe("Example Road");
+    expect(input("delivery_city").value).toBe("Leeds");
+    expect(input("delivery_postcode").value).toBe("LS1 1AA");
+    expect(input("earliest_delivery_date")).toBeTruthy();
+  });
+
   it("puts a street with no house number straight into the first address line", async () => {
     const works = { id: "g2", label: "Riverside Works, Leeds, LS1 1AA", line1: "Riverside Works", town: "Leeds", postcode: "LS1 1AA" };
     h.invoke.mockResolvedValue({ data: { results: [works], source: "google", degraded: false }, error: null });
