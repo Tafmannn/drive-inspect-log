@@ -37,6 +37,7 @@ import {
 } from "@/components/ui-kit";
 
 export interface PricingSuggestionPanelProps {
+  compact?: boolean;
   jobId?: string | null;
   orgId?: string | null;
   clientId?: string | null;
@@ -218,7 +219,7 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
     <SectionCard>
       <SectionHeader
         icon={<Sparkles className="h-4 w-4" />}
-        eyebrow="Pricing"
+        eyebrow={props.compact ? undefined : "Pricing"}
         title="Suggested Price"
         adminOnly
         right={
@@ -243,7 +244,7 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
             }
           />
           <MetricBlock
-            label="Current saved"
+            label={props.compact ? "Current job price" : "Current saved"}
             tone="muted"
             value={
               typeof props.currentTotalPrice === "number" && props.currentTotalPrice > 0
@@ -264,7 +265,7 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          No suggestion available — see missing inputs below.
+          {props.compact ? (hasRouteMiles ? "No suggestion available." : "Route distance unavailable — complete both addresses first.") : "No suggestion available — see missing inputs below."}
         </p>
       )}
 
@@ -286,14 +287,14 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
         </div>
       )}
 
-      {suggestion && suggestion.missingInputs.length > 0 && (
+      {suggestion && suggestion.missingInputs.length > 0 && !(props.compact && suggestion.missingInputs.length === 1 && suggestion.missingInputs[0] === "route_miles") && (
         <WarningCallout severity="info">
-          Missing inputs: {suggestion.missingInputs.join(", ")}
+          Missing inputs: {suggestion.missingInputs.map(key => props.compact ? key.replace(/_/g, " ") : key).join(", ")}
         </WarningCallout>
       )}
 
       <div className="flex flex-wrap gap-2 pt-1 items-center">
-        <Button
+        {(!props.compact || !!props.jobId) && <Button
           type="button"
           size="sm"
           variant="default"
@@ -307,10 +308,10 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
             <Check className="h-4 w-4 mr-1.5" />
           )}
           Use suggested price
-        </Button>
+        </Button>}
         {!props.jobId && (
           <span className="text-xs text-muted-foreground">
-            Save the job first to apply this suggestion.
+            {props.compact ? "Create the job before applying a suggestion. You can set the final price above." : "Save the job first to apply this suggestion."}
           </span>
         )}
         {props.jobId && !hasRouteMiles && (

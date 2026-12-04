@@ -106,6 +106,47 @@ beforeEach(() => {
 });
 
 describe("JobForm vehicle lookup autofill", () => {
+  it("keeps the same inputs mounted across sections and exposes expired MOT in overview", async () => {
+    lookupVehicle.mockResolvedValue({ ...both, motStatus: "Not valid", motExpiryDate: "2020-01-01", taxStatus: "Untaxed" });
+    renderForm("/jobs/new");
+    await check();
+    await waitFor(() => expect(field("vehicle_model").value).toBe("Range Rover Evoque"));
+    const original = field("vehicle_reg");
+    fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+    expect(original).not.toBeVisible();
+    const name = field("pickup_contact_name");
+    fireEvent.change(name, { target: { value: "Collection contact" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delivery" }));
+    fireEvent.change(field("delivery_contact_name"), { target: { value: "Delivery contact" } });
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(screen.getByRole("region", { name: "Booking overview" })).toHaveTextContent("Collection contact");
+    expect(screen.getByRole("region", { name: "Booking overview" })).toHaveTextContent("Do not drive");
+    expect(screen.getByRole("region", { name: "Booking overview" })).toHaveTextContent("Trade plate movement");
+    const data = new FormData(original.closest("form")!);
+    expect(data.get("pickup_contact_name")).toBe("Collection contact");
+    expect(data.get("delivery_contact_name")).toBe("Delivery contact");
+    expect(data.get("vehicle_model")).toBe("Range Rover Evoque");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Booking & vehicle" }));
+    expect(field("vehicle_reg")).toBe(original);
+    expect(original).toBeVisible();
+  });
+
+  it("reveals the first incomplete section when submitting from overview", async () => {
+    lookupVehicle.mockResolvedValue(both);
+    renderForm("/jobs/new");
+    await check();
+    await waitFor(() => expect(field("vehicle_model").value).toBe("Range Rover Evoque"));
+    fireEvent.click(screen.getByRole("checkbox"));
+    const source = field("job_source") as HTMLSelectElement;
+    fireEvent.change(source, { target: { value: source.options[1].value } });
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create Job" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Collection details" })).toBeVisible());
+    expect(screen.getByText("Pickup contact name is required")).toBeVisible();
+    expect(field("pickup_address_line1")).toBeVisible();
+    expect(field("vehicle_reg").value).toBe("AB21 CDE");
+  });
+
   it("fills make (DVLA) and model (DVSA) from the catalogue", async () => {
     lookupVehicle.mockResolvedValue(both);
     renderForm("/jobs/new");

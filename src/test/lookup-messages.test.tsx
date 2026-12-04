@@ -201,6 +201,7 @@ describe("Find Address on the new-job form", () => {
   const input = (name: string) => document.querySelector(`input[name="${name}"]`) as HTMLInputElement;
   async function findPickupAddress(postcode = "SW1A 2AA") {
     renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Collection" }));
     fireEvent.change(input("pickup_postcode"), { target: { value: postcode } });
     fireEvent.click(screen.getAllByRole("button", { name: /Find Address/ })[0]);
   }
@@ -246,6 +247,8 @@ describe("Find Address on the new-job form", () => {
   it("offers an area-only suggestion with a note, and picking it keeps the street already typed", async () => {
     h.invoke.mockResolvedValue({ data: { results: [area], source: "postcodes.io", degraded: true }, error: null });
     renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+    fireEvent.click(screen.getByRole("region", { name: "Collection details" }).querySelector("summary")!);
     fireEvent.change(input("pickup_address_line1"), { target: { value: "221B Baker Street" } });
     fireEvent.change(input("pickup_postcode"), { target: { value: "SW1A 2AA" } });
     fireEvent.click(screen.getAllByRole("button", { name: /Find Address/ })[0]);
