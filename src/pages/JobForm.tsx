@@ -17,6 +17,7 @@ import { useCreateJob, useUpdateJob, useJob } from "@/hooks/useJobs";
 import { toast } from "@/hooks/use-toast";
 import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X } from "lucide-react";
 import { CAR_MAKES, getModelsForMake } from "@/lib/carData";
+import { catalogueMake, catalogueModel, planAutofill, resolveVehicleIdentity, type AutofillField } from "@/lib/vehicleIdentity";
 import { isValidUkPostcode, calculateRoute, type RouteResult } from "@/lib/mapsApi";
 import { computeJobCaz, lookupCazZone } from "@/lib/cazLookup";
 import { jobSourceOptions, resolveJobSourceForSave } from "@/lib/jobSource";
@@ -77,6 +78,8 @@ export const JobForm = () => {
   // For custom inputs, we use controlled values to avoid defaultValue conflicts
   const [customMakeValue, setCustomMakeValue] = useState("");
   const [customModelValue, setCustomModelValue] = useState("");
+  /** Values the last vehicle lookup wrote, to tell them apart from manual entries. */
+  const lookupAutofill = useRef<Partial<Record<AutofillField, string>>>({});
   // Body type (drives the damage-diagram template). Follows make/model until
   // the admin chooses explicitly; a value already saved on the job wins.
   const [bodyType, setBodyType] = useState("");
@@ -223,6 +226,13 @@ export const JobForm = () => {
       });
     }, 800);
   }, [dk, isEdit, vehicleMake, vehicleModel, customMake, customModel, customMakeValue, customModelValue]);
+
+  // A vehicle lookup runs from an older render's closure and changes make/model
+  // state; save through the latest callback once React has rendered that state,
+  // so the draft never keeps the previous vehicle's make/model.
+  const latestSaveDraft = useRef(saveDraftFromForm);
+  latestSaveDraft.current = saveDraftFromForm;
+  const saveDraftAfterRender = () => setTimeout(() => latestSaveDraft.current(), 0);
 
   const handleRestoreDraft = () => {
     if (!dk) return;
@@ -724,19 +734,53 @@ export const JobForm = () => {
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function applyDvlaResult(result: VehicleLookupResult) {
-    if (result.make) {
-      const known = CAR_MAKES.includes(result.make);
-      setVehicleMake(result.make);
-      setCustomMake(!known);
-      setCustomMakeValue(known ? "" : result.make);
-      setCustomModel(!known);
-      setVehicleModel("");
-      setCustomModelValue("");
+  function readInput(name: string): string {
+    const el = formRef.current?.elements.namedItem(name);
+    return el instanceof HTMLInputElement ? el.value : "";
+  }
+
+  function setMakeModel(make: string, model: string) {
+    const knownMake = catalogueMake(make);
+    const knownModel = knownMake && model ? catalogueModel(knownMake, model) : undefined;
+    setVehicleMake(knownMake ?? make);
+    setCustomMake(!knownMake && !!make);
+    setCustomMakeValue(knownMake ? "" : make);
+    setVehicleModel(knownModel ?? model);
+    setCustomModel(!!model && !knownModel);
+    setCustomModelValue(knownModel ? "" : model);
+  }
+
+  /**
+   * Fills make/model (DVSA model, DVLA-preferred make), colour and year from a
+   * lookup. Fields the user set are kept unless `overwrite`; returns those kept.
+   */
+  function applyLookupResult(result: VehicleLookupResult, overwrite = false): AutofillField[] {
+    const identity = resolveVehicleIdentity(result, result.registration ?? "");
+    const current = { make: getEffectiveMake(), model: getEffectiveModel(), colour: readInput("vehicle_colour"), year: readInput("vehicle_year") };
+    const { apply, kept } = planAutofill(identity, current, lookupAutofill.current, overwrite);
+    if (apply.make !== undefined || apply.model !== undefined) setMakeModel(apply.make ?? current.make, apply.model ?? current.model);
+    if (apply.colour !== undefined) setDvlaInputValue("vehicle_colour", apply.colour);
+    if (apply.year !== undefined) setDvlaInputValue("vehicle_year", apply.year);
+    lookupAutofill.current = { ...lookupAutofill.current, ...apply };
+    saveDraftAfterRender();
+    return kept;
+  }
+
+  /** Registration changed after a lookup: remove values that lookup filled and the
+   *  user has not since changed, so another vehicle's identity is never saved. */
+  function clearStaleLookup() {
+    const filled = lookupAutofill.current;
+    lookupAutofill.current = {};
+    const same = (a: string, b?: string) => b !== undefined && a.trim().toUpperCase() === b.trim().toUpperCase();
+    const makeOurs = same(getEffectiveMake(), filled.make) || (!getEffectiveMake() && filled.make !== undefined);
+    const modelOurs = same(getEffectiveModel(), filled.model) || !getEffectiveModel();
+    if (filled.make !== undefined && makeOurs && modelOurs) {
+      setMakeModel("", "");
+      setCustomMake(false); setCustomModel(false);
     }
-    if (result.colour) setDvlaInputValue("vehicle_colour", result.colour);
-    if (result.year) setDvlaInputValue("vehicle_year", result.year);
-    saveDraftFromForm();
+    if (same(readInput("vehicle_colour"), filled.colour)) setDvlaInputValue("vehicle_colour", "");
+    if (same(readInput("vehicle_year"), filled.year)) setDvlaInputValue("vehicle_year", "");
+    saveDraftAfterRender();
   }
 
   const ErrorText = ({ field }: { field: string }) =>
@@ -871,7 +915,7 @@ export const JobForm = () => {
             </div>
 
             {/* Registration + DVLA Lookup */}
-            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyDvlaResult}>
+            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={routeLoading} onFound={applyLookupResult} onStale={clearStaleLookup}>
               <ErrorText field="vehicle_reg" />
             </JobVehicleLookup>
 
