@@ -8,13 +8,18 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { lookupVehicle, type VehicleLookupResult } from "@/lib/vehicleLookupApi";
 import { normalizeRegistration } from "@/lib/vehicleCompliance";
+import { AUTOFILL_LABEL, resolveVehicleIdentity, type AutofillField } from "@/lib/vehicleIdentity";
 import { VehicleComplianceSummary } from "./VehicleComplianceCard";
 
 type Props = Readonly<{
   formRef: RefObject<HTMLFormElement>;
   initialRegistration: string;
   disabled: boolean;
-  onFound: (result: VehicleLookupResult) => void;
+  /** Called with a result for this registration when either provider identified the
+   *  vehicle. Returns the fields kept because the user had set them. */
+  onFound: (result: VehicleLookupResult, overwrite?: boolean) => AutofillField[] | void;
+  /** Called once when the registration is edited away from the checked vehicle. */
+  onStale?: () => void;
   children?: ReactNode;
 }>;
 
@@ -22,12 +27,16 @@ function readRegistration(form: HTMLFormElement | null) {
   const value = form && new FormData(form).get("vehicle_reg");
   return typeof value === "string" ? value.trim() : "";
 }
-export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFound, children }: Props) {
+const list = (fields: AutofillField[]) => fields.map(f => AUTOFILL_LABEL[f]).join(", ");
+
+export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFound, onStale, children }: Props) {
   const online = useOnlineStatus();
   const [result, setResult] = useState<VehicleLookupResult | null>(null);
+  const [kept, setKept] = useState<AutofillField[]>([]);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const revision = useRef(0);
+  const checked = useRef<string | null>(null);
   async function check() {
     if (inFlight.current) return;
     const reg = readRegistration(formRef.current);
@@ -37,33 +46,56 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
     }
     const started = revision.current;
     inFlight.current = true;
-    setBusy(true); setResult(null);
+    setBusy(true); setResult(null); setKept([]);
     try {
       const next = await lookupVehicle(reg);
+      // Discard a response for a registration that is no longer in the field.
       if (started !== revision.current || normalizeRegistration(readRegistration(formRef.current)) !== normalizeRegistration(reg)) return;
-      if (next.registration && normalizeRegistration(next.registration) === normalizeRegistration(reg)) setResult(next);
-      if (!next.success || !next.registration || normalizeRegistration(next.registration) !== normalizeRegistration(reg)) {
+      const matches = !!next.registration && normalizeRegistration(next.registration) === normalizeRegistration(reg);
+      if (matches) setResult(next);
+      const identity = resolveVehicleIdentity(matches ? next : null, reg);
+      if (!identity.dvlaMatched && !identity.dvsaMatched) {
         toast({ title: next.error || "DVLA could not verify this registration.", variant: "destructive" });
         return;
       }
-      onFound(next);
-      toast({ title: `Found: ${next.make} (${next.colour})` });
+      checked.current = normalizeRegistration(reg);
+      const keptFields = onFound(next) || [];
+      setKept(keptFields);
+      const name = [identity.make?.value, identity.model?.value].filter(Boolean).join(" ") || "Vehicle";
+      if (!identity.dvlaMatched) toast({ title: `Found: ${name} (DVSA)`, description: `${next.error ?? "DVLA unavailable."} Road tax and DVLA MOT status remain unverified.` });
+      else toast({ title: `Found: ${name}${identity.colour ? ` (${identity.colour.value})` : ""}`, description: keptFields.length ? `Kept your entries for ${list(keptFields)}.` : undefined });
     } catch {
       toast({ title: "DVLA lookup failed", variant: "destructive" });
     } finally {
       inFlight.current = false; setBusy(false);
     }
   }
+  function registrationEdited(value: string) {
+    revision.current++;
+    setResult(null); setKept([]);
+    if (checked.current && normalizeRegistration(value) !== checked.current) {
+      checked.current = null;
+      onStale?.();
+    }
+  }
   return <div>
     <Label htmlFor="vehicle_reg" className="text-sm font-medium">Registration *</Label>
     <div className="flex gap-2 mt-1">
-      <Input id="vehicle_reg" name="vehicle_reg" placeholder="Vehicle registration" defaultValue={initialRegistration} autoCapitalize="characters" className="flex-1" onChange={() => { revision.current++; setResult(null); }} />
-      <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1" disabled={disabled || busy || !online} onClick={check}>
+      <Input id="vehicle_reg" name="vehicle_reg" placeholder="Vehicle registration" defaultValue={initialRegistration} autoCapitalize="characters" className="flex-1 min-w-0" onChange={e => registrationEdited(e.target.value)} />
+      <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1 h-10" disabled={disabled || busy || !online} onClick={check}>
         <Search className="w-4 h-4" />{busy ? "Checking…" : "Check vehicle"}
       </Button>
     </div>
     {!online && <p className="mt-2 text-xs text-muted-foreground">Offline — new vehicle checks require a connection.</p>}
+    {busy && <p className="mt-2 text-xs text-muted-foreground" role="status">Checking DVLA and DVSA…</p>}
     {children}
-    {result ? <div className="mt-3 space-y-2"><UKPlate size="standard" reg={result.registration} /><VehicleComplianceSummary registration={result.registration ?? ""} result={result} /></div> : <p className="mt-2 text-xs text-muted-foreground">MOT and tax unverified until DVLA lookup succeeds.</p>}
+    {result ? <div className="mt-3 space-y-2 min-w-0">
+      <UKPlate size="standard" reg={result.registration} />
+      {kept.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs">
+        <span className="min-w-0 flex-1">Kept your entries for {list(kept)}; they differ from the lookup.</span>
+        <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => { onFound(result, true); setKept([]); }}>Use lookup details</Button>
+      </div>}
+      <VehicleComplianceSummary registration={result.registration ?? ""} result={result} />
+    </div> : !busy && <p className="mt-2 text-xs text-muted-foreground">MOT and tax unverified until DVLA lookup succeeds.</p>}
   </div>;
 }

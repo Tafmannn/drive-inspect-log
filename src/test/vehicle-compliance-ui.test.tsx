@@ -124,3 +124,59 @@ describe("independent DVSA history", () => {
     expect(screen.queryByText(/fraud/i)).toBeNull();
   });
 });
+
+describe("combined DVLA + DVSA presentation (mocked responses)", () => {
+  const history = { status: "available" as const, registration: "AB21CDE", checkedAt: "2026-12-04T09:00:00Z", make: "FORD", model: "FOCUS", colour: "Blue",
+    tests: [{ completedDate: "2026-02-09T10:00:00Z", result: "PASSED", expiryDate: "2027-02-08", mileage: 51000, unit: "mi" as const, defects: [{ type: "MAJOR", text: "Brake hose", dangerous: false }] }] };
+  it("shows identity with sources, UK dates and both providers' verification", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, dvlaStatus: "available", motHistory: history }} />);
+    const identity = screen.getByRole("group", { name: "Vehicle identity" });
+    expect(identity.textContent).toContain("Ford"); expect(identity.textContent).toContain("Focus");
+    expect(screen.getByText("Expires 01/01/2099")).toBeTruthy();
+    expect(screen.getByText("Due 01/02/2099")).toBeTruthy();
+    const providers = screen.getByRole("list", { name: "Independent verification" });
+    expect(providers.textContent).toContain("Verified"); expect(providers.textContent).toContain("History retrieved");
+  });
+  it("labels each DVLA failure state and never shows tax as verified", () => {
+    for (const dvlaStatus of ["not_configured", "auth_failed", "rate_limited", "unavailable", "not_found"] as const) {
+      const { unmount } = render(<VehicleComplianceSummary registration="AB21CDE" result={{ success: false, dvlaStatus, registration: "AB21CDE", taxStatus: "Taxed", motHistory: history }} />);
+      expect(screen.queryByText("Taxed")).toBeNull();
+      expect(screen.getAllByText("Unverified")).toHaveLength(2);
+      unmount();
+    }
+  });
+  it("warns about contradictory providers instead of treating them as verified", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, make: "VAUXHALL", motHistory: history }} />);
+    expect(screen.getByText(/DVLA reports make VAUXHALL but DVSA reports FORD/)).toBeTruthy();
+  });
+  it("presents historical defects as historical, and states recall uncertainty", () => {
+    render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, motHistory: { ...history, outstandingRecall: "unknown" } }} />);
+    expect(screen.getByText(/may since have been repaired/)).toBeTruthy();
+    expect(screen.getByText(/Recall status unverified/)).toBeTruthy();
+    expect(screen.getByText("Major")).toBeTruthy();
+  });
+  it("calls onFound for a DVSA-only identification so the model can fill", async () => {
+    const dvsaOnly: VehicleLookupResult = { success: false, dvlaStatus: "unavailable", registration: "AB21CDE", error: "DVLA is not responding.", motHistory: history };
+    lookup.mockResolvedValue(dvsaOnly); const found = form();
+    fireEvent.click(screen.getByRole("button", { name: "Check vehicle" }));
+    await waitFor(() => expect(found).toHaveBeenCalledWith(dvsaOnly));
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Found: Ford Focus (DVSA)" }));
+  });
+  it("does not call onFound when neither provider matched", async () => {
+    lookup.mockResolvedValue({ success: false, dvlaStatus: "not_found", registration: "AB21CDE", error: "No record", motHistory: { status: "not_found" } }); const found = form();
+    fireEvent.click(screen.getByRole("button", { name: "Check vehicle" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "No record", variant: "destructive" })));
+    expect(found).not.toHaveBeenCalled();
+  });
+  it("signals stale data once when the registration changes, and offers to replace kept entries", async () => {
+    lookup.mockResolvedValue({ ...valid, motHistory: history });
+    const formRef = createRef<HTMLFormElement>(); const onFound = vi.fn(() => ["model" as const]); const onStale = vi.fn();
+    render(<form ref={formRef}><JobVehicleLookup formRef={formRef} initialRegistration="AB21CDE" disabled={false} onFound={onFound} onStale={onStale} /></form>);
+    fireEvent.click(screen.getByRole("button", { name: "Check vehicle" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use lookup details" }));
+    expect(onFound).toHaveBeenLastCalledWith(expect.objectContaining({ registration: "AB21CDE" }), true);
+    fireEvent.change(screen.getByLabelText("Registration *"), { target: { value: "AB21CD" } });
+    fireEvent.change(screen.getByLabelText("Registration *"), { target: { value: "AB21C" } });
+    expect(onStale).toHaveBeenCalledTimes(1);
+  });
+});

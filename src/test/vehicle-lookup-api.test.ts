@@ -74,7 +74,24 @@ describe("lookupVehicle", () => {
     expect(result).not.toHaveProperty("taxStatus");
   });
 
+  it.each([
+    [401, /sign in again/],
+    [403, /cannot use vehicle lookup/],
+    [429, /Too many vehicle checks/],
+    [500, /DVLA lookup failed/],
+  ])("reads the HTTP %i status from the function error context", async (status, text) => {
+    h.invoke.mockResolvedValue({ data: null, error: { name: "FunctionsHttpError", message: "Edge Function returned a non-2xx status code", context: new Response("{}", { status }) } });
+    const res = await lookupVehicle("AB12CDE");
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(text);
+  });
+
+  it("keeps the DVLA status code for the verification display", async () => {
+    h.invoke.mockResolvedValue({ data: { success: false, error: "DVLA_NOT_CONFIGURED", dvlaStatus: "not_configured", registration: "AB12CDE" }, error: null });
+    expect(await lookupVehicle("AB12CDE")).toMatchObject({ dvlaStatus: "not_configured", error: expect.stringMatching(/not set up/) });
+  });
+
   it("passes through messages it does not know", () => {
-    expect(lookupErrorMessage("Vehicle not found")).toBe("Vehicle not found");
+    expect(lookupErrorMessage("SOME_NEW_CODE")).toBe("SOME_NEW_CODE");
   });
 });

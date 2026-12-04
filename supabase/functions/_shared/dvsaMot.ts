@@ -65,7 +65,7 @@ export function parseMotHistory(value: unknown, registration: string, checkedAt:
   return { status: "available", checkedAt, registration, make: string(v.make), model: string(v.model),
     firstMotDueDate: day(v.motTestDueDate) ?? day(v.firstMotDueDate),
     firstUsedDate: day(v.firstUsedDate), registrationDate: day(v.registrationDate), manufactureDate: day(v.manufactureDate),
-    colour: string(v.primaryColour), fuelType: string(v.fuelType), engineSize: string(v.engineSize),
+    colour: string(v.primaryColour), fuelType: string(v.fuelType), engineSize: typeof v.engineSize === "number" && Number.isFinite(v.engineSize) ? String(v.engineSize) : string(v.engineSize),
     outstandingRecall: recall === "yes" ? "yes" : recall === "no" ? "no" : "unknown",
     tests: tests ? (tests as MotTest[]).sort((a,b) => b.completedDate.localeCompare(a.completedDate)) : null };
 }
