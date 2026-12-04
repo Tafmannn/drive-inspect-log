@@ -153,10 +153,11 @@ function validateBookingPrices(amounts: (number | null | undefined)[]) {
   }
 }
 
-export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_pickup_inspection' | 'has_delivery_inspection' | 'completed_at' | 'created_at' | 'updated_at'>> & Pick<Job, 'vehicle_reg' | 'vehicle_make' | 'vehicle_model' | 'vehicle_colour' | 'pickup_contact_name' | 'pickup_contact_phone' | 'pickup_address_line1' | 'pickup_city' | 'pickup_postcode' | 'delivery_contact_name' | 'delivery_contact_phone' | 'delivery_address_line1' | 'delivery_city' | 'delivery_postcode'> & { client_id?: string | null; oneOffJob?: boolean }): Promise<Job> {
-  const { oneOffJob, client_id, ...fields } = input;
+export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_pickup_inspection' | 'has_delivery_inspection' | 'completed_at' | 'created_at' | 'updated_at'>> & Pick<Job, 'vehicle_reg' | 'vehicle_make' | 'vehicle_model' | 'vehicle_colour' | 'pickup_contact_name' | 'pickup_contact_phone' | 'pickup_address_line1' | 'pickup_city' | 'pickup_postcode' | 'delivery_contact_name' | 'delivery_contact_phone' | 'delivery_address_line1' | 'delivery_city' | 'delivery_postcode'> & { client_id?: string | null; oneOffJob?: boolean; finalReviewConfirmed: true }): Promise<Job> {
+  const { oneOffJob, client_id, finalReviewConfirmed, ...fields } = input;
   const errors = validateBooking(fields, { isEdit: false, clientSelected: !!client_id, oneOff: oneOffJob === true });
   if (Object.keys(errors).length) throw new Error(Object.values(errors).join(' '));
+  if (finalReviewConfirmed !== true) throw new Error('Confirm the final booking review before creating the job.');
   if (client_id && oneOffJob) throw new Error('Choose either a client or a one-off job.');
   const orgId = await getOrgId();
   const client = client_id ? await getClient(client_id) : null;
@@ -172,7 +173,7 @@ export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_
   if (error) throw error;
   try {
     await saveJobPricing(data.id, payload);
-    await logJobActivity(data.id, 'job_created', undefined, JOB_STATUS.READY_FOR_PICKUP, undefined, true);
+    await logJobActivity(data.id, 'job_created', undefined, JOB_STATUS.READY_FOR_PICKUP, 'Final booking details reviewed and confirmed', true);
     return await withPricingOne(data as Job);
   } catch (error) {
     // The insert is already committed. Never present a retryable create failure.

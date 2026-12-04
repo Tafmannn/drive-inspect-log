@@ -82,6 +82,7 @@ function renderForm(path: string) {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
+          <Route path="/jobs" element={<div>Jobs list</div>} />
           <Route path="/jobs/new" element={<JobForm />} />
           <Route path="/jobs/:jobId/edit" element={<JobForm />} />
           <Route path="/jobs/:jobId" element={<div>Saved job details</div>} />
@@ -165,6 +166,7 @@ describe("JobForm vehicle lookup autofill", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.change(field("job_source"), { target: { value: "movex" } });
     expect(screen.queryByRole("button", { name: "Create Job" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Final review step" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Next · Collection" }));
     expect(screen.getByText("1 of 4 sections reviewed")).toBeVisible();
     for (const side of ["pickup", "delivery"]) {
@@ -179,6 +181,13 @@ describe("JobForm vehicle lookup autofill", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review Price & driver" }));
     fireEvent.click(screen.getByRole("button", { name: "Review booking" }));
     expect(screen.getByText("4 of 4 sections reviewed")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Final booking review" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Final review step" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Create Job" })).toBeDisabled();
+    fireEvent.submit(field("vehicle_reg").closest("form")!);
+    expect(createJob).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I confirm/ }));
+    expect(screen.getByRole("button", { name: "Create Job" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Edit Collection" }));
     fireEvent.change(field("pickup_postcode"), { target: { value: "invalid" } });
     fireEvent.click(screen.getByRole("button", { name: "Next · Delivery" }));
@@ -190,10 +199,13 @@ describe("JobForm vehicle lookup autofill", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review Price & driver" }));
     fireEvent.click(screen.getByRole("button", { name: "Review booking" }));
     const submit = screen.getByRole("button", { name: "Create Job" });
+    expect(submit).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /I confirm/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I confirm/ }));
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(createJob).toHaveBeenCalledTimes(1);
-    expect(createJob.mock.calls[0][0]).toMatchObject({ pickup_postcode: "LS2 1AA", oneOffJob: true, client_id: null });
+    expect(createJob.mock.calls[0][0]).toMatchObject({ pickup_postcode: "LS2 1AA", oneOffJob: true, client_id: null, finalReviewConfirmed: true });
     await act(async () => { finish({ id: "new-job" }); });
   }, 20_000);
 
@@ -214,6 +226,7 @@ describe("JobForm vehicle lookup autofill", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "Review booking" }));
     await waitFor(() => expect(loadDraft<Record<string, unknown>>(draftKey("newJob", "create"))?.data.delivery_postcode).toBe("LS1 1AA"), { timeout: 2500 });
+    fireEvent.click(screen.getByRole("checkbox", { name: /I confirm/ }));
     fireEvent.click(screen.getByRole("button", { name: "Create Job" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Create Job" })).toBeEnabled());
     expect(loadDraft(draftKey("newJob", "create"))?.data).toBeTruthy();
@@ -224,6 +237,15 @@ describe("JobForm vehicle lookup autofill", () => {
     expect(loadDraft(draftKey("newJob", "create"))).toBeNull();
     expect(createJob).toHaveBeenCalledTimes(2);
   }, 20_000);
+
+  it("saves incomplete data explicitly without creating a job", async () => {
+    renderForm("/jobs/new");
+    fireEvent.change(field("vehicle_reg"), { target: { value: "AB21 CDE" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save as draft" }));
+    expect(await screen.findByText("Jobs list")).toBeVisible();
+    expect(loadDraft<Record<string, unknown>>(draftKey("newJob", "create"))?.data.vehicle_reg).toBe("AB21 CDE");
+    expect(createJob).not.toHaveBeenCalled();
+  });
 
   it("restores a partial booking and its explicit one-off choice", async () => {
     saveDraft(draftKey("newJob", "create"), { vehicle_reg: "AB21 CDE", job_source: "movex", oneOffJob: true, pickup_contact_name: "Collection contact" });
