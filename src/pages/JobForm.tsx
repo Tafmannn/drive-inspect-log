@@ -8,6 +8,8 @@ import { FormSkeleton } from "@/components/skeletons";
 import { JobCreatedWithFollowupError } from "@/lib/jobCreationError";
 import { validateBooking, errorsForSection } from "@/features/jobs/bookingValidation";
 import { WorkspaceNav, WorkspaceOverview, OptionalFields, WORKSPACE_SECTIONS, sectionForField, type WorkspaceView, type WorkspaceSection } from "@/features/jobs/components/JobFormWorkspace";
+import { BookingFinalReview } from "@/features/jobs/components/BookingFinalReview";
+import { useClients } from "@/hooks/useClients";
 import { CompactVehicleStatus } from "@/features/jobs/components/VehicleComplianceCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,6 +75,7 @@ export const JobForm = () => {
   const formRef = useRef<HTMLFormElement | null>(null);
   const [view, setView] = useState<WorkspaceView>("vehicle");
   const [reviewed, setReviewed] = useState<Partial<Record<WorkspaceSection, string>>>({});
+  const [confirmedSignature, setConfirmedSignature] = useState<string | null>(null);
   const savingRef = useRef(false);
   const [savingBooking, setSavingBooking] = useState(false);
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
@@ -93,7 +96,8 @@ export const JobForm = () => {
   // Programmatic hydration and controlled picker changes are not always DOM change events.
   useLayoutEffect(() => { refreshSummary(); });
   const changeView = (next: WorkspaceView) => {
-    if (savingRef.current) return;
+    if (savingRef.current || next === view) return;
+    setConfirmedSignature(null);
     setView(next);
     if (typeof window !== "undefined" && window.scrollY > 0) window.scrollTo(0, 0);
   };
@@ -172,6 +176,9 @@ export const JobForm = () => {
     staleTime: 60_000,
   });
 
+  const { data: bookingClients } = useClients({ search: "" });
+  const linkedClient = bookingClients?.find(c => c.id === selectedClientId && c.org_id === bookingOrgId);
+
   const filteredDrivers = useMemo(() => {
     if (!activeDrivers) return [];
     if (!driverSearch.trim()) return activeDrivers;
@@ -221,7 +228,8 @@ export const JobForm = () => {
 
   // Restore partial drafts too: a booking is often interrupted between sections.
   const hasDraftContent = (d: Record<string, unknown>) =>
-    ["vehicle_reg", "vehicleMake", "vehicleModel", "job_source", "pickup_contact_name", "pickup_postcode", "delivery_contact_name", "delivery_postcode", "selectedClientId", "oneOffJob"].some(key => !!d[key]);
+    ["vehicle_reg", "vehicleMake", "vehicleModel", "vehicle_colour", "vehicle_year", "external_job_number", "job_source", "selectedClientId", "oneOffJob", "selectedDriverId", "adminPriceInput", "ratePerMileInput", "minimumChargeInput", "earliest_delivery_date"].some(key => !!d[key])
+    || Object.entries(d).some(([key, value]) => /^(pickup|delivery)_/.test(key) && typeof value === "string" && !!value.trim());
 
   // ─── AUTOSAVE: check for draft on mount (new job only) ───
   useEffect(() => {
@@ -232,34 +240,48 @@ export const JobForm = () => {
     }
   }, [dk, isEdit]);
 
-  // ─── AUTOSAVE: save draft on form input (new job only) ───
+  // The explicit save and exit path writes synchronously, not after the debounce.
+  const persistDraftNow = useCallback(() => {
+    if (!dk || isEdit || !formRef.current || savingRef.current) return false;
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    const data = new FormData(formRef.current);
+    const draft: Record<string, string> = {};
+    data.forEach((val, key) => {
+      if (typeof val === "string") draft[key] = val;
+    });
+    const content = {
+      ...draft,
+      vehicleMake: customMake ? customMakeValue : vehicleMake,
+      vehicleModel: (customModel || customMake) ? customModelValue : vehicleModel,
+      customMake, customModel, customMakeValue, customModelValue,
+      selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput,
+    };
+    saveDraft(dk, content);
+    return JSON.stringify(loadDraft(dk)?.data) === JSON.stringify(content);
+  }, [dk, isEdit, vehicleMake, vehicleModel, customMake, customModel, customMakeValue, customModelValue, selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput]);
+  const latestPersistDraft = useRef(persistDraftNow);
+  latestPersistDraft.current = persistDraftNow;
   const saveDraftFromForm = useCallback(() => {
     refreshSummary();
     if (!dk || isEdit || !formRef.current || savingRef.current) return;
     draftTouched.current = true;
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = setTimeout(() => {
-      if (!formRef.current) return;
-      const data = new FormData(formRef.current);
-      const draft: Record<string, string> = {};
-      data.forEach((val, key) => {
-        if (typeof val === "string") draft[key] = val;
-      });
-      // Always store the controlled state values for make/model
-      const effectiveMake = customMake ? customMakeValue : vehicleMake;
-      const effectiveModel = (customModel || customMake) ? customModelValue : vehicleModel;
-      saveDraft(dk, {
-        ...draft,
-        vehicleMake: effectiveMake,
-        vehicleModel: effectiveModel,
-        customMake,
-        customModel,
-        customMakeValue,
-        customModelValue,
-        selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput,
-      });
-    }, 800);
-  }, [dk, isEdit, vehicleMake, vehicleModel, customMake, customModel, customMakeValue, customModelValue, refreshSummary, selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput]);
+    autosaveTimer.current = setTimeout(() => latestPersistDraft.current(), 800);
+  }, [dk, isEdit, refreshSummary]);
+
+  const saveDraftAndExit = () => {
+    if (!persistDraftNow()) {
+      toast({ title: "Draft could not be saved", description: "Keep this screen open and try again. Your booking has not been created.", variant: "destructive" });
+      return;
+    }
+    toast({ title: "Draft saved on this device", description: "No job has been created." });
+    navigate(backTarget, { replace: true });
+  };
+  const leaveBooking = () => {
+    if (savingRef.current) return;
+    if (!isEdit && draftTouched.current && !showDraftPrompt) saveDraftAndExit();
+    else navigate(backTarget);
+  };
 
   // A vehicle lookup runs from an older render's closure and changes make/model
   // state; save through the latest callback once React has rendered that state,
@@ -648,19 +670,21 @@ export const JobForm = () => {
   const sectionSignature = (section: WorkspaceSection, values: Record<string, unknown>) => {
     const entries: [string, unknown][] = Object.entries(bookingValues(values)).filter(([key]) => sectionForField(key) === section);
     if (section === "vehicle") entries.push(["client", selectedClientId], ["oneOff", oneOffJob]);
-    if (section === "operations") entries.push(["driver", selectedDriverId], ["pickup", values.pickup_postcode], ["delivery", values.delivery_postcode], ["client", selectedClientId], ["route", routeFingerprint()]);
+    if (section === "operations") entries.push(["driver", selectedDriverId], ["driverName", selectedDriverName], ["pickup", values.pickup_postcode], ["delivery", values.delivery_postcode], ["client", selectedClientId], ["route", routeFingerprint()]);
     entries.sort(([a], [b]) => a.localeCompare(b));
     return JSON.stringify(entries);
   };
+  const finalSignature = (values: Record<string, unknown>) => JSON.stringify([WORKSPACE_SECTIONS.map(({ id }) => sectionSignature(id, values)), lookupPresentation, linkedClient?.name, linkedClient?.company]);
   const firstUnreviewed = (values: Record<string, unknown>, fieldErrors: ErrorMap) =>
     WORKSPACE_SECTIONS.find(({ id }) => Object.keys(errorsForSection(fieldErrors, id)).length || reviewed[id] !== sectionSignature(id, values))?.id;
   const advance = () => {
     if (!formRef.current || savingRef.current) return;
     const values = liveValues();
     const fieldErrors = getBookingErrors(values);
-    if (view === "overview") {
+    if (view === "overview" || view === "review") {
       const next = firstUnreviewed(values, fieldErrors);
       if (next) showErrors(next, errorsForSection(fieldErrors, next));
+      else changeView("review");
       return;
     }
     if (view === "operations" && routeLoading) return;
@@ -672,7 +696,9 @@ export const JobForm = () => {
     setErrors({});
     setReviewed(prev => ({ ...prev, [view]: sectionSignature(view, values) }));
     const index = WORKSPACE_SECTIONS.findIndex(({ id }) => id === view);
-    changeView(WORKSPACE_SECTIONS[index + 1]?.id ?? "overview");
+    const following = WORKSPACE_SECTIONS[index + 1]?.id;
+    const remaining = WORKSPACE_SECTIONS.some(({ id }) => id !== view && (Object.keys(errorsForSection(fieldErrors, id)).length || reviewed[id] !== sectionSignature(id, values)));
+    changeView(following ?? (remaining ? "overview" : "review"));
   };
 
   const getStr = (data: FormData, key: string): string => {
@@ -747,7 +773,7 @@ export const JobForm = () => {
 
   const handleSubmit = async () => {
     if (!formRef.current || savingRef.current) return;
-    if (view !== "overview") { advance(); return; }
+    if (view !== "review") { advance(); return; }
     const data = new FormData(formRef.current);
 
     // Always set make/model from our controlled state
@@ -758,6 +784,10 @@ export const JobForm = () => {
     const fieldErrors = getBookingErrors(values);
     const next = firstUnreviewed(values, fieldErrors);
     if (next) { showErrors(next, errorsForSection(fieldErrors, next)); return; }
+    if (confirmedSignature !== finalSignature(values)) {
+      toast({ title: "Confirm the final review before saving.", variant: "destructive" });
+      return;
+    }
 
     const payload = buildPayload(data);
 
@@ -812,7 +842,7 @@ export const JobForm = () => {
         hapticSuccess();
         navigate(`/jobs/${jobId}`, { replace: true });
       } else {
-        const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob });
+        const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob, finalReviewConfirmed: true });
         clearSavedDraft();
         if (driverNewlyAssigned) notifyJobAssigned(job.id);
         const newRef = job.external_job_number || job.id.slice(0, 8);
@@ -850,7 +880,7 @@ export const JobForm = () => {
 
   if (isEdit && !existingJob) {
     return <div className="min-h-screen bg-background max-w-lg mx-auto">
-      <AppHeader title="Edit Job" showBack onBack={() => navigate(backTarget)} />
+      <AppHeader title="Edit Job" showBack onBack={leaveBooking} />
       <div className="p-4 space-y-3"><p role="alert">Could not load this job. No changes have been made.</p>
         <Button type="button" onClick={() => void retryJob?.()}>Try again</Button>
       </div>
@@ -931,11 +961,13 @@ export const JobForm = () => {
   const currentIndex = WORKSPACE_SECTIONS.findIndex(({ id }) => id === view);
   const nextSection = WORKSPACE_SECTIONS[currentIndex + 1];
   const backSection = WORKSPACE_SECTIONS[currentIndex - 1];
-  const readyToSave = view === "overview" && !nextIncomplete;
+  const finalReady = !nextIncomplete;
+  const confirmed = finalReady && confirmedSignature === finalSignature(snapshot);
+  const readyToSave = view === "review" && finalReady;
   const getPrimaryLabel = () => {
     if (view === "operations" && routeLoading) return "Calculating route…";
     if (readyToSave) return isEdit ? "Update Job" : "Create Job";
-    if (view === "overview") return `Review ${nextIncomplete?.label ?? "booking"}`;
+    if (view === "overview" || view === "review") return nextIncomplete ? `Review ${nextIncomplete.label}` : "Final review";
     return nextSection ? `Next · ${nextSection.label}` : "Review booking";
   };
   const primaryLabel = getPrimaryLabel();
@@ -945,7 +977,7 @@ export const JobForm = () => {
   });
   const clientSummary = () => {
     if (oneOffJob) return "One-off job";
-    return selectedClientId ? "Client linked" : "Client not linked";
+    return linkedClient ? [linkedClient.name, linkedClient.company].filter(Boolean).join(" · ") : selectedClientId ? "Client linked" : "Client not linked";
   };
   const routeSummary = () => {
     if (routeLoading) return "Calculating route…";
@@ -964,6 +996,29 @@ export const JobForm = () => {
   });
   const summaries = getSummaries();
   const compliance = <CompactVehicleStatus result={lookupPresentation} registration={snapshot.vehicle_reg ?? ""} />;
+  const reviewAddress = (side: "pickup" | "delivery"): [string, string | undefined][] => [
+    ["Contact", snapshot[side + "_contact_name"]], ["Phone", snapshot[side + "_contact_phone"]],
+    ["Email", snapshot[side + "_contact_email"]], ["Company", snapshot[side + "_company"]],
+    ["Address", addressSummary(side).primary], ["Notes", snapshot[side + "_notes"]],
+  ];
+  const reviewDetails: React.ComponentProps<typeof BookingFinalReview>["details"] = {
+    vehicle: [
+      ["Client", clientSummary()], ["Source", jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label],
+      ["Job number", snapshot.external_job_number || "Auto-generated"],
+      ["Registration", snapshot.vehicle_reg], ["Make", getEffectiveMake()], ["Model", getEffectiveModel()],
+      ["Colour", snapshot.vehicle_colour], ["Year", snapshot.vehicle_year], ["Body type", BODY_TYPE_LABELS[bodyType as keyof typeof BODY_TYPE_LABELS]],
+    ],
+    pickup: reviewAddress("pickup"),
+    delivery: [...reviewAddress("delivery"), ["Earliest delivery", snapshot.earliest_delivery_date]],
+    operations: [
+      ["Route", routeSummary()], ["Driver", selectedDriverName || "Unassigned — assign later"],
+      ...(canEditPricing ? [
+        ["Final job price", adminPriceInput.trim() ? `£${adminPriceInput}` : "Not set — price later"],
+        ["Rate override", ratePerMileInput.trim() ? `£${ratePerMileInput}/mi` : "Client / organisation default"],
+        ["Minimum estimate", minimumChargeInput.trim() ? `£${minimumChargeInput}` : "Client / organisation default"],
+      ] as [string, string][] : []),
+    ],
+  };
 
   const renderClient = () => (
           <div className="space-y-3">
@@ -1709,10 +1764,10 @@ export const JobForm = () => {
       </Dialog>
 
       <div className="sticky top-0 z-40">
-        <AppHeader title={isEdit ? "Edit Job" : "New Job"} subtitle="Booking workspace" showBack onBack={() => navigate(backTarget)}>
+        <AppHeader title={isEdit ? "Edit Job" : "New Job"} subtitle="Booking workspace" showBack onBack={leaveBooking}>
           <Button type="button" size="sm" variant={view === "overview" ? "secondary" : "outline"} onClick={() => changeView("overview")}>Overview</Button>
         </AppHeader>
-        <WorkspaceNav view={view} onChange={changeView} complete={complete} />
+        <WorkspaceNav view={view} onChange={changeView} complete={complete} confirmed={confirmed} />
       </div>
       <div className="p-4 space-y-4 max-w-lg lg:max-w-3xl mx-auto">
         <form
@@ -1725,8 +1780,9 @@ export const JobForm = () => {
             void handleSubmit();
           }}
         >
+          {view === "review" && <BookingFinalReview details={reviewDetails} vehicleStatus={compliance} ready={finalReady} confirmed={confirmed} onConfirm={checked => setConfirmedSignature(checked && finalReady ? finalSignature(liveValues()) : null)} onEdit={changeView} isEdit={isEdit} />}
           {view === "overview" && <WorkspaceOverview summaries={summaries} complete={complete} onChange={changeView} vehicleStatus={compliance} />}
-          {view !== "overview" && view !== "vehicle" && lookupPresentation && <div className="rounded-xl border bg-card p-3">{compliance}<Button type="button" variant="ghost" size="sm" onClick={() => changeView("vehicle")} className="mt-1 text-primary">View vehicle checks</Button></div>}
+          {view !== "overview" && view !== "review" && view !== "vehicle" && lookupPresentation && <div className="rounded-xl border bg-card p-3">{compliance}<Button type="button" variant="ghost" size="sm" onClick={() => changeView("vehicle")} className="mt-1 text-primary">View vehicle checks</Button></div>}
           {renderVehicleSection()}
           {renderAddressSection("pickup")}
           {renderAddressSection("delivery")}
@@ -1735,12 +1791,13 @@ export const JobForm = () => {
             <div className="mx-auto max-w-3xl px-4 pt-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground" aria-live="polite">
                 <span>{sectionCount} of 4 sections reviewed</span>
+                {!isEdit && <Button type="button" size="sm" variant="ghost" className="text-primary" disabled={isMutating || showDraftPrompt} onClick={saveDraftAndExit}>Save as draft</Button>}
                 {Object.keys(errors).length > 0 && <span className="text-destructive">Review highlighted fields</span>}
               </div>
-              <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${sectionCount * 25}%` }} /></div>
+              <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${(sectionCount + Number(confirmed)) * 20}%` }} /></div>
               <div className="flex gap-2">
-                {(backSection || view === "overview") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0" disabled={isMutating} onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4 mr-1" /> Back</Button>}
-                <Button className="flex-1 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || (view === "operations" && routeLoading)} onClick={readyToSave ? undefined : advance}>
+                {(backSection || view === "overview" || view === "review") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0" disabled={isMutating} onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4 mr-1" /> Back</Button>}
+                <Button className="flex-1 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || (view === "operations" && routeLoading) || (readyToSave && !confirmed)} onClick={readyToSave ? undefined : advance}>
                   {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {primaryLabel}{!readyToSave && <ArrowRight className="ml-2 h-4 w-4" />}
                 </Button>
