@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { lookupVehicle, type VehicleLookupResult, type DvlaStatus } from "@/lib/vehicleLookupApi";
 import { complianceNotices, normalizeRegistration, todayInUk, dateOnly, type ComplianceSeverity } from "@/lib/vehicleCompliance";
 import { resolveVehicleIdentity, type VehicleIdentity } from "@/lib/vehicleIdentity";
+import { historyWarnings } from "@/lib/motHistory";
 import type { MotHistory } from "@/lib/motHistory";
 
 function noticePrefix(severity: ComplianceSeverity) {
@@ -142,6 +143,32 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
       <p className="text-[11px] leading-relaxed text-muted-foreground">Always verify insurance, roadworthiness and authorised trade plate use independently.</p>
     </section>
   );
+}
+
+/** Compact, read-only status for the booking workspace; no new compliance rules. */
+export function CompactVehicleStatus({ registration, result }: Readonly<{ registration: string; result: VehicleLookupResult | null }>) {
+  const online = useOnlineStatus();
+  const matched = !!result?.registration && normalizeRegistration(result.registration) === normalizeRegistration(registration);
+  const valid = matched && result?.success ? result : null;
+  const mot = motPresentation(valid?.motStatus, valid?.motExpiryDate);
+  const notices = complianceNotices(valid, registration);
+  const identity = resolveVehicleIdentity(matched ? result : null, registration);
+  const history = matched && result?.motHistory?.status === "available" && normalizeRegistration(result.motHistory.registration ?? "") === normalizeRegistration(registration) ? result.motHistory : null;
+  return <div className="space-y-2 mt-2 text-xs" aria-label="Vehicle check summary">
+    <div className="flex flex-wrap items-center gap-2">
+      <StatusPill tone={mot.tone}>MOT {mot.label}{ukDisplayDate(valid?.motExpiryDate) ? " · " + ukDisplayDate(valid?.motExpiryDate) : ""}</StatusPill>
+      <StatusPill tone={taxTone(valid?.taxStatus)}>Tax: {valid?.taxStatus || "Unverified"}</StatusPill>
+    </div>
+    {notices.filter(n => n.severity !== "info").map(n => <p key={n.message} className={n.severity === "stop" ? "rounded-md bg-destructive/10 border border-destructive/30 p-2 font-semibold text-destructive" : "text-warning font-medium"}>{noticePrefix(n.severity)}{n.message}</p>)}
+    {["untaxed", "not taxed for on road use"].includes(valid?.taxStatus?.trim().toLowerCase() ?? "") && <p className="text-muted-foreground">Trade plate movement · Use valid trade plates for the authorised journey.</p>}
+    {identity.conflicts.map(message => <p key={message} className="text-warning">Review — {message}</p>)}
+    {!online && <p className="text-warning">Offline — displayed information is not live verification.</p>}
+    {history?.outstandingRecall === "yes" && <p className="text-warning">Outstanding safety recall reported. Confirm details with the manufacturer.</p>}
+    {history?.outstandingRecall === "unknown" && <p className="text-muted-foreground">Recall status unverified.</p>}
+    {history && historyWarnings(history).map(message => <p key={message} className="text-warning">{message}</p>)}
+    {matched && result?.motHistory?.status !== "available" && <p className="text-muted-foreground">DVSA history not verified.</p>}
+    <p className="text-muted-foreground">Verify insurance, roadworthiness and authorised trade plate use independently.</p>
+  </div>;
 }
 
 export function VehicleComplianceCard({ registration, earliestDelivery, collectionMiles }: Readonly<{ registration: string; earliestDelivery?: string | null; collectionMiles?: string }>) {

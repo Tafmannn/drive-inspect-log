@@ -37,6 +37,7 @@ import {
 } from "@/components/ui-kit";
 
 export interface PricingSuggestionPanelProps {
+  compact?: boolean;
   jobId?: string | null;
   orgId?: string | null;
   clientId?: string | null;
@@ -207,43 +208,27 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
     }
   };
 
-  const confidenceTone =
-    suggestion?.confidence === "high"
-      ? "success"
-      : suggestion?.confidence === "medium"
-        ? "info"
-        : "warning";
+  const confidenceTone = suggestion?.confidence === "high" ? "success" : "warning";
+  const displayConfidenceTone = suggestion?.confidence === "medium" ? "info" : confidenceTone;
 
-  return (
-    <SectionCard>
-      <SectionHeader
-        icon={<Sparkles className="h-4 w-4" />}
-        eyebrow="Pricing"
-        title="Suggested Price"
-        adminOnly
-        right={
-          <>
-            {rateCard?.agreedPrice != null || rateCard?.ratePerMile != null ? (
-              <StatusPill tone="info">Rate card</StatusPill>
-            ) : null}
-            <StatusPill tone="advisory">Advisory</StatusPill>
-            {computing && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-          </>
-        }
-      />
+  const unavailableMessage = () => {
+    if (!props.compact) return "No suggestion available — see missing inputs below.";
+    return hasRouteMiles ? "No suggestion available." : "Route distance unavailable — complete both addresses first.";
+  };
 
-      {suggestion?.suggestedPrice != null ? (
+  const renderMetrics = () => (
+      suggestion?.suggestedPrice != null ? (
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <MetricBlock
             label="Suggested"
             tone="headline"
             value={`£${suggestion.suggestedPrice.toFixed(2)}`}
             trailing={
-              <StatusPill tone={confidenceTone}>{suggestion.confidence}</StatusPill>
+              <StatusPill tone={displayConfidenceTone}>{suggestion.confidence}</StatusPill>
             }
           />
           <MetricBlock
-            label="Current saved"
+            label={props.compact ? "Current job price" : "Current saved"}
             tone="muted"
             value={
               typeof props.currentTotalPrice === "number" && props.currentTotalPrice > 0
@@ -264,10 +249,12 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          No suggestion available — see missing inputs below.
+          {unavailableMessage()}
         </p>
-      )}
+      )
+  );
 
+  const renderDetails = () => (<>
       {suggestion && suggestion.reasons.length > 0 && (
         <ul className="text-xs text-muted-foreground space-y-0.5 list-disc list-inside">
           {suggestion.reasons.map((r, i) => (
@@ -286,14 +273,17 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
         </div>
       )}
 
-      {suggestion && suggestion.missingInputs.length > 0 && (
+      {suggestion && suggestion.missingInputs.length > 0 && !(props.compact && suggestion.missingInputs.length === 1 && suggestion.missingInputs[0] === "route_miles") && (
         <WarningCallout severity="info">
-          Missing inputs: {suggestion.missingInputs.join(", ")}
+          Missing inputs: {suggestion.missingInputs.map(key => props.compact ? key.replace(/_/g, " ") : key).join(", ")}
         </WarningCallout>
       )}
 
+  </>);
+
+  const renderActions = () => (
       <div className="flex flex-wrap gap-2 pt-1 items-center">
-        <Button
+        {(!props.compact || !!props.jobId) && <Button
           type="button"
           size="sm"
           variant="default"
@@ -307,10 +297,10 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
             <Check className="h-4 w-4 mr-1.5" />
           )}
           Use suggested price
-        </Button>
+        </Button>}
         {!props.jobId && (
           <span className="text-xs text-muted-foreground">
-            Save the job first to apply this suggestion.
+            {props.compact ? "Create the job before applying a suggestion. You can set the final price above." : "Save the job first to apply this suggestion."}
           </span>
         )}
         {props.jobId && !hasRouteMiles && (
@@ -319,6 +309,31 @@ export function PricingSuggestionPanel(props: PricingSuggestionPanelProps) {
           </span>
         )}
       </div>
+  );
+
+  return (
+    <SectionCard>
+      <SectionHeader
+        icon={<Sparkles className="h-4 w-4" />}
+        eyebrow={props.compact ? undefined : "Pricing"}
+        title="Suggested Price"
+        adminOnly
+        right={
+          <>
+            {rateCard?.agreedPrice != null || rateCard?.ratePerMile != null ? (
+              <StatusPill tone="info">Rate card</StatusPill>
+            ) : null}
+            <StatusPill tone="advisory">Advisory</StatusPill>
+            {computing && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+          </>
+        }
+      />
+
+      {renderMetrics()}
+
+      {renderDetails()}
+
+      {renderActions()}
 
       <AdvisoryNote>
         Advisory only — never used as the invoice total. Invoices always use the saved job price.

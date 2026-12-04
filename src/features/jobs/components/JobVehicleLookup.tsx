@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type RefObject, type ReactNode } from "react";
 import { UKPlate } from "@/components/UKPlate";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { Search, Pencil, ChevronUp } from "lucide-react";
@@ -20,6 +20,7 @@ type Props = Readonly<{
   onFound: (result: VehicleLookupResult, overwrite?: boolean) => AutofillField[] | void;
   /** Called once when the registration is edited away from the checked vehicle. */
   onStale?: () => void;
+  onPresentationChange?: (result: VehicleLookupResult | null) => void;
   children?: ReactNode;
   identityFields?: ReactNode;
   identityErrors?: boolean;
@@ -31,9 +32,10 @@ function readRegistration(form: HTMLFormElement | null) {
 }
 const list = (fields: AutofillField[]) => fields.map(f => AUTOFILL_LABEL[f]).join(", ");
 
-export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFound, onStale, children, identityFields, identityErrors }: Props) {
+export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFound, onStale, onPresentationChange, children, identityFields, identityErrors }: Props) {
   const online = useOnlineStatus();
   const [result, setResult] = useState<VehicleLookupResult | null>(null);
+  useEffect(() => { onPresentationChange?.(result); }, [result, onPresentationChange]);
   const [kept, setKept] = useState<AutofillField[]>([]);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(true);
