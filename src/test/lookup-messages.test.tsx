@@ -4,7 +4,7 @@
  * misbehaves, so an outage never reads the same as "no match".
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -233,6 +233,17 @@ describe("Find Address on the new-job form", () => {
     expect(input("pickup_city").value).toBe("Leeds");
     expect(input("pickup_postcode").value).toBe("LS1 1AA");
     expect(screen.queryByText(/limited right now|unavailable right now|No addresses found/)).toBeNull();
+  });
+
+  it("discards a postcode lookup response after the user edits the postcode", async () => {
+    let resolveOld!: (v: unknown) => void;
+    h.invoke.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
+    await findPickupAddress("LS1 1AA");
+    fireEvent.change(input("pickup_postcode"), { target: { value: "YO1 1AA" } });
+    await act(async () => { resolveOld({ data: { results: [street], source: "google", degraded: false }, error: null }); });
+    expect(screen.queryByText(street.label)).not.toBeInTheDocument();
+    expect(input("pickup_postcode").value).toBe("YO1 1AA");
+    expect(screen.getByRole("button", { name: /Find Address/ })).toBeEnabled();
   });
 
   it("keeps collection and delivery lookup values separate when using the shared address renderer", async () => {

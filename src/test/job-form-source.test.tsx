@@ -86,7 +86,7 @@ function renderForm(path: string) {
   );
 }
 
-const submit = () => fireEvent.click(screen.getByRole("button", { name: /Create Job|Update Job/ }));
+const submit = () => fireEvent.click(screen.getByRole("button", { name: /Next · Collection/ }));
 
 beforeEach(() => {
   createJob.mockReset();
