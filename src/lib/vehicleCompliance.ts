@@ -27,6 +27,11 @@ export function complianceNotices(result: VehicleLookupResult | null, registrati
   if (result.markedAsScrapped === true) notices.push({ severity: "stop", message: "Scrapped marker reported. Do not drive; contact admin." });
   if (result.markedForExport === true) notices.push({ severity: "review", message: "Export marker reported. Confirm UK road-use eligibility with admin." });
   notices.push(...motNotices(mot, expiry, earliest, today), ...taxNotices(tax, result.taxDueDate, today));
+  if (earliest && tax === "taxed" && dateOnly(result.taxDueDate) && dateOnly(result.taxDueDate)! < earliest)
+    notices.push({ severity: "review", message: "Tax is due before the earliest permitted delivery date. Recheck taxation or authorised trade plate use before dispatch." });
+  const latest = result.motHistory?.status === "available" && result.motHistory.registration && normalizeRegistration(result.motHistory.registration) === normalizeRegistration(registration) ? result.motHistory.tests?.[0] : undefined;
+  if (latest?.result === "PASSED" && latest.expiryDate && expiry && latest.expiryDate !== expiry)
+    notices.push({ severity: "review", message: "DVLA MOT expiry differs from the latest passing DVSA test. Verify the current record before dispatch." });
   if (!result.checkedAt || !Number.isFinite(Date.parse(result.checkedAt)) || Date.parse(result.checkedAt) > now.getTime() + 60000 || now.getTime() - Date.parse(result.checkedAt) > 86400000) notices.push({ severity: "review", message: "Check timestamp missing or stale. Refresh before relying on these details." });
   if (!notices.length) notices.push({ severity: "info", message: "No MOT or tax warning identified from this response. This is not roadworthiness, insurance or legal clearance." });
   return notices;

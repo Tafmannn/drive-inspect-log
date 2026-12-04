@@ -1,10 +1,19 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { checkStaff } from "../_shared/staffAuth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { createDvsaClient } from "../_shared/dvsaMot.ts";
 import { createIpRateLimiter } from "../_shared/rateLimit.ts";
 
 // Same per-IP throttle as the other lookup functions; protects the DVLA quota.
 const rateLimiter = createIpRateLimiter(corsHeaders);
+
+const dvsa = createDvsaClient({
+  apiKey: Deno.env.get("DVSA_API_KEY"),
+  clientId: Deno.env.get("DVSA_CLIENT_ID"),
+  clientSecret: Deno.env.get("DVSA_CLIENT_SECRET"),
+  scope: Deno.env.get("DVSA_SCOPE"),
+  tokenUrl: Deno.env.get("DVSA_TOKEN_URL"),
+});
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -37,17 +46,28 @@ serve(async (req) => {
       return jsonResponse({ success: false, error: "BAD_REG" }, 400);
     }
 
-    const DVLA_KEY = Deno.env.get("DVLA_VES_API_KEY");
-    if (!DVLA_KEY) {
-      return jsonResponse({ success: false, error: "DVLA_VES_API_KEY not configured" }, 500);
-    }
-
     const registration = body.registration.replace(/\s+/g, "").toUpperCase();
-
-    if (registration.length < 2 || registration.length > 8) {
+    if (!/^[A-Z0-9]{2,8}$/.test(registration)) {
       return jsonResponse({ success: false, error: "Invalid registration" }, 400);
     }
 
+    const [dvlaResponse, motHistory] = await Promise.all([
+      lookupDvla(registration),
+      dvsa.lookup(registration),
+    ]);
+    const dvlaBody = await dvlaResponse.json();
+    // Existing fields retain DVLA semantics; independent history is additive only.
+    return jsonResponse({ ...dvlaBody, registration: dvlaBody.registration ?? registration, motHistory }, dvlaResponse.status);
+  } catch {
+    console.error("vehicle-lookup error");
+    return jsonResponse({ success: false, error: "INTERNAL" }, 500);
+  }
+});
+
+async function lookupDvla(registration: string): Promise<Response> {
+  try {
+    const DVLA_KEY = Deno.env.get("DVLA_VES_API_KEY");
+    if (!DVLA_KEY) return jsonResponse({ success: false, error: "DVLA_UNAVAILABLE" });
     // Call DVLA VES API. Outages, authentication failures and malformed
     // responses never surface raw details to the caller and never return a
     // partial vehicle record (the app must treat MOT/tax as unverified).
@@ -68,8 +88,7 @@ serve(async (req) => {
     }
 
     if (!dvlaRes.ok) {
-      const errText = await dvlaRes.text().catch(() => "");
-      console.error("DVLA lookup failed:", dvlaRes.status, errText.slice(0, 300));
+      console.error("DVLA lookup failed:", dvlaRes.status);
 
       if (dvlaRes.status === 404) {
         return jsonResponse({ success: false, error: "Vehicle not found" });
@@ -115,7 +134,7 @@ serve(async (req) => {
       }
     );
   } catch (e: unknown) {
-    console.error("vehicle-lookup error:", e instanceof Error ? e.message : e);
-    return jsonResponse({ success: false, error: "INTERNAL" }, 500);
+    console.error("DVLA lookup error", e instanceof Error ? e.name : "error");
+    return jsonResponse({ success: false, error: "INTERNAL" });
   }
-});
+}

@@ -66,6 +66,14 @@ describe("lookupVehicle", () => {
     expect(res).not.toHaveProperty("motStatus");
   });
 
+  it("preserves independent history when DVLA fails but never claims tax verification", async () => {
+    const motHistory = {status:"available",registration:"AB12CDE",tests:[]};
+    h.invoke.mockResolvedValue({data:{success:false,error:"DVLA_UNAVAILABLE",registration:"AB12CDE",motHistory,taxStatus:"Taxed"},error:null});
+    const result = await lookupVehicle("AB12CDE");
+    expect(result).toMatchObject({success:false,registration:"AB12CDE",motHistory});
+    expect(result).not.toHaveProperty("taxStatus");
+  });
+
   it("passes through messages it does not know", () => {
     expect(lookupErrorMessage("Vehicle not found")).toBe("Vehicle not found");
   });

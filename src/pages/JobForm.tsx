@@ -726,13 +726,22 @@ export const JobForm = () => {
 
   function applyDvlaResult(result: VehicleLookupResult) {
     if (result.make) {
-      const known = CAR_MAKES.includes(result.make);
-      setVehicleMake(result.make);
+      const canonical = CAR_MAKES.find(make => make.toUpperCase() === result.make!.toUpperCase());
+      const known = !!canonical;
+      setVehicleMake(canonical ?? result.make);
       setCustomMake(!known);
       setCustomMakeValue(known ? "" : result.make);
       setCustomModel(!known);
       setVehicleModel("");
       setCustomModelValue("");
+    }
+    const history = result.motHistory;
+    if (result.make && history?.status === "available" && history.make?.toUpperCase() === result.make.toUpperCase() && history.model) {
+      const make = CAR_MAKES.find(m => m.toUpperCase() === result.make!.toUpperCase());
+      const canonical = make && getModelsForMake(make).find(m => m.toUpperCase() === history.model!.toUpperCase());
+      setVehicleModel(canonical ?? history.model);
+      setCustomModel(!canonical);
+      setCustomModelValue(canonical ? "" : history.model);
     }
     if (result.colour) setDvlaInputValue("vehicle_colour", result.colour);
     if (result.year) setDvlaInputValue("vehicle_year", result.year);

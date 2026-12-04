@@ -1,3 +1,4 @@
+import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
@@ -1553,6 +1554,7 @@ export const InspectionFlow = () => {
           </div>
         </div>
       </StepSection>
+      {type === "pickup" && job && <VehicleComplianceCard key={job.id + ":" + job.vehicle_reg} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} collectionMiles={formState.odometer} />}
       <StepSection title="Fuel / charge level">
         <ChoiceChips
           label="Fuel level"

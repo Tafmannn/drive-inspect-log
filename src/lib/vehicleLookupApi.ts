@@ -1,7 +1,9 @@
+import type { MotHistory } from './motHistory';
 import { supabase } from '@/integrations/supabase/client';
 
 export interface VehicleLookupResult {
   success: boolean;
+  motHistory?: MotHistory;
   registration?: string;
   make?: string;
   colour?: string;
@@ -57,7 +59,7 @@ export async function lookupVehicle(registration: string): Promise<VehicleLookup
   }
 
   if (data?.error) {
-    return { success: false, error: lookupErrorMessage(String(data.error)) };
+    return { success: false, error: lookupErrorMessage(String(data.error)), ...(data.registration ? { registration: data.registration } : {}), ...(data.motHistory ? { motHistory: data.motHistory } : {}) };
   }
 
   return data as VehicleLookupResult;
