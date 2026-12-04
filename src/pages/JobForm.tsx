@@ -227,6 +227,13 @@ export const JobForm = () => {
     }, 800);
   }, [dk, isEdit, vehicleMake, vehicleModel, customMake, customModel, customMakeValue, customModelValue]);
 
+  // A vehicle lookup runs from an older render's closure and changes make/model
+  // state; save through the latest callback once React has rendered that state,
+  // so the draft never keeps the previous vehicle's make/model.
+  const latestSaveDraft = useRef(saveDraftFromForm);
+  latestSaveDraft.current = saveDraftFromForm;
+  const saveDraftAfterRender = () => setTimeout(() => latestSaveDraft.current(), 0);
+
   const handleRestoreDraft = () => {
     if (!dk) return;
     const draft = loadDraft<Record<string, string> & JobFormDraft & { customMakeValue?: string; customModelValue?: string }>(dk);
@@ -755,7 +762,7 @@ export const JobForm = () => {
     if (apply.colour !== undefined) setDvlaInputValue("vehicle_colour", apply.colour);
     if (apply.year !== undefined) setDvlaInputValue("vehicle_year", apply.year);
     lookupAutofill.current = { ...lookupAutofill.current, ...apply };
-    saveDraftFromForm();
+    saveDraftAfterRender();
     return kept;
   }
 
@@ -773,7 +780,7 @@ export const JobForm = () => {
     }
     if (same(readInput("vehicle_colour"), filled.colour)) setDvlaInputValue("vehicle_colour", "");
     if (same(readInput("vehicle_year"), filled.year)) setDvlaInputValue("vehicle_year", "");
-    saveDraftFromForm();
+    saveDraftAfterRender();
   }
 
   const ErrorText = ({ field }: { field: string }) =>

@@ -71,6 +71,7 @@ const lookupVehicle = vi.fn();
 vi.mock("@/lib/vehicleLookupApi", () => ({ lookupVehicle: (...a: unknown[]) => lookupVehicle(...a) }));
 
 import { JobForm } from "@/pages/JobForm";
+import { draftKey, loadDraft } from "@/lib/autosave";
 
 function renderForm(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -122,6 +123,17 @@ describe("JobForm vehicle lookup autofill", () => {
     await waitFor(() => expect(field("vehicle_model").value).toBe("Range Rover Evoque"));
     expect(field("vehicle_make").value).toBe("Land Rover");
     expect(screen.getAllByText("Unverified")).toHaveLength(2);
+  });
+
+  it("saves the looked-up make and model into the new-job draft", async () => {
+    lookupVehicle.mockResolvedValue(dvsaOnly);
+    renderForm("/jobs/new");
+    await check();
+    await waitFor(() => expect(field("vehicle_model").value).toBe("Range Rover Evoque"));
+    await waitFor(() => {
+      const draft = loadDraft<Record<string, unknown>>(draftKey("newJob", "create"))?.data;
+      expect(draft).toMatchObject({ vehicleMake: "Land Rover", vehicleModel: "Range Rover Evoque" });
+    }, { timeout: 3000 });
   });
 
   it("keeps a manually entered colour and replaces it only on request", async () => {

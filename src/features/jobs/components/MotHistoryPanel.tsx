@@ -27,9 +27,9 @@ function MileageChart({ history }: Readonly<{ history: MotHistory }>) {
   }).join(" ");
   return <div className="space-y-1 mt-3">
     <p className="text-xs font-medium" id={titleId}>Mileage trend (miles; km converted)</p>
-    <svg role="img" aria-labelledby={titleId} viewBox="0 0 300 100" className="w-full h-28 text-primary">
-      <path d="M12 12V88H288" fill="none" stroke="currentColor" opacity=".2" />
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+    <svg role="img" aria-labelledby={titleId} viewBox="0 0 300 100" preserveAspectRatio="none" className="w-full h-28 text-primary">
+      <path d="M12 12V88H288" fill="none" stroke="currentColor" opacity=".2" vectorEffect="non-scaling-stroke" />
+      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
     <div className="flex justify-between gap-2 text-xs text-muted-foreground"><span>{formatDate(data[0].date)} · {number(Math.round(data[0].miles))} mi</span><span>{formatDate(data[data.length-1].date)} · {number(Math.round(data[data.length-1].miles))} mi</span></div>
   </div>;
