@@ -160,8 +160,8 @@ export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_
   if (client_id && oneOffJob) throw new Error('Choose either a client or a one-off job.');
   const orgId = await getOrgId();
   const client = client_id ? await getClient(client_id) : null;
-  if (client_id && (!client || client.org_id !== orgId)) throw new Error('Client does not belong to this organisation.');
-  if (client && client.is_active === false) throw new Error('Choose an active client.');
+  if (client_id && client?.org_id !== orgId) throw new Error('Client does not belong to this organisation.');
+  if (client?.is_active === false) throw new Error('Choose an active client.');
   await validateBookingDriver(fields.driver_id, orgId);
   validateBookingPrices([fields.total_price, fields.rate_per_mile]);
   const payload = { ...fields, org_id: orgId, ...(client ? { client_id: client.id, client_company: client.company || client.name, client_name: client.name, client_email: client.email } : { client_id: null, client_company: null, client_name: null, client_email: null }) } as any;

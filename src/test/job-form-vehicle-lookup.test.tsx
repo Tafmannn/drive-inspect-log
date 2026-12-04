@@ -74,6 +74,7 @@ vi.mock("@/lib/vehicleLookupApi", () => ({ lookupVehicle: (...a: unknown[]) => l
 
 import { JobForm } from "@/pages/JobForm";
 import { draftKey, loadDraft, saveDraft } from "@/lib/autosave";
+import { JobCreatedWithFollowupError } from "@/lib/jobCreationError";
 
 function renderForm(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -83,6 +84,7 @@ function renderForm(path: string) {
         <Routes>
           <Route path="/jobs/new" element={<JobForm />} />
           <Route path="/jobs/:jobId/edit" element={<JobForm />} />
+          <Route path="/jobs/:jobId" element={<div>Saved job details</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -195,8 +197,8 @@ describe("JobForm vehicle lookup autofill", () => {
     await act(async () => { finish({ id: "new-job" }); });
   }, 20_000);
 
-  it("keeps a draft when creation fails and allows retry without changing reviews", async () => {
-    createJob.mockRejectedValueOnce(new Error("offline"));
+  it("keeps a draft on failure and navigates to the saved job after a partial success", async () => {
+    createJob.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new JobCreatedWithFollowupError("saved-job", { message: "Pricing write failed" }));
     lookupVehicle.mockResolvedValue(both);
     renderForm("/jobs/new");
     await check();
@@ -217,7 +219,11 @@ describe("JobForm vehicle lookup autofill", () => {
     expect(loadDraft(draftKey("newJob", "create"))?.data).toBeTruthy();
     expect(screen.getByText("4 of 4 sections reviewed")).toBeVisible();
     expect(createJob).toHaveBeenCalledTimes(1);
-  });
+    fireEvent.click(screen.getByRole("button", { name: "Create Job" }));
+    expect(await screen.findByText("Saved job details")).toBeVisible();
+    expect(loadDraft(draftKey("newJob", "create"))).toBeNull();
+    expect(createJob).toHaveBeenCalledTimes(2);
+  }, 20_000);
 
   it("restores a partial booking and its explicit one-off choice", async () => {
     saveDraft(draftKey("newJob", "create"), { vehicle_reg: "AB21 CDE", job_source: "movex", oneOffJob: true, pickup_contact_name: "Collection contact" });

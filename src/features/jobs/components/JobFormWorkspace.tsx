@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Car, MapPin, Flag, PoundSterling, ChevronRight, ChevronDown, CheckCircle2, LayoutGrid } from "lucide-react";
 
-import { bookingSectionForField, type BookingSection } from "../bookingValidation";
+import type { BookingSection } from "../bookingValidation";
 
 export type WorkspaceSection = BookingSection;
 export type WorkspaceView = "overview" | WorkspaceSection;
@@ -12,7 +12,7 @@ export const WORKSPACE_SECTIONS = [
   { id: "operations", label: "Price & driver", title: "Route, price & driver", icon: PoundSterling },
 ] as const;
 
-export const sectionForField = bookingSectionForField;
+export { bookingSectionForField as sectionForField } from "../bookingValidation";
 
 export function WorkspaceNav({ view, onChange, complete }: Readonly<{
   view: WorkspaceView; onChange: (id: WorkspaceView) => void; complete: Record<WorkspaceSection, boolean>;

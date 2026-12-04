@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 // Native select used instead of Radix Select to avoid BubbleSelect DOM crash
 import { useCreateJob, useUpdateJob, useJob } from "@/hooks/useJobs";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X, ArrowRight, ArrowLeft } from "lucide-react";
+import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X, ArrowRight, ArrowLeft, PoundSterling, Plus } from "lucide-react";
 import { CAR_MAKES, getModelsForMake } from "@/lib/carData";
 import { catalogueMake, catalogueModel, planAutofill, resolveVehicleIdentity, type AutofillField } from "@/lib/vehicleIdentity";
 import { isValidUkPostcode, calculateRoute, type RouteResult } from "@/lib/mapsApi";
@@ -45,7 +45,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { useAuth } from "@/context/AuthContext";
 import { SectionCard, SectionHeader, AdvisoryNote, StatusPill } from "@/components/ui-kit";
-import { PoundSterling, Plus } from "lucide-react";
 import { BODY_TYPES, BODY_TYPE_LABELS, isBodyType } from "@/features/damage/bodyTypes";
 import { inferBodyTypeFromModel } from "@/features/damage/bodyTypeFromModel";
 type ErrorMap = Record<string, string>;
@@ -650,7 +649,8 @@ export const JobForm = () => {
     const entries: [string, unknown][] = Object.entries(bookingValues(values)).filter(([key]) => sectionForField(key) === section);
     if (section === "vehicle") entries.push(["client", selectedClientId], ["oneOff", oneOffJob]);
     if (section === "operations") entries.push(["driver", selectedDriverId], ["pickup", values.pickup_postcode], ["delivery", values.delivery_postcode], ["client", selectedClientId], ["route", routeFingerprint()]);
-    return JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b)));
+    entries.sort(([a], [b]) => a.localeCompare(b));
+    return JSON.stringify(entries);
   };
   const firstUnreviewed = (values: Record<string, unknown>, fieldErrors: ErrorMap) =>
     WORKSPACE_SECTIONS.find(({ id }) => Object.keys(errorsForSection(fieldErrors, id)).length || reviewed[id] !== sectionSignature(id, values))?.id;
@@ -777,7 +777,7 @@ export const JobForm = () => {
         const { linkJobToClient } = await import("@/lib/clientApi");
         await linkJobToClient(targetJobId, selectedClientId);
       } catch (err) {
-        logClientEvent("job_client_link_failed", "error", {
+        void logClientEvent("job_client_link_failed", "error", {
           jobId: targetJobId,
           message: String(err),
         });
@@ -823,12 +823,12 @@ export const JobForm = () => {
     } catch (err) {
       if (err instanceof JobCreatedWithFollowupError) {
         clearSavedDraft();
-        logClientEvent("job_post_create_failed", "error", { jobId: err.jobId, message: String(err.cause) });
+        void logClientEvent("job_post_create_failed", "error", { jobId: err.jobId, message: err.causeMessage });
         toast({ title: "Job created; review pricing and details", description: "The job exists, but a follow-up operation failed. Edit the saved job instead of creating another.", variant: "destructive" });
         navigate(`/jobs/${err.jobId}`, { replace: true });
         return;
       }
-      logClientEvent("job_save_failed", "error", { message: String(err) });
+      void logClientEvent("job_save_failed", "error", { message: String(err) });
       toast({ title: "Save failed. Please try again.", description: "Your booking has been kept. Check the required details and try again.", variant: "destructive" });
       hapticError();
     } finally {

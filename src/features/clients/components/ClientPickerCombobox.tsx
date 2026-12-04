@@ -19,7 +19,7 @@ interface Props {
   orgId?: string | null;
 }
 
-export function ClientPickerCombobox({ value, onSelect, className, disabled, orgId }: Props) {
+export function ClientPickerCombobox({ value, onSelect, className, disabled, orgId }: Readonly<Props>) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const { data: allClients } = useClients({ search: "" });
