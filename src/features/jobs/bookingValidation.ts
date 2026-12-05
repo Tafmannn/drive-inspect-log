@@ -28,13 +28,30 @@ export function bookingSectionForField(field: string): BookingSection {
   return "vehicle";
 }
 
-function validateLocationFields(read: (key: string) => string): BookingErrors {
+/** "sw1a1aa" → "SW1A 1AA". Returns the trimmed input unchanged when it is not a UK postcode. */
+export function normalizeUkPostcode(value: string): string {
+  const compact = value.replace(/\s+/g, "").toUpperCase();
+  if (!isValidUkPostcode(compact)) return value.trim();
+  return `${compact.slice(0, -3)} ${compact.slice(-3)}`;
+}
+
+/** A contact number a driver can actually ring: digits with common separators, 10–15 digits. */
+export function isPlausiblePhone(value: string): boolean {
+  if (!/^\+?[\d\s()\-.]+$/.test(value)) return false;
+  const digits = value.replace(/\D/g, "").length;
+  return digits >= 10 && digits <= 15;
+}
+
+function validateLocationFields(read: (key: string) => string, isEdit: boolean): BookingErrors {
   const errors: BookingErrors = {};
   for (const side of ["pickup", "delivery"]) {
     const field = side + "_postcode";
     if (read(field) && !isValidUkPostcode(read(field))) errors[field] = "Enter a valid UK postcode.";
     const email = side + "_contact_email";
-    if (read(email) && !/^[^\s@]+@[^\s@]+$/.test(read(email))) errors[email] = "Enter a valid email address.";
+    if (read(email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(read(email))) errors[email] = "Enter a valid email address.";
+    // New bookings only: an older job with a legacy number can still be edited.
+    const phone = side + "_contact_phone";
+    if (!isEdit && read(phone) && !isPlausiblePhone(read(phone))) errors[phone] = "Enter a full phone number (at least 10 digits).";
   }
   return errors;
 }
@@ -42,7 +59,8 @@ function validateLocationFields(read: (key: string) => string): BookingErrors {
 function validateOptionalNumbers(read: (key: string) => string): BookingErrors {
   const errors: BookingErrors = {};
   const year = read("vehicle_year");
-  if (year && !Number.isInteger(Number(year))) errors.vehicle_year = "Enter a whole-number year.";
+  const latestYear = new Date().getFullYear() + 1;
+  if (year && (!/^\d{4}$/.test(year) || Number(year) < 1900 || Number(year) > latestYear)) errors.vehicle_year = `Enter a four-digit year between 1900 and ${latestYear}.`;
   for (const field of ["job-total-price", "job-rate-per-mile", "job-min-charge"]) {
     const value = read(field);
     const amount = Number(value);
@@ -59,7 +77,7 @@ export function validateBooking(values: Record<string, unknown>, options: Readon
   }
   if (!options.isEdit && !isJobSource(read("job_source"))) errors.job_source = "Choose where this job came from.";
   if (!options.isEdit && !options.clientSelected && !options.oneOff) errors.client = "Choose the client for this job, or tick “One-off job”.";
-  return { ...errors, ...validateLocationFields(read), ...validateOptionalNumbers(read) };
+  return { ...errors, ...validateLocationFields(read, options.isEdit), ...validateOptionalNumbers(read) };
 }
 
 export function errorsForSection(errors: BookingErrors, section: BookingSection): BookingErrors {

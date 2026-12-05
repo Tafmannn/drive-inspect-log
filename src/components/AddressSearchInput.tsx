@@ -4,6 +4,7 @@ import { Loader2, MapPin } from "lucide-react";
 import { searchAddresses, type AddressPrediction } from "@/lib/addressSearchApi";
 
 interface Props {
+  id?: string;
   onSelect: (prediction: AddressPrediction) => void;
   className?: string;
 }
@@ -12,7 +13,7 @@ interface Props {
  * Type-ahead address search ("10 Downing St"). Deliberately has no `name`, so it
  * is not part of the submitted form — picking a result fills the real fields.
  */
-export function AddressSearchInput({ onSelect, className }: Props) {
+export function AddressSearchInput({ id, onSelect, className }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AddressPrediction[]>([]);
   const [loading, setLoading] = useState(false);
@@ -68,9 +69,22 @@ export function AddressSearchInput({ onSelect, className }: Props) {
     <div ref={containerRef} className="relative">
       <div className="relative">
         <Input
+          id={id}
           value={query}
           onChange={(e) => handleChange(e.target.value)}
           onFocus={() => { if (results.length > 0) setShowDropdown(true); }}
+          onKeyDown={(e) => {
+            // Enter must not submit the booking form from a search box.
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (showDropdown && results[0]) handleSelect(results[0]);
+            } else if (e.key === "Escape" && showDropdown) {
+              e.preventDefault();
+              setShowDropdown(false);
+            }
+          }}
+          aria-expanded={showDropdown && results.length > 0}
+          aria-autocomplete="list"
           placeholder="Type house number and street, e.g. 10 Downing St"
           autoComplete="off"
           className={className}
