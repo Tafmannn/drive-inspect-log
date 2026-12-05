@@ -1861,7 +1861,7 @@ export const JobForm = () => {
               </div>
               <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${sectionCount * 25}%` }} /></div>
               <div className="flex gap-2">
-                {(backSection || view === "overview") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0 px-4" disabled={isMutating} aria-label="Back" onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4" /><span className="hidden min-[400px]:inline">Back</span></Button>}
+                {(backSection || view === "overview") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0 px-4" disabled={isMutating} aria-label="Back" onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4" /><span className="hidden min-[380px]:inline">Back</span></Button>}
                 <Button className="flex-1 min-w-0 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || waitingForRoute} onClick={readyToSave ? undefined : advance}>
                   {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   <span className="truncate">{primaryLabel}</span>{!readyToSave && <ArrowRight className="ml-1 h-4 w-4" />}

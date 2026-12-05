@@ -27,8 +27,10 @@ export function SectionHeader({
   className,
 }: SectionHeaderProps) {
   return (
-    <div className={cn("flex items-start justify-between gap-2", className)}>
-      <div className="min-w-0 flex-1">
+    // Pills wrap below the title when the card is too narrow for both, so the
+    // title is never cut off (titles identify the section; pills are secondary).
+    <div className={cn("flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5", className)}>
+      <div className="min-w-0 flex-auto">
         {eyebrow && (
           <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
             {eyebrow}
@@ -36,7 +38,7 @@ export function SectionHeader({
         )}
         <div className="flex items-center gap-2 min-w-0">
           {icon && <span className="text-primary shrink-0">{icon}</span>}
-          <h3 className="font-semibold text-sm truncate">{title}</h3>
+          <h3 className="min-w-0 font-semibold text-sm break-words">{title}</h3>
           {adminOnly && (
             <Badge
               variant="outline"
