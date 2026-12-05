@@ -199,4 +199,18 @@ describe("JobForm UX", () => {
     await waitFor(() => expect(field("pickup_company").value).toBe("Acme Motors"));
     expect(field("delivery_company").value).toBe("Beta Cars");
   });
+
+  it("overview shows values as they will be saved", async () => {
+    renderForm("/jobs/new");
+    fireEvent.change(field("vehicle_reg"), { target: { value: "ab21 cde" } });
+    fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+    fireEvent.change(field("pickup_postcode"), { target: { value: "ll615uj" } });
+    fireEvent.click(screen.getByRole("button", { name: "Price & driver" }));
+    fireEvent.change(document.getElementById("job-total-price")!, { target: { value: "12500.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    const overview = screen.getByRole("region", { name: "Booking overview" });
+    expect(overview).toHaveTextContent("AB21 CDE");
+    expect(overview).toHaveTextContent("LL61 5UJ");
+    expect(overview).toHaveTextContent("Job price £12,500.50");
+  });
 });

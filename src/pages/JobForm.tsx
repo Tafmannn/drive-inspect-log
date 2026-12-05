@@ -19,7 +19,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 // Native select used instead of Radix Select to avoid BubbleSelect DOM crash
 import { useCreateJob, useUpdateJob, useJob } from "@/hooks/useJobs";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X, ArrowRight, ArrowLeft, PoundSterling, Plus } from "lucide-react";
+import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X, ArrowRight, ArrowLeft, PoundSterling, Plus, List as ListIcon } from "lucide-react";
 import { CAR_MAKES, getModelsForMake } from "@/lib/carData";
 import { catalogueMake, catalogueModel, planAutofill, resolveVehicleIdentity, type AutofillField } from "@/lib/vehicleIdentity";
 import { isValidUkPostcode, calculateRoute, type RouteResult } from "@/lib/mapsApi";
@@ -45,6 +45,7 @@ import { ClientFormModal } from "@/features/clients/components/ClientFormModal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { useAuth } from "@/context/AuthContext";
+import { useClients } from "@/hooks/useClients";
 import { SectionCard, SectionHeader, AdvisoryNote, StatusPill } from "@/components/ui-kit";
 import { BODY_TYPES, BODY_TYPE_LABELS, isBodyType } from "@/features/damage/bodyTypes";
 import { inferBodyTypeFromModel } from "@/features/damage/bodyTypeFromModel";
@@ -56,6 +57,7 @@ const SELECT_CLASS = "mt-1 flex h-10 w-full items-center rounded-md border borde
 const blurOnWheel = (e: WheelEvent<HTMLInputElement>) => e.currentTarget.blur();
 // A route call that never answers must not leave the booking stuck on "Calculating route…".
 const ROUTE_TIMEOUT_MS = 15_000;
+const GBP = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -181,6 +183,8 @@ export const JobForm = () => {
     enabled: !isEdit || !!existingJob,
     staleTime: 60_000,
   });
+  // Same cached query the client picker uses, so the overview can name the client.
+  const { data: clientList } = useClients({ search: "" });
   const { data: activeDrivers } = useQuery({
     queryKey: ["job-form-drivers", bookingOrgId],
     queryFn: async () => {
@@ -190,7 +194,7 @@ export const JobForm = () => {
         .eq("org_id", bookingOrgId!)
         .eq("is_active", true)
         .order("full_name", { ascending: true })
-        .limit(100);
+        .limit(1000);
       if (error) throw error;
       return data ?? [];
     },
@@ -884,14 +888,14 @@ export const JobForm = () => {
 
   if (isEdit && jobLoading && !existingJob) {
     return (
-      <div className="min-h-screen bg-background max-w-lg lg:max-w-3xl mx-auto">
+      <div className="min-h-dvh bg-background max-w-lg lg:max-w-3xl mx-auto">
         <FormSkeleton fields={6} />
       </div>
     );
   }
 
   if (isEdit && !existingJob) {
-    return <div className="min-h-screen bg-background max-w-lg mx-auto">
+    return <div className="min-h-dvh bg-background max-w-lg mx-auto">
       <AppHeader title="Edit Job" showBack onBack={() => navigate(backTarget)} />
       <div className="p-4 space-y-3"><p role="alert">Could not load this job. No changes have been made.</p>
         <Button type="button" onClick={() => void retryJob?.()}>Try again</Button>
@@ -990,12 +994,14 @@ export const JobForm = () => {
   };
   const primaryLabel = getPrimaryLabel();
   const addressSummary = (side: "pickup" | "delivery") => ({
-    primary: [snapshot[side + "_address_line1"], snapshot[side + "_address_line2"], snapshot[side + "_city"], snapshot[side + "_postcode"]].filter(Boolean).join(", ") || "Add address",
+    primary: [snapshot[side + "_address_line1"], snapshot[side + "_address_line2"], snapshot[side + "_city"], snapshot[side + "_postcode"] && normalizeUkPostcode(snapshot[side + "_postcode"])].filter(Boolean).join(", ") || "Add address",
     secondary: [snapshot[side + "_company"], snapshot[side + "_contact_name"], snapshot[side + "_contact_phone"]].filter(Boolean).join(" · ") || "Add contact",
   });
   const clientSummary = () => {
     if (oneOffJob) return "One-off job";
-    return selectedClientId ? "Client linked" : "Client not linked";
+    if (!selectedClientId) return "Client not linked";
+    const client = clientList?.find((c) => c.id === selectedClientId);
+    return client ? `Client: ${client.company || client.name}` : "Client linked";
   };
   const routeSummary = () => {
     if (routeLoading) return "Calculating route…";
@@ -1004,10 +1010,12 @@ export const JobForm = () => {
   };
   const priceSummary = () => {
     if (!canEditPricing) return null;
-    return adminPriceInput.trim() ? `Job price £${adminPriceInput}` : "Job price not set";
+    const amount = parseNumOrNull(adminPriceInput);
+    if (!adminPriceInput.trim()) return "Job price not set";
+    return amount === null ? `Job price £${adminPriceInput}` : `Job price ${GBP.format(amount)}`;
   };
   const getSummaries = () => ({
-    vehicle: { primary: [snapshot.vehicle_reg, getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, clientSummary(), snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
+    vehicle: { primary: [snapshot.vehicle_reg?.trim().toUpperCase(), getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, clientSummary(), snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
     pickup: addressSummary("pickup"),
     delivery: addressSummary("delivery"),
     operations: { primary: routeSummary(), secondary: [selectedDriverName || "No driver assigned", priceSummary()].filter(Boolean).join(" · ") },
@@ -1090,8 +1098,11 @@ export const JobForm = () => {
                   />
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="icon"
                     type="button"
+                    className="h-10 w-10 shrink-0"
+                    aria-label="Choose make from list"
+                    title="Choose from list"
                     onClick={() => {
                       setCustomMake(false);
                       setCustomMakeValue("");
@@ -1100,7 +1111,7 @@ export const JobForm = () => {
                       setCustomModelValue("");
                     }}
                   >
-                    Choose from list
+                    <ListIcon aria-hidden="true" />
                   </Button>
                 </div>
               ) : (
@@ -1157,15 +1168,18 @@ export const JobForm = () => {
                   {!customMake && (
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="icon"
                       type="button"
+                      className="h-10 w-10 shrink-0"
+                      aria-label="Choose model from list"
+                      title="Choose from list"
                       onClick={() => {
                         setCustomModel(false);
                         setCustomModelValue("");
                         setVehicleModel("");
                       }}
                     >
-                      Choose from list
+                      <ListIcon aria-hidden="true" />
                     </Button>
                   )}
                 </div>
@@ -1384,6 +1398,7 @@ export const JobForm = () => {
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
+                  enterKeyHint="search"
                   className="mt-1 uppercase placeholder:normal-case"
                   onChange={() => resetAddressLookup(side)}
                   // Enter looks the postcode up instead of submitting the step.
@@ -1603,11 +1618,12 @@ export const JobForm = () => {
                     role="combobox"
                     aria-expanded={driverPickerOpen}
                     className="w-full justify-between mt-1 font-normal hover:bg-muted hover:text-foreground data-[state=open]:bg-muted"
+                    title={selectedDriverName ?? undefined}
                   >
                     {selectedDriverName ? (
-                      <span className="flex items-center gap-1.5">
-                        <UserCheck className="h-3.5 w-3.5 text-primary" />
-                        {selectedDriverName}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <UserCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span className="truncate">{selectedDriverName}</span>
                       </span>
                     ) : (
                       <span className="text-muted-foreground">No driver assigned</span>
@@ -1666,8 +1682,8 @@ export const JobForm = () => {
                               setDriverSearch("");
                             }}
                           >
-                            <div className="flex flex-col">
-                              <span className="text-foreground">{label}</span>
+                            <div className="flex min-w-0 flex-col">
+                              <span className="text-foreground break-words">{label}</span>
                               <span className="text-xs text-muted-foreground">
                                 {[d.phone, d.trade_plate_number].filter(Boolean).join(" • ")}
                               </span>
@@ -1786,7 +1802,7 @@ export const JobForm = () => {
   );
 
   const renderWorkspace = () => (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="min-h-dvh bg-background pb-36">
       {/* Draft restore prompt */}
       <Dialog open={showDraftPrompt} onOpenChange={setShowDraftPrompt}>
         <DialogContent>
@@ -1823,7 +1839,7 @@ export const JobForm = () => {
       <div className="p-4 space-y-4 max-w-lg lg:max-w-3xl mx-auto">
         <form
           ref={formRef}
-          className="space-y-4 min-w-0"
+          className="space-y-4 min-w-0 [&_:is(input,select,textarea)]:scroll-mt-40 [&_:is(input,select,textarea)]:scroll-mb-44"
           onChange={() => { saveDraftFromForm(); markEditDirty(); }}
           noValidate
           onSubmit={(e) => {
@@ -1845,10 +1861,10 @@ export const JobForm = () => {
               </div>
               <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${sectionCount * 25}%` }} /></div>
               <div className="flex gap-2">
-                {(backSection || view === "overview") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0" disabled={isMutating} onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4 mr-1" /> Back</Button>}
-                <Button className="flex-1 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || waitingForRoute} onClick={readyToSave ? undefined : advance}>
+                {(backSection || view === "overview") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0 px-4" disabled={isMutating} aria-label="Back" onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4" /><span className="hidden min-[400px]:inline">Back</span></Button>}
+                <Button className="flex-1 min-w-0 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || waitingForRoute} onClick={readyToSave ? undefined : advance}>
                   {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {primaryLabel}{!readyToSave && <ArrowRight className="ml-2 h-4 w-4" />}
+                  <span className="truncate">{primaryLabel}</span>{!readyToSave && <ArrowRight className="ml-1 h-4 w-4" />}
                 </Button>
               </div>
             </div>

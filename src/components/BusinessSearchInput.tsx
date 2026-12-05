@@ -107,6 +107,7 @@ export function BusinessSearchInput({
           }}
           aria-expanded={showDropdown && results.length > 0}
           aria-autocomplete="list"
+          enterKeyHint="search"
           placeholder="Search business or enter manually"
           autoComplete="off"
           className={className}

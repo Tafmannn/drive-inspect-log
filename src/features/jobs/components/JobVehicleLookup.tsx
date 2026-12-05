@@ -104,7 +104,7 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
   return <div className="space-y-2">
     <Label htmlFor="vehicle_reg" className="text-sm font-medium">Registration *</Label>
     <div className="flex gap-2 mt-1">
-      <Input id="vehicle_reg" name="vehicle_reg" placeholder="e.g. AB12 CDE" defaultValue={initialRegistration} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} className="flex-1 min-w-0 uppercase placeholder:normal-case" aria-invalid={registrationError || undefined} aria-describedby={registrationError ? "vehicle_reg-error" : undefined}
+      <Input id="vehicle_reg" name="vehicle_reg" placeholder="e.g. AB12 CDE" defaultValue={initialRegistration} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" className="flex-1 min-w-0 uppercase placeholder:normal-case" aria-invalid={registrationError || undefined} aria-describedby={registrationError ? "vehicle_reg-error" : undefined}
         onChange={e => registrationEdited(e.target.value)}
         // Enter checks the vehicle rather than submitting the booking step.
         onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (!disabled && !busy && online) void check(); } }} />

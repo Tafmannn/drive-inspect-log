@@ -85,6 +85,7 @@ export function AddressSearchInput({ id, onSelect, className }: Props) {
           }}
           aria-expanded={showDropdown && results.length > 0}
           aria-autocomplete="list"
+          enterKeyHint="search"
           placeholder="Type house number and street, e.g. 10 Downing St"
           autoComplete="off"
           className={className}
