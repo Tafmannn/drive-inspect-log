@@ -34,7 +34,8 @@ import { invalidateForEvent } from "@/lib/mutationEvents";
 import { invoicePdfFileName } from "@/lib/invoicePdf";
 import type { InvoiceRecord } from "./useInvoices";
 import { buildInvoiceDocument, type OrgInvoiceSettings } from "../api/invoiceDocument";
-import { emailInvoice } from "../api/emailInvoice";
+import { emailInvoice, fetchInvoiceEmailDelivery } from "../api/emailInvoice";
+import { newSendAttemptId } from "@/lib/sendAttemptId";
 import { deferInvoiceCorrection } from "../api/invoiceCorrectionRequests";
 import {
   cancelInvoice,
@@ -48,12 +49,14 @@ import { buildInvoicePack, downloadBlob } from "../api/receiptExport";
 import { buildCompleteInvoiceDelivery, markPreparedInvoiceSent } from "../api/invoiceDelivery";
 import { preparePackOnce, usePackState } from "../api/packPreparation";
 
-export type InvoiceActionKind = "pdf" | "pack" | "email" | "sent" | "paid" | "unpaid" | "cancel";
+export type InvoiceActionKind = "pdf" | "pack" | "email" | "delivery" | "sent" | "paid" | "unpaid" | "cancel";
 
 export interface InvoiceActions {
   downloadPdf: (inv: InvoiceRecord) => void;
   downloadPack: (inv: InvoiceRecord) => void;
   email: (inv: InvoiceRecord) => void;
+  /** Read-only: show what the email provider reports for this invoice's sends. */
+  checkDelivery: (inv: InvoiceRecord) => void;
   markSent: (inv: InvoiceRecord) => void;
   recordPayment: (inv: InvoiceRecord) => void;
   undoPayment: (inv: InvoiceRecord) => void;
@@ -83,6 +86,7 @@ export function useInvoiceActions(
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [emailTarget, setEmailTarget] = useState<InvoiceRecord | null>(null);
+  const [sendAttemptId, setSendAttemptId] = useState("");
   const [sendProgress, setSendProgress] = useState<string | null>(null);
   // A pack may already be building in the background (started at creation): show its progress.
   const emailPack = usePackState(emailTarget?.id);
@@ -141,7 +145,32 @@ export function useInvoiceActions(
       }, "Pack download failed");
     },
 
-    email: (inv) => setEmailTarget(inv),
+    email: (inv) => {
+      // New attempt per dialog opening: retries inside it are de-duplicated,
+      // a deliberate re-send later is not.
+      setSendAttemptId(newSendAttemptId());
+      setEmailTarget(inv);
+    },
+
+    checkDelivery: (inv) => {
+      void run(inv, "delivery", async () => {
+        const deliveries = await fetchInvoiceEmailDelivery(inv.id);
+        const latest = deliveries[0];
+        if (!latest) {
+          toast({
+            title: "No email delivery recorded",
+            description: `No emails for ${inv.invoice_number} have been recorded since delivery tracking was added.`,
+          });
+          return;
+        }
+        const label = { delivered: "Delivered", pending: "Not yet confirmed", failed: "Delivery failed", unknown: "Status unavailable" }[latest.state];
+        toast({
+          title: `${inv.invoice_number}: ${label}`,
+          description: `Last sent to ${latest.recipient}${latest.lastEvent ? ` (${latest.lastEvent})` : ""}. ${latest.hint}`,
+          ...(latest.state === "failed" ? { variant: "destructive" as const } : {}),
+        });
+      }, "Could not check email delivery");
+    },
 
     markSent: (inv) => {
       void run(inv, "sent", async () => {
@@ -198,13 +227,14 @@ export function useInvoiceActions(
         cc: copies?.cc,
         bcc: copies?.bcc,
         storedPdfPath,
+        sendAttemptId,
       });
       setEmailTarget(null);
       refresh(inv.id);
       const copyCount = (copies?.cc.length ?? 0) + (copies?.bcc.length ?? 0);
       toast({
-        title: "Invoice emailed",
-        description: `${inv.invoice_number} sent to ${recipient}${copyCount ? ` (+${copyCount} cop${copyCount === 1 ? "y" : "ies"})` : ""}.`,
+        title: "Invoice email accepted",
+        description: `${inv.invoice_number} accepted for delivery to ${recipient}${copyCount ? ` (+${copyCount} cop${copyCount === 1 ? "y" : "ies"})` : ""}. Use "Check email delivery" to confirm it arrived.`,
       });
     }, "Invoice email failed");
     setSendProgress(null);

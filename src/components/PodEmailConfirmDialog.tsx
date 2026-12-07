@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Mail } from "lucide-react";
+import { EmailTypoHint } from "@/components/EmailTypoHint";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Most copy addresses accepted per field (matches send-invoice-email). */
@@ -144,6 +145,8 @@ export function PodEmailConfirmDialog({
           {trimmed.length > 0 && !isValid && (
             <p className="text-xs text-destructive">Enter a valid email address.</p>
           )}
+          {/* Non-blocking: applied only on click; Send stays enabled either way. */}
+          {isValid && !sending && <EmailTypoHint value={trimmed} onAccept={setEmail} />}
           {!defaultEmail && (
             <p className="text-xs text-muted-foreground">
               No contact email is on file for this job — enter one to send.
@@ -199,6 +202,20 @@ export function PodEmailConfirmDialog({
               {bccError && <p className="text-xs text-destructive">{bccError}</p>}
             </div>
             <p className="text-xs text-muted-foreground">Separate several addresses with commas.</p>
+          </div>
+        )}
+
+        {isValid && (
+          <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm" data-testid="email-send-summary">
+            <p className="text-xs text-muted-foreground">This email will be sent to</p>
+            <p className="font-semibold break-all">{trimmed}</p>
+            {allowCopies && (ccList.length > 0 || bccList.length > 0) && (
+              <p className="text-xs text-muted-foreground">
+                {ccList.length > 0 && `CC: ${ccList.join(", ")}`}
+                {ccList.length > 0 && bccList.length > 0 && " · "}
+                {bccList.length > 0 && `BCC: ${bccList.join(", ")}`}
+              </p>
+            )}
           </div>
         )}
 

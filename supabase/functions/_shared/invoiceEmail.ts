@@ -51,7 +51,7 @@ export function renderInvoiceEmailHtml(opts: {
             ${renderEmailBrandHeader("Axentra Vehicle Logistics", logoUrl)}
             <tr>
               <td style="padding:24px 32px 32px;color:#172F52;font-size:15px;line-height:1.6;">
-                <p style="margin:0 0 16px;">Dear ${escapeHtml(clientName || "Customer")},</p>
+                <p style="margin:0 0 16px;">Dear ${escapeHtml(clientName.trim() || "Customer")},</p>
                 <p style="margin:0 0 16px;">
                   Please find your ${documentLabel} <strong>${escapeHtml(invoiceNumber)}</strong> below.
                 </p>
@@ -76,4 +76,52 @@ export function renderInvoiceEmailHtml(opts: {
     </table>
   </body>
 </html>`;
+}
+
+/**
+ * Plain-text alternative for the invoice / credit note email. Same facts and
+ * links as the HTML (raw hrefs, not HTML-escaped), for clients that prefer
+ * or only show text.
+ */
+export function renderInvoiceEmailText(opts: {
+  invoiceNumber: string;
+  documentType?: string | null;
+  clientName: string;
+  total: number | null;
+  issueDate: string;
+  dueDate: string | null;
+  downloadHref: string;
+  packHref?: string;
+}): string {
+  const isCredit = opts.documentType === "credit_note";
+  const titleLabel = isCredit ? "Credit Note" : "Invoice";
+  const unescape = (h: string) => h.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+  const total = opts.total != null ? fmtGbp(isCredit ? Math.abs(opts.total) : opts.total) : null;
+  const lines = [
+    `Dear ${opts.clientName.trim() || "Customer"},`,
+    "",
+    `Please find your ${isCredit ? "credit note" : "invoice"} ${opts.invoiceNumber} below.`,
+    "",
+    `${titleLabel} date: ${opts.issueDate}`,
+    ...(!isCredit && opts.dueDate ? [`Due date: ${opts.dueDate}`] : []),
+    ...(total ? [`${isCredit ? "Total credit" : "Amount due"}: ${total}`] : []),
+    "",
+    `Download ${titleLabel} PDF:`,
+    unescape(opts.downloadHref),
+    ...(opts.packHref
+      ? ["", `Download Complete ${titleLabel} Pack (ZIP):`, unescape(opts.packHref),
+        isCredit ? "The pack contains the credit note and its supporting documents where applicable." : "The pack contains the invoice and its supporting receipts and proof of delivery where applicable."]
+      : []),
+    "",
+    "Links expire in 30 days.",
+    "",
+    isCredit
+      ? "This credit note records a credit to your account. No payment is requested by this document."
+      : "Payment details are shown on the invoice. Please use the invoice number as your payment reference.",
+    "",
+    "Kind regards,",
+    "Axentra Vehicle Logistics",
+    "info@axentravehicles.com",
+  ];
+  return lines.join("\n");
 }

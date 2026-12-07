@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EmailTypoHint } from "@/components/EmailTypoHint";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -273,6 +274,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                 onChange={(e) => setForm((f) => ({ ...f, billing_email: e.target.value }))}
                 placeholder="billing@example.com"
               />
+              <EmailTypoHint value={form.billing_email} onAccept={(v) => setForm((f) => ({ ...f, billing_email: v }))} />
             </div>
             <div>
               <Label htmlFor="client-type">Client type {!isEdit && "*"}</Label>
@@ -349,6 +351,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                 placeholder="email@example.com"
               />
+              <EmailTypoHint value={form.email} onAccept={(v) => setForm((f) => ({ ...f, email: v }))} />
             </div>
             <div>
               <Label htmlFor="client-phone">Phone</Label>

@@ -28,6 +28,11 @@ export interface EmailInvoiceInput {
    * exact file is emailed and nothing is re-rendered or overwritten.
    */
   storedPdfPath?: string | null;
+  /**
+   * One ID per confirm-dialog opening. The edge function uses it as a Resend
+   * idempotency key so a retried request cannot email the client twice.
+   */
+  sendAttemptId?: string;
 }
 
 export async function emailInvoice({
@@ -39,7 +44,8 @@ export async function emailInvoice({
   cc,
   bcc,
   storedPdfPath,
-}: EmailInvoiceInput): Promise<{ recipient: string; pdfPath: string }> {
+  sendAttemptId,
+}: EmailInvoiceInput): Promise<{ recipient: string; pdfPath: string; providerId: string | null }> {
   let path = storedPdfPath || "";
   if (!path) {
     const blob = await generateInvoicePdf(pdfData);
@@ -82,6 +88,7 @@ export async function emailInvoice({
       ...(cc?.length ? { cc } : {}),
       ...(bcc?.length ? { bcc } : {}),
       ...(packPath ? { expectedPdfPath: path } : {}),
+      ...(sendAttemptId ? { sendAttemptId } : {}),
     },
   });
   if (error || !data?.sent) {
@@ -91,5 +98,27 @@ export async function emailInvoice({
   }
 
   if (packPath && data.packIncluded !== true) throw new Error("Email delivery did not confirm the invoice pack. Check delivery before retrying.");
-  return { recipient: to, pdfPath: path };
+  return { recipient: to, pdfPath: path, providerId: typeof data.id === "string" ? data.id : null };
 }
+
+export interface InvoiceEmailDelivery {
+  sentAt: string;
+  recipient: string;
+  providerId: string | null;
+  lastEvent: string | null;
+  state: "delivered" | "pending" | "failed" | "unknown";
+  hint: string;
+}
+
+/**
+ * Read-only: what the email provider reports for this invoice's recorded
+ * sends, newest first. Separate from (and never changes) the invoice status.
+ */
+export async function fetchInvoiceEmailDelivery(invoiceId: string): Promise<InvoiceEmailDelivery[]> {
+  const { data, error } = await supabase.functions.invoke("send-invoice-email", {
+    body: { action: "delivery-status", invoiceId },
+  });
+  if (error) throw new Error(error.message || "Could not check email delivery");
+  return Array.isArray(data?.deliveries) ? (data.deliveries as InvoiceEmailDelivery[]) : [];
+}
+

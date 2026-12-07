@@ -170,6 +170,9 @@ function RowActions({ inv, actions, isBusy, onReinvoice }: { inv: InvoiceRecord 
           {status !== "cancelled" && !selfBilled && (
             <DropdownMenuItem onSelect={() => actions.email(inv)}>Email to client</DropdownMenuItem>
           )}
+          {status !== "draft" && status !== "cancelled" && !selfBilled && (
+            <DropdownMenuItem onSelect={() => actions.checkDelivery(inv)}>Check email delivery</DropdownMenuItem>
+          )}
           {!isCredit && status === "draft" && (
             <DropdownMenuItem onSelect={() => actions.markSent(inv)}>Mark as sent</DropdownMenuItem>
           )}
