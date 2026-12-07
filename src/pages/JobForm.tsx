@@ -740,7 +740,8 @@ export const JobForm = () => {
     const index = WORKSPACE_SECTIONS.findIndex(({ id }) => id === view);
     const following = WORKSPACE_SECTIONS[index + 1]?.id;
     const remaining = WORKSPACE_SECTIONS.some(({ id }) => id !== view && !sectionDone(id, values, fieldErrors));
-    changeView(following ?? (remaining ? "overview" : "review"));
+    // An edit with nothing else outstanding goes straight to the final review.
+    changeView(isEdit && !remaining ? "review" : following ?? (remaining ? "overview" : "review"));
   };
 
   const getStr = (data: FormData, key: string): string => {
@@ -1019,6 +1020,7 @@ export const JobForm = () => {
     if (waitingForRoute) return "Calculating route…";
     if (readyToSave) return isEdit ? "Update Job" : "Create Job";
     if (view === "overview" || view === "review") return nextIncomplete ? `Review ${nextIncomplete.label}` : "Final review";
+    if (isEdit && !nextIncomplete) return "Final review";
     return nextSection ? `Next · ${nextSection.label}` : "Review booking";
   };
   const primaryLabel = getPrimaryLabel();

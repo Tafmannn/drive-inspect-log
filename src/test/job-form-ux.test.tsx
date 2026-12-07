@@ -162,13 +162,20 @@ describe("JobForm UX", () => {
     expect(screen.queryByText("Colour is required")).not.toBeInTheDocument();
   });
 
-  it("saves an edit from any section without walking every step, with normalised postcodes", async () => {
+  it("an edit skips straight to the final review from any section, then saves normalised postcodes once confirmed", async () => {
     mockUseJob.mockReturnValue({ data: savedJob, isLoading: false });
     updateJob.mockResolvedValue(savedJob);
     renderForm("/jobs/job-1/edit");
     fireEvent.click(screen.getByRole("button", { name: "Collection" }));
     fireEvent.change(field("pickup_postcode"), { target: { value: "ls2 1aa" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Update Job" }));
+    // The workspace nav also has a "Final review" tab; the primary action is the last one.
+    await screen.findAllByRole("button", { name: /Final review/ });
+    fireEvent.click(screen.getAllByRole("button", { name: /Final review/ }).at(-1)!);
+    await screen.findByRole("region", { name: "Final booking review" });
+    const update = screen.getByRole("button", { name: "Update Job" });
+    expect(update).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(update);
     await waitFor(() => expect(updateJob).toHaveBeenCalledTimes(1));
     expect(updateJob.mock.calls[0][0].input).toMatchObject({ pickup_postcode: "LS2 1AA", vehicle_reg: "AB12 CDE" });
     expect(await screen.findByText("Saved job details")).toBeVisible();
