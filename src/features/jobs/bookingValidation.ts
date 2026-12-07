@@ -42,13 +42,25 @@ export function isPlausiblePhone(value: string): boolean {
   return digits >= 10 && digits <= 15;
 }
 
+/**
+ * local@domain.tld: one "@", no whitespace, and a dot inside the domain with text on both sides.
+ * Same rule as /^[^\s@]+@[^\s@]+\.[^\s@]+$/, checked without a backtracking regex.
+ */
+export function isPlausibleEmail(value: string): boolean {
+  if (/\s/.test(value)) return false;
+  const parts = value.split("@");
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  return local.length > 0 && domain.slice(1, -1).includes(".");
+}
+
 function validateLocationFields(read: (key: string) => string, isEdit: boolean): BookingErrors {
   const errors: BookingErrors = {};
   for (const side of ["pickup", "delivery"]) {
     const field = side + "_postcode";
     if (read(field) && !isValidUkPostcode(read(field))) errors[field] = "Enter a valid UK postcode.";
     const email = side + "_contact_email";
-    if (read(email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(read(email))) errors[email] = "Enter a valid email address.";
+    if (read(email) && !isPlausibleEmail(read(email))) errors[email] = "Enter a valid email address.";
     // New bookings only: an older job with a legacy number can still be edited.
     const phone = side + "_contact_phone";
     if (!isEdit && read(phone) && !isPlausiblePhone(read(phone))) errors[phone] = "Enter a full phone number (at least 10 digits).";
