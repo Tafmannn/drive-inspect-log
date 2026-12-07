@@ -47,7 +47,6 @@ import { ClientFormModal } from "@/features/clients/components/ClientFormModal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { useAuth } from "@/context/AuthContext";
-import { useClients } from "@/hooks/useClients";
 import { SectionCard, SectionHeader, AdvisoryNote, StatusPill } from "@/components/ui-kit";
 import { BODY_TYPES, BODY_TYPE_LABELS, isBodyType } from "@/features/damage/bodyTypes";
 import { inferBodyTypeFromModel } from "@/features/damage/bodyTypeFromModel";
@@ -187,8 +186,6 @@ export const JobForm = () => {
     enabled: !isEdit || !!existingJob,
     staleTime: 60_000,
   });
-  // Same cached query the client picker uses, so the overview can name the client.
-  const { data: clientList } = useClients({ search: "" });
   const { data: activeDrivers } = useQuery({
     queryKey: ["job-form-drivers", bookingOrgId],
     queryFn: async () => {
