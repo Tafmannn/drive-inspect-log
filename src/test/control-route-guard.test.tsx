@@ -104,3 +104,17 @@ describe("ControlRoute account-status enforcement", () => {
     expect(screen.queryByText("Account Suspended")).not.toBeInTheDocument();
   });
 });
+
+describe("ControlRoute with auth disabled (local dev only)", () => {
+  it("still keeps a driver out of the Command Center, as production does", () => {
+    mockUseAuth.mockReturnValue(authState({ authEnabled: false, user: null, isAdmin: false }));
+    renderGuard();
+    expect(screen.queryByText("Command Center Content")).not.toBeInTheDocument();
+  });
+
+  it("lets a dev admin in without a signed-in user", () => {
+    mockUseAuth.mockReturnValue(authState({ authEnabled: false, user: null, isAdmin: true }));
+    renderGuard();
+    expect(screen.getByText("Command Center Content")).toBeInTheDocument();
+  });
+});

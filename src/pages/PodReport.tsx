@@ -469,11 +469,30 @@ export const PodReport = () => {
     }
   };
 
-  if (isLoading || !job) {
+  if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex flex-col">
         <AppHeader title="POD Report" showBack onBack={goBack} />
         <DetailSkeleton sections={3} />
+      </div>
+    );
+  }
+
+  // Loading is over and there is no job (invalid id, archived, or RLS denies it):
+  // a terminal state. It used to fall through to the skeleton and spin forever.
+  if (!job) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <AppHeader title="POD Report" showBack onBack={goBack} />
+        <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
+          <p className="text-sm font-medium text-foreground">Job not found</p>
+          <p className="text-[13px] text-muted-foreground max-w-xs">
+            This job doesn't exist or you don't have access to it.
+          </p>
+          <Button variant="outline" className="min-h-[44px] rounded-lg mt-2" onClick={goBack}>
+            Back
+          </Button>
+        </div>
       </div>
     );
   }

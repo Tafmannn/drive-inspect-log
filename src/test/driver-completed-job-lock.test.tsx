@@ -260,6 +260,12 @@ describe("PodReport access", () => {
     expect(screen.getByRole("button", { name: /Back to job/i })).toBeTruthy();
   });
 
+  it("says the job was not found instead of loading forever", () => {
+    state.job = null;
+    renderPod();
+    expect(screen.getByText("Job not found")).toBeTruthy();
+  });
+
   it("blocks drivers without the View PODs permission", () => {
     state.canViewPod = false;
     state.job = job({ status: "pod_ready" });

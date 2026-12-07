@@ -48,9 +48,10 @@ export function ClientPickerCombobox({ value, onSelect, className, disabled, org
             role="combobox"
             aria-expanded={open}
             disabled={disabled}
-            className="w-full justify-between font-normal text-sm h-10"
+            className="w-full justify-between font-normal text-sm h-10 hover:bg-muted hover:text-foreground data-[state=open]:bg-muted"
+            title={selected ? `${selected.name}${selected.company ? ` — ${selected.company}` : ""}` : undefined}
           >
-            <span className="flex items-center gap-2 truncate">
+            <span className="flex min-w-0 items-center gap-2 truncate">
               <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               {selected
                 ? `${selected.name}${selected.company ? ` — ${selected.company}` : ""}`
@@ -59,23 +60,24 @@ export function ClientPickerCombobox({ value, onSelect, className, disabled, org
             <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-72 p-0" align="start">
+        <PopoverContent className="w-[max(var(--radix-popover-trigger-width),18rem)] max-w-[calc(100vw-2rem)] p-0" align="start">
           <div className="p-2 border-b">
             <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <Input
                 placeholder="Search clients..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-8 h-8 text-sm"
+                aria-label="Search clients"
+                className="pl-8 h-10 text-base sm:text-sm"
                 autoFocus
               />
             </div>
           </div>
-          <div className="max-h-48 overflow-y-auto">
+          <div className="max-h-[min(50vh,320px)] overflow-y-auto overscroll-contain">
             {filtered.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-4">
-                No clients found
+              <p className="text-sm text-muted-foreground text-center py-4">
+                {search.trim() ? `No clients match “${search.trim()}”.` : "No active clients yet."}
               </p>
             ) : (
               filtered.map((c) => (
@@ -83,7 +85,7 @@ export function ClientPickerCombobox({ value, onSelect, className, disabled, org
                   key={c.id}
                   type="button"
                   className={cn(
-                    "w-full text-left px-3 py-2 text-sm hover:bg-muted/50 transition-colors",
+                    "w-full min-h-11 text-left px-3 py-2 text-sm hover:bg-muted/50 transition-colors",
                     c.id === value && "bg-primary/5 font-medium"
                   )}
                   onClick={() => {

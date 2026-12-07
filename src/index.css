@@ -211,6 +211,18 @@ All colors MUST be HSL.
        elements rely on the app's own hover/active/focus styling instead —
        the flash reads as "website", not "app". */
     -webkit-tap-highlight-color: transparent;
+    /* No font inflation when an iPhone rotates to landscape. */
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Controls fire on tap without waiting to rule out a double-tap zoom, and a
+     long press on a button does not select its label. Content text stays selectable. */
+  button, a[href], summary, [role="button"], [role="tab"], [role="combobox"] {
+    touch-action: manipulation;
+  }
+  button, summary, [role="button"], [role="tab"], [role="combobox"] {
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   body {

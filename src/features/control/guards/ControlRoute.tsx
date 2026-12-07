@@ -17,25 +17,27 @@ export function ControlRoute({
 }) {
   const { authEnabled, authLoading, user, isAdmin, isSuperAdmin } = useAuth();
 
-  if (!authEnabled) return <>{children}</>;
+  // Auth can only be disabled in local dev. Skip the login/account checks there,
+  // but keep the role checks so ?admin=1 / driver previews match production.
+  if (authEnabled) {
+    if (authLoading) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      );
+    }
 
-  if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
-  }
+    if (!user) return <Navigate to="/login" replace />;
 
-  if (!user) return <Navigate to="/login" replace />;
-
-  // Block suspended or pending_activation users — this guard is the sole
-  // gate for /control/* (it is not nested inside ProtectedRoute), so it must
-  // enforce the same account-status check or a suspended admin retains full
-  // Command Center access (dispatch, POD review, finance, driver management,
-  // and the super-admin panel) despite being locked out everywhere else.
-  if (user.accountStatus === "suspended" || user.accountStatus === "pending_activation") {
-    return <AccountStatusGate user={user} />;
+    // Block suspended or pending_activation users — this guard is the sole
+    // gate for /control/* (it is not nested inside ProtectedRoute), so it must
+    // enforce the same account-status check or a suspended admin retains full
+    // Command Center access (dispatch, POD review, finance, driver management,
+    // and the super-admin panel) despite being locked out everywhere else.
+    if (user.accountStatus === "suspended" || user.accountStatus === "pending_activation") {
+      return <AccountStatusGate user={user} />;
+    }
   }
 
   // Check specific role requirement
