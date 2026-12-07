@@ -92,6 +92,15 @@ jobs:
           PGPASSWORD: "postgres"
           PGSSLMODE: "disable"
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_abort_workflow.sql
+      - name: Test manual booking creation gates (rollback-only)
+        env:
+          PGHOST: "127.0.0.1"
+          PGPORT: "54322"
+          PGUSER: "postgres"
+          PGDATABASE: "postgres"
+          PGPASSWORD: "postgres"
+          PGSSLMODE: "disable"
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/manual_job_creation_gates.sql
       - name: Stop disposable local database
         if: always()
         run: supabase stop --no-backup || true

@@ -24,6 +24,8 @@ type Props = Readonly<{
   children?: ReactNode;
   identityFields?: ReactNode;
   identityErrors?: boolean;
+  /** The registration itself failed validation (its message is rendered by `children`). */
+  registrationError?: boolean;
 }>;
 
 function readRegistration(form: HTMLFormElement | null) {
@@ -32,7 +34,7 @@ function readRegistration(form: HTMLFormElement | null) {
 }
 const list = (fields: AutofillField[]) => fields.map(f => AUTOFILL_LABEL[f]).join(", ");
 
-export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFound, onStale, onPresentationChange, children, identityFields, identityErrors }: Props) {
+export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFound, onStale, onPresentationChange, children, identityFields, identityErrors, registrationError }: Props) {
   const online = useOnlineStatus();
   const [result, setResult] = useState<VehicleLookupResult | null>(null);
   useEffect(() => { onPresentationChange?.(result); }, [result, onPresentationChange]);
@@ -102,7 +104,10 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
   return <div className="space-y-2">
     <Label htmlFor="vehicle_reg" className="text-sm font-medium">Registration *</Label>
     <div className="flex gap-2 mt-1">
-      <Input id="vehicle_reg" name="vehicle_reg" placeholder="Vehicle registration" defaultValue={initialRegistration} autoCapitalize="characters" className="flex-1 min-w-0" onChange={e => registrationEdited(e.target.value)} />
+      <Input id="vehicle_reg" name="vehicle_reg" placeholder="e.g. AB12 CDE" defaultValue={initialRegistration} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" className="flex-1 min-w-0 uppercase placeholder:normal-case" aria-invalid={registrationError || undefined} aria-describedby={registrationError ? "vehicle_reg-error" : undefined}
+        onChange={e => registrationEdited(e.target.value)}
+        // Enter checks the vehicle rather than submitting the booking step.
+        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (!disabled && !busy && online) void check(); } }} />
       <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1 h-10" disabled={disabled || busy || !online} onClick={check}>
         <Search className="w-4 h-4" />{busy ? "Checking…" : "Check vehicle"}
       </Button>

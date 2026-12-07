@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EmailTypoHint } from "@/components/EmailTypoHint";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -196,6 +197,7 @@ export function PortalAccessCard({
                 <div className="space-y-1">
                   <Label htmlFor="portal-email" className="text-xs">Email</Label>
                   <Input id="portal-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <EmailTypoHint value={email} onAccept={setEmail} />
                 </div>
                 <div className="flex gap-2 justify-end">
                   <Button type="button" variant="ghost" size="sm" onClick={() => setShowInvite(false)}>Cancel</Button>

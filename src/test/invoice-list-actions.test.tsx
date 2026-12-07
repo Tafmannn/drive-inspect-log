@@ -24,7 +24,7 @@ const h = vi.hoisted(() => {
   const fn = () => null as unknown as ReturnType<typeof import("vitest").vi.fn>;
   return {
     getInvoicePdf: fn(), markInvoiceSent: fn(), markInvoicePaid: fn(), markInvoiceUnpaid: fn(), cancelInvoice: fn(),
-    buildInvoicePack: fn(), emailInvoice: fn(), buildInvoiceDocument: fn(), prepareInvoiceDelivery: fn(), markPreparedInvoiceSent: fn(),
+    buildInvoicePack: fn(), emailInvoice: fn(), fetchDelivery: fn(), buildInvoiceDocument: fn(), prepareInvoiceDelivery: fn(), markPreparedInvoiceSent: fn(),
     defer: vi.fn(),
     downloads: [] as string[],
     toasts: [] as { title?: string; description?: string; variant?: string }[],
@@ -57,6 +57,7 @@ vi.mock("@/features/invoicing/api/invoiceDelivery", () => ({
 }));
 vi.mock("@/features/invoicing/api/emailInvoice", () => ({
   emailInvoice: (...a: unknown[]) => h.emailInvoice(...a),
+  fetchInvoiceEmailDelivery: (...a: unknown[]) => h.fetchDelivery(...a),
 }));
 vi.mock("@/features/invoicing/api/invoiceDocument", () => ({
   buildInvoiceDocument: (...a: unknown[]) => h.buildInvoiceDocument(...a),
@@ -132,6 +133,7 @@ beforeEach(() => {
   h.defer.mockReset().mockResolvedValue("request-1");
   h.buildInvoicePack = vi.fn().mockResolvedValue({ blob, fileName: "invoice_pack_X.zip", succeeded: 2, failed: [] });
   h.emailInvoice = vi.fn().mockResolvedValue({ recipient: "ap@cje.example", pdfPath: "p" });
+  h.fetchDelivery = vi.fn().mockResolvedValue([]);
   h.buildInvoiceDocument = vi.fn().mockResolvedValue({ invoiceNumber: "X", lineItems: [] });
   h.downloads = [];
   h.toasts = [];
@@ -184,10 +186,10 @@ describe("InvoiceList", () => {
       return names;
     };
     expect(await items("AX-DRAFT")).toEqual(["Download pack (PDF + receipt files)", "Email to client", "Mark as sent", "Cancel invoice…"]);
-    expect(await items("AX-SENT")).toEqual(["Download pack (PDF + receipt files)", "Email to client", "Record payment", "Cancel invoice…"]);
-    expect(await items("AX-PAID")).toEqual(["Download pack (PDF + receipt files)", "Email to client", "Undo payment", "Cancel invoice…"]);
+    expect(await items("AX-SENT")).toEqual(["Download pack (PDF + receipt files)", "Email to client", "Check email delivery", "Record payment", "Cancel invoice…"]);
+    expect(await items("AX-PAID")).toEqual(["Download pack (PDF + receipt files)", "Email to client", "Check email delivery", "Undo payment", "Cancel invoice…"]);
     expect(await items("AX-GONE")).toEqual(["Download pack (PDF + receipt files)"]);
-    expect(await items("CN26-0001")).toEqual(["Email to client"]);
+    expect(await items("CN26-0001")).toEqual(["Email to client", "Check email delivery"]);
   });
 
   it("offers re-invoicing on a cancelled invoice (never on a live one or a credit note)", async () => {
@@ -385,9 +387,40 @@ describe("invoice actions", () => {
 
     await waitFor(() => expect(h.emailInvoice).toHaveBeenCalled());
     expect(h.buildInvoiceDocument).toHaveBeenCalledWith(expect.objectContaining({ id: "AX26-1007" }), { settings: SETTINGS, withReceipts: false });
-    expect(h.emailInvoice.mock.calls[0][0]).toMatchObject({ invoiceId: "AX26-1007", orgId: "org-1", to: "ap@cje.example", storedPdfPath: "org-1/prepared.pdf" });
-    await waitFor(() => expect(h.toasts[0]).toMatchObject({ title: "Invoice emailed", description: "AX26-1007 sent to ap@cje.example." }));
+    expect(h.emailInvoice.mock.calls[0][0]).toMatchObject({ invoiceId: "AX26-1007", orgId: "org-1", to: "ap@cje.example", storedPdfPath: "org-1/prepared.pdf", sendAttemptId: expect.stringMatching(/^[A-Za-z0-9-]{8,64}$/) });
+    await waitFor(() => expect(h.toasts[0]).toMatchObject({ title: "Invoice email accepted", description: expect.stringContaining("AX26-1007 accepted for delivery to ap@cje.example.") }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("gives each confirm-dialog opening its own send attempt id", async () => {
+    renderList([inv({ invoice_number: "AX26-1007", status: "sent" })]);
+    await choose("AX26-1007", /Email to client/);
+    fireEvent.click(await screen.findByText("Send email"));
+    await waitFor(() => expect(h.emailInvoice).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await choose("AX26-1007", /Email to client/);
+    fireEvent.click(await screen.findByText("Send email"));
+    await waitFor(() => expect(h.emailInvoice).toHaveBeenCalledTimes(2));
+    expect(h.emailInvoice.mock.calls[0][0].sendAttemptId).not.toBe(h.emailInvoice.mock.calls[1][0].sendAttemptId);
+  });
+
+  it("reports a bounce from the email provider without touching the invoice", async () => {
+    h.fetchDelivery = vi.fn().mockResolvedValue([
+      { sentAt: "2026-11-30T11:26:57Z", recipient: "typo@gmail.com", providerId: "p1", lastEvent: "bounced", state: "failed", hint: "Bounced — the address is likely wrong." },
+    ]);
+    renderList([inv({ invoice_number: "AX26-1011", status: "sent" })]);
+    await choose("AX26-1011", /Check email delivery/);
+    await waitFor(() => expect(h.toasts[0]).toMatchObject({ title: "AX26-1011: Delivery failed", variant: "destructive", description: expect.stringContaining("typo@gmail.com") }));
+    expect(h.fetchDelivery).toHaveBeenCalledWith("AX26-1011");
+    expect(h.markInvoiceSent).not.toHaveBeenCalled();
+    expect(h.cancelInvoice).not.toHaveBeenCalled();
+    expect(h.changed).toEqual([]);
+  });
+
+  it("says so when no delivery has been recorded", async () => {
+    renderList([inv({ invoice_number: "AX26-1000", status: "sent" })]);
+    await choose("AX26-1000", /Check email delivery/);
+    await waitFor(() => expect(h.toasts[0]).toMatchObject({ title: "No email delivery recorded" }));
   });
 
   it("shows what the pack build is doing while it runs", async () => {

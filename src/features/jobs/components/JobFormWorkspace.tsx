@@ -1,10 +1,10 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { Car, MapPin, Flag, PoundSterling, ChevronRight, ChevronDown, CheckCircle2, LayoutGrid } from "lucide-react";
+import { Car, MapPin, Flag, PoundSterling, ChevronRight, ChevronDown, CheckCircle2, LayoutGrid, ClipboardCheck } from "lucide-react";
 
 import type { BookingSection } from "../bookingValidation";
 
 export type WorkspaceSection = BookingSection;
-export type WorkspaceView = "overview" | WorkspaceSection;
+export type WorkspaceView = "overview" | "review" | WorkspaceSection;
 export const WORKSPACE_SECTIONS = [
   { id: "vehicle", label: "Vehicle", title: "Booking & vehicle", icon: Car },
   { id: "pickup", label: "Collection", title: "Collection", icon: MapPin },
@@ -14,17 +14,23 @@ export const WORKSPACE_SECTIONS = [
 
 export { bookingSectionForField as sectionForField } from "../bookingValidation";
 
-export function WorkspaceNav({ view, onChange, complete }: Readonly<{
-  view: WorkspaceView; onChange: (id: WorkspaceView) => void; complete: Record<WorkspaceSection, boolean>;
+export function WorkspaceNav({ view, onChange, complete, confirmed }: Readonly<{
+  view: WorkspaceView; onChange: (id: WorkspaceView) => void; complete: Record<WorkspaceSection, boolean>; confirmed: boolean;
 }>) {
   return <nav aria-label="Booking sections" className="border-b bg-background">
-    <div className="mx-auto grid max-w-3xl grid-cols-4 gap-1 px-3 py-2">
+    <div className="mx-auto grid max-w-3xl grid-cols-5 gap-1 px-3 py-2">
       {WORKSPACE_SECTIONS.map(({id,label,icon: Icon}) => <button key={id} type="button" onClick={() => onChange(id)}
         aria-current={view === id ? "step" : undefined} aria-label={label} aria-describedby={`section-status-${id}`}
         className={`relative flex min-w-0 min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[11px] font-medium leading-tight sm:text-sm ${view === id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}>
         <span className="relative"><Icon className="h-4 w-4" aria-hidden="true" />{complete[id] && <CheckCircle2 aria-hidden="true" className="absolute -right-2 -top-1 h-3 w-3 rounded-full bg-background text-success" />}</span>
         <span>{label}</span><span id={`section-status-${id}`} className="sr-only">{complete[id] ? "Reviewed" : "Not yet reviewed"}</span>
       </button>)}
+      <button type="button" disabled={!Object.values(complete).every(Boolean)} onClick={() => onChange("review")}
+        aria-current={view === "review" ? "step" : undefined} aria-label="Final review step"
+        className={`relative flex min-w-0 min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[11px] font-medium leading-tight sm:text-sm disabled:opacity-50 ${view === "review" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}>
+        <span className="relative"><ClipboardCheck className="h-4 w-4" aria-hidden="true" />{confirmed && <CheckCircle2 aria-hidden="true" className="absolute -right-2 -top-1 h-3 w-3 rounded-full bg-background text-success" />}</span>
+        <span>Review</span><span className="sr-only">{confirmed ? "Confirmed" : "Not yet confirmed"}</span>
+      </button>
     </div>
   </nav>;
 }

@@ -88,10 +88,15 @@ describe("job API puts the price from job_pricing onto each job", () => {
     expect(jobsWrites("insert")).toHaveLength(0);
   });
 
+  it("rejects a complete booking that has not been confirmed", async () => {
+    await expect(createJob({ ...booking, oneOffJob: true } as any)).rejects.toThrow("Confirm the final booking review");
+    expect(jobsWrites("insert")).toHaveLength(0);
+  });
+
   it("createJob keeps the price off the jobs row, writes it to job_pricing and returns it", async () => {
     h.tables.jobs = { data: { id: "j1" }, error: null };
 
-    const job = await createJob({ ...booking, oneOffJob: true, total_price: 250, caz_ulez_cost: 12, external_job_number: "X" });
+    const job = await createJob({ ...booking, finalReviewConfirmed: true, oneOffJob: true, total_price: 250, caz_ulez_cost: 12, external_job_number: "X" });
     expect(job.total_price).toBe(250);
     expect(jobsWrites("insert")[0]).toEqual({ ...booking, external_job_number: "X", org_id: "org-1", client_id: null, client_company: null, client_name: null, client_email: null });
     expect(pricingWrites()[0]).toEqual({ job_id: "j1", org_id: "org-1", total_price: 250, caz_ulez_cost: 12 });
@@ -100,32 +105,32 @@ describe("job API puts the price from job_pricing onto each job", () => {
   it("links a same-organisation client in the initial insert", async () => {
     h.tables.clients = { data: { id: "c1", org_id: "org-1", name: "Contact", company: "Client Ltd", email: "client@example.test" }, error: null };
     h.tables.jobs = { data: { id: "j1" }, error: null };
-    await createJob({ ...booking, client_id: "c1", external_job_number: "X" });
+    await createJob({ ...booking, finalReviewConfirmed: true, client_id: "c1", external_job_number: "X" });
     expect(jobsWrites("insert")[0]).toMatchObject({ client_id: "c1", client_company: "Client Ltd", client_name: "Contact", client_email: "client@example.test" });
   });
 
   it("rejects a cross-organisation client before inserting a job", async () => {
     h.tables.clients = { data: { id: "c1", org_id: "different-org" }, error: null };
-    await expect(createJob({ ...booking, client_id: "c1" })).rejects.toThrow("organisation");
+    await expect(createJob({ ...booking, finalReviewConfirmed: true, client_id: "c1" })).rejects.toThrow("organisation");
     expect(jobsWrites("insert")).toHaveLength(0);
   });
 
   it("rejects an inactive or foreign driver before inserting", async () => {
     h.tables.driver_profiles = { data: null, error: null };
-    await expect(createJob({ ...booking, oneOffJob: true, driver_id: "driver-x" })).rejects.toThrow("active driver");
+    await expect(createJob({ ...booking, finalReviewConfirmed: true, oneOffJob: true, driver_id: "driver-x" })).rejects.toThrow("active driver");
     expect(jobsWrites("insert")).toHaveLength(0);
     expect(h.calls.filter(c => c.table === "driver_profiles" && c.method === "eq").map(c => c.args)).toContainEqual(["org_id", "org-1"]);
   });
 
   it("rejects a negative price before inserting", async () => {
-    await expect(createJob({ ...booking, oneOffJob: true, total_price: -1 })).rejects.toThrow("non-negative");
+    await expect(createJob({ ...booking, finalReviewConfirmed: true, oneOffJob: true, total_price: -1 })).rejects.toThrow("non-negative");
     expect(jobsWrites("insert")).toHaveLength(0);
   });
 
   it("distinguishes a saved job from a failed pricing write", async () => {
     h.tables.jobs = { data: { id: "j1" }, error: null };
     h.tables.job_pricing = { data: null, error: { message: "pricing failed" } };
-    await expect(createJob({ ...booking, oneOffJob: true, total_price: 250 })).rejects.toMatchObject({ name: "JobCreatedWithFollowupError", jobId: "j1" });
+    await expect(createJob({ ...booking, finalReviewConfirmed: true, oneOffJob: true, total_price: 250 })).rejects.toMatchObject({ name: "JobCreatedWithFollowupError", jobId: "j1" });
     expect(jobsWrites("insert")).toHaveLength(1);
   });
 

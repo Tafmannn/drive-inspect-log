@@ -1,13 +1,15 @@
 // src/pages/JobForm.tsx
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type WheelEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { resolveBackTarget } from "@/lib/navigationUtils";
 import { AppHeader } from "@/components/AppHeader";
 import { FormSkeleton } from "@/components/skeletons";
 import { JobCreatedWithFollowupError } from "@/lib/jobCreationError";
-import { validateBooking, errorsForSection } from "@/features/jobs/bookingValidation";
+import { validateBooking, errorsForSection, normalizeUkPostcode } from "@/features/jobs/bookingValidation";
 import { WorkspaceNav, WorkspaceOverview, OptionalFields, WORKSPACE_SECTIONS, sectionForField, type WorkspaceView, type WorkspaceSection } from "@/features/jobs/components/JobFormWorkspace";
+import { BookingFinalReview } from "@/features/jobs/components/BookingFinalReview";
+import { useClients } from "@/hooks/useClients";
 import { CompactVehicleStatus } from "@/features/jobs/components/VehicleComplianceCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,10 +17,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 // Native select used instead of Radix Select to avoid BubbleSelect DOM crash
 import { useCreateJob, useUpdateJob, useJob } from "@/hooks/useJobs";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X, ArrowRight, ArrowLeft, PoundSterling, Plus } from "lucide-react";
+import { Loader2, MapPin, Navigation, Search, UserCheck, ChevronsUpDown, X, ArrowRight, ArrowLeft, PoundSterling, Plus, List as ListIcon } from "lucide-react";
 import { CAR_MAKES, getModelsForMake } from "@/lib/carData";
 import { catalogueMake, catalogueModel, planAutofill, resolveVehicleIdentity, type AutofillField } from "@/lib/vehicleIdentity";
 import { isValidUkPostcode, calculateRoute, type RouteResult } from "@/lib/mapsApi";
@@ -49,6 +52,18 @@ import { BODY_TYPES, BODY_TYPE_LABELS, isBodyType } from "@/features/damage/body
 import { inferBodyTypeFromModel } from "@/features/damage/bodyTypeFromModel";
 type ErrorMap = Record<string, string>;
 
+// Native selects: 16px on phones so iOS does not zoom the page on focus.
+const SELECT_CLASS = "mt-1 flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive";
+// A focused number input changes value under the mouse wheel; never let a scroll edit a price.
+const blurOnWheel = (e: WheelEvent<HTMLInputElement>) => e.currentTarget.blur();
+// A route call that never answers must not leave the booking stuck on "Calculating route…".
+const ROUTE_TIMEOUT_MS = 15_000;
+const GBP = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 interface JobFormDraft {
   vehicleMake: string;
   vehicleModel: string;
@@ -73,6 +88,7 @@ export const JobForm = () => {
   const formRef = useRef<HTMLFormElement | null>(null);
   const [view, setView] = useState<WorkspaceView>("vehicle");
   const [reviewed, setReviewed] = useState<Partial<Record<WorkspaceSection, string>>>({});
+  const [confirmedSignature, setConfirmedSignature] = useState<string | null>(null);
   const savingRef = useRef(false);
   const [savingBooking, setSavingBooking] = useState(false);
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
@@ -93,11 +109,26 @@ export const JobForm = () => {
   // Programmatic hydration and controlled picker changes are not always DOM change events.
   useLayoutEffect(() => { refreshSummary(); });
   const changeView = (next: WorkspaceView) => {
-    if (savingRef.current) return;
+    if (savingRef.current || next === view) return;
+    setConfirmedSignature(null);
     setView(next);
     if (typeof window !== "undefined" && window.scrollY > 0) window.scrollTo(0, 0);
   };
   const [errors, setErrors] = useState<ErrorMap>({});
+  // Edit mode has no autosave: remember unsaved changes so Back can warn first.
+  const [editDirty, setEditDirty] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const markEditDirty = () => { if (isEdit) setEditDirty(true); };
+  useEffect(() => {
+    if (!editDirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [editDirty]);
+  const handleBack = () => {
+    if (editDirty && !savingRef.current) { setLeaveConfirmOpen(true); return; }
+    navigate(backTarget);
+  };
 
   // Vehicle make/model selection state — SINGLE SOURCE OF TRUTH
   const [vehicleMake, setVehicleMake] = useState<string>("");
@@ -164,13 +195,16 @@ export const JobForm = () => {
         .eq("org_id", bookingOrgId!)
         .eq("is_active", true)
         .order("full_name", { ascending: true })
-        .limit(100);
+        .limit(1000);
       if (error) throw error;
       return data ?? [];
     },
     enabled: !!bookingOrgId,
     staleTime: 60_000,
   });
+
+  const { data: bookingClients } = useClients({ search: "" });
+  const linkedClient = bookingClients?.find(c => c.id === selectedClientId && c.org_id === bookingOrgId);
 
   const filteredDrivers = useMemo(() => {
     if (!activeDrivers) return [];
@@ -187,6 +221,8 @@ export const JobForm = () => {
 
   // Autosave draft state
   const [showDraftPrompt, setShowDraftPrompt] = useState(false);
+  // Company search boxes are controlled; they read restored values from here.
+  const [restoredCompany, setRestoredCompany] = useState<{ pickup?: string; delivery?: string }>({});
   const draftTouched = useRef(false);
   const dk = isEdit ? "" : draftKey("newJob", "create");
 
@@ -221,7 +257,8 @@ export const JobForm = () => {
 
   // Restore partial drafts too: a booking is often interrupted between sections.
   const hasDraftContent = (d: Record<string, unknown>) =>
-    ["vehicle_reg", "vehicleMake", "vehicleModel", "job_source", "pickup_contact_name", "pickup_postcode", "delivery_contact_name", "delivery_postcode", "selectedClientId", "oneOffJob"].some(key => !!d[key]);
+    ["vehicle_reg", "vehicleMake", "vehicleModel", "vehicle_colour", "vehicle_year", "external_job_number", "job_source", "selectedClientId", "oneOffJob", "selectedDriverId", "adminPriceInput", "ratePerMileInput", "minimumChargeInput", "earliest_delivery_date"].some(key => !!d[key])
+    || Object.entries(d).some(([key, value]) => /^(pickup|delivery)_/.test(key) && typeof value === "string" && !!value.trim());
 
   // ─── AUTOSAVE: check for draft on mount (new job only) ───
   useEffect(() => {
@@ -232,34 +269,48 @@ export const JobForm = () => {
     }
   }, [dk, isEdit]);
 
-  // ─── AUTOSAVE: save draft on form input (new job only) ───
+  // The explicit save and exit path writes synchronously, not after the debounce.
+  const persistDraftNow = useCallback(() => {
+    if (!dk || isEdit || !formRef.current || savingRef.current) return false;
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    const data = new FormData(formRef.current);
+    const draft: Record<string, string> = {};
+    data.forEach((val, key) => {
+      if (typeof val === "string") draft[key] = val;
+    });
+    const content = {
+      ...draft,
+      vehicleMake: customMake ? customMakeValue : vehicleMake,
+      vehicleModel: (customModel || customMake) ? customModelValue : vehicleModel,
+      customMake, customModel, customMakeValue, customModelValue,
+      selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput,
+    };
+    saveDraft(dk, content);
+    return JSON.stringify(loadDraft(dk)?.data) === JSON.stringify(content);
+  }, [dk, isEdit, vehicleMake, vehicleModel, customMake, customModel, customMakeValue, customModelValue, selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput]);
+  const latestPersistDraft = useRef(persistDraftNow);
+  latestPersistDraft.current = persistDraftNow;
   const saveDraftFromForm = useCallback(() => {
     refreshSummary();
     if (!dk || isEdit || !formRef.current || savingRef.current) return;
     draftTouched.current = true;
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = setTimeout(() => {
-      if (!formRef.current) return;
-      const data = new FormData(formRef.current);
-      const draft: Record<string, string> = {};
-      data.forEach((val, key) => {
-        if (typeof val === "string") draft[key] = val;
-      });
-      // Always store the controlled state values for make/model
-      const effectiveMake = customMake ? customMakeValue : vehicleMake;
-      const effectiveModel = (customModel || customMake) ? customModelValue : vehicleModel;
-      saveDraft(dk, {
-        ...draft,
-        vehicleMake: effectiveMake,
-        vehicleModel: effectiveModel,
-        customMake,
-        customModel,
-        customMakeValue,
-        customModelValue,
-        selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput,
-      });
-    }, 800);
-  }, [dk, isEdit, vehicleMake, vehicleModel, customMake, customModel, customMakeValue, customModelValue, refreshSummary, selectedClientId, oneOffJob, selectedDriverId, selectedDriverName, adminPriceInput, ratePerMileInput, minimumChargeInput]);
+    autosaveTimer.current = setTimeout(() => latestPersistDraft.current(), 800);
+  }, [dk, isEdit, refreshSummary]);
+
+  const saveDraftAndExit = () => {
+    if (!persistDraftNow()) {
+      toast({ title: "Draft could not be saved", description: "Keep this screen open and try again. Your booking has not been created.", variant: "destructive" });
+      return;
+    }
+    toast({ title: "Draft saved on this device", description: "No job has been created." });
+    navigate(backTarget, { replace: true });
+  };
+  const leaveBooking = () => {
+    if (savingRef.current) return;
+    if (!isEdit && draftTouched.current && !showDraftPrompt) saveDraftAndExit();
+    else handleBack();
+  };
 
   // A vehicle lookup runs from an older render's closure and changes make/model
   // state; save through the latest callback once React has rendered that state,
@@ -290,6 +341,10 @@ export const JobForm = () => {
     if (draft?.data && formRef.current) {
       const d = draft.data;
       restoreBookingSelections(d);
+      setRestoredCompany({
+        pickup: typeof d.pickup_company === "string" ? d.pickup_company : undefined,
+        delivery: typeof d.delivery_company === "string" ? d.delivery_company : undefined,
+      });
       // Restore controlled state
       const restoredMake = d.vehicleMake || "";
       const restoredModel = d.vehicleModel || "";
@@ -321,7 +376,7 @@ export const JobForm = () => {
       requestAnimationFrame(() => {
         if (!formRef.current) return;
         const fields = formRef.current.elements;
-        const skipKeys = ["vehicleMake", "vehicleModel", "customMake", "customModel", "customMakeValue", "customModelValue", "vehicle_make", "vehicle_model", "vehicle_type"];
+        const skipKeys = ["vehicleMake", "vehicleModel", "customMake", "customModel", "customMakeValue", "customModelValue", "vehicle_make", "vehicle_model", "vehicle_type", "pickup_company", "delivery_company"];
         for (const [key, val] of Object.entries(d)) {
           if (skipKeys.includes(key) || typeof val !== "string") continue;
           const el = fields.namedItem(key);
@@ -369,7 +424,10 @@ export const JobForm = () => {
     setRouteLoading(true);
     routeDebounce.current = setTimeout(async () => {
       try {
-        const result = await calculateRoute(pickupPC, deliveryPC);
+        const result = await Promise.race([
+          calculateRoute(pickupPC, deliveryPC),
+          new Promise<RouteResult>((resolve) => setTimeout(() => resolve({ valid: false, distanceMiles: null, etaMinutes: null, error: "Route service did not respond. You can continue without a route estimate." }), ROUTE_TIMEOUT_MS)),
+        ]);
         if (generation === routeGeneration.current) {
           routePair.current = JSON.stringify([pickupPC.trim(), deliveryPC.trim()]);
           setRouteResult(result);
@@ -629,10 +687,12 @@ export const JobForm = () => {
   const showErrors = (section: WorkspaceSection, fieldErrors: ErrorMap) => {
     setErrors(fieldErrors);
     changeView(section);
-    const first = Object.keys(fieldErrors)[0];
-    if (!first) return;
+    if (!Object.keys(fieldErrors).length) return;
     requestAnimationFrame(() => {
-      const control = formRef.current?.elements.namedItem(first);
+      // Focus the first invalid field as it appears on the page, not in rule order.
+      const controls = Array.from(formRef.current?.elements ?? []);
+      const control = controls.find((el) => el instanceof HTMLElement && ((el as HTMLInputElement).name || el.id) in fieldErrors)
+        ?? formRef.current?.elements.namedItem(Object.keys(fieldErrors)[0]);
       if (!(control instanceof HTMLElement)) return;
       let disclosure = control.closest("details");
       while (disclosure) { disclosure.open = true; disclosure = disclosure.parentElement?.closest("details") ?? null; }
@@ -648,19 +708,25 @@ export const JobForm = () => {
   const sectionSignature = (section: WorkspaceSection, values: Record<string, unknown>) => {
     const entries: [string, unknown][] = Object.entries(bookingValues(values)).filter(([key]) => sectionForField(key) === section);
     if (section === "vehicle") entries.push(["client", selectedClientId], ["oneOff", oneOffJob]);
-    if (section === "operations") entries.push(["driver", selectedDriverId], ["pickup", values.pickup_postcode], ["delivery", values.delivery_postcode], ["client", selectedClientId], ["route", routeFingerprint()]);
+    if (section === "operations") entries.push(["driver", selectedDriverId], ["driverName", selectedDriverName], ["pickup", values.pickup_postcode], ["delivery", values.delivery_postcode], ["client", selectedClientId], ["route", routeFingerprint()]);
     entries.sort(([a], [b]) => a.localeCompare(b));
     return JSON.stringify(entries);
   };
+  const finalSignature = (values: Record<string, unknown>) => JSON.stringify([WORKSPACE_SECTIONS.map(({ id }) => sectionSignature(id, values)), lookupPresentation, linkedClient?.name, linkedClient?.company]);
+  // A new booking walks every section once; an edit of a saved job only needs valid data,
+  // so a one-field change can be saved without stepping through all four sections.
+  const sectionDone = (id: WorkspaceSection, values: Record<string, unknown>, fieldErrors: ErrorMap) =>
+    !Object.keys(errorsForSection(fieldErrors, id)).length && (isEdit || reviewed[id] === sectionSignature(id, values));
   const firstUnreviewed = (values: Record<string, unknown>, fieldErrors: ErrorMap) =>
-    WORKSPACE_SECTIONS.find(({ id }) => Object.keys(errorsForSection(fieldErrors, id)).length || reviewed[id] !== sectionSignature(id, values))?.id;
+    WORKSPACE_SECTIONS.find(({ id }) => !sectionDone(id, values, fieldErrors))?.id;
   const advance = () => {
     if (!formRef.current || savingRef.current) return;
     const values = liveValues();
     const fieldErrors = getBookingErrors(values);
-    if (view === "overview") {
+    if (view === "overview" || view === "review") {
       const next = firstUnreviewed(values, fieldErrors);
       if (next) showErrors(next, errorsForSection(fieldErrors, next));
+      else changeView("review");
       return;
     }
     if (view === "operations" && routeLoading) return;
@@ -672,7 +738,10 @@ export const JobForm = () => {
     setErrors({});
     setReviewed(prev => ({ ...prev, [view]: sectionSignature(view, values) }));
     const index = WORKSPACE_SECTIONS.findIndex(({ id }) => id === view);
-    changeView(WORKSPACE_SECTIONS[index + 1]?.id ?? "overview");
+    const following = WORKSPACE_SECTIONS[index + 1]?.id;
+    const remaining = WORKSPACE_SECTIONS.some(({ id }) => id !== view && !sectionDone(id, values, fieldErrors));
+    // An edit with nothing else outstanding goes straight to the final review.
+    changeView(isEdit && !remaining ? "review" : following ?? (remaining ? "overview" : "review"));
   };
 
   const getStr = (data: FormData, key: string): string => {
@@ -695,7 +764,7 @@ export const JobForm = () => {
     return {
       external_job_number: getStr(data, "external_job_number") || null,
       job_source: resolveJobSourceForSave(getStr(data, "job_source"), existingJob?.job_source),
-      vehicle_reg: getStr(data, "vehicle_reg"),
+      vehicle_reg: getStr(data, "vehicle_reg").toUpperCase().replace(/\s+/g, " "),
       vehicle_make: getStr(data, "vehicle_make"),
       vehicle_model: getStr(data, "vehicle_model"),
       vehicle_colour: getStr(data, "vehicle_colour"),
@@ -710,7 +779,7 @@ export const JobForm = () => {
       pickup_address_line1: getStr(data, "pickup_address_line1"),
       pickup_address_line2: getStr(data, "pickup_address_line2") || null,
       pickup_city: getStr(data, "pickup_city"),
-      pickup_postcode: getStr(data, "pickup_postcode"),
+      pickup_postcode: normalizeUkPostcode(getStr(data, "pickup_postcode")),
       pickup_notes: getStr(data, "pickup_notes") || null,
 
       delivery_contact_name: getStr(data, "delivery_contact_name"),
@@ -720,7 +789,7 @@ export const JobForm = () => {
       delivery_address_line1: getStr(data, "delivery_address_line1"),
       delivery_address_line2: getStr(data, "delivery_address_line2") || null,
       delivery_city: getStr(data, "delivery_city"),
-      delivery_postcode: getStr(data, "delivery_postcode"),
+      delivery_postcode: normalizeUkPostcode(getStr(data, "delivery_postcode")),
       delivery_notes: getStr(data, "delivery_notes") || null,
       ...(() => {
         const caz = computeJobCaz(getStr(data, "pickup_postcode"), getStr(data, "delivery_postcode"));
@@ -747,7 +816,8 @@ export const JobForm = () => {
 
   const handleSubmit = async () => {
     if (!formRef.current || savingRef.current) return;
-    if (view !== "overview") { advance(); return; }
+    if (view !== "review") { advance(); return; }
+    if (isEdit && routeLoading) return;
     const data = new FormData(formRef.current);
 
     // Always set make/model from our controlled state
@@ -758,6 +828,10 @@ export const JobForm = () => {
     const fieldErrors = getBookingErrors(values);
     const next = firstUnreviewed(values, fieldErrors);
     if (next) { showErrors(next, errorsForSection(fieldErrors, next)); return; }
+    if (confirmedSignature !== finalSignature(values)) {
+      toast({ title: "Confirm the final review before saving.", variant: "destructive" });
+      return;
+    }
 
     const payload = buildPayload(data);
 
@@ -798,7 +872,7 @@ export const JobForm = () => {
     // when this save actually put a (new) driver on the job.
     const driverNewlyAssigned =
       !!selectedDriverId &&
-      selectedDriverId !== ((existingJob as any)?.driver_id ?? null);
+      selectedDriverId !== (existingJob?.driver_id ?? null);
 
     savingRef.current = true;
     setSavingBooking(true);
@@ -812,7 +886,7 @@ export const JobForm = () => {
         hapticSuccess();
         navigate(`/jobs/${jobId}`, { replace: true });
       } else {
-        const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob });
+        const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob, finalReviewConfirmed: true });
         clearSavedDraft();
         if (driverNewlyAssigned) notifyJobAssigned(job.id);
         const newRef = job.external_job_number || job.id.slice(0, 8);
@@ -842,14 +916,14 @@ export const JobForm = () => {
 
   if (isEdit && jobLoading && !existingJob) {
     return (
-      <div className="min-h-screen bg-background max-w-lg lg:max-w-3xl mx-auto">
+      <div className="min-h-dvh bg-background max-w-lg lg:max-w-3xl mx-auto">
         <FormSkeleton fields={6} />
       </div>
     );
   }
 
   if (isEdit && !existingJob) {
-    return <div className="min-h-screen bg-background max-w-lg mx-auto">
+    return <div className="min-h-dvh bg-background max-w-lg mx-auto">
       <AppHeader title="Edit Job" showBack onBack={() => navigate(backTarget)} />
       <div className="p-4 space-y-3"><p role="alert">Could not load this job. No changes have been made.</p>
         <Button type="button" onClick={() => void retryJob?.()}>Try again</Button>
@@ -917,35 +991,46 @@ export const JobForm = () => {
 
   const ErrorText = ({ field }: { field: string }) =>
     errors[field] ? (
-      <p className="text-xs text-destructive mt-1">
+      <p id={`${field}-error`} className="text-xs text-destructive mt-1">
         {errors[field]}
       </p>
     ) : null;
 
+  /** id + label target + error wiring for one field. */
+  const fieldA11y = (field: string) => ({
+    id: field,
+    "aria-invalid": errors[field] ? true : undefined,
+    "aria-describedby": errors[field] ? `${field}-error` : undefined,
+  });
+
   const currentErrors = getBookingErrors(snapshot);
   const complete = Object.fromEntries(WORKSPACE_SECTIONS.map(({ id }) => [
-    id, !Object.keys(errorsForSection(currentErrors, id)).length && reviewed[id] === sectionSignature(id, snapshot),
+    id, sectionDone(id, snapshot, currentErrors),
   ])) as Record<WorkspaceSection, boolean>;
   const sectionCount = Object.values(complete).filter(Boolean).length;
   const nextIncomplete = WORKSPACE_SECTIONS.find(({ id }) => !complete[id]);
   const currentIndex = WORKSPACE_SECTIONS.findIndex(({ id }) => id === view);
   const nextSection = WORKSPACE_SECTIONS[currentIndex + 1];
   const backSection = WORKSPACE_SECTIONS[currentIndex - 1];
-  const readyToSave = view === "overview" && !nextIncomplete;
+  const finalReady = !nextIncomplete;
+  const confirmed = finalReady && confirmedSignature === finalSignature(snapshot);
+  const readyToSave = view === "review" && finalReady;
+  const waitingForRoute = routeLoading && (view === "operations" || readyToSave);
   const getPrimaryLabel = () => {
-    if (view === "operations" && routeLoading) return "Calculating route…";
+    if (waitingForRoute) return "Calculating route…";
     if (readyToSave) return isEdit ? "Update Job" : "Create Job";
-    if (view === "overview") return `Review ${nextIncomplete?.label ?? "booking"}`;
+    if (view === "overview" || view === "review") return nextIncomplete ? `Review ${nextIncomplete.label}` : "Final review";
+    if (isEdit && !nextIncomplete) return "Final review";
     return nextSection ? `Next · ${nextSection.label}` : "Review booking";
   };
   const primaryLabel = getPrimaryLabel();
   const addressSummary = (side: "pickup" | "delivery") => ({
-    primary: [snapshot[side + "_address_line1"], snapshot[side + "_address_line2"], snapshot[side + "_city"], snapshot[side + "_postcode"]].filter(Boolean).join(", ") || "Add address",
+    primary: [snapshot[side + "_address_line1"], snapshot[side + "_address_line2"], snapshot[side + "_city"], snapshot[side + "_postcode"] && normalizeUkPostcode(snapshot[side + "_postcode"])].filter(Boolean).join(", ") || "Add address",
     secondary: [snapshot[side + "_company"], snapshot[side + "_contact_name"], snapshot[side + "_contact_phone"]].filter(Boolean).join(" · ") || "Add contact",
   });
   const clientSummary = () => {
     if (oneOffJob) return "One-off job";
-    return selectedClientId ? "Client linked" : "Client not linked";
+    return linkedClient ? [linkedClient.name, linkedClient.company].filter(Boolean).join(" · ") : selectedClientId ? "Client linked" : "Client not linked";
   };
   const routeSummary = () => {
     if (routeLoading) return "Calculating route…";
@@ -954,16 +1039,41 @@ export const JobForm = () => {
   };
   const priceSummary = () => {
     if (!canEditPricing) return null;
-    return adminPriceInput.trim() ? `Job price £${adminPriceInput}` : "Job price not set";
+    const amount = parseNumOrNull(adminPriceInput);
+    if (!adminPriceInput.trim()) return "Job price not set";
+    return amount === null ? `Job price £${adminPriceInput}` : `Job price ${GBP.format(amount)}`;
   };
   const getSummaries = () => ({
-    vehicle: { primary: [snapshot.vehicle_reg, getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, clientSummary(), snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
+    vehicle: { primary: [snapshot.vehicle_reg?.trim().toUpperCase(), getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, clientSummary(), snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
     pickup: addressSummary("pickup"),
     delivery: addressSummary("delivery"),
     operations: { primary: routeSummary(), secondary: [selectedDriverName || "No driver assigned", priceSummary()].filter(Boolean).join(" · ") },
   });
   const summaries = getSummaries();
   const compliance = <CompactVehicleStatus result={lookupPresentation} registration={snapshot.vehicle_reg ?? ""} />;
+  const reviewAddress = (side: "pickup" | "delivery"): [string, string | undefined][] => [
+    ["Contact", snapshot[side + "_contact_name"]], ["Phone", snapshot[side + "_contact_phone"]],
+    ["Email", snapshot[side + "_contact_email"]], ["Company", snapshot[side + "_company"]],
+    ["Address", addressSummary(side).primary], ["Notes", snapshot[side + "_notes"]],
+  ];
+  const reviewDetails: React.ComponentProps<typeof BookingFinalReview>["details"] = {
+    vehicle: [
+      ["Client", clientSummary()], ["Source", jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label],
+      ["Job number", snapshot.external_job_number || "Auto-generated"],
+      ["Registration", snapshot.vehicle_reg], ["Make", getEffectiveMake()], ["Model", getEffectiveModel()],
+      ["Colour", snapshot.vehicle_colour], ["Year", snapshot.vehicle_year], ["Body type", BODY_TYPE_LABELS[bodyType as keyof typeof BODY_TYPE_LABELS]],
+    ],
+    pickup: reviewAddress("pickup"),
+    delivery: [...reviewAddress("delivery"), ["Earliest delivery", snapshot.earliest_delivery_date]],
+    operations: [
+      ["Route", routeSummary()], ["Driver", selectedDriverName || "Unassigned — assign later"],
+      ...(canEditPricing ? [
+        ["Final job price", adminPriceInput.trim() ? `£${adminPriceInput}` : "Not set — price later"],
+        ["Rate override", ratePerMileInput.trim() ? `£${ratePerMileInput}/mi` : "Client / organisation default"],
+        ["Minimum estimate", minimumChargeInput.trim() ? `£${minimumChargeInput}` : "Client / organisation default"],
+      ] as [string, string][] : []),
+    ],
+  };
 
   const renderClient = () => (
           <div className="space-y-3">
@@ -980,6 +1090,7 @@ export const JobForm = () => {
                 disabled={isMutating || !bookingOrgId}
                 onSelect={(id) => {
                   setSelectedClientId(id);
+                  markEditDirty();
                   if (id) {
                     setOneOffJob(false);
                     setErrors((prev) => {
@@ -1024,10 +1135,11 @@ export const JobForm = () => {
   const renderIdentityFields = () => (<>
             {/* Make — fully controlled */}
             <div>
-              <Label className="text-sm font-medium">Make *</Label>
+              <Label htmlFor="vehicle_make" className="text-sm font-medium">Make *</Label>
               {customMake ? (
                 <div className="flex gap-2 mt-1">
                   <Input
+                    {...fieldA11y("vehicle_make")}
                     name="vehicle_make"
                     placeholder="Enter make"
                     value={customMakeValue}
@@ -1038,8 +1150,11 @@ export const JobForm = () => {
                   />
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="icon"
                     type="button"
+                    className="h-10 w-10 shrink-0"
+                    aria-label="Choose make from list"
+                    title="Choose from list"
                     onClick={() => {
                       setCustomMake(false);
                       setCustomMakeValue("");
@@ -1048,12 +1163,13 @@ export const JobForm = () => {
                       setCustomModelValue("");
                     }}
                   >
-                    List
+                    <ListIcon aria-hidden="true" />
                   </Button>
                 </div>
               ) : (
                 <>
                   <select
+                    {...fieldA11y("vehicle_make")}
                     name="vehicle_make"
                     value={vehicleMake}
                     onChange={(e) => {
@@ -1071,7 +1187,7 @@ export const JobForm = () => {
                         setCustomModelValue("");
                       }
                     }}
-                    className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
+                    className={SELECT_CLASS}
                   >
                     <option value="">Select make</option>
                     {CAR_MAKES.map((m) => (
@@ -1086,12 +1202,13 @@ export const JobForm = () => {
 
             {/* Model — fully controlled */}
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="vehicle_model" className="text-sm font-medium">
                 Model *
               </Label>
               {customModel || customMake ? (
                 <div className="flex gap-2 mt-1">
                   <Input
+                    {...fieldA11y("vehicle_model")}
                     name="vehicle_model"
                     placeholder="Enter model"
                     value={customModelValue}
@@ -1103,21 +1220,25 @@ export const JobForm = () => {
                   {!customMake && (
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="icon"
                       type="button"
+                      className="h-10 w-10 shrink-0"
+                      aria-label="Choose model from list"
+                      title="Choose from list"
                       onClick={() => {
                         setCustomModel(false);
                         setCustomModelValue("");
                         setVehicleModel("");
                       }}
                     >
-                      List
+                      <ListIcon aria-hidden="true" />
                     </Button>
                   )}
                 </div>
               ) : (
                 <>
                   <select
+                    {...fieldA11y("vehicle_model")}
                     name="vehicle_model"
                     value={vehicleModel}
                     onChange={(e) => {
@@ -1131,7 +1252,7 @@ export const JobForm = () => {
                       }
                     }}
                     disabled={!vehicleMake}
-                    className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 mt-1"
+                    className={SELECT_CLASS}
                   >
                     <option value="">
                       {vehicleMake ? "Select model" : "Select make first"}
@@ -1148,10 +1269,11 @@ export const JobForm = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-sm font-medium">
+                <Label htmlFor="vehicle_colour" className="text-sm font-medium">
                   Colour *
                 </Label>
                 <Input
+                  {...fieldA11y("vehicle_colour")}
                   name="vehicle_colour"
                   placeholder="e.g. Metallic Black"
                   defaultValue={
@@ -1162,13 +1284,15 @@ export const JobForm = () => {
                 <ErrorText field="vehicle_colour" />
               </div>
               <div>
-                <Label className="text-sm font-medium">
+                <Label htmlFor="vehicle_year" className="text-sm font-medium">
                   Year
                 </Label>
                 <Input
+                  {...fieldA11y("vehicle_year")}
                   name="vehicle_year"
-                  type="number"
                   inputMode="numeric"
+                  maxLength={4}
+                  autoComplete="off"
                   placeholder="e.g. 2020"
                   defaultValue={existingJob?.vehicle_year ?? ""}
                   className="mt-1"
@@ -1200,10 +1324,10 @@ export const JobForm = () => {
                 Source{isEdit ? "" : " *"}
               </Label>
               <select
-                id="job_source"
+                {...fieldA11y("job_source")}
                 name="job_source"
                 defaultValue={existingJob?.job_source ?? ""}
-                className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 mt-1"
+                className={SELECT_CLASS}
               >
                 <option value="">{isEdit ? "Not recorded" : "Select source"}</option>
                 {jobSourceOptions(existingJob?.job_source).map((o) => (
@@ -1214,7 +1338,7 @@ export const JobForm = () => {
             </div>
 
             {/* Registration + DVLA Lookup */}
-            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={isMutating} onFound={applyLookupResult} onStale={clearStaleLookup} onPresentationChange={setLookupPresentation} identityErrors={Boolean(errors.vehicle_make || errors.vehicle_model || errors.vehicle_colour || errors.vehicle_year)} identityFields={renderIdentityFields()}>
+            <JobVehicleLookup key={jobId ?? "new"} formRef={formRef} initialRegistration={existingJob?.vehicle_reg ?? ""} disabled={isMutating} onFound={applyLookupResult} onStale={clearStaleLookup} onPresentationChange={setLookupPresentation} identityErrors={Boolean(errors.vehicle_make || errors.vehicle_model || errors.vehicle_colour || errors.vehicle_year)} registrationError={!!errors.vehicle_reg} identityFields={renderIdentityFields()}>
               <ErrorText field="vehicle_reg" />
             </JobVehicleLookup>
             <div>
@@ -1230,7 +1354,7 @@ export const JobForm = () => {
                   markBodyTypeTouched(true);
                   saveDraftFromForm();
                 }}
-                className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm"
+                className={SELECT_CLASS}
               >
                 <option value="">Not set (driver chooses at inspection)</option>
                 {BODY_TYPES.map((bt) => (
@@ -1250,10 +1374,11 @@ export const JobForm = () => {
           <OptionalFields label="Job reference (optional)" populated={!!snapshot.external_job_number}>
             {/* Job Number */}
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="external_job_number" className="text-sm font-medium">
                 Job Number
               </Label>
               <Input
+                {...fieldA11y("external_job_number")}
                 name="external_job_number"
                 placeholder="Auto-generated if left blank"
                 defaultValue={
@@ -1283,12 +1408,13 @@ export const JobForm = () => {
               <h4 className="font-semibold text-sm">Find address</h4>
               <p className="text-xs text-muted-foreground">Search a business, street or postcode, or enter the address below.</p>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor={`${side}_company`} className="text-sm font-medium">
                 Company
               </Label>
               <BusinessSearchInput
                 name={`${side}_company`}
-                defaultValue={existingJob?.[`${side}_company`] ?? ""}
+                id={`${side}_company`}
+                defaultValue={existingJob?.[`${side}_company`] ?? restoredCompany[side] ?? ""}
                 postcode={(() => {
                   if (!formRef.current) return undefined;
                   return (new FormData(formRef.current).get(`${side}_postcode`) as string) || undefined;
@@ -1298,10 +1424,11 @@ export const JobForm = () => {
               />
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor={`${side}_address_search`} className="text-sm font-medium">
                 Search address
               </Label>
               <AddressSearchInput
+                id={`${side}_address_search`}
                 className="mt-1"
                 onSelect={(p) =>
                   handleBusinessSelect(side, { placeId: p.placeId, name: p.main, address: p.text, types: [] }, { focusNumber: true })
@@ -1309,16 +1436,25 @@ export const JobForm = () => {
               />
             </div>
               <div>
-                <Label className="text-sm font-medium">
+                <Label htmlFor={`${side}_postcode`} className="text-sm font-medium">
                   Postcode *
                 </Label>
                 <Input
+                  {...fieldA11y(`${side}_postcode`)}
                   name={`${side}_postcode`}
                   defaultValue={
                     existingJob?.[`${side}_postcode`] ?? ""
                   }
-                  className="mt-1"
+                  placeholder="e.g. LS1 4AP"
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="search"
+                  className="mt-1 uppercase placeholder:normal-case"
                   onChange={() => resetAddressLookup(side)}
+                  // Enter looks the postcode up instead of submitting the step.
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void handleFindAddress(side); } }}
                 />
                 <ErrorText field={`${side}_postcode`} />
               </div>
@@ -1368,10 +1504,11 @@ export const JobForm = () => {
               <OptionalFields label="Enter or edit address manually" populated={!!(snapshot[`${side}_address_line1`] || snapshot[`${side}_address_line2`] || snapshot[`${side}_city`])} forceOpen={!!(lookup.error || errors[`${side}_address_line1`] || errors[`${side}_city`])}>
 
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor={`${side}_address_line1`} className="text-sm font-medium">
                 Address Line 1 *
               </Label>
               <Input
+                {...fieldA11y(`${side}_address_line1`)}
                 name={`${side}_address_line1`}
                 defaultValue={
                   existingJob?.[`${side}_address_line1`] ?? ""
@@ -1381,10 +1518,11 @@ export const JobForm = () => {
               <ErrorText field={`${side}_address_line1`} />
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor={`${side}_address_line2`} className="text-sm font-medium">
                 Address Line 2
               </Label>
               <Input
+                {...fieldA11y(`${side}_address_line2`)}
                 name={`${side}_address_line2`}
                 defaultValue={
                   existingJob?.[`${side}_address_line2`] ?? ""
@@ -1393,10 +1531,11 @@ export const JobForm = () => {
               />
             </div>
               <div>
-                <Label className="text-sm font-medium">
+                <Label htmlFor={`${side}_city`} className="text-sm font-medium">
                   City *
                 </Label>
                 <Input
+                  {...fieldA11y(`${side}_city`)}
                   name={`${side}_city`}
                   defaultValue={
                     existingJob?.[`${side}_city`] ?? ""
@@ -1411,11 +1550,14 @@ export const JobForm = () => {
             <div className="rounded-xl border bg-card p-3 space-y-3">
               <h4 className="font-semibold text-sm">Contact details</h4>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor={`${side}_contact_name`} className="text-sm font-medium">
                 Contact Name *
               </Label>
               <Input
+                {...fieldA11y(`${side}_contact_name`)}
                 name={`${side}_contact_name`}
+                // The contact is a third party: keep the browser from filling in the admin's own details.
+                autoComplete="off"
                 defaultValue={
                   existingJob?.[`${side}_contact_name`] ?? ""
                 }
@@ -1424,13 +1566,15 @@ export const JobForm = () => {
               <ErrorText field={`${side}_contact_name`} />
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor={`${side}_contact_phone`} className="text-sm font-medium">
                 Phone *
               </Label>
               <Input
+                {...fieldA11y(`${side}_contact_phone`)}
                 name={`${side}_contact_phone`}
                 type="tel"
-                autoComplete="tel"
+                inputMode="tel"
+                autoComplete="off"
                 defaultValue={
                   existingJob?.[`${side}_contact_phone`] ?? ""
                 }
@@ -1441,11 +1585,15 @@ export const JobForm = () => {
             </div>
             <OptionalFields label="Additional details (optional)" populated={!!(snapshot[`${side}_contact_email`] || snapshot[`${side}_notes`])} forceOpen={!!errors[`${side}_contact_email`]}>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor={`${side}_contact_email`} className="text-sm font-medium">
                 Email
               </Label>
               <Input
+                {...fieldA11y(`${side}_contact_email`)}
                 type="email"
+                inputMode="email"
+                autoComplete="off"
+                autoCapitalize="none"
                 name={`${side}_contact_email`}
                 defaultValue={
                   existingJob?.[`${side}_contact_email`] ?? ""
@@ -1455,10 +1603,11 @@ export const JobForm = () => {
               <ErrorText field={`${side}_contact_email`} />
             </div>
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor={`${side}_notes`} className="text-sm font-medium">
                 {isPickup ? "Pickup Notes" : "Delivery Notes"}
               </Label>
               <Textarea
+                id={`${side}_notes`}
                 name={`${side}_notes`}
                 defaultValue={existingJob?.[`${side}_notes`] ?? ""}
                 className="mt-1"
@@ -1467,10 +1616,11 @@ export const JobForm = () => {
             </OptionalFields>
             {!isPickup && (
             <div>
-              <Label className="text-sm font-medium">
+              <Label htmlFor="earliest_delivery_date" className="text-sm font-medium">
                 Earliest Delivery Date
               </Label>
               <Input
+                {...fieldA11y("earliest_delivery_date")}
                 name="earliest_delivery_date"
                 type="date"
                 defaultValue={
@@ -1478,6 +1628,9 @@ export const JobForm = () => {
                 }
                 className="mt-1 min-w-0 max-w-full w-full"
               />
+              {!isEdit && snapshot.earliest_delivery_date && snapshot.earliest_delivery_date < todayIso() && (
+                <p className="mt-1 text-xs text-warning">This date is in the past. Check it before saving.</p>
+              )}
             </div>
             )}
           </section>
@@ -1507,20 +1660,22 @@ export const JobForm = () => {
           <div className="space-y-4">
             <h3 className="font-semibold text-lg">Driver Assignment</h3>
             <div>
-              <Label className="text-sm font-medium">Assign Driver</Label>
+              <Label htmlFor="driver-picker" className="text-sm font-medium">Assign Driver</Label>
               <Popover open={driverPickerOpen} onOpenChange={setDriverPickerOpen}>
                 <PopoverTrigger asChild>
                   <Button
+                    id="driver-picker"
                     type="button"
                     variant="outline"
                     role="combobox"
                     aria-expanded={driverPickerOpen}
-                    className="w-full justify-between mt-1 font-normal"
+                    className="w-full justify-between mt-1 font-normal hover:bg-muted hover:text-foreground data-[state=open]:bg-muted"
+                    title={selectedDriverName ?? undefined}
                   >
                     {selectedDriverName ? (
-                      <span className="flex items-center gap-1.5">
-                        <UserCheck className="h-3.5 w-3.5 text-primary" />
-                        {selectedDriverName}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <UserCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span className="truncate">{selectedDriverName}</span>
                       </span>
                     ) : (
                       <span className="text-muted-foreground">No driver assigned</span>
@@ -1533,20 +1688,22 @@ export const JobForm = () => {
                     <div className="relative">
                       <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                       <Input
-                        placeholder="Search drivers…"
-                        className="pl-7 h-8 text-xs"
+                        placeholder="Search name, phone or trade plate"
+                        aria-label="Search drivers"
+                        className="pl-7 h-10 text-base sm:text-sm"
                         value={driverSearch}
                         onChange={(e) => setDriverSearch(e.target.value)}
                         autoFocus
                       />
                     </div>
                   </div>
-                  <div className="max-h-[200px] overflow-y-auto">
+                  <div className="max-h-[min(50vh,320px)] overflow-y-auto overscroll-contain">
                     {selectedDriverId && (
                       <button
                         type="button"
-                        className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs hover:bg-muted/60 text-destructive border-b border-border"
+                        className="w-full flex min-h-11 items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/60 text-destructive border-b border-border"
                         onClick={() => {
+                          markEditDirty();
                           setSelectedDriverId(null);
                           setSelectedDriverName(null);
                           setDriverPickerOpen(false);
@@ -1557,7 +1714,7 @@ export const JobForm = () => {
                       </button>
                     )}
                     {filteredDrivers.length === 0 ? (
-                      <p className="text-xs text-muted-foreground text-center py-4">No active drivers found.</p>
+                      <p className="text-sm text-muted-foreground text-center py-4">{driverSearch.trim() ? `No active drivers match “${driverSearch.trim()}”.` : "No active drivers found."}</p>
                     ) : (
                       filteredDrivers.map((d) => {
                         const label = d.display_name || d.full_name;
@@ -1566,19 +1723,20 @@ export const JobForm = () => {
                           <button
                             type="button"
                             key={d.id}
-                            className={`w-full flex items-center justify-between px-3 py-2 text-left text-xs transition-colors ${
+                            className={`w-full flex min-h-11 items-center justify-between px-3 py-2 text-left text-sm transition-colors ${
                               isSelected ? "bg-primary/10 font-medium" : "hover:bg-muted/60"
                             }`}
                             onClick={() => {
+                              markEditDirty();
                               setSelectedDriverId(d.id);
                               setSelectedDriverName(label);
                               setDriverPickerOpen(false);
                               setDriverSearch("");
                             }}
                           >
-                            <div className="flex flex-col">
-                              <span className="text-foreground">{label}</span>
-                              <span className="text-[10px] text-muted-foreground">
+                            <div className="flex min-w-0 flex-col">
+                              <span className="text-foreground break-words">{label}</span>
+                              <span className="text-xs text-muted-foreground">
                                 {[d.phone, d.trade_plate_number].filter(Boolean).join(" • ")}
                               </span>
                             </div>
@@ -1597,7 +1755,7 @@ export const JobForm = () => {
   const renderOperationsSection = () => (
           <section hidden={view !== "operations"} aria-label="Route, price and driver" className="space-y-4 min-w-0">
           <h3 className="font-semibold text-lg">Route, price &amp; driver</h3>
-          {(!mapsEnabled || (!routeLoading && !routeResult)) && <div className="rounded-xl border bg-card p-3 text-sm"><p className="font-semibold">Route estimate</p><p className="text-muted-foreground mt-1">Route distance unavailable. Complete collection and delivery addresses to calculate a route.</p></div>}
+          {(!mapsEnabled || (!routeLoading && !routeResult)) && <div className="rounded-xl border bg-card p-3 text-sm"><p className="font-semibold">Route estimate</p><p className="text-muted-foreground mt-1">{mapsEnabled ? "Route distance unavailable. Complete collection and delivery postcodes to calculate a route." : "Route estimates are turned off for your organisation. Enter the price manually."}</p></div>}
           {/* Route estimate (Maps) */}
           {mapsEnabled && (routeLoading || routeResult) && (
             <div className="rounded-lg border border-border p-4 space-y-2">
@@ -1625,11 +1783,12 @@ export const JobForm = () => {
                 <div>
                   <Label htmlFor="job-total-price" className="text-xs">Job price £ (final)</Label>
                   <Input
-                    id="job-total-price"
                     type="number"
                     step="0.01"
                     min={0}
                     inputMode="decimal"
+                    onWheel={blurOnWheel}
+                    {...fieldA11y("job-total-price")}
                     value={adminPriceInput}
                     onChange={(e) => setAdminPriceInput(e.target.value)}
                     placeholder="e.g. 250.00"
@@ -1641,11 +1800,12 @@ export const JobForm = () => {
                 <div>
                   <Label htmlFor="job-rate-per-mile" className="text-xs">Rate £/mile (override)</Label>
                   <Input
-                    id="job-rate-per-mile"
                     type="number"
                     step="0.01"
                     min={0}
                     inputMode="decimal"
+                    onWheel={blurOnWheel}
+                    {...fieldA11y("job-rate-per-mile")}
                     value={ratePerMileInput}
                     onChange={(e) => setRatePerMileInput(e.target.value)}
                     placeholder="defaults to client/org"
@@ -1655,11 +1815,12 @@ export const JobForm = () => {
                 <div>
                   <Label htmlFor="job-min-charge" className="text-xs">Min charge £ (estimate only)</Label>
                   <Input
-                    id="job-min-charge"
                     type="number"
                     step="0.01"
                     min={0}
                     inputMode="decimal"
+                    onWheel={blurOnWheel}
+                    {...fieldA11y("job-min-charge")}
                     value={minimumChargeInput}
                     onChange={(e) => setMinimumChargeInput(e.target.value)}
                     placeholder="defaults to client/org"
@@ -1693,7 +1854,7 @@ export const JobForm = () => {
   );
 
   const renderWorkspace = () => (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="min-h-dvh bg-background pb-36">
       {/* Draft restore prompt */}
       <Dialog open={showDraftPrompt} onOpenChange={setShowDraftPrompt}>
         <DialogContent>
@@ -1708,25 +1869,39 @@ export const JobForm = () => {
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={leaveConfirmOpen} onOpenChange={setLeaveConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>Your changes to this job have not been saved.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { setEditDirty(false); navigate(backTarget); }}>Discard changes</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <div className="sticky top-0 z-40">
-        <AppHeader title={isEdit ? "Edit Job" : "New Job"} subtitle="Booking workspace" showBack onBack={() => navigate(backTarget)}>
+        <AppHeader title={isEdit ? "Edit Job" : "New Job"} subtitle="Booking workspace" showBack onBack={leaveBooking}>
           <Button type="button" size="sm" variant={view === "overview" ? "secondary" : "outline"} onClick={() => changeView("overview")}>Overview</Button>
         </AppHeader>
-        <WorkspaceNav view={view} onChange={changeView} complete={complete} />
+        <WorkspaceNav view={view} onChange={changeView} complete={complete} confirmed={confirmed} />
       </div>
       <div className="p-4 space-y-4 max-w-lg lg:max-w-3xl mx-auto">
         <form
           ref={formRef}
-          className="space-y-4 min-w-0"
-          onChange={saveDraftFromForm}
+          className="space-y-4 min-w-0 [&_:is(input,select,textarea)]:scroll-mt-40 [&_:is(input,select,textarea)]:scroll-mb-44"
+          onChange={() => { saveDraftFromForm(); markEditDirty(); }}
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             void handleSubmit();
           }}
         >
+          {view === "review" && <BookingFinalReview details={reviewDetails} vehicleStatus={compliance} ready={finalReady} confirmed={confirmed} onConfirm={checked => setConfirmedSignature(checked && finalReady ? finalSignature(liveValues()) : null)} onEdit={changeView} isEdit={isEdit} />}
           {view === "overview" && <WorkspaceOverview summaries={summaries} complete={complete} onChange={changeView} vehicleStatus={compliance} />}
-          {view !== "overview" && view !== "vehicle" && lookupPresentation && <div className="rounded-xl border bg-card p-3">{compliance}<Button type="button" variant="ghost" size="sm" onClick={() => changeView("vehicle")} className="mt-1 text-primary">View vehicle checks</Button></div>}
+          {view !== "overview" && view !== "review" && view !== "vehicle" && lookupPresentation && <div className="rounded-xl border bg-card p-3">{compliance}<Button type="button" variant="ghost" size="sm" onClick={() => changeView("vehicle")} className="mt-1 text-primary">View vehicle checks</Button></div>}
           {renderVehicleSection()}
           {renderAddressSection("pickup")}
           {renderAddressSection("delivery")}
@@ -1734,15 +1909,16 @@ export const JobForm = () => {
           <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto max-w-3xl px-4 pt-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground" aria-live="polite">
-                <span>{sectionCount} of 4 sections reviewed</span>
+                <span>{sectionCount} of 4 sections {isEdit ? "complete" : "reviewed"}</span>
+                {!isEdit && <Button type="button" size="sm" variant="ghost" className="text-primary" disabled={isMutating || showDraftPrompt} onClick={saveDraftAndExit}>Save as draft</Button>}
                 {Object.keys(errors).length > 0 && <span className="text-destructive">Review highlighted fields</span>}
               </div>
-              <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${sectionCount * 25}%` }} /></div>
+              <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${(sectionCount + Number(confirmed)) * 20}%` }} /></div>
               <div className="flex gap-2">
-                {(backSection || view === "overview") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0" disabled={isMutating} onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4 mr-1" /> Back</Button>}
-                <Button className="flex-1 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || (view === "operations" && routeLoading)} onClick={readyToSave ? undefined : advance}>
+                {(backSection || view === "overview" || view === "review") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0 px-4" disabled={isMutating} aria-label="Back" onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4" /><span className="hidden min-[380px]:inline">Back</span></Button>}
+                <Button className="flex-1 min-w-0 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || waitingForRoute || (readyToSave && !confirmed)} onClick={readyToSave ? undefined : advance}>
                   {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {primaryLabel}{!readyToSave && <ArrowRight className="ml-2 h-4 w-4" />}
+                  <span className="truncate">{primaryLabel}</span>{!readyToSave && <ArrowRight className="ml-1 h-4 w-4" />}
                 </Button>
               </div>
             </div>
@@ -1756,6 +1932,7 @@ export const JobForm = () => {
           onOpenChange={setNewClientOpen}
           onCreated={(c) => {
             setSelectedClientId(c.id);
+            markEditDirty();
             setOneOffJob(false);
             setErrors((prev) => {
               if (!prev.client) return prev;

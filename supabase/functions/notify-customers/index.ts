@@ -24,6 +24,7 @@ import {
 import { resolveLightEmailLogoUrl } from "../_shared/podEmail.ts";
 import { pickAppOrigin } from "../_shared/appOrigin.ts";
 import { emailDeliveryGate } from "../_shared/deliveryGuard.ts";
+import { senderFor, SENDER_NOT_CONFIGURED } from "../_shared/emailSender.ts";
 
 const BATCH = 20;
 const MAX_ATTEMPTS = 5;
@@ -66,11 +67,12 @@ serve(async (req) => {
       // Leave everything queued; it goes out once email is configured.
       return jsonRes({ processed: 0, reason: "EMAIL_NOT_CONFIGURED" });
     }
-    const fromAddress =
-      Deno.env.get("CUSTOMER_EMAIL_FROM") ||
-      Deno.env.get("POD_EMAIL_FROM") ||
-      Deno.env.get("INVOICE_EMAIL_FROM") ||
-      "Axentra Vehicle Logistics <onboarding@resend.dev>";
+    // Never fall back to Resend's sandbox sender. Leave everything queued
+    // (like a missing key) until a real Axentra sender is configured.
+    const fromAddress = senderFor("customer");
+    if (!fromAddress) {
+      return jsonRes({ processed: 0, reason: SENDER_NOT_CONFIGURED });
+    }
     const baseUrl = appBaseUrl(req);
 
     const staleBefore = new Date(Date.now() - STALE_CLAIM_MS).toISOString();

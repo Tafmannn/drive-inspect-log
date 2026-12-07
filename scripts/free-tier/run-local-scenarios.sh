@@ -13,6 +13,8 @@ echo "Job Workspace tenant acknowledgement SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_workspace_attention_scope.sql
 echo "Job Workspace deferred correction SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_workspace_deferred_correction.sql
+echo "Manual booking creation gates SQL scenario (rollback)"
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/manual_job_creation_gates.sql
 echo "Abort fees and authorization SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_abort_workflow.sql
 if ls supabase/migrations/*_digital_id_v2.sql >/dev/null 2>&1; then
