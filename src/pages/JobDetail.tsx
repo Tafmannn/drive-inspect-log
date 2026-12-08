@@ -31,7 +31,7 @@ import { evaluateExecutableState, type ExecutableState } from "@/lib/executionRa
 import {
   Phone, MapPin, Building, UserRound, ClipboardCheck, Truck,
   FileText, ReceiptPoundSterling, QrCode, Navigation, AlertTriangle, ChevronRight,
-  Images, Loader2,
+  Images, Loader2, MoreVertical, ShieldAlert, ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
@@ -53,7 +53,10 @@ import { JobPriceEditor } from "@/components/JobPriceEditor";
 import { RoleScope, EvidenceHealthBanner, JobHeaderCard } from "@/components/ui-kit";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
-import { SuperAdminStatusOverride } from "@/features/jobs/components/SuperAdminStatusOverride";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { evidenceStageLabel, jobWorkspaceEvidenceRequirements } from "@/lib/jobWorkspaceEvidence";
+import { canOverrideFrom } from "@/lib/jobStatusOverride";
 import { evaluateEvidenceHealth } from "@/lib/evidenceHealth";
 import { useEvidenceOverrides } from "@/hooks/useEvidenceOverrides";
 import { AbortJobDialog } from "@/features/abort/components/AbortJobDialog";
@@ -131,7 +134,7 @@ export const JobDetail = () => {
   const { jobId } = useParams<{ jobId: string }>();
   const [searchParams] = useSearchParams();
   const goBack = useSafeBack("/jobs", searchParams);
-  const { data: job, isLoading, isError } = useJob(jobId ?? "");
+  const { data: job, isLoading, isError, refetch: refetchJob } = useJob(jobId ?? "");
   const { data: allActiveJobs } = useActiveJobs();
   const { data: jobExpenses } = useJobExpenses(jobId ?? "");
   const { isAdmin, isSuperAdmin } = useAuth();
@@ -140,6 +143,10 @@ export const JobDetail = () => {
   const canAdmin = isAdmin || isSuperAdmin;
   const canViewPod = useCanViewPod();
 
+  const [pricingRevision, setPricingRevision] = useState(0);
+  const [tab, setTab] = useState("overview");
+  const [actionsOpen, setActionsOpen] = useState(false);
+  useEffect(() => { setTab("overview"); setActionsOpen(false); }, [jobId]);
   const [qrConfirmations, setQrConfirmations] = useState<QrConfirmation[]>([]);
   const [generatingQr, setGeneratingQr] = useState(false);
   const [qrModal, setQrModal] = useState<{ open: boolean; url: string; eventType: string }>({ open: false, url: "", eventType: "" });
@@ -305,6 +312,7 @@ export const JobDetail = () => {
 
   const jobRef = job.external_job_number || job.id.slice(0, 8);
   const statusStyle = getStatusStyle(job.status);
+  const currentTab = tab === "finance" && !canAdmin ? "overview" : tab;
   const pickupInspection = job.inspections.find((i) => i.type === "pickup");
   const deliveryInspection = job.inspections.find((i) => i.type === "delivery");
   const primaryCta = derivePrimaryCta(job.status, job.has_pickup_inspection, job.has_delivery_inspection);
@@ -329,28 +337,34 @@ export const JobDetail = () => {
 
   // Restrictions / alerts
   const restrictions: string[] = [];
-  if (job.earliest_delivery_date) restrictions.push(`Do not deliver before ${job.earliest_delivery_date}`);
+  if (job.earliest_delivery_date) {
+    const date = new Date(job.earliest_delivery_date + "T00:00:00Z");
+    const label = Number.isFinite(date.getTime()) ? date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : job.earliest_delivery_date;
+    restrictions.push(`Do not deliver before ${label}`);
+  }
   if (job.caz_ulez_flag) {
     const cazCost = typeof job.caz_ulez_cost === "number" ? ` (est. £${job.caz_ulez_cost.toFixed(2)})` : "";
     restrictions.push(`CAZ/ULEZ: ${job.caz_ulez_flag}${cazCost}`);
   }
 
-  // Admin-only evidence health snapshot (presentational; PodReport remains
+  // Stage-aware evidence health snapshot (presentational; PodReport remains
   // the authoritative gate for closure / PDF generation).
-  const evidenceHealth = canAdmin && !isAborted
-    ? evaluateEvidenceHealth({
+  const requirements = jobWorkspaceEvidenceRequirements(job.status, job.has_pickup_inspection, job.has_delivery_inspection);
+  const evidenceHealth = evaluateEvidenceHealth({
+        ...requirements,
         currentRunId: (job as { current_run_id?: string | null }).current_run_id ?? null,
         photos: (job.photos as any[]) ?? [],
         inspections: (job.inspections as any[]) ?? [],
-      })
-    : null;
+      });
 
 
   return (
     <div className="min-h-screen bg-background pb-20">
-      <AppHeader title="Job details" showBack onBack={goBack} />
+      <AppHeader title={`Job ${jobRef}`} showBack onBack={goBack}>
+        {canAdmin && <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Job actions" onClick={() => setActionsOpen(true)}><MoreVertical className="h-5 w-5" /></Button>}
+      </AppHeader>
 
-      <div className="p-4 space-y-3 max-w-lg lg:max-w-3xl mx-auto page-enter">
+      <div className="px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] py-3 space-y-3 max-w-lg lg:max-w-3xl mx-auto">
         {/* ── 1. HEADER ── */}
         <JobHeaderCard
           jobRef={jobRef}
@@ -362,6 +376,7 @@ export const JobDetail = () => {
           year={job.vehicle_year}
           vehicleImagePath={job.catalogue_image_path}
           client={job.client_company || job.client_name}
+          compact
           clientEmail={job.client_email}
           rightSlot={<EvidenceStatusBadges jobId={job.id} />}
         >
@@ -379,7 +394,7 @@ export const JobDetail = () => {
                       }`}
                     />
                     <span
-                      className={`text-[9px] mt-0.5 font-medium ${
+                      className={`text-[11px] mt-0.5 font-medium ${
                         complete ? "text-success" : active ? "text-primary" : "text-muted-foreground"
                       }`}
                     >
@@ -392,8 +407,13 @@ export const JobDetail = () => {
           )}
         </JobHeaderCard>
 
+        <Tabs value={currentTab} onValueChange={(value) => { if (value !== "finance" || canAdmin) setTab(value); }}>
+          <TabsList aria-label="Job workspace" className="w-full h-auto p-1 rounded-xl gap-1">
+            {["overview", "evidence", ...(canAdmin ? ["finance"] : [])].map(value => <TabsTrigger key={value} value={value} className="flex-1 min-h-11 px-2 capitalize data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-lg">{value}</TabsTrigger>)}
+          </TabsList>
+          <TabsContent value="overview" className="space-y-3">
         {(["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status)) && (
-          <VehicleComplianceCard key={`${job.id}:${job.vehicle_reg}`} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
+          <VehicleComplianceCard compact autoCheck key={`${job.id}:${job.vehicle_reg}`} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
         )}
 
         {/* ── 2. ALERT STRIP ── */}
@@ -418,8 +438,8 @@ export const JobDetail = () => {
 
         {/* ── NEXT STEP — the primary action, surfaced at the top ── */}
         {!isAborted && (
-        <div className="p-4 rounded-xl bg-card border border-border shadow-sm space-y-3">
-          <div className="flex items-center gap-2">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-xs">
             {isBlocked ? (
               <AlertTriangle className="h-4 w-4 text-muted-foreground shrink-0" />
             ) : (
@@ -434,6 +454,8 @@ export const JobDetail = () => {
             </span>
           </div>
           {showPrimaryCta && (
+            <div data-testid="job-primary-action-dock" className="fixed z-40 inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom,0px))] border-t border-border bg-background/95 p-2 backdrop-blur-sm">
+            <div className="max-w-lg lg:max-w-3xl mx-auto pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
             <Button
               className="w-full min-h-[48px] rounded-lg text-base"
               variant={isReviewOnly ? "outline" : "default"}
@@ -443,19 +465,22 @@ export const JobDetail = () => {
                   : withFrom(primaryCta.route(job.id), searchParams)
               )}
             >
-              {isReviewOnly ? "View POD" : primaryCta.label}
+              {isReviewOnly ? "View POD" : primaryCta.label === "Start Pickup" ? "Start pickup inspection" : primaryCta.label}
               <ChevronRight className="ml-1 h-5 w-5" />
             </Button>
+            </div></div>
           )}
           {/* Driver: one-tap Abort request on an eligible job (the office confirms it). */}
           {!canAdmin && abortEligible && <RequestAbortButton jobId={job.id} />}
         </div>
         )}
 
-        {/* ── COLLECT FROM ── */}
+        <Section>
+          <SectionLabel>Journey</SectionLabel>
+          <div className="space-y-3">
         <LegCard
           title="Collect From"
-          accent="primary"
+          accent={activeStep === "pickup" ? "primary" : "success"}
           contactName={job.pickup_contact_name}
           company={job.pickup_company}
           address={pickupAddr}
@@ -469,7 +494,7 @@ export const JobDetail = () => {
         {/* ── DELIVER TO ── */}
         <LegCard
           title="Deliver To"
-          accent="success"
+          accent={activeStep === "transit" || activeStep === "delivery" ? "primary" : "success"}
           contactName={job.delivery_contact_name}
           company={job.delivery_company}
           address={deliveryAddr}
@@ -480,7 +505,15 @@ export const JobDetail = () => {
           phone={job.delivery_contact_phone}
         />
 
-        {/* ── INSPECTIONS (status only — action lives in Next step) ── */}
+          </div>
+        </Section>
+        {canAdmin && !isAborted && evidenceHealth.level !== "green" && <Button variant="outline" className="w-full min-h-11 justify-between text-warning border-warning/30" onClick={() => setTab("evidence")}><span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Evidence needs attention</span><ChevronRight className="h-4 w-4" /></Button>}
+        {job.job_notes && <Section><SectionLabel>Job Notes</SectionLabel><p className="text-sm text-muted-foreground whitespace-pre-wrap">{job.job_notes}</p></Section>}
+        <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams))}><ReceiptPoundSterling className="h-4 w-4 mr-2" />Expenses{jobExpenses?.length ? ` (${jobExpenses.length})` : ""}</Button>
+        {showPrimaryCta && !isAborted && <div aria-hidden className="h-[65px]" />}
+        </TabsContent>
+        <TabsContent value="evidence" className="space-y-3">
+        {/* ── INSPECTIONS (status only — action lives in Overview) ── */}
         <Section>
           <SectionLabel>Inspections</SectionLabel>
           {isAborted ? (
@@ -489,24 +522,22 @@ export const JobDetail = () => {
             </output>
           ) : (
             <>
-              <StatusLine label="Pickup Inspection" done={!!pickupInspection} />
-              <StatusLine label="Delivery Inspection" done={!!deliveryInspection} />
+              <StatusLine label="Pickup Inspection" status={evidenceStageLabel(!!pickupInspection, requirements.requirePickup, job.status === "pickup_in_progress")} />
+              <StatusLine label="Pickup photos" status={evidenceStageLabel(evidenceHealth.photoSummary.pickupCount > 0 && (job.photos ?? []).some(p => p.type.startsWith("pickup_") && !!p.url?.trim()), requirements.requirePickup, job.status === "pickup_in_progress")} />
+              <Button size="sm" variant="outline" onClick={() => handleGenerateQr("collection")} disabled={generatingQr} className="min-h-11 rounded-lg w-full"><QrCode className="h-4 w-4 mr-2" /> Collection QR</Button>
+              <div className="border-t border-border" />
+              <StatusLine label="Delivery Inspection" status={evidenceStageLabel(!!deliveryInspection, requirements.requireDelivery, job.status === "delivery_in_progress")} />
+              <StatusLine label="Delivery photos" status={evidenceStageLabel(evidenceHealth.photoSummary.deliveryCount > 0 && (job.photos ?? []).some(p => p.type.startsWith("delivery_") && !!p.url?.trim()), requirements.requireDelivery, job.status === "delivery_in_progress")} />
+              <Button size="sm" variant="outline" onClick={() => handleGenerateQr("delivery")} disabled={generatingQr} className="min-h-11 rounded-lg w-full"><QrCode className="h-4 w-4 mr-2" /> Delivery QR</Button>
+              <p className="text-xs text-muted-foreground">Required at the relevant stage. Pending uploads are not recorded evidence.</p>
             </>
           )}
         </Section>
 
         {/* ── 6. QR HANDOVER ── */}
-        {(!isAborted || qrConfirmations.length > 0) && (
+        {qrConfirmations.length > 0 && (
         <Section>
-          <SectionLabel icon={QrCode}>QR Handover</SectionLabel>
-          {!isAborted && <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => handleGenerateQr("collection")} disabled={generatingQr} className="min-h-[44px] rounded-lg flex-1">
-              Collection QR
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => handleGenerateQr("delivery")} disabled={generatingQr} className="min-h-[44px] rounded-lg flex-1">
-              Delivery QR
-            </Button>
-          </div>}
+          <SectionLabel icon={QrCode}>Handover history</SectionLabel>
           {qrConfirmations.length > 0 && (
             <div className="space-y-1 mt-2">
               {qrConfirmations.map((qr) => (
@@ -528,38 +559,17 @@ export const JobDetail = () => {
         </Section>
         )}
 
-        {/* ── 7. NOTES ── */}
-        {job.job_notes && (
-          <Section>
-            <SectionLabel>Job Notes</SectionLabel>
-            <p className="text-xs text-muted-foreground leading-relaxed">{job.job_notes}</p>
-          </Section>
+        {!isAborted && canViewPod && (job.has_pickup_inspection || job.has_delivery_inspection) && (
+          <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(withFrom(`/jobs/${job.id}/pod`, searchParams))}><FileText className="h-4 w-4 mr-2" /> POD Report</Button>
         )}
-
-        {/* ── ACTIONS (secondary — primary lives in the Next step card up top) ── */}
-        <div className="space-y-2 pb-4">
-          {/* Secondary: Expenses */}
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="flex-1 min-h-[44px] rounded-lg" onClick={() => navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams))}>
-              <ReceiptPoundSterling className="h-4 w-4 mr-1.5" />
-              Expenses{jobExpenses?.length ? ` (${jobExpenses.length})` : ""}
-            </Button>
-            {!isAborted && canViewPod && (job.has_pickup_inspection || job.has_delivery_inspection) && (
-              <Button variant="outline" size="sm" className="flex-1 min-h-[44px] rounded-lg" onClick={() => navigate(withFrom(`/jobs/${job.id}/pod`, searchParams))}>
-                <FileText className="h-4 w-4 mr-1.5" /> POD Report
-              </Button>
-            )}
-          </div>
-
-          {/* Admin-only operational intelligence + controls */}
-          <RoleScope admin>
+        <RoleScope admin>
             {isAborted && (
               <output data-testid="abort-evidence-status" className="rounded-xl border border-border bg-muted/30 px-3 py-3 text-xs text-muted-foreground space-y-1">
                 <p className="font-semibold text-foreground">Evidence Health — Not applicable (Aborted)</p>
                 <p>No pickup or delivery inspection is required for an aborted collection. Existing evidence stays on record; any Abort fee is reviewed separately.</p>
               </output>
             )}
-            {evidenceHealth && (
+            {!isAborted && (
               <EvidenceHealthBanner
                 level={evidenceHealth.level}
                 title="Evidence Health"
@@ -572,44 +582,10 @@ export const JobDetail = () => {
                 onUnacknowledge={evidenceOverrides.unacknowledge}
               />
             )}
-            {/* The Abort fee is reviewed in AbortPanel; do not reprice a closed movement. */}
-            {!isAborted && (
-              <>
-            <JobPriceEditor
-              jobId={job.id}
-              initialTotalPrice={(job as { total_price?: number | null }).total_price ?? null}
-              initialRatePerMile={(job as { rate_per_mile?: number | null }).rate_per_mile ?? null}
-            />
-            <PricingSuggestionPanel
-              jobId={job.id}
-              orgId={(job as { org_id?: string }).org_id ?? null}
-              clientId={(job as { client_id?: string | null }).client_id ?? null}
-              currentTotalPrice={(job as { total_price?: number | null }).total_price ?? null}
-              inputs={{
-                routeMiles: (job as { route_distance_miles?: number | null }).route_distance_miles
-                  ?? (job as { distance_miles?: number | null }).distance_miles
-                  ?? null,
-                urgency: ((job as { priority?: string }).priority || "").toLowerCase() === "urgent"
-                  ? "urgent"
-                  : "standard",
-                ratePerMileOverride: (job as { rate_per_mile?: number | null }).rate_per_mile ?? null,
-              }}
-            />
-              </>
-            )}
-            <PricingAuditTimeline jobId={job.id} />
-            <JobAdminControls
-              jobId={job.id}
-              jobStatus={job.status}
-              onChangeStatus={handleChangeStatus}
-              onDelete={handleDeleteJob}
-              onAbort={abortEligible ? () => setAbortDialog({ open: true }) : undefined}
-            />
-            <SuperAdminStatusOverride jobId={job.id} jobStatus={job.status} />
-          </RoleScope>
-
+        </RoleScope>
+        {/* The existing gallery stays restricted and reachable in Evidence. */}
+        <RoleScope admin>
           {/* Admin Photos Section */}
-          <RoleScope admin>
           {job.photos && job.photos.length > 0 && (
             <Section>
               <SectionLabel icon={Images}>Inspection Photos</SectionLabel>
@@ -658,8 +634,57 @@ export const JobDetail = () => {
             </Section>
           )}
           </RoleScope>
-        </div>
+        </TabsContent>
+        {canAdmin && <TabsContent value="finance" className="space-y-3">
+          <RoleScope admin>
+            {!isAborted ? <>
+              <Section>
+                <div className="flex items-center justify-between"><SectionLabel>Saved job price</SectionLabel><span className="text-xs text-muted-foreground">Admin only</span></div>
+                <p className="text-2xl font-semibold tabular-nums">{typeof job.total_price === "number" ? `£${job.total_price.toFixed(2)}` : "Not set"}</p>
+                <details className="group"><summary className="flex min-h-11 cursor-pointer items-center justify-between rounded-lg border border-border px-3 text-sm font-medium list-none">Edit price <ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary><div className="pt-2">
+            <JobPriceEditor
+              jobId={job.id}
+              initialTotalPrice={(job as { total_price?: number | null }).total_price ?? null}
+              initialRatePerMile={(job as { rate_per_mile?: number | null }).rate_per_mile ?? null}
+            />
+                </div></details>
+              </Section>
+            <PricingSuggestionPanel compact
+              onAccepted={() => { void refetchJob?.(); setPricingRevision(n => n + 1); }}
+              jobId={job.id}
+              orgId={(job as { org_id?: string }).org_id ?? null}
+              clientId={(job as { client_id?: string | null }).client_id ?? null}
+              currentTotalPrice={(job as { total_price?: number | null }).total_price ?? null}
+              inputs={{
+                routeMiles: (job as { route_distance_miles?: number | null }).route_distance_miles
+                  ?? (job as { distance_miles?: number | null }).distance_miles
+                  ?? null,
+                urgency: ((job as { priority?: string }).priority || "").toLowerCase() === "urgent"
+                  ? "urgent"
+                  : "standard",
+                ratePerMileOverride: (job as { rate_per_mile?: number | null }).rate_per_mile ?? null,
+              }}
+            />
+            </> : <Section><SectionLabel>Abort fee</SectionLabel><p className="text-sm text-muted-foreground">An aborted movement is priced through the approved abort workflow.</p><Button variant="outline" onClick={() => setTab("overview")}>Review abort details</Button></Section>}
+            <Button variant="outline" className="w-full min-h-11 justify-between" onClick={() => navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams))}>Expenses <ChevronRight className="h-4 w-4" /></Button>
+            <details className="group"><summary className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl border border-border bg-card px-3 text-sm font-medium list-none">Pricing history <ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary><div className="pt-2"><PricingAuditTimeline key={`${job.id}:${pricingRevision}`} jobId={job.id} /></div></details>
+            <Button variant="outline" className="w-full min-h-11 justify-between" onClick={() => navigate("/control/invoice-prep")}>Invoice preparation <ChevronRight className="h-4 w-4" /></Button>
+          </RoleScope>
+        </TabsContent>}
+        </Tabs>
       </div>
+
+      {canAdmin && <Dialog open={actionsOpen} onOpenChange={setActionsOpen}>
+        <DialogContent className="max-w-sm max-h-[85dvh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Job actions</DialogTitle></DialogHeader>
+          <JobAdminControls jobId={job.id} jobStatus={job.status} onChangeStatus={handleChangeStatus} onDelete={handleDeleteJob} onAbort={abortEligible ? () => { setActionsOpen(false); setAbortDialog({ open: true }); } : undefined} />
+          <details className="group"><summary className="flex items-center justify-between min-h-11 cursor-pointer list-none border border-border rounded-lg px-3 text-sm">Activity history <ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary>
+            <ul className="space-y-2 pt-2 text-xs text-muted-foreground">{(job.activity_log ?? []).length ? [...job.activity_log].reverse().map(event => <li key={event.id} className="rounded-lg border border-border p-2 break-words"><p className="font-medium text-foreground">{event.action.replace(/_/g, " ")}</p><p>{new Date(event.created_at).toLocaleString("en-GB")}</p>{event.from_status && event.to_status && <p>{event.from_status.replace(/_/g, " ")} → {event.to_status.replace(/_/g, " ")}</p>}{event.notes && <p className="whitespace-pre-wrap">{event.notes}</p>}</li>) : <li>No activity records available.</li>}</ul>
+          </details>
+          {isSuperAdmin && canOverrideFrom(job.status) && <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(`/super-admin/jobs/${job.id}/corrections`)}><ShieldAlert className="h-4 w-4 mr-2" /> Advanced administration</Button>}
+        </DialogContent>
+      </Dialog>}
+
 
       {canAdmin && (
         <AbortJobDialog
@@ -758,10 +783,10 @@ function LegCard({
   accessNotes?: string | null;
   phone?: string | null;
 }) {
-  const borderClass = accent === "primary" ? "border-l-primary" : "border-l-success";
-  const dotClass = accent === "primary" ? "bg-primary" : "bg-success";
+  const borderClass = accent === "primary" ? "border-l-primary" : "border-l-muted-foreground/40";
+  const dotClass = accent === "primary" ? "bg-primary" : "bg-muted-foreground";
   return (
-    <div className={`p-4 rounded-xl bg-card border border-border border-l-4 ${borderClass} shadow-sm space-y-2`}>
+    <div className={`pl-3 border-l-2 ${borderClass} space-y-1.5`}>
       <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-foreground/80">
         <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden /> {title}
       </h3>
@@ -812,16 +837,16 @@ function LegCard({
 }
 
 /** A read-only inspection status row (the action now lives in the Next-step card). */
-function StatusLine({ label, done }: { label: string; done: boolean }) {
+function StatusLine({ label, status }: { label: string; status: ReturnType<typeof evidenceStageLabel> }) {
   return (
     <div className="flex items-center justify-between min-h-[36px]">
       <span className="text-sm text-foreground">{label}</span>
       <span
         className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase leading-none ${
-          done ? "bg-success text-success-foreground" : "border border-border text-muted-foreground"
+          status === "Recorded" ? "bg-success/15 text-success" : status === "Missing" ? "bg-destructive/10 text-destructive" : "border border-border text-muted-foreground"
         }`}
       >
-        {done ? "Complete" : "Pending"}
+        {status}
       </span>
     </div>
   );

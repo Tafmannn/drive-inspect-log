@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { complianceNotices, todayInUk } from "@/lib/vehicleCompliance";
+import { complianceNotices, resolveMot, todayInUk } from "@/lib/vehicleCompliance";
 import type { VehicleLookupResult } from "@/lib/vehicleLookupApi";
 const now = new Date("2026-11-25T12:00:00Z");
 const base: VehicleLookupResult = { success: true, registration: "AB21CDE", motStatus: "Valid", motExpiryDate: "2027-01-01", taxStatus: "Taxed", taxDueDate: "2027-02-01", checkedAt: now.toISOString() };
@@ -30,4 +30,38 @@ describe("DVLA compliance notices", () => {
   it("flags scrapped and export markers", () => expect(check({ markedAsScrapped: true, markedForExport: true }).map(n => n.severity)).toEqual(["stop","review"]));
   it("warns when timestamp is stale", () => expect(check({ checkedAt: "2026-11-23T12:00:00Z" })[0].severity).toBe("review"));
   it("uses UK local date at summer midnight", () => expect(todayInUk(new Date("2026-07-01T23:30:00Z"))).toBe("2026-07-02"));
+});
+
+describe("DVSA-first MOT compliance", () => {
+  const passed = { completedDate: "2026-11-01", result: "PASSED", expiryDate: "2027-11-01", mileage: null, unit: null, defects: [] };
+  const dvsa: VehicleLookupResult = { success: false, registration: "AB21CDE", dvlaStatus: "unavailable",
+    motHistory: { status: "available", registration: "AB21CDE", checkedAt: now.toISOString(), tests: [passed] } };
+  it("uses fresh matching DVSA certificate even without DVLA", () => {
+    expect(resolveMot(dvsa, "AB21 CDE", now)).toMatchObject({ status: "valid", source: "DVSA", expiry: "2027-11-01" });
+    expect(complianceNotices(dvsa, "AB21CDE", null, now)).toEqual([expect.objectContaining({ area: "tax", severity: "review" })]);
+  });
+  it("uses DVSA rather than contradictory DVLA MOT data", () => {
+    const result = { ...base, motStatus: "Not valid", motExpiryDate: "2025-01-01", motHistory: dvsa.motHistory };
+    expect(resolveMot(result, "AB21CDE", now)).toMatchObject({ status: "valid", source: "DVSA" });
+    expect(complianceNotices(result, "AB21CDE", null, now).some(n => n.severity === "stop" || n.severity === "review")).toBe(false);
+  });
+  it("does not treat stale, missing, or mismatched DVSA data as valid", () => {
+    for (const history of [{ ...dvsa.motHistory!, checkedAt: "2026-11-22T00:00:00Z" }, { ...dvsa.motHistory!, registration: "ZZ99ZZZ" }, { ...dvsa.motHistory!, tests: [] }]) {
+      expect(resolveMot({ ...dvsa, motHistory: history }, "AB21CDE", now).status).toBe("unverified");
+    }
+  });
+  it("preserves a known negative DVLA result when DVSA is inconclusive", () => {
+    const result = { ...base, motStatus: "Not valid", motHistory: { ...dvsa.motHistory!, tests: [] } };
+    expect(complianceNotices(result, "AB21CDE", null, now).some(n => n.severity === "stop")).toBe(true);
+  });
+  it("stops when the DVSA expiry is past or before permitted delivery", () => {
+    const expired = { ...dvsa, motHistory: { ...dvsa.motHistory!, tests: [{ ...passed, expiryDate: "2026-11-24" }] } };
+    expect(complianceNotices(expired, "AB21CDE", null, now).some(n => n.severity === "stop")).toBe(true);
+    expect(complianceNotices(dvsa, "AB21CDE", "2027-11-02", now).some(n => n.severity === "stop")).toBe(true);
+  });
+  it("does not hide a later failed test or dangerous defects", () => {
+    const failed = { ...passed, completedDate: "2026-11-24", result: "FAILED", expiryDate: null, defects: [{ type: "DANGEROUS", text: "Brake defect", dangerous: true }] };
+    const result = { ...dvsa, motHistory: { ...dvsa.motHistory!, tests: [failed, passed] } };
+    expect(complianceNotices(result, "AB21CDE", null, now).some(n => n.severity === "stop" && /dangerous/.test(n.message))).toBe(true);
+  });
 });

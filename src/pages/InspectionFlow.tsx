@@ -1554,7 +1554,7 @@ export const InspectionFlow = () => {
           </div>
         </div>
       </StepSection>
-      {type === "pickup" && job && <VehicleComplianceCard key={job.id + ":" + job.vehicle_reg} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} collectionMiles={formState.odometer} />}
+      {type === "pickup" && job && <VehicleComplianceCard autoCheck key={job.id + ":" + job.vehicle_reg} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} collectionMiles={formState.odometer} />}
       <StepSection title="Fuel / charge level">
         <ChoiceChips
           label="Fuel level"
