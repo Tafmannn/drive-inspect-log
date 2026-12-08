@@ -4,7 +4,11 @@
  */
 
 import { useEffect, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { useJob } from "@/hooks/useJobs";
+import { SuperAdminStatusOverride } from "@/features/jobs/components/SuperAdminStatusOverride";
+import { useAuth } from "@/context/AuthContext";
+import { canOverrideFrom } from "@/lib/jobStatusOverride";
 import { supabase } from "@/integrations/supabase/client";
 import { createOrganisation, type OrgRecord } from "@/lib/adminApi";
 import { UserManagementPanel } from "@/features/users/components/UserManagementPanel";
@@ -288,6 +292,7 @@ export function SuperAdminJobs() {
                     >
                       <Eye className="h-3 w-3 mr-1" /> View
                     </Button>
+                    {canOverrideFrom(job.status) && <Button variant="outline" size="sm" className="min-h-[44px]" onClick={e => { e.stopPropagation(); navigate(`/super-admin/jobs/${job.id}/corrections`); }}>Corrections</Button>}
                     <span className="text-[10px] text-muted-foreground">{humanAge(job.updated_at)}</span>
                   </div>
                 </div>
@@ -297,6 +302,26 @@ export function SuperAdminJobs() {
         )}
     </PageShell>
   );
+}
+
+/** Privileged correction workspace, never part of ordinary job execution. */
+export function SuperAdminJobCorrections() {
+  const { isSuperAdmin } = useAuth();
+  const { jobId } = useParams<{ jobId: string }>();
+  const { data: job, isLoading, isError } = useJob(isSuperAdmin ? jobId ?? "" : "");
+  const navigate = useNavigate();
+  if (!isSuperAdmin) return null;
+  return <div className="min-h-screen bg-background pb-20">
+    <AppHeader title="Job corrections" showBack onBack={() => navigate("/super-admin/jobs")} />
+    <main className="p-4 max-w-lg mx-auto space-y-3">
+      {isLoading ? <LoadingSpinner /> : isError || !job ? <ErrorPanel message="Job is unavailable or access was denied." /> : <>
+        <Card className="p-3 space-y-2"><p className="font-semibold">Job {job.external_job_number || job.id.slice(0,8)}</p><UKPlate size="standard" reg={job.vehicle_reg} /><p className="text-sm text-muted-foreground">Current status: {getStatusStyle(job.status).label}</p></Card>
+        {canOverrideFrom(job.status) ? <SuperAdminStatusOverride jobId={job.id} jobStatus={job.status} /> : <p className="text-sm text-muted-foreground">This job must be corrected through its authorised workflow.</p>}
+        <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(`/jobs/${job.id}`)}>Return to job</Button>
+      </>}
+    </main>
+    <BottomNav />
+  </div>;
 }
 
 /* ─── Audit Log ────────────────────────────────────────────────── */

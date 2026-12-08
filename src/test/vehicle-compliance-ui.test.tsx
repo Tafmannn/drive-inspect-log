@@ -104,18 +104,20 @@ describe("manual pre-pickup compliance", () => {
   it("does not display a stale vehicle's status", () => {
     render(<VehicleComplianceSummary registration="ZZ99ZZZ" result={valid} />);
     expect(screen.queryByText("Valid")).toBeNull();
-    expect(screen.getByText(/DVLA status unverified/)).toBeTruthy();
+    expect(screen.getByText(/MOT or expiry unverified/)).toBeTruthy();
   });
 });
 
 describe("independent DVSA history", () => {
-  const history = { status:"available" as const, registration:"AB21CDE", checkedAt:"2026-12-04T09:00:00Z", model:"Focus", make:"Ford", tests:[{completedDate:"2026-12-01", result:"PASSED", expiryDate:"2027-12-01", mileage:50000, unit:"mi" as const, defects:[{type:"ADVISORY",text:"Tyre wear",dangerous:false}]}] };
+  const history = { status:"available" as const, registration:"AB21CDE", checkedAt:new Date().toISOString(), model:"Focus", make:"Ford", tests:[{completedDate:"2026-12-01", result:"PASSED", expiryDate:"2099-12-01", mileage:50000, unit:"mi" as const, defects:[{type:"ADVISORY",text:"Tyre wear",dangerous:false}]}] };
   it("shows history even if DVLA fails, without claiming tax verification", async () => {
     lookup.mockResolvedValue({success:false,registration:"AB21CDE",error:"DVLA unavailable",motHistory:history});
     render(<VehicleComplianceCard registration="AB21CDE"/>);
     fireEvent.click(screen.getByRole("button",{name:"Check vehicle"}));
     expect(await screen.findByText("50,000 mi")).toBeTruthy();
-    expect(screen.getAllByText("Unverified")).toHaveLength(2);
+    expect(screen.getByText("Valid")).toBeVisible();
+    expect(screen.getByText("Unverified")).toBeVisible();
+    expect(screen.queryByText("Review required")).toBeNull();
   });
   it("keeps DVLA valid when DVSA is unavailable", () => {
     render(<VehicleComplianceSummary registration="AB21CDE" result={{...valid,motHistory:{status:"unavailable"}}}/>);
@@ -146,13 +148,13 @@ describe("independent DVSA history", () => {
 });
 
 describe("combined DVLA + DVSA presentation (mocked responses)", () => {
-  const history = { status: "available" as const, registration: "AB21CDE", checkedAt: "2026-12-04T09:00:00Z", make: "FORD", model: "FOCUS", colour: "Blue",
-    tests: [{ completedDate: "2026-02-09T10:00:00Z", result: "PASSED", expiryDate: "2027-02-08", mileage: 51000, unit: "mi" as const, defects: [{ type: "MAJOR", text: "Brake hose", dangerous: false }] }] };
+  const history = { status: "available" as const, registration: "AB21CDE", checkedAt: new Date().toISOString(), make: "FORD", model: "FOCUS", colour: "Blue",
+    tests: [{ completedDate: "2026-02-09T10:00:00Z", result: "PASSED", expiryDate: "2099-02-08", mileage: 51000, unit: "mi" as const, defects: [{ type: "MAJOR", text: "Brake hose", dangerous: false }] }] };
   it("shows identity with sources, UK dates and both providers' verification", () => {
     render(<VehicleComplianceSummary registration="AB21CDE" result={{ ...valid, dvlaStatus: "available", motHistory: history }} />);
     const identity = screen.getByRole("group", { name: "Vehicle identity" });
     expect(identity.textContent).toContain("Ford"); expect(identity.textContent).toContain("Focus");
-    expect(screen.getByText("Expires 01/01/2099")).toBeTruthy();
+    expect(screen.getByText("Expires 08/02/2099")).toBeTruthy();
     expect(screen.getByText("Due 01/02/2099")).toBeTruthy();
     const providers = screen.getByRole("list", { name: "Independent verification" });
     expect(providers.textContent).toContain("Verified"); expect(providers.textContent).toContain("History retrieved");
@@ -161,7 +163,9 @@ describe("combined DVLA + DVSA presentation (mocked responses)", () => {
     for (const dvlaStatus of ["not_configured", "auth_failed", "rate_limited", "unavailable", "not_found"] as const) {
       const { unmount } = render(<VehicleComplianceSummary registration="AB21CDE" result={{ success: false, dvlaStatus, registration: "AB21CDE", taxStatus: "Taxed", motHistory: history }} />);
       expect(screen.queryByText("Taxed")).toBeNull();
-      expect(screen.getAllByText("Unverified")).toHaveLength(2);
+      expect(screen.getByText("Valid")).toBeVisible();
+      expect(screen.getByText("Unverified")).toBeVisible();
+      expect(screen.queryByText("Review required")).toBeNull();
       unmount();
     }
   });
@@ -198,5 +202,37 @@ describe("combined DVLA + DVSA presentation (mocked responses)", () => {
     fireEvent.change(screen.getByLabelText("Registration *"), { target: { value: "AB21CD" } });
     fireEvent.change(screen.getByLabelText("Registration *"), { target: { value: "AB21C" } });
     expect(onStale).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("automatic DVSA-first job details check", () => {
+  it("reuses the booking lookup and does not show a DVLA MOT review while loading", async () => {
+    lookup.mockResolvedValue({ success: false, registration: "AB21CDE", dvlaStatus: "unavailable",
+      motHistory: { status: "available", registration: "AB21CDE", checkedAt: new Date().toISOString(),
+        tests: [{ completedDate: "2026-01-01", result: "PASSED", expiryDate: "2099-01-01", mileage: null, unit: null, defects: [] }] } });
+    render(<VehicleComplianceCard registration="AB21CDE" autoCheck />);
+    await screen.findByText("Valid");
+    expect(lookup).toHaveBeenCalledWith("AB21CDE", { reuseRecent: true });
+    expect(screen.queryByText("Review required")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/MOT status · DVSA/i)).toBeVisible();
+    expect(screen.getByText(/Tax status unverified/)).toBeVisible();
+  });
+});
+
+describe("compact job workspace compliance", () => {
+  it("shows DVSA validity and unverified DVLA tax independently and expands the same result", async () => {
+    lookup.mockResolvedValue({ success: false, registration: "AB21CDE", dvlaStatus: "unavailable",
+      motHistory: { status: "available", registration: "AB21CDE", checkedAt: new Date().toISOString(),
+        tests: [{ completedDate: "2026-01-01", result: "PASSED", expiryDate: "2099-01-01", mileage: null, unit: null, defects: [] }] } });
+    render(<VehicleComplianceCard registration="AB21CDE" compact autoCheck />);
+    const details = await screen.findByRole("button", { name: /MOT valid · DVSA/i });
+    expect(screen.getByRole("button", { name: /Road tax · Unverified/ })).toBeVisible();
+    expect(screen.queryByText("Review required")).toBeNull();
+    fireEvent.click(details);
+    expect(screen.getByText("Valid")).toBeVisible();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Hide compliance details" }));
+    expect(screen.getByRole("button", { name: /MOT valid · DVSA/i })).toBeVisible();
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 // ── Mocks: keep the test on JobDetail's own layout logic, not data plumbing.
@@ -12,7 +12,13 @@ vi.mock("@/hooks/useJobs", () => ({
   useAdminChangeStatus: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/hooks/useExpenses", () => ({ useJobExpenses: () => ({ data: [] }) }));
-vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ isAdmin: false, isSuperAdmin: false }) }));
+const role = { isAdmin: false, isSuperAdmin: false };
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => role }));
+vi.mock("@/features/abort/components/AbortPanel", () => ({ AbortPanel: () => null }));
+vi.mock("@/features/abort/components/AbortJobDialog", () => ({ AbortJobDialog: () => null }));
+vi.mock("@/components/JobPriceEditor", () => ({ JobPriceEditor: () => <div>Price editor</div> }));
+vi.mock("@/components/PricingSuggestionPanel", () => ({ PricingSuggestionPanel: () => <div>Suggested pricing controls</div> }));
+vi.mock("@/components/PricingAuditTimeline", () => ({ PricingAuditTimeline: () => <div>Pricing audit details</div> }));
 const podPerm = { value: true };
 vi.mock("@/hooks/useCanViewPod", () => ({ useCanViewPod: () => podPerm.value }));
 vi.mock("@/hooks/useSafeBack", () => ({ useSafeBack: () => () => {} }));
@@ -69,14 +75,15 @@ function renderDetail() {
 }
 
 describe("JobDetail — driver action layout", () => {
-  beforeEach(() => { mockJob = makeJob(); });
+  beforeEach(() => { mockJob = makeJob(); role.isAdmin = false; role.isSuperAdmin = false; });
 
-  it("surfaces the primary action ABOVE the route sections for an active job", () => {
+  it("surfaces the fixed primary action for an active job", () => {
     renderDetail();
     const cta = screen.getByRole("button", { name: /start pickup/i });
     expect(cta).toBeTruthy();
     expect(screen.getByText(/next: start pickup/i)).toBeTruthy();
-    // The Next-step card comes before "Collect From" in document order.
+    expect(screen.getByTestId("job-primary-action-dock")).toContainElement(cta);
+    // The next-step action precedes the route in keyboard navigation order.
     const collect = screen.getByText("Collect From");
     expect(cta.compareDocumentPosition(collect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -133,8 +140,47 @@ describe("JobDetail — driver action layout", () => {
 
   it("renders inspections as read-only status, not action buttons", () => {
     renderDetail();
-    // Two "Pending" status pills (pickup + delivery), no Start/Override in the section.
-    expect(screen.getAllByText("Pending").length).toBeGreaterThanOrEqual(2);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /evidence/i }), { button: 0, ctrlKey: false });
+    expect(screen.getAllByText("Not yet due")).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: /start pickup/i })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /finance/i })).toBeNull();
+  });
+
+  it("keeps future delivery evidence neutral while missing pickup evidence is due", () => {
+    mockJob = makeJob({ status: "in_transit", has_pickup_inspection: true });
+    renderDetail();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /evidence/i }), { button: 0, ctrlKey: false });
+    expect(screen.getAllByText("Missing")).toHaveLength(2);
+    expect(screen.getAllByText("Not yet due")).toHaveLength(2);
+  });
+
+  it("isolates finance and admin controls from driver access even if priced data is present", () => {
+    mockJob = makeJob({ total_price: 120 });
+    renderDetail();
+    expect(screen.queryByRole("tab", { name: /finance/i })).toBeNull();
+    expect(screen.queryByText("£120.00")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Job actions" })).toBeNull();
+    expect(screen.getByRole("button", { name: /expenses/i })).toBeVisible();
+  });
+  it("lets admins open finance, keeps actions separate and excludes privileged corrections", () => {
+    role.isAdmin = true; mockJob = makeJob({ total_price: 120 });
+    renderDetail();
+    expect(screen.queryByText("£120.00")).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /finance/i }), { button: 0, ctrlKey: false });
+    expect(screen.getByText("£120.00")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Delete Job" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Job actions" }));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Edit Job" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Advanced administration" })).toBeNull();
+  });
+  it("provides privileged correction entry only for super admins, not the inline override form", () => {
+    role.isSuperAdmin = true;
+    renderDetail();
+    expect(screen.queryByTestId("super-admin-status-override")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Job actions" }));
+    expect(screen.getByRole("button", { name: "Advanced administration" })).toBeVisible();
+    expect(screen.queryByTestId("super-admin-status-override")).toBeNull();
   });
 
   it("offers a one-tap Request Abort to the driver on an eligible job", async () => {

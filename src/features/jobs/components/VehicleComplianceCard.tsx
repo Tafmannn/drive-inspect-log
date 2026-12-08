@@ -1,10 +1,10 @@
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { useState, useRef, type ReactNode } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { ShieldCheck, RefreshCw, CheckCircle2, AlertTriangle, XCircle, HelpCircle, Car, ChevronDown, Truck } from "lucide-react";
 import { MotHistoryPanel } from "./MotHistoryPanel";
 import { Button } from "@/components/ui/button";
 import { lookupVehicle, type VehicleLookupResult, type DvlaStatus } from "@/lib/vehicleLookupApi";
-import { complianceNotices, normalizeRegistration, todayInUk, dateOnly, type ComplianceSeverity } from "@/lib/vehicleCompliance";
+import { complianceNotices, resolveMot, normalizeRegistration, todayInUk, dateOnly, type ComplianceSeverity } from "@/lib/vehicleCompliance";
 import { resolveVehicleIdentity, type VehicleIdentity } from "@/lib/vehicleIdentity";
 import { historyWarnings } from "@/lib/motHistory";
 import type { MotHistory } from "@/lib/motHistory";
@@ -106,21 +106,22 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
   const returnedHistory = result?.motHistory;
   const history = sameVehicle
     && (returnedHistory?.status !== "available" || (returnedHistory.registration && normalizeRegistration(returnedHistory.registration) === normalizeRegistration(registration))) ? returnedHistory : undefined;
-  const notices = complianceNotices(valid, registration, earliestDelivery);
+  const notices = complianceNotices(result, registration, earliestDelivery);
+  const resolvedMot = resolveMot(result, registration);
   const identity = resolveVehicleIdentity(sameVehicle ? result : null, registration);
   const dvlaState: [Tone, string] = valid ? DVLA_STATE.available : sameVehicle && result?.dvlaStatus ? DVLA_STATE[result.dvlaStatus] : ["neutral", "Not verified"];
-  const motExpiry = ukDisplayDate(valid?.motExpiryDate);
+  const motExpiry = ukDisplayDate(resolvedMot.expiry);
   const taxDue = ukDisplayDate(valid?.taxDueDate);
-  const mot = motPresentation(valid?.motStatus, valid?.motExpiryDate);
+  const mot = motPresentation(resolvedMot.status, resolvedMot.expiry);
   const stop = notices.some(n => n.severity === "stop");
-  const review = notices.some(n => n.severity === "review") || identity.conflicts.length > 0 || !online;
+  const review = notices.some(n => n.severity === "review" && n.area !== "tax") || identity.conflicts.length > 0 || !online;
   const trade = ["untaxed", "not taxed for on road use"].includes(valid?.taxStatus?.trim().toLowerCase() ?? "");
   return (
     <section className="rounded-xl border border-border bg-card p-3 space-y-3 min-w-0" aria-label="Vehicle lookup results">
       <IdentityGrid identity={identity} />
       <div className={`rounded-lg border p-3 space-y-1 ${TONE_CLASS[mot.tone]}`} aria-label="MOT status">
         <div className="flex items-start justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wide">MOT status</p>
+          <p className="text-xs font-semibold uppercase tracking-wide">MOT status{resolvedMot.source ? ` · ${resolvedMot.source}` : ""}</p>
           {stop ? <StatusPill tone="bad">Do not dispatch</StatusPill> : review ? <StatusPill tone="warn">Review required</StatusPill> : null}
         </div>
         <div className="flex items-center gap-2"><span className="text-xl font-bold">{mot.label}</span><span className="text-xs">{motExpiry ? "Expires " + motExpiry : "Expiry not available"}</span></div>
@@ -137,8 +138,8 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
       </div>
       {history && <MotHistoryPanel history={history} collectionMiles={collectionMiles} />}
       <ul className="space-y-1.5 border-t border-border pt-2" aria-label="Independent verification">
-        <ProviderRow name="DVLA" role="Tax & MOT status" state={dvlaState} at={valid ? timeUk(valid.checkedAt) ?? "No verified timestamp" : "No verified timestamp"} />
-        <ProviderRow name="DVSA" role="Model & MOT history" state={history ? DVSA_STATE[history.status] : ["neutral", "Not checked"]} at={history?.status === "available" ? timeUk(history.checkedAt) : null} />
+        <ProviderRow name="DVLA" role="Road tax & vehicle identity" state={dvlaState} at={valid ? timeUk(valid.checkedAt) ?? "No verified timestamp" : "No verified timestamp"} />
+        <ProviderRow name="DVSA" role="MOT status & history" state={history ? DVSA_STATE[history.status] : ["neutral", "Not checked"]} at={history?.status === "available" ? timeUk(history.checkedAt) : null} />
       </ul>
       <p className="text-[11px] leading-relaxed text-muted-foreground">Always verify insurance, roadworthiness and authorised trade plate use independently.</p>
     </section>
@@ -150,13 +151,14 @@ export function CompactVehicleStatus({ registration, result }: Readonly<{ regist
   const online = useOnlineStatus();
   const matched = !!result?.registration && normalizeRegistration(result.registration) === normalizeRegistration(registration);
   const valid = matched && result?.success ? result : null;
-  const mot = motPresentation(valid?.motStatus, valid?.motExpiryDate);
-  const notices = complianceNotices(valid, registration);
+  const resolvedMot = resolveMot(result, registration);
+  const mot = motPresentation(resolvedMot.status, resolvedMot.expiry);
+  const notices = complianceNotices(result, registration);
   const identity = resolveVehicleIdentity(matched ? result : null, registration);
   const history = matched && result?.motHistory?.status === "available" && normalizeRegistration(result.motHistory.registration ?? "") === normalizeRegistration(registration) ? result.motHistory : null;
   return <div className="space-y-2 mt-2 text-xs" aria-label="Vehicle check summary">
     <div className="flex flex-wrap items-center gap-2">
-      <StatusPill tone={mot.tone}>MOT {mot.label}{ukDisplayDate(valid?.motExpiryDate) ? " · " + ukDisplayDate(valid?.motExpiryDate) : ""}</StatusPill>
+      <StatusPill tone={mot.tone}>MOT {mot.label}{resolvedMot.source ? " (" + resolvedMot.source + ")" : ""}{ukDisplayDate(resolvedMot.expiry) ? " · " + ukDisplayDate(resolvedMot.expiry) : ""}</StatusPill>
       <StatusPill tone={taxTone(valid?.taxStatus)}>Tax: {valid?.taxStatus || "Unverified"}</StatusPill>
     </div>
     {notices.filter(n => n.severity !== "info").map(n => <p key={n.message} className={n.severity === "stop" ? "rounded-md bg-destructive/10 border border-destructive/30 p-2 font-semibold text-destructive" : "text-warning font-medium"}>{noticePrefix(n.severity)}{n.message}</p>)}
@@ -171,29 +173,78 @@ export function CompactVehicleStatus({ registration, result }: Readonly<{ regist
   </div>;
 }
 
-export function VehicleComplianceCard({ registration, earliestDelivery, collectionMiles }: Readonly<{ registration: string; earliestDelivery?: string | null; collectionMiles?: string }>) {
+export function VehicleComplianceCard({ registration, earliestDelivery, collectionMiles, autoCheck = false, compact = false }: Readonly<{ registration: string; earliestDelivery?: string | null; collectionMiles?: string; autoCheck?: boolean; compact?: boolean }>) {
   const online = useOnlineStatus();
+  const [expanded, setExpanded] = useState(false);
   const [result, setResult] = useState<VehicleLookupResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
-  async function refresh() {
+  const autoChecked = useRef<string | null>(null);
+  const currentReg = useRef(registration);
+  currentReg.current = registration;
+  async function refresh(reuseRecent = false) {
     if (inFlight.current) return;
+    const reg = normalizeRegistration(registration);
     inFlight.current = true;
     setBusy(true); setError(""); setResult(null);
     try {
-      const next = await lookupVehicle(registration);
-      if (next.registration && normalizeRegistration(next.registration) === normalizeRegistration(registration)) setResult(next);
-      if (!next.success || !next.registration || normalizeRegistration(next.registration) !== normalizeRegistration(registration)) setError(next.error || "DVLA could not verify this registration.");
-    } catch { setError("DVLA lookup unavailable. Try again or verify manually."); }
+      const next = await lookupVehicle(registration, { reuseRecent });
+      if (normalizeRegistration(currentReg.current) !== reg) return;
+      const matches = !!next.registration && normalizeRegistration(next.registration) === reg;
+      if (matches) setResult(next);
+      const dvsaMatched = matches && next.motHistory?.status === "available" && normalizeRegistration(next.motHistory.registration ?? "") === reg;
+      if (!matches || (!next.success && !dvsaMatched)) setError(next.error || "Vehicle lookup could not verify this registration.");
+    } catch { setError("Vehicle lookup unavailable. Try again or verify manually."); }
     finally { inFlight.current = false; setBusy(false); }
+  }
+  useEffect(() => {
+    const reg = normalizeRegistration(registration);
+    if (!autoCheck || !online || !reg || autoChecked.current === reg || inFlight.current) return;
+    autoChecked.current = reg;
+    void refresh(true);
+    // One automatic check per registration while mounted, no polling.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCheck, online, registration, busy]);
+  const waiting = autoCheck && online && !!registration.trim() && autoChecked.current !== normalizeRegistration(registration);
+  if (compact && !expanded) {
+    const matched = !!result?.registration && normalizeRegistration(result.registration) === normalizeRegistration(registration);
+    const resolved = resolveMot(result, registration);
+    const mot = motPresentation(resolved.status, resolved.expiry);
+    const notices = complianceNotices(result, registration, earliestDelivery);
+    const stop = notices.filter(n => n.severity === "stop");
+    const motReview = notices.filter(n => n.severity === "review" && n.area !== "tax");
+    const conflicts = resolveVehicleIdentity(matched ? result : null, registration).conflicts;
+    const history = matched && result?.motHistory?.status === "available" && normalizeRegistration(result.motHistory.registration ?? "") === normalizeRegistration(registration) ? result.motHistory : null;
+    const historyIssues = history ? historyWarnings(history) : [];
+    const review = motReview.length > 0 || conflicts.length > 0 || historyIssues.length > 0 || history?.outstandingRecall === "yes" || !online;
+    const tone: Tone = stop.length ? "bad" : review ? "warn" : mot.tone;
+    const Icon = TONE_ICON[tone];
+    return <section aria-label="Vehicle compliance" className="space-y-2">
+      <button type="button" aria-expanded={false} onClick={() => setExpanded(true)} className={`w-full text-left min-h-11 rounded-xl border px-3 py-2.5 flex items-center gap-2 ${busy || waiting ? TONE_CLASS.neutral : TONE_CLASS[tone]}`}>
+        <Icon className="h-5 w-5 shrink-0" aria-hidden />
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-semibold">{busy || waiting ? "Checking MOT…" : `MOT ${mot.label.toLowerCase()}${resolved.source ? " · " + resolved.source : ""}`}</span>
+          {!busy && !waiting && <span className="block text-xs">{stop.length ? "Do not dispatch" : review ? "Review required" : ukDisplayDate(resolved.expiry) ? "Expires " + ukDisplayDate(resolved.expiry) : "View verification"}</span>}
+        </span>
+        <span className="text-xs shrink-0">Details</span><ChevronDown className="h-4 w-4 shrink-0" />
+      </button>
+      {!busy && !waiting && <>
+        {stop.map(n => <p key={n.message} role="alert" className="rounded-lg bg-destructive/10 p-2 text-xs font-medium text-destructive">{n.message}</p>)}
+        <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-card px-3 text-left text-sm" onClick={() => setExpanded(true)}>
+          <Truck className="h-4 w-4 shrink-0 text-muted-foreground" /> <span className="flex-1">Road tax · {matched && result?.success ? result.taxStatus || "Unverified" : "Unverified"} (DVLA)</span><ChevronDown className="h-4 w-4 text-muted-foreground" />
+        </button>
+        {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
+      </>}
+    </section>;
   }
   return <section className="rounded-xl border border-border bg-card p-4 space-y-3 min-w-0" aria-label="Vehicle compliance">
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-sm font-semibold flex items-center gap-2"><ShieldCheck className="h-4 w-4" />Vehicle compliance</h2>
-      <Button type="button" size="sm" variant="outline" disabled={busy || !registration.trim() || !online} onClick={refresh}><RefreshCw className={`h-4 w-4 mr-1 ${busy ? "animate-spin" : ""}`} />{busy ? "Checking…" : "Check vehicle"}</Button>
+      <Button type="button" size="sm" variant="outline" disabled={busy || !registration.trim() || !online} onClick={() => void refresh()}><RefreshCw className={`h-4 w-4 mr-1 ${busy ? "animate-spin" : ""}`} />{busy ? "Checking…" : "Check vehicle"}</Button>
     </div>
+    {compact && <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setExpanded(false)}>Hide compliance details</Button>}
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-    <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />
+    {busy || waiting ? <p role="status" className="text-xs text-muted-foreground">Checking MOT and road tax…</p> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
   </section>;
 }

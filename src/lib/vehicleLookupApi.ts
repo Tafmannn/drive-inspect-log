@@ -47,14 +47,45 @@ export function lookupErrorMessage(code: string): string {
   return LOOKUP_ERRORS[code] ?? code;
 }
 
-export async function lookupVehicle(registration: string): Promise<VehicleLookupResult> {
+// In-memory only, scoped to the authenticated session. Reuse a recent check
+// across booking, job details and pickup; never treat an old snapshot as live.
+const RECENT_TTL_MS = 15 * 60_000;
+const recent = new Map<string, { at: number; result: VehicleLookupResult }>();
+const pending = new Map<string, Promise<VehicleLookupResult>>();
+let sessionToken: string | undefined;
+
+export async function lookupVehicle(registration: string, options: { reuseRecent?: boolean } = {}): Promise<VehicleLookupResult> {
   const { data: sessionData } = await supabase.auth.getSession();
   const accessToken = sessionData.session?.access_token;
 
+  if (sessionToken !== accessToken) {
+    recent.clear(); pending.clear(); sessionToken = accessToken;
+  }
   if (!accessToken) {
     return { success: false, error: 'Please sign in again before using DVLA lookup.' };
   }
 
+  const reg = registration.replace(/\s+/g, "").toUpperCase();
+  const hit = recent.get(reg);
+  if (options.reuseRecent && hit && Date.now() - hit.at < RECENT_TTL_MS) return hit.result;
+  const existing = pending.get(reg);
+  if (existing !== undefined) return existing;
+  recent.delete(reg);
+  const task = fetchVehicle(registration, accessToken).then(result => {
+    const matched = result.registration?.replace(/\s+/g, "").toUpperCase() === reg;
+    const history = result.motHistory;
+    if (sessionToken === accessToken && matched &&
+      (result.success || (history?.status === "available" && history.registration?.replace(/\s+/g, "").toUpperCase() === reg))) {
+      if (recent.size >= 50) recent.delete(recent.keys().next().value!);
+      recent.set(reg, { at: Date.now(), result });
+    }
+    return result;
+  }).finally(() => { if (pending.get(reg) === task) pending.delete(reg); });
+  pending.set(reg, task);
+  return task;
+}
+
+async function fetchVehicle(registration: string, accessToken: string): Promise<VehicleLookupResult> {
   const { data, error } = await supabase.functions.invoke('vehicle-lookup', {
     body: { registration: registration.trim() },
     headers: {

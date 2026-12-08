@@ -85,7 +85,7 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
       checked.current = normalizeRegistration(reg);
       const keptFields = apply(next);
       const name = [identity.make?.value, identity.model?.value].filter(Boolean).join(" ") || "Vehicle";
-      if (!identity.dvlaMatched) toast({ title: `Found: ${name} (DVSA)`, description: `${next.error ?? "DVLA unavailable."} Road tax and DVLA MOT status remain unverified.` });
+      if (!identity.dvlaMatched) toast({ title: `Found: ${name} (DVSA)`, description: `DVSA MOT history retrieved. Road tax remains unverified.` });
       else toast({ title: `Found: ${name}${identity.colour ? ` (${identity.colour.value})` : ""}`, description: keptFields.length ? `Kept your entries for ${list(keptFields)}.` : undefined });
     } catch {
       toast({ title: "DVLA lookup failed", variant: "destructive" });
@@ -122,7 +122,7 @@ export function JobVehicleLookup({ formRef, initialRegistration, disabled, onFou
         <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => apply(result, true)}>Use lookup details</Button>
       </div>}
       <VehicleComplianceSummary registration={result.registration ?? ""} result={result} />
-    </div> : !busy && <p className="mt-2 text-xs text-muted-foreground">MOT and tax unverified until DVLA lookup succeeds.</p>}
+    </div> : !busy && <p className="mt-2 text-xs text-muted-foreground">Check DVSA for MOT and DVLA for road tax.</p>}
     {identityFields && <>
       {edited && result && <p className="text-xs text-muted-foreground">Vehicle details edited — compare your entries with the lookup above.</p>}
       {canCollapse && <Button type="button" variant="ghost" size="sm" className="w-full justify-between text-primary" aria-expanded={showFields} aria-controls={fieldId} onClick={() => setExpanded(v => !v)}>

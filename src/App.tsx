@@ -86,6 +86,7 @@ const SuperAdminDashboard = lazyNamed(() => import("./pages/SuperAdminDashboard"
 const SuperAdminOrgs = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminOrgs");
 const SuperAdminUsers = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminUsers");
 const SuperAdminJobs = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminJobs");
+const SuperAdminJobCorrections = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminJobCorrections");
 const SuperAdminAudit = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminAudit");
 const SuperAdminErrors = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminErrors");
 const SuperAdminAttention = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminAttention");
@@ -356,6 +357,7 @@ const App = () => {
                 <Route path="/super-admin/orgs" element={<ProtectedRoute><SuperAdminRoute><SuperAdminOrgs /></SuperAdminRoute></ProtectedRoute>} />
                 <Route path="/super-admin/users" element={<ProtectedRoute><SuperAdminRoute><SuperAdminUsers /></SuperAdminRoute></ProtectedRoute>} />
                 <Route path="/super-admin/jobs" element={<ProtectedRoute><SuperAdminRoute><SuperAdminJobs /></SuperAdminRoute></ProtectedRoute>} />
+                <Route path="/super-admin/jobs/:jobId/corrections" element={<ProtectedRoute><SuperAdminRoute><SuperAdminJobCorrections /></SuperAdminRoute></ProtectedRoute>} />
                 <Route path="/super-admin/audit" element={<ProtectedRoute><SuperAdminRoute><SuperAdminAudit /></SuperAdminRoute></ProtectedRoute>} />
                 <Route path="/super-admin/errors" element={<ProtectedRoute><SuperAdminRoute><SuperAdminErrors /></SuperAdminRoute></ProtectedRoute>} />
                 <Route path="/super-admin/attention" element={<ProtectedRoute><SuperAdminRoute><SuperAdminAttention /></SuperAdminRoute></ProtectedRoute>} />

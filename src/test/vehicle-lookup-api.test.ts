@@ -95,3 +95,30 @@ describe("lookupVehicle", () => {
     expect(lookupErrorMessage("SOME_NEW_CODE")).toBe("SOME_NEW_CODE");
   });
 });
+
+describe("recent lookup handoff", () => {
+  it("shares an in-flight lookup for the same normalised registration", async () => {
+    const result = { success: true, registration: "CD22EFG", motStatus: "Valid" };
+    h.invoke.mockResolvedValue({ data: result, error: null });
+    const [first, second] = await Promise.all([
+      lookupVehicle("CD22 EFG"),
+      lookupVehicle("cd22efg", { reuseRecent: true }),
+    ]);
+    expect(first).toEqual(result);
+    expect(second).toEqual(result);
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+  });
+  it("reuses same-session checks across screens but manual checks refresh", async () => {
+    const result = { success: false, registration: "XY12ABC", error: "DVLA_UNAVAILABLE", motHistory: { status: "available", registration: "XY12ABC", checkedAt: new Date().toISOString(), tests: [] } };
+    h.invoke.mockResolvedValue({ data: result, error: null });
+    const first = await lookupVehicle("XY12 ABC");
+    const next = await lookupVehicle("XY12ABC", { reuseRecent: true });
+    expect(next).toEqual(first);
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+    await lookupVehicle("XY12ABC");
+    expect(h.invoke).toHaveBeenCalledTimes(2);
+    h.session = { access_token: "other" };
+    await lookupVehicle("XY12ABC", { reuseRecent: true });
+    expect(h.invoke).toHaveBeenCalledTimes(3);
+  });
+});

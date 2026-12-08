@@ -46,6 +46,8 @@ interface JobHeaderCardProps {
   /** Children rendered beneath the identity block (e.g. progress bar). */
   children?: ReactNode;
   className?: string;
+  /** Compact job workspace layout; other surfaces retain the existing template. */
+  compact?: boolean;
 }
 
 export function JobHeaderCard({
@@ -63,7 +65,27 @@ export function JobHeaderCard({
   rightSlot,
   children,
   className,
+  compact = false,
 }: JobHeaderCardProps) {
+  if (compact) return (
+    <Card className={`p-3 rounded-xl bg-card border border-border space-y-2 min-w-0 ${className ?? ""}`}>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span style={{ backgroundColor: status.backgroundColor, color: status.color }} className="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold">{status.label === "READY" ? "Ready for pickup" : status.label}</span>
+        <UKPlate size="standard" reg={vehicleReg} variant={plateVariant} />
+      </div>
+      <div className="flex gap-3 items-center min-w-0">
+        <VehicleCatalogueImage key={vehicleImagePath ?? "none"} path={vehicleImagePath} label={[make, model].filter(Boolean).join(" ")} className="w-24 shrink-0" />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-sm font-semibold leading-snug break-words">{[make, model].filter(Boolean).join(" ") || "Vehicle details unavailable"}</p>
+          {(colour || year) && <p className="text-xs text-muted-foreground">{[colour, year].filter(Boolean).join(" · ")}</p>}
+          {client && <p className="text-xs text-muted-foreground break-words">{client}</p>}
+          {rightSlot}
+        </div>
+      </div>
+      {clientEmail && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer min-h-11 flex items-center">Customer contact</summary><p className="break-all pt-1">{clientEmail}</p></details>}
+      {children}
+    </Card>
+  );
   return (
     <Card className={`p-4 rounded-xl bg-card border border-border shadow-sm space-y-2 ${className ?? ""}`}>
       <VehicleCatalogueImage
