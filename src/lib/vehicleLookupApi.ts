@@ -69,7 +69,7 @@ export async function lookupVehicle(registration: string, options: { reuseRecent
   const hit = recent.get(reg);
   if (options.reuseRecent && hit && Date.now() - hit.at < RECENT_TTL_MS) return hit.result;
   const existing = pending.get(reg);
-  if (existing) return existing;
+  if (existing !== undefined) return existing;
   recent.delete(reg);
   const task = fetchVehicle(registration, accessToken).then(result => {
     const matched = result.registration?.replace(/\s+/g, "").toUpperCase() === reg;

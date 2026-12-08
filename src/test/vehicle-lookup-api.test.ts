@@ -97,6 +97,17 @@ describe("lookupVehicle", () => {
 });
 
 describe("recent lookup handoff", () => {
+  it("shares an in-flight lookup for the same normalised registration", async () => {
+    const result = { success: true, registration: "CD22EFG", motStatus: "Valid" };
+    h.invoke.mockResolvedValue({ data: result, error: null });
+    const [first, second] = await Promise.all([
+      lookupVehicle("CD22 EFG"),
+      lookupVehicle("cd22efg", { reuseRecent: true }),
+    ]);
+    expect(first).toEqual(result);
+    expect(second).toEqual(result);
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+  });
   it("reuses same-session checks across screens but manual checks refresh", async () => {
     const result = { success: false, registration: "XY12ABC", error: "DVLA_UNAVAILABLE", motHistory: { status: "available", registration: "XY12ABC", checkedAt: new Date().toISOString(), tests: [] } };
     h.invoke.mockResolvedValue({ data: result, error: null });
