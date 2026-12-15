@@ -128,7 +128,7 @@ describe("emailInvoice", () => {
   });
 
   it("re-sends the PDF frozen at issue without re-rendering or overwriting it", async () => {
-    const result = await emailInvoice({ ...input, storedPdfPath: "org-1/AXENTRA_INV_AX-INV-0042.pdf" });
+    const result = await emailInvoice({ ...input, pdfData: undefined, storedPdfPath: "org-1/AXENTRA_INV_AX-INV-0042.pdf" });
 
     expect(generateMock).not.toHaveBeenCalled();
     expect(uploadMock).not.toHaveBeenCalled();

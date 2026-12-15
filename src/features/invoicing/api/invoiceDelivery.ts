@@ -1,10 +1,9 @@
-import JSZip from "jszip";
 import { supabase } from "@/integrations/supabase/client";
 import { generateInvoicePdf, invoicePdfFileName } from "@/lib/invoicePdf";
 import { INVOICE_LIST_COLUMNS, type InvoiceRecord } from "../hooks/useInvoices";
 import { issuedPackPath } from "./invoicePackPath";
 import { buildInvoiceDocument, fetchInvoiceExpenseLines, type OrgInvoiceSettings } from "./invoiceDocument";
-import { buildInvoicePack } from "./receiptExport";
+import { buildInvoicePackArchive } from "./receiptExport";
 
 const BUCKET = "invoice-pdfs";
 
@@ -43,14 +42,14 @@ export async function buildCompleteInvoiceDelivery(record: InvoiceRecord, settin
   onProgress?.("Rendering the invoice…");
   const data = await buildInvoiceDocument(owner, { settings, withReceipts: false, expenseLines: lines });
   const pdf = await generateInvoicePdf(data);
-  const pack = await buildInvoicePack(
+  const pack = await buildInvoicePackArchive(
     owner,
     settings,
     onProgress ? (done, total) => onProgress(`Collecting receipts (${done} of ${total})…`) : undefined,
     { pdf, lines },
   );
   if (pack.failed.length) throw new Error("Invoice pack incomplete: " + pack.failed.join(", "));
-  const zip = await JSZip.loadAsync(await pack.blob.arrayBuffer());
+  const { zip } = pack;
   const { data: items, error: itemError } = await supabase.from("invoice_items")
     .select("job_id").eq("invoice_id", record.id).eq("voided", false);
   if (itemError) throw new Error("Could not verify the jobs on this invoice: " + itemError.message);
@@ -94,9 +93,19 @@ export async function prepareInvoiceDelivery(record: InvoiceRecord, orgId: strin
   if (currentErr || !current || current.status !== "draft" || current.org_id !== orgId) throw new Error("Invoice is no longer an accessible draft.");
   const existingPack = issuedPackPath(current.pdf_url, record.id);
   if (existingPack && current.pdf_url) {
+    if (!current.pdf_url.startsWith(`${orgId}/`)) throw new Error("Invoice organisation mismatch.");
     const bucket = supabase.storage.from(BUCKET);
-    const [pdf, pack] = await Promise.all([bucket.download(current.pdf_url), bucket.download(existingPack)]);
-    if (pdf.error || pack.error || !pdf.data?.size || !pack.data?.size) throw new Error("Previously prepared pack is unavailable; contact an administrator.");
+    const verify = async (path: string) => {
+      // Existing private, immutable paths were only published after both uploads
+      // completed. Check accessible non-empty objects without downloading the bytes.
+      const info = await bucket.info(path);
+      if (!info.error && typeof info.data?.size === "number") return info.data.size > 0;
+      // Compatibility fallback for older storage responses with no usable size.
+      const download = await bucket.download(path);
+      return !download.error && !!download.data?.size;
+    };
+    const [pdfOk, packOk] = await Promise.all([verify(current.pdf_url), verify(existingPack)]);
+    if (!pdfOk || !packOk) throw new Error("Previously prepared pack is unavailable; contact an administrator.");
     return current.pdf_url;
   }
   const prepared = await buildCompleteInvoiceDelivery(record, settings, onProgress);

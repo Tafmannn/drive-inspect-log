@@ -87,6 +87,24 @@ export async function buildInvoicePack(
     const succeeded = Object.values(archive.files).filter(f => !f.dir && f.name.startsWith("receipts/")).length;
     return { blob: data, fileName: invoicePdfFileName(record.invoice_number).replace(/\.pdf$/, ".zip"), succeeded, failed: [] };
   }
+  const { zip, succeeded, failed } = await buildInvoicePackArchive(record, settings, onProgress, prepared);
+  const blob = await zip.generateAsync({ type: "blob" });
+  const safeNumber = record.invoice_number.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return { blob, fileName: `invoice_pack_${safeNumber}.zip`, succeeded, failed };
+}
+
+/** Assemble the entries without serialising an intermediate ZIP. The full
+ * delivery pack adds the job PODs to this same archive, then serialises once.
+ */
+export async function buildInvoicePackArchive(
+  record: InvoiceRecord,
+  settings?: OrgInvoiceSettings | null,
+  onProgress?: (done: number, total: number) => void,
+  prepared?: { pdf: Blob; lines: InvoiceExpenseLine[] },
+): Promise<{ zip: JSZip; succeeded: number; failed: string[] }> {
+  if (record.status !== "draft" && issuedPackPath(record.pdf_url, record.id)) {
+    throw new Error("An issued invoice pack must be downloaded as stored.");
+  }
   const zip = new JSZip();
 
   const lines = prepared?.lines ?? await fetchInvoiceExpenseLines(record.id);
@@ -140,9 +158,7 @@ export async function buildInvoicePack(
     pdf = await getInvoicePdf(record, settings);
   }
   zip.file(invoicePdfFileName(record.invoice_number), pdf);
-  const blob = await zip.generateAsync({ type: "blob" });
-  const safeNumber = record.invoice_number.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return { blob, fileName: `invoice_pack_${safeNumber}.zip`, succeeded, failed };
+  return { zip, succeeded, failed };
 }
 
 /** Trigger a browser download for a blob */

@@ -15,6 +15,10 @@ const h = vi.hoisted(() => ({
   signed: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
   resolveMedia: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
   download: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
+  info: vi.fn(),
+  invoke: vi.fn(),
+  getJob: vi.fn(),
+  generatePod: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => {
@@ -24,22 +28,27 @@ vi.mock("@/integrations/supabase/client", () => {
     for (const m of ["select", "eq", "in", "order", "gte", "lte", "limit"]) chain[m] = () => chain;
     chain.maybeSingle = () =>
       Promise.resolve({ data: h.errors[table] ? null : (h.tables[table] ?? [])[0] ?? null, error: h.errors[table] ?? null });
+    chain.single = chain.maybeSingle;
     chain.then = (res: (v: unknown) => unknown) => Promise.resolve(result()).then(res);
     return chain;
   }
   return {
     supabase: {
       from: (table: string) => query(table),
+      functions: { invoke: h.invoke },
       storage: {
         from: () => ({
           createSignedUrl: (...a: unknown[]) => h.signed(...a),
           download: (...a: unknown[]) => h.download(...a),
+          info: h.info,
         }),
       },
     },
   };
 });
 
+vi.mock("@/lib/api", () => ({ getJobWithRelations: h.getJob }));
+vi.mock("@/lib/podPdf", () => ({ generatePodPdf: h.generatePod }));
 vi.mock("@/lib/mediaResolver", () => ({
   resolveMediaUrlAsync: (...a: unknown[]) => h.resolveMedia(...a),
 }));
@@ -53,6 +62,7 @@ import {
 } from "@/features/invoicing/api/invoiceDocument";
 import { fetchBillableExpenses } from "@/features/invoicing/api/billableExpenses";
 import { buildInvoicePack } from "@/features/invoicing/api/receiptExport";
+import { buildCompleteInvoiceDelivery, prepareInvoiceDelivery } from "@/features/invoicing/api/invoiceDelivery";
 import { fetchReceiptBlob, loadReceiptImage, resolveReceiptUrl } from "@/features/invoicing/api/receiptImages";
 import type { InvoiceRecord } from "@/features/invoicing/hooks/useInvoices";
 
@@ -87,6 +97,10 @@ beforeEach(() => {
   h.signed = vi.fn().mockResolvedValue({ data: { signedUrl: "https://signed.example/fresh" }, error: null });
   h.resolveMedia = vi.fn(async (url: string) => `resolved:${url}`);
   h.download = vi.fn().mockResolvedValue({ data: new Blob(["stored-pdf"]), error: null });
+  h.info.mockReset().mockResolvedValue({ data: { size: 100 }, error: null });
+  h.invoke.mockReset().mockResolvedValue({ data: { invoicePackVersion: 1 }, error: null });
+  h.getJob.mockReset().mockResolvedValue({ status: "completed", inspections: [{ type: "pickup" }, { type: "delivery" }] });
+  h.generatePod.mockReset().mockResolvedValue(new Blob(["%PDF-1.4\nPOD"], { type: "application/pdf" }));
   // A minimal fetch response: jsdom's Blob and Node's Response don't mix.
   vi.stubGlobal("fetch", vi.fn(async () => respond(new Blob(["img"], { type: "image/jpeg" }))));
 });
@@ -353,5 +367,69 @@ describe("buildInvoicePack", () => {
     const zip = await JSZip.loadAsync(await pack.blob.arrayBuffer());
     expect(Object.keys(zip.files)).toEqual(["AXENTRA_INV_AX26-1007.pdf"]);
     expect(pack.failed).toEqual([]);
+  });
+});
+
+
+describe("invoice delivery efficiency", () => {
+  const pdfPath = "org-1/pack-v1-inv-1/12345678-1234-1234-1234-123456789abc/AXENTRA_INV_AX26-1007.pdf";
+  const zipPath = pdfPath.replace(/\.pdf$/, ".zip");
+
+  it("reuses the exact prepared pack via non-empty file metadata, without downloading it", async () => {
+    const inv = record({ pdf_url: pdfPath });
+    h.tables.invoices = [{ ...inv }];
+    await expect(prepareInvoiceDelivery(inv, "org-1")).resolves.toBe(pdfPath);
+    expect(h.info).toHaveBeenCalledWith(pdfPath);
+    expect(h.info).toHaveBeenCalledWith(zipPath);
+    expect(h.download).not.toHaveBeenCalled();
+    expect(h.generatePod).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when either prepared object is empty", async () => {
+    const inv = record({ pdf_url: pdfPath });
+    h.tables.invoices = [{ ...inv }];
+    h.info.mockResolvedValueOnce({ data: { size: 0 }, error: null });
+    await expect(prepareInvoiceDelivery(inv, "org-1")).rejects.toThrow(/Previously prepared pack is unavailable/);
+    expect(h.download).not.toHaveBeenCalled();
+  });
+
+  it("falls back to actual file verification when metadata has no size", async () => {
+    const inv = record({ pdf_url: pdfPath });
+    h.tables.invoices = [{ ...inv }];
+    h.info.mockResolvedValueOnce({ data: {}, error: null });
+    await expect(prepareInvoiceDelivery(inv, "org-1")).resolves.toBe(pdfPath);
+    expect(h.download).toHaveBeenCalledExactlyOnceWith(pdfPath);
+  });
+
+  it("does not reuse a prepared path from another organisation", async () => {
+    const inv = record({ pdf_url: pdfPath.replace("org-1/", "org-2/") });
+    h.tables.invoices = [{ ...inv }];
+    await expect(prepareInvoiceDelivery(inv, "org-1")).rejects.toThrow(/organisation mismatch/);
+    expect(h.info).not.toHaveBeenCalled();
+    expect(h.download).not.toHaveBeenCalled();
+  });
+
+  it("serialises the complete invoice, original receipts and PODs once, keeping the exact invoice bytes", async () => {
+    const inv = record({ pdf_url: null });
+    h.tables.invoices = [{ ...inv, job_id: null }];
+    h.tables.invoice_items = [{ job_id: "j1" }];
+    h.tables.jobs = [{ id: "j1", org_id: "org-1", status: "completed", external_job_number: "AX1042", vehicle_reg: "AB12 CDE" }];
+    h.tables.invoice_expenses = [EXPENSE_LINES[0]];
+    h.tables.expense_receipts = RECEIPTS;
+    const generate = vi.spyOn(JSZip.prototype, "generateAsync");
+    try {
+      const pack = await buildCompleteInvoiceDelivery(inv);
+      expect(generate).toHaveBeenCalledTimes(1);
+      const zip = await JSZip.loadAsync(await pack.blob.arrayBuffer());
+      expect(Object.keys(zip.files).filter(n => !n.endsWith("/")).sort()).toEqual([
+        "AXENTRA_INV_AX26-1007.pdf", "PODs/POD_AB12_CDE_j1.pdf",
+        "receipts/R01_AX1042_Fuel_54.60.jpg", "receipts/R01b_AX1042_Fuel_54.60.jpg",
+      ]);
+      expect(await zip.file("AXENTRA_INV_AX26-1007.pdf")!.async("uint8array")).toEqual(new Uint8Array(await pack.pdf.arrayBuffer()));
+      expect(await zip.file("PODs/POD_AB12_CDE_j1.pdf")!.async("string")).toBe("%PDF-1.4\nPOD");
+      expect(await zip.file("receipts/R01_AX1042_Fuel_54.60.jpg")!.async("string")).toBe("img");
+    } finally {
+      generate.mockRestore();
+    }
   });
 });

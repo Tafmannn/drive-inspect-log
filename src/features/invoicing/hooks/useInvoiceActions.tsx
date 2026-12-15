@@ -217,7 +217,7 @@ export function useInvoiceActions(
         ? await preparePackOnce(inv, settings.orgId, settings)
         : inv.status !== "draft" ? inv.pdf_url : null;
       setSendProgress("Sending the email…");
-      const pdfData = await buildInvoiceDocument(inv, { settings, withReceipts: !storedPdfPath });
+      const pdfData = storedPdfPath ? undefined : await buildInvoiceDocument(inv, { settings, withReceipts: true });
       const { recipient } = await emailInvoice({
         invoiceId: inv.id,
         invoiceNumber: inv.invoice_number,
