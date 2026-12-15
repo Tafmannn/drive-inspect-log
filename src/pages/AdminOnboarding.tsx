@@ -289,7 +289,7 @@ function OnboardingDetail({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <Label className="text-xs">Phone</Label>
-            <Input className="h-9 text-xs" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} disabled={!canEdit} />
+            <Input type="tel" className="h-9 text-xs" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} disabled={!canEdit} />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Email</Label>

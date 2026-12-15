@@ -357,6 +357,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
               <Label htmlFor="client-phone">Phone</Label>
               <Input
                 id="client-phone"
+                type="tel"
                 value={form.phone}
                 onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                 placeholder="+44..."
@@ -451,6 +452,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                   <Input
                     id="rc-rpm"
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min={0}
                     value={form.rate_per_mile}
@@ -465,6 +467,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                   <Input
                     id="rc-min"
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min={0}
                     value={form.minimum_charge}
@@ -479,6 +482,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                   <Input
                     id="rc-flat"
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min={0}
                     value={form.agreed_price}
@@ -493,6 +497,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                   <Input
                     id="rc-wait"
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min={0}
                     value={form.waiting_rate_per_hour}

@@ -6,7 +6,7 @@
  * Reads/writes the clients row keyed by id; documents are saved
  * via DocumentsUploader against clients.id.
  */
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, type ComponentProps } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -289,12 +289,14 @@ export default function ClientOnboardingWizard() {
               value={data.rate_value == null ? "" : String(data.rate_value)}
               onChange={v => set("rate_value", v ? Number(v) : null)}
               type="number"
+              inputMode="decimal"
             />
             <Field
               label="Minimum charge (£)"
               value={data.minimum_charge == null ? "" : String(data.minimum_charge)}
               onChange={v => set("minimum_charge", v ? Number(v) : null)}
               type="number"
+              inputMode="decimal"
             />
           </div>
           <Field
@@ -302,6 +304,7 @@ export default function ClientOnboardingWizard() {
             value={data.credit_limit == null ? "" : String(data.credit_limit)}
             onChange={v => set("credit_limit", v ? Number(v) : null)}
             type="number"
+            inputMode="decimal"
           />
         </>
       )}
@@ -348,14 +351,15 @@ export default function ClientOnboardingWizard() {
   );
 }
 
-function Field({ label, value, onChange, type = "text", placeholder }: {
-  label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string;
+function Field({ label, value, onChange, type = "text", placeholder, inputMode }: {
+  label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; inputMode?: ComponentProps<"input">["inputMode"];
 }) {
   return (
     <div>
       <Label className="text-xs text-muted-foreground">{label}</Label>
       <Input
         type={type}
+        inputMode={inputMode}
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
