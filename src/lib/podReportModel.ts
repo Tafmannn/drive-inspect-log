@@ -81,11 +81,7 @@ export interface PodSignoff {
   signatures: [PodSignature, PodSignature];
 }
 
-export interface PodExpenseLine {
-  category: string;
-  description: string | null;
-}
-
+/** Collection and delivery evidence only; finance records belong to invoices and expenses. */
 export interface PodReportModel {
   ref: string;
   reg: string;
@@ -99,7 +95,6 @@ export interface PodReportModel {
   damages: PodDamage[];
   photoGroups: PodPhotoGroup[];
   signoffs: PodSignoff[];
-  expenses: PodExpenseLine[];
 }
 
 // ── Formatting ───────────────────────────────────────────────────────────────
@@ -191,7 +186,6 @@ export function photoCaption(p: PodPhoto): string {
 export function buildPodReportModel(
   job: JobWithRelations,
   photos: { pickupPhotos: PodPhoto[]; deliveryPhotos: PodPhoto[]; damagePhotos: PodPhoto[] },
-  expenses: { category: string; label: string | null; billable_on_pod?: boolean }[] = [],
 ): PodReportModel {
   const ref = text(job.external_job_number) ?? job.id.slice(0, 8).toUpperCase();
   const reg = formatReg(job.vehicle_reg);
@@ -347,9 +341,6 @@ export function buildPodReportModel(
     damages: [...pickupDamages.map(damage("Collection")), ...deliveryDamages.map(damage("Delivery"))],
     photoGroups,
     signoffs,
-    expenses: expenses
-      .filter((e) => e.billable_on_pod !== false)
-      .map((e) => ({ category: titleCase(text(e.category) ?? "Expense"), description: text(e.label) })),
   };
 }
 
@@ -381,6 +372,5 @@ export function toCollectionModel(model: PodReportModel): PodReportModel {
       ? { label: "Collected", tone: "info" }
       : { label: "Awaiting collection", tone: "neutral" },
     stats: model.stats.filter((s) => s.label !== "Delivered"),
-    expenses: [],
   };
 }

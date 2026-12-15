@@ -111,10 +111,12 @@ function makeJob(): JobWithRelations {
 
 describe("generatePodPdf (smoke)", () => {
   it("renders the full card-based POD without throwing and returns a PDF blob", async () => {
-    const blob = await generatePodPdf(makeJob(), [
-      { id: "e1", category: "fuel", label: "Diesel top-up", amount: 20, billable_on_pod: true },
-      { id: "e2", category: "toll", label: null, amount: 5, billable_on_pod: false },
-    ]);
+    const job = Object.assign(makeJob(), {
+      expenses: [{ id: "e1", category: "fuel", label: "PRIVATE_BILLABLE_EXPENSE", amount: 20, billable_on_pod: true }],
+      driver_expenses: [{ id: "e2", category: "toll", label: "PRIVATE_DRIVER_EXPENSE", amount: 5, billable_on_pod: false }],
+      agreed_price: 321.23,
+    });
+    const blob = await generatePodPdf(job);
 
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.type).toBe("application/pdf");
@@ -122,6 +124,12 @@ describe("generatePodPdf (smoke)", () => {
 
     const head = new TextDecoder().decode((await blob.arrayBuffer()).slice(0, 5));
     expect(head).toBe("%PDF-");
+    const pdf = new TextDecoder("latin1").decode(await blob.arrayBuffer());
+    expect(pdf).toContain("Proof of Delivery");
+    expect(pdf).toContain("(JOURNEY)");
+    expect(pdf).toContain("(SIGN-OFF)");
+    expect(pdf).toContain("Handover fine");
+    expect(pdf).not.toMatch(/Billable Expenses|Driver Expenses|\(Expenses\)|PRIVATE_BILLABLE_EXPENSE|PRIVATE_DRIVER_EXPENSE|321\.23/i);
   });
 
   it("still renders when the job has no inspections, photos, damages, or expenses", async () => {
@@ -138,7 +146,7 @@ describe("generatePodPdf (smoke)", () => {
   });
 
   it("renders a Proof of Collection titled as such", async () => {
-    const blob = await generatePodPdf(makeJob(), [], null, "collection");
+    const blob = await generatePodPdf(makeJob(), { kind: "collection" });
     expect(blob.type).toBe("application/pdf");
     const pdf = new TextDecoder("latin1").decode(await blob.arrayBuffer());
     expect(pdf).toContain("Proof of Collection");
@@ -146,7 +154,7 @@ describe("generatePodPdf (smoke)", () => {
   });
 
   it("draws the Axentra navy banner (text wordmark when the logo image can't load)", async () => {
-    const blob = await generatePodPdf(makeJob(), [], null, "collection");
+    const blob = await generatePodPdf(makeJob(), { kind: "collection" });
     const pdf = new TextDecoder("latin1").decode(await blob.arrayBuffer());
     expect(pdf).toContain("PRECISION IN EVERY MOVE");
     expect(pdf).toContain("PROOF OF COLLECTION");

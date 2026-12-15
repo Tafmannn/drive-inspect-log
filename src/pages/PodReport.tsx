@@ -17,7 +17,6 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import { PodEmailConfirmDialog } from "@/components/PodEmailConfirmDialog";
 import { PodFileDialog } from "@/components/PodFileDialog";
 import { useJob, useUpdateJob } from "@/hooks/useJobs";
-import { useJobExpenses } from "@/hooks/useExpenses";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSafeBack } from "@/hooks/useSafeBack";
 import { useQueryClient } from "@tanstack/react-query";
@@ -138,7 +137,6 @@ export const PodReport = () => {
   const [searchParams] = useSearchParams();
   const goBack = useSafeBack(jobId ? `/jobs/${jobId}` : "/jobs", searchParams);
   const { data: job, isLoading } = useJob(jobId ?? "");
-  const { data: jobExpenses } = useJobExpenses(jobId ?? "");
   const { isAdmin, isSuperAdmin } = useAuth();
   const canViewPod = useCanViewPod();
   const updateJob = useUpdateJob();
@@ -356,14 +354,7 @@ export const PodReport = () => {
     if (!job || pdfLoading) return;
     setPdfLoading(true);
     try {
-      const billable = (jobExpenses ?? []).map((e) => ({
-        id: e.id,
-        category: e.category,
-        label: e.label ?? null,
-        amount: Number(e.amount),
-        billable_on_pod: e.billable_on_pod ?? true,
-      }));
-      const file = await preparePodPdfFile(job, billable);
+      const file = await preparePodPdfFile(job);
       setReadyPdf({ jobId: job.id, file, action });
     } catch {
       toast({ title: "Could not prepare the PDF", description: "Please try again.", variant: "destructive" });
@@ -395,17 +386,10 @@ export const PodReport = () => {
     setSendingEmail(true);
     const docLabel = emailKind === "collection" ? "Proof of Collection" : "POD";
     try {
-      const billable = (jobExpenses ?? []).map((e) => ({
-        id: e.id,
-        category: e.category,
-        label: e.label ?? null,
-        amount: Number(e.amount),
-        billable_on_pod: e.billable_on_pod ?? true,
-      }));
       const result =
         emailKind === "collection"
           ? await emailPocPdf(job, confirmedEmail)
-          : await emailPodPdf(job, billable, confirmedEmail);
+          : await emailPodPdf(job, confirmedEmail);
 
       if (result.method === "resend") {
         setEmailConfirmOpen(false);
@@ -1010,48 +994,6 @@ export const PodReport = () => {
                   />
                 </div>
               </Card>
-
-              {(() => {
-                const billableExpenses = (jobExpenses ?? []).filter(
-                  (e: any) => e.billable_on_pod !== false
-                );
-
-                return (
-                  <Card className="p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold">Billable Expenses</h3>
-                      <span className="text-xs font-medium text-foreground">
-                        {billableExpenses.length} expenses
-                      </span>
-                    </div>
-                    {billableExpenses.length > 0 ? (
-                      <div className="space-y-1">
-                        {billableExpenses.map((e: any) => (
-                          <div key={e.id} className="flex justify-between text-xs py-0.5">
-                            <span className="text-muted-foreground">
-                              {e.category}
-                              {e.label ? ` – ${e.label}` : ""}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        No billable expenses recorded
-                      </p>
-                    )}
-                    <div className="print:hidden">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => navigate(`/expenses/new?jobId=${jobId}`)}
-                      >
-                        Add Expense
-                      </Button>
-                    </div>
-                  </Card>
-                );
-              })()}
 
               <Card className="p-4 space-y-2 text-xs text-muted-foreground">
                 <p>

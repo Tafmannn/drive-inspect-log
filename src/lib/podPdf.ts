@@ -70,14 +70,6 @@ const DEBUG_POD =
   typeof window !== "undefined" &&
   (window as Window & { __AXENTRA_POD_DEBUG__?: boolean }).__AXENTRA_POD_DEBUG__ === true;
 
-export interface PodExpense {
-  id: string;
-  category: string;
-  label: string | null;
-  amount: number;
-  billable_on_pod: boolean;
-}
-
 type ImageFormat = PdfImageFormat;
 type CachedImage = PdfImage;
 
@@ -646,10 +638,7 @@ export type ReportKind = "delivery" | "collection";
 
 export async function generatePodPdf(
   fullJob: JobWithRelations,
-  expenses?: PodExpense[],
-  photosZipUrl?: string | null,
-  /** "collection" prints a Proof of Collection: pickup data only. */
-  kind: ReportKind = "delivery",
+  { photosZipUrl, kind = "delivery" }: { photosZipUrl?: string | null; kind?: ReportKind } = {},
 ): Promise<Blob> {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const job = kind === "collection" ? collectionOnlyJob(fullJob) : fullJob;
@@ -666,7 +655,7 @@ export async function generatePodPdf(
     loadPodOrgDetails(job),
   ]);
 
-  const built = buildPodReportModel(job, photos, kind === "collection" ? [] : expenses ?? []);
+  const built = buildPodReportModel(job, photos);
   const model = kind === "collection" ? toCollectionModel(built) : built;
   layoutPodPdf(doc, model, {
     kind,
@@ -683,10 +672,9 @@ export async function generatePodPdf(
 /** Generate the real PDF before asking the browser to share or download it. */
 export async function preparePodPdfFile(
   job: JobWithRelations,
-  expenses?: PodExpense[],
 ): Promise<File> {
   const photosZipUrl = await tryBuildAndUploadPhotosZip(job);
-  const blob = await generatePodPdf(job, expenses, photosZipUrl);
+  const blob = await generatePodPdf(job, { photosZipUrl });
   return makeReportFile(blob, job, "delivery");
 }
 
@@ -709,13 +697,12 @@ export type EmailPodResult =
 
 export async function emailPodPdf(
   job: JobWithRelations,
-  expenses?: PodExpense[],
   /** Admin-confirmed recipient (PodEmailConfirmDialog). Overrides the
    *  job's stored contact email — the whole point of that dialog is to
    *  catch a wrong/stale address before it's used to actually send. */
   recipientOverride?: string
 ): Promise<EmailPodResult> {
-  return emailReportPdf("delivery", job, expenses, recipientOverride);
+  return emailReportPdf("delivery", job, recipientOverride);
 }
 
 /**
@@ -723,20 +710,19 @@ export async function emailPodPdf(
  * the POD page, after the admin/driver confirms the recipient.
  */
 export async function emailPocPdf(job: JobWithRelations, recipientOverride?: string): Promise<EmailPodResult> {
-  return emailReportPdf("collection", job, [], recipientOverride);
+  return emailReportPdf("collection", job, recipientOverride);
 }
 
 async function emailReportPdf(
   kind: ReportKind,
   job: JobWithRelations,
-  expenses: PodExpense[] | undefined,
   recipientOverride: string | undefined,
 ): Promise<EmailPodResult> {
   const isCollection = kind === "collection";
   const short = isCollection ? "Proof of Collection" : "POD";
   // The photo ZIP covers the whole job, so it is only offered with the POD.
   const photosZipUrl = isCollection ? null : await tryBuildAndUploadPhotosZip(job);
-  const blob = await generatePodPdf(job, expenses, photosZipUrl, kind);
+  const blob = await generatePodPdf(job, { photosZipUrl, kind });
   const file = makeReportFile(blob, job, kind);
   const fileName = file.name;
 

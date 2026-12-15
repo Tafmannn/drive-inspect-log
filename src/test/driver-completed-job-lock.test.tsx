@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   jobs: [] as unknown[],
   job: null as unknown,
   rpc: vi.fn(),
+  loadExpenses: vi.fn(),
 }));
 
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => state.auth }));
@@ -30,7 +31,12 @@ vi.mock("@/hooks/useJobs", () => ({
   useJob: () => ({ data: state.job, isLoading: false }),
   useUpdateJob: () => ({ mutateAsync: vi.fn() }),
 }));
-vi.mock("@/hooks/useExpenses", () => ({ useJobExpenses: () => ({ data: [] }) }));
+vi.mock("@/hooks/useExpenses", () => ({
+  useJobExpenses: () => {
+    state.loadExpenses();
+    return { data: [{ id: "e1", category: "Fuel", label: "PRIVATE_RECEIPT", billable_on_pod: true }] };
+  },
+}));
 vi.mock("@/hooks/useSafeBack", () => ({ useSafeBack: () => () => {} }));
 vi.mock("@/hooks/useEvidenceOverrides", () => ({
   useEvidenceOverrides: () => ({ acknowledgedCodes: [], acknowledge: vi.fn(), unacknowledge: vi.fn() }),
@@ -89,6 +95,7 @@ beforeEach(() => {
   state.jobs = [];
   state.job = null;
   state.rpc.mockReset();
+  state.loadExpenses.mockClear();
 });
 afterEach(() => cleanup());
 
@@ -244,6 +251,18 @@ describe("PodReport access", () => {
       </QueryClientProvider>,
     );
   }
+
+  it("shows operational POD evidence to admins without querying expenses", () => {
+    state.auth = { user: { id: "u1" }, isAdmin: true, isSuperAdmin: false };
+    state.job = job();
+    renderPod();
+    expect(screen.getByText("Proof of Delivery")).toBeInTheDocument();
+    expect(screen.getByText("Vehicle Details")).toBeInTheDocument();
+    expect(screen.queryByText("Billable Expenses")).toBeNull();
+    expect(screen.queryByText("PRIVATE_RECEIPT")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add Expense" })).toBeNull();
+    expect(state.loadExpenses).not.toHaveBeenCalled();
+  });
 
   it("locks a completed job for drivers", () => {
     state.job = job();
