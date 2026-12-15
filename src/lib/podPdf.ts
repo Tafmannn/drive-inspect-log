@@ -680,48 +680,32 @@ export async function generatePodPdf(
   return doc.output("blob");
 }
 
-export async function sharePodPdf(
+/** Generate the real PDF before asking the browser to share or download it. */
+export async function preparePodPdfFile(
   job: JobWithRelations,
-  expenses?: PodExpense[]
-): Promise<void> {
+  expenses?: PodExpense[],
+): Promise<File> {
   const photosZipUrl = await tryBuildAndUploadPhotosZip(job);
   const blob = await generatePodPdf(job, expenses, photosZipUrl);
+  return makeReportFile(blob, job, "delivery");
+}
+
+function makeReportFile(blob: Blob, job: JobWithRelations, kind: ReportKind): File {
+  if (!blob.size) throw new Error("The PDF could not be generated.");
   const ref = job.external_job_number || job.id.slice(0, 8).toUpperCase();
   const sanitizedReg = clean(job.vehicle_reg, "UNKNOWN").replace(/\s+/g, "");
-  const dateStr = job.completed_at
-    ? new Date(job.completed_at).toISOString().slice(0, 10)
-    : new Date().toISOString().slice(0, 10);
-
-  const fileName = `AXENTRA_POD_${ref}_${sanitizedReg}_${dateStr}.pdf`;
-  const file = new File([blob], fileName, { type: "application/pdf" });
-
-  if (navigator.share && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({
-      title: `AXENTRA POD – ${ref} – ${job.vehicle_reg}`,
-      files: [file],
-    });
-    return;
-  }
-
-  const url = URL.createObjectURL(blob);
-  try {
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    a.click();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const stamp = kind === "collection"
+    ? job.inspections.find((i) => i.type === "pickup")?.inspected_at
+    : job.completed_at;
+  const dateStr = (stamp ? new Date(stamp) : new Date()).toISOString().slice(0, 10);
+  const fileName = `AXENTRA_${kind === "collection" ? "POC" : "POD"}_${ref}_${sanitizedReg}_${dateStr}.pdf`;
+  return new File([blob], fileName, { type: "application/pdf" });
 }
 
 export type EmailPodResult =
   | { method: "resend"; recipient: string }
-  /**
-   * The branded email was NOT sent. `message` says why, in plain words.
-   * Nothing has been shared: `shareManually()` opens the device share sheet
-   * (or the mail app) with a plain-text version only if the user chooses to.
-   */
-  | { method: "failed"; message: string; shareManually: () => Promise<void> };
+  /** The branded email was NOT sent. Offer the exact generated PDF manually. */
+  | { method: "failed"; message: string; file: File };
 
 export async function emailPodPdf(
   job: JobWithRelations,
@@ -749,18 +733,12 @@ async function emailReportPdf(
   recipientOverride: string | undefined,
 ): Promise<EmailPodResult> {
   const isCollection = kind === "collection";
-  const docName = isCollection ? "Proof of Collection" : "Proof of Delivery";
   const short = isCollection ? "Proof of Collection" : "POD";
   // The photo ZIP covers the whole job, so it is only offered with the POD.
   const photosZipUrl = isCollection ? null : await tryBuildAndUploadPhotosZip(job);
   const blob = await generatePodPdf(job, expenses, photosZipUrl, kind);
-  const ref = job.external_job_number || job.id.slice(0, 8).toUpperCase();
-  const sanitizedReg = clean(job.vehicle_reg, "UNKNOWN").replace(/\s+/g, "");
-  const pickupAt = job.inspections.find((i) => i.type === "pickup")?.inspected_at ?? null;
-  const stamp = isCollection ? pickupAt : job.completed_at;
-  const dateStr = stamp ? new Date(stamp).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
-
-  const fileName = `AXENTRA_${isCollection ? "POC" : "POD"}_${ref}_${sanitizedReg}_${dateStr}.pdf`;
+  const file = makeReportFile(blob, job, kind);
+  const fileName = file.name;
 
   let downloadLink = "";
   let failureMessage = "The email couldn't be sent. Please try again.";
@@ -773,8 +751,8 @@ async function emailReportPdf(
 
     // Org MUST come from user_profiles (authoritative), never user_metadata
     // (self-writable and no longer populated). If it can't be resolved we skip
-    // the upload rather than write to a shared cross-tenant prefix — the email
-    // still goes out, just without a download link.
+    // the upload rather than write to a shared cross-tenant prefix. The branded
+    // email will not send without its PDF link.
     const orgId = await resolveAuthoritativeOrgId(supabase);
 
     if (!orgId) {
@@ -792,7 +770,7 @@ async function emailReportPdf(
       if (!uploadError) {
         const { data: signed } = await supabase.storage
           .from("pod-pdfs")
-          .createSignedUrl(path, 60 * 60 * 24 * 30);
+          .createSignedUrl(path, 60 * 60 * 24 * 30, { download: true });
 
         if (signed?.signedUrl) {
           downloadLink = signed.signedUrl;
@@ -804,10 +782,8 @@ async function emailReportPdf(
 
     // Prefer sending a real HTML email with a clean "Download POD" link
     // directly via the send-pod-email edge function (Resend) when we have
-    // both a recipient on file and a download link. Falls through to the
-    // navigator.share/mailto flow below on any failure — missing recipient,
-    // RESEND_API_KEY not configured yet, network error, etc. — so the
-    // feature never appears broken while that setup is pending.
+    // both a recipient on file and a download link. On failure, return the
+    // exact PDF for an explicit manual share or download; never share text.
     if (!recipient) {
       failureMessage = "There's no email address for this customer.";
     } else if (!downloadLink) {
@@ -841,43 +817,7 @@ async function emailReportPdf(
     debugLog("Supabase upload exception", error);
   }
 
-  // Plain-text version for a MANUAL share only (the user chose it after the
-  // branded email failed). Kept short: the links are long.
-  const routeLine = [clean(job.pickup_city, ""), clean(job.delivery_city, "")].filter(Boolean).join(" → ");
-  const body = [
-    `${docName} – ${job.vehicle_reg} (${ref})`,
-    "",
-    "Hello,",
-    "",
-    `Your vehicle ${job.vehicle_reg} has been ${isCollection ? "collected" : "delivered"}${routeLine ? ` (${routeLine})` : ""} on ${dateStr}.`,
-    "",
-    ...(downloadLink ? [`${docName} (PDF):`, downloadLink, ""] : []),
-    ...(photosZipUrl ? ["Vehicle photos (ZIP):", photosZipUrl, ""] : []),
-    "These links are valid for 30 days.",
-    "",
-    "Kind regards,",
-    "Axentra Vehicle Logistics",
-  ].join("\n");
-  const shareSubject = `${docName} – ${job.vehicle_reg} (${ref})`;
-
-  const shareManually = async (): Promise<void> => {
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: shareSubject, text: body });
-        return;
-      } catch (error: unknown) {
-        if (error instanceof Error && error.name === "AbortError") return;
-        debugLog("navigator.share failed", error);
-      }
-    }
-    const mailtoTo = recipient ? encodeURIComponent(recipient) : "";
-    window.open(
-      `mailto:${mailtoTo}?subject=${encodeURIComponent(shareSubject)}&body=${encodeURIComponent(body)}`,
-      "_blank",
-    );
-  };
-
-  return { method: "failed", message: failureMessage, shareManually };
+  return { method: "failed", message: failureMessage, file };
 }
 
 /** The friendly message an edge function returned, or a sensible default. */

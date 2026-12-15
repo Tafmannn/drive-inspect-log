@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { PodEmailConfirmDialog } from "@/components/PodEmailConfirmDialog";
+import { PodFileDialog } from "@/components/PodFileDialog";
 import { useJob, useUpdateJob } from "@/hooks/useJobs";
 import { useJobExpenses } from "@/hooks/useExpenses";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -34,13 +35,11 @@ import {
   MoreVertical,
 } from "lucide-react";
 import { completeJobRpc } from "@/lib/api";
-import { openPodEmail, generatePodEmailBody } from "@/lib/podEmail";
-import { sharePodPdf, emailPodPdf, emailPocPdf } from "@/lib/podPdf";
+import { preparePodPdfFile, emailPodPdf, emailPocPdf } from "@/lib/podPdf";
 import { FUEL_PERCENT_TO_LABEL } from "@/lib/types";
 import { evaluatePodReadiness } from "@/lib/podReadiness";
 import { EvidenceHealthBanner, RoleScope } from "@/components/ui-kit";
 import { toast } from "@/hooks/use-toast";
-import { ToastAction } from "@/components/ui/toast";
 import { getStatusStyle } from "@/lib/statusConfig";
 import { UKPlate } from "@/components/UKPlate";
 import { getChecklistItems } from "@/lib/inspectionFields";
@@ -150,6 +149,7 @@ export const PodReport = () => {
   const evidenceOverrides = useEvidenceOverrides(jobId ?? "");
 
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [readyPdf, setReadyPdf] = useState<{ jobId: string; file: File; action: "share" | "download" } | null>(null);
   const [downloadingPhotos, setDownloadingPhotos] = useState(false);
   const [confirmingReview, setConfirmingReview] = useState(false);
   const [emailConfirmOpen, setEmailConfirmOpen] = useState(false);
@@ -157,6 +157,7 @@ export const PodReport = () => {
   // Collection (sent by hand once the vehicle has been collected).
   const [emailKind, setEmailKind] = useState<"delivery" | "collection">("delivery");
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailFailure, setEmailFailure] = useState<{ jobId: string; message: string; file: File } | null>(null);
 
   // Note: actual gating uses podReadiness below — this only enables the
   // button shell for admins on the right job statuses. Approval still
@@ -351,36 +352,8 @@ export const PodReport = () => {
     }
   };
 
-  const handleShare = async () => {
-    if (!job) return;
-
-    const { subject, body } = generatePodEmailBody(job);
-    const shareText = `${subject}\n\n${body}`;
-
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: subject, text: shareText });
-      } catch (e: unknown) {
-        if (e instanceof Error && e.name !== "AbortError") {
-          toast({
-            title: "Share failed. Please try again.",
-            variant: "destructive",
-          });
-        }
-      }
-    } else {
-      try {
-        await navigator.clipboard.writeText(shareText);
-        toast({ title: "Copied to clipboard." });
-      } catch {
-        openPodEmail(job);
-      }
-    }
-  };
-
-  const handleSharePdf = async () => {
-    if (!job) return;
-
+  const handlePreparePdf = async (action: "share" | "download") => {
+    if (!job || pdfLoading) return;
     setPdfLoading(true);
     try {
       const billable = (jobExpenses ?? []).map((e) => ({
@@ -388,16 +361,12 @@ export const PodReport = () => {
         category: e.category,
         label: e.label ?? null,
         amount: Number(e.amount),
-        billable_on_pod: (e as any).billable_on_pod ?? true,
+        billable_on_pod: e.billable_on_pod ?? true,
       }));
-      await sharePodPdf(job, billable);
-    } catch (e: unknown) {
-      if (e instanceof Error && e.name !== "AbortError") {
-        toast({
-          title: "PDF share failed. Please try again.",
-          variant: "destructive",
-        });
-      }
+      const file = await preparePodPdfFile(job, billable);
+      setReadyPdf({ jobId: job.id, file, action });
+    } catch {
+      toast({ title: "Could not prepare the PDF", description: "Please try again.", variant: "destructive" });
     } finally {
       setPdfLoading(false);
     }
@@ -407,12 +376,14 @@ export const PodReport = () => {
   // in handleConfirmedEmailPdf once the recipient is confirmed/amended.
   const handleEmailPdf = () => {
     if (!job) return;
+    setEmailFailure(null);
     setEmailKind("delivery");
     setEmailConfirmOpen(true);
   };
 
   const handleEmailPoc = () => {
     if (!job) return;
+    setEmailFailure(null);
     setEmailKind("collection");
     setEmailConfirmOpen(true);
   };
@@ -420,6 +391,7 @@ export const PodReport = () => {
   const handleConfirmedEmailPdf = async (confirmedEmail: string) => {
     if (!job) return;
 
+    setEmailFailure(null);
     setSendingEmail(true);
     const docLabel = emailKind === "collection" ? "Proof of Collection" : "POD";
     try {
@@ -428,7 +400,7 @@ export const PodReport = () => {
         category: e.category,
         label: e.label ?? null,
         amount: Number(e.amount),
-        billable_on_pod: (e as any).billable_on_pod ?? true,
+        billable_on_pod: e.billable_on_pod ?? true,
       }));
       const result =
         emailKind === "collection"
@@ -442,20 +414,9 @@ export const PodReport = () => {
           description: `Sent to ${result.recipient}.`,
         });
       } else {
-        // Never fall back silently: say why the branded email didn't go,
-        // and only share a plain-text version if the user chooses to. The
-        // recipient dialog stays open so the address can be corrected.
-        toast({
-          title: `${docLabel} email not sent`,
-          description: result.message,
-          variant: "destructive",
-          duration: 15000,
-          action: (
-            <ToastAction altText={`Share the ${docLabel} links manually instead`} onClick={() => void result.shareManually()}>
-              Share manually
-            </ToastAction>
-          ),
-        });
+        // Keep the error and PDF action *inside* the modal, where it remains
+        // accessible (rather than a short-lived toast behind the modal).
+        setEmailFailure({ jobId: job.id, message: result.message, file: result.file });
       }
     } catch (e: unknown) {
       if (e instanceof Error && e.name !== "AbortError") {
@@ -609,10 +570,10 @@ export const PodReport = () => {
               variant="ghost"
               className="gap-1"
               onClick={handleEmailPdf}
-              disabled={pdfLoading}
+              disabled={pdfLoading || sendingEmail}
             >
               {pdfLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-              Email POD
+              {pdfLoading ? "Preparing PDF…" : "Email POD"}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -622,15 +583,15 @@ export const PodReport = () => {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {job.inspections.some((i) => i.type === "pickup") && (
-                  <DropdownMenuItem onClick={handleEmailPoc} disabled={pdfLoading}>
+                  <DropdownMenuItem onClick={handleEmailPoc} disabled={pdfLoading || sendingEmail}>
                     <Mail className="h-4 w-4 mr-2" /> Email Proof of Collection
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onClick={handleSharePdf} disabled={pdfLoading}>
+                <DropdownMenuItem onClick={() => void handlePreparePdf("download")} disabled={pdfLoading || sendingEmail}>
                   <FileDown className="h-4 w-4 mr-2" /> Download PDF
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleShare}>
-                  <Share2 className="h-4 w-4 mr-2" /> Share…
+                <DropdownMenuItem onClick={() => void handlePreparePdf("share")} disabled={pdfLoading || sendingEmail}>
+                  <Share2 className="h-4 w-4 mr-2" /> Share PDF
                 </DropdownMenuItem>
                 {(isAdmin || isSuperAdmin) && (
                   <DropdownMenuItem onClick={() => navigate(`/invoice/new?jobId=${jobId}`)}>
@@ -1111,9 +1072,23 @@ export const PodReport = () => {
         </div>
       </main>
 
+      {readyPdf?.jobId === job.id && (
+        <PodFileDialog file={readyPdf.file} action={readyPdf.action} onClose={() => setReadyPdf(null)} />
+      )}
       <PodEmailConfirmDialog
         open={emailConfirmOpen}
-        onOpenChange={setEmailConfirmOpen}
+        onOpenChange={(open) => {
+          setEmailConfirmOpen(open);
+          if (!open) setEmailFailure(null);
+        }}
+        sendFailure={emailFailure?.jobId === job.id ? {
+          message: emailFailure.message,
+          onSharePdf: () => {
+            setEmailConfirmOpen(false);
+            setReadyPdf({ jobId: job.id, file: emailFailure.file, action: "share" });
+            setEmailFailure(null);
+          },
+        } : undefined}
         defaultEmail={
           emailKind === "collection"
             ? job.pickup_contact_email || job.delivery_contact_email || ""

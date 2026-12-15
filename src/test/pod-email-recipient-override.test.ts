@@ -43,7 +43,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-import { emailPodPdf, emailPocPdf } from "@/lib/podPdf";
+import { emailPodPdf, emailPocPdf, preparePodPdfFile } from "@/lib/podPdf";
 
 function makeJob(overrides: Partial<JobWithRelations> = {}): JobWithRelations {
   return {
@@ -82,6 +82,9 @@ describe("emailPodPdf recipient resolution", () => {
     expect(invokeMock).toHaveBeenCalledWith(
       "send-pod-email",
       expect.objectContaining({ body: expect.objectContaining({ to: "confirmed@correct-address.com" }) })
+    );
+    expect(createSignedUrlMock).toHaveBeenCalledWith(
+      "org-1/AXENTRA_POD_AX0063_OV66BKY_2026-07-12.pdf", 60 * 60 * 24 * 30, { download: true },
     );
   });
 
@@ -132,7 +135,7 @@ describe("emailPodPdf when the branded email can't be sent", () => {
     open.mockRestore();
   });
 
-  it("only shares when asked, with a tidy message and no 'Dear Customer'", async () => {
+  it("returns the generated PDF itself after email failure, never a text share", async () => {
     const share = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "share", { value: share, configurable: true });
     invokeMock.mockResolvedValue({ data: null, error: { message: "boom" } });
@@ -140,14 +143,34 @@ describe("emailPodPdf when the branded email can't be sent", () => {
     const result = await emailPodPdf(makeJob(), [], "x@example.com");
     if (result.method !== "failed") throw new Error("expected failure");
     expect(result.message).toBe("The email couldn't be sent. Please try again.");
+    expect(share).not.toHaveBeenCalled();
+    expect(result.file.name).toBe("AXENTRA_POD_AX0063_OV66BKY_2026-07-12.pdf");
+    expect(result.file.type).toBe("application/pdf");
+    const header = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(result.file.slice(0, 5));
+    });
+    expect(header).toBe("%PDF-");
+  });
 
-    await result.shareManually();
-    expect(share).toHaveBeenCalledTimes(1);
-    const arg = share.mock.calls[0][0] as { title: string; text: string };
-    expect(arg.title).toBe("Proof of Delivery – OV66BKY (AX0063)");
-    expect(arg.text).toContain("Proof of Delivery (PDF):\nhttps://example.com/signed.pdf");
-    expect(arg.text).toContain("Glasgow → Hart");
-    expect(arg.text).not.toContain("Dear Customer");
+  it("returns a real named PDF if storage upload fails, without calling the email provider", async () => {
+    uploadMock.mockResolvedValueOnce({ error: { message: "offline" } });
+    const result = await emailPodPdf(makeJob(), []);
+    expect(result).toMatchObject({ method: "failed", message: expect.stringContaining("couldn't be uploaded") });
+    if (result.method !== "failed") throw new Error("expected failure");
+    expect(result.file.type).toBe("application/pdf");
+    expect(result.file.name).toMatch(/\.pdf$/);
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("prepares a named local POD without invoking the email service", async () => {
+    const file = await preparePodPdfFile(makeJob(), []);
+    expect(file.name).toBe("AXENTRA_POD_AX0063_OV66BKY_2026-07-12.pdf");
+    expect(file.type).toBe("application/pdf");
+    expect(file.size).toBeGreaterThan(1000);
+    expect(invokeMock).not.toHaveBeenCalled();
   });
 
   it("says why when the network call itself fails", async () => {
