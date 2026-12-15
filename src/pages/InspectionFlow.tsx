@@ -123,7 +123,7 @@ function SignerCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="space-y-3 rounded-2xl p-4">
+    <Card className="space-y-3 rounded-2xl p-3 sm:p-4">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">{icon}</span>
         <div className="min-w-0 flex-1">
@@ -142,10 +142,10 @@ function SignerCard({
         </span>
       </div>
       {children}
-      <div className="flex min-h-9 items-center justify-between">
-        <p className="text-xs text-muted-foreground">{signed ? "Signature captured." : "Sign inside the box."}</p>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">{signed ? "Signature captured." : "Sign inside the box. Rotate your phone for more width."}</p>
         {signed && (
-          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={onClear}>
+          <Button variant="outline" size="sm" className="h-11 shrink-0 gap-1.5" aria-label={`Clear ${title.toLowerCase()} signature`} onClick={onClear}>
             <Trash2 className="h-3.5 w-3.5" /> Clear
           </Button>
         )}
@@ -1769,6 +1769,7 @@ export const InspectionFlow = () => {
         </div>
         <SignaturePad
           ref={driverSigRef}
+          label="Driver signature"
           persistKey={jobId ? signatureDraftKey(type, jobId, "driver") : undefined}
           onSignStart={() => setDriverSigned(true)}
           className="w-full"
@@ -1803,6 +1804,7 @@ export const InspectionFlow = () => {
         </div>
         <SignaturePad
           ref={customerSigRef}
+          label="Customer signature"
           persistKey={jobId ? signatureDraftKey(type, jobId, "customer") : undefined}
           onSignStart={() => setCustomerSigned(true)}
           className="w-full"
@@ -2296,7 +2298,7 @@ export const InspectionFlow = () => {
 
       {/* Bottom padding clears the home indicator so Next/Submit is never
           under it when scrolled to the end (env() is 0 elsewhere). */}
-      <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <div className={`pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] ${currentStep === signatureStepNumber ? "px-2 sm:px-4" : "px-4"}`}>
         {/*
           Early-warning surface (non-review steps only). Uses the same
           canonical card so the driver sees one consistent UX from the

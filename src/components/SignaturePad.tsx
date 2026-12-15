@@ -20,8 +20,9 @@ export interface SignaturePadRef {
 interface SignaturePadProps {
   onSignStart?: () => void;
   className?: string;
-  /** Rendered CSS height in px (width is always 100% of container) */
+  /** Optional fixed height override; otherwise the signing surface scales with the viewport. */
   height?: number;
+  label?: string;
   /**
    * When set, strokes are kept in sessionStorage under this key, so the
    * signature survives the page being reloaded in the same tab (iOS reloads
@@ -53,8 +54,21 @@ function loadPersisted(key?: string): StrokeData | null {
   }
 }
 
+// Rebase the visible strokes only when drawing resumes after a resize.
+// Without this, new ink in the extra space of a taller/wider pad can fall
+// outside the old reference box and get clipped on the next rotation.
+function fitDrawingToCanvas(data: StrokeData, size: StrokeData["ref"]): StrokeData {
+  if (!data.strokes.length) return { ref: { ...size }, strokes: [] };
+  if (data.ref.w === size.w && data.ref.h === size.h) return data;
+  const scale = fitScale(data.ref, size.w, size.h);
+  return {
+    ref: { ...size },
+    strokes: data.strokes.map((stroke) => stroke.map(([x, y]): Point => [x * scale, y * scale])),
+  };
+}
+
 export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
-  ({ onSignStart, className = "", height = 120, persistKey }, ref) => {
+  ({ onSignStart, className = "", height, label, persistKey }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const drawing = useRef(false);
     const data = useRef<StrokeData>(loadPersisted(persistKey) ?? { ref: { w: 0, h: 0 }, strokes: [] });
@@ -155,10 +169,7 @@ export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
         if (size.current.w === 0) return;
         canvas.setPointerCapture(e.pointerId);
         drawing.current = true;
-        if (data.current.strokes.length === 0) {
-          // First stroke defines the reference space.
-          data.current.ref = { w: size.current.w, h: size.current.h };
-        }
+        data.current = fitDrawingToCanvas(data.current, size.current);
         const p = toRef(e);
         data.current.strokes.push([p]);
         const ctx = context();
@@ -169,6 +180,7 @@ export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
       const onMove = (e: PointerEvent) => {
         if (!drawing.current) return;
         e.preventDefault();
+        data.current = fitDrawingToCanvas(data.current, size.current);
         const stroke = data.current.strokes[data.current.strokes.length - 1];
         const prev = stroke[stroke.length - 1];
         const p = toRef(e);
@@ -225,8 +237,9 @@ export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
     return (
       <canvas
         ref={canvasRef}
-        className={`w-full border rounded-md bg-white touch-none ${className}`}
-        style={{ height }}
+        aria-label={label}
+        className={`signature-pad block w-full border-2 border-input rounded-xl bg-white touch-none select-none ${className}`}
+        style={height === undefined ? undefined : { height }}
       />
     );
   }

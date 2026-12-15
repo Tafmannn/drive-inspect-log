@@ -305,6 +305,13 @@ All colors MUST be HSL.
   }
 }
 
+/* Generous signing area on phones, with a fixed-height fallback for older
+   browsers. svh avoids resizing the canvas as mobile browser chrome moves. */
+.signature-pad {
+  height: 280px;
+  height: clamp(260px, 40svh, 340px);
+}
+
 /* Print styles for POD reports */
 @media print {
   .no-print,

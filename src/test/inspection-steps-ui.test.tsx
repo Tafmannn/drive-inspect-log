@@ -3,7 +3,7 @@
  * the new controls write the same values through the same form state, and
  * the review states only what is actually true.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -28,17 +28,17 @@ vi.mock("@/hooks/useDriverGate", () => ({
 
 import { InspectionFlow } from "@/pages/InspectionFlow";
 
-function renderAt(step: number, data: Record<string, unknown> = {}) {
+function renderAt(step: number, data: Record<string, unknown> = {}, type: "pickup" | "delivery" = "pickup") {
   // An active same-session draft restores silently at its saved step.
-  sessionStorage.setItem("axentra.inspection.session.job-1.pickup", "1");
+  sessionStorage.setItem(`axentra.inspection.session.job-1.${type}`, "1");
   localStorage.setItem(
-    "axentra.draft.pickup:job-1",
+    `axentra.draft.${type}:job-1`,
     JSON.stringify({ savedAt: new Date().toISOString(), data: { _currentStep: step, ...data } }),
   );
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/inspection/job-1/pickup"]}>
+      <MemoryRouter initialEntries={[`/inspection/job-1/${type}`]}>
         <Routes>
           <Route path="/inspection/:jobId/:inspectionType" element={<InspectionFlow />} />
         </Routes>
@@ -54,6 +54,8 @@ beforeEach(() => {
   window.scrollTo = (() => {}) as typeof window.scrollTo;
   localStorage.clear();
   sessionStorage.clear();
+  job.status = "ready_for_pickup";
+  job.has_pickup_inspection = false;
 });
 
 describe("Odometer & fuel step", () => {
@@ -133,6 +135,49 @@ describe("Photos step", () => {
     expect(screen.getByText("0 of 7")).toBeInTheDocument();
     expect(screen.getAllByText("Tap to capture")).toHaveLength(7);
     expect(screen.getByText("Add photo")).toBeInTheDocument();
+  });
+});
+
+describe("Signatures step", () => {
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      disconnect() {}
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["pickup", "delivery"] as const)("offers the larger driver and customer pads at %s", (type) => {
+    if (type === "delivery") {
+      job.status = "in_transit";
+      job.has_pickup_inspection = true;
+    }
+    renderAt(type === "pickup" ? 5 : 4, {}, type);
+    expect(screen.getByLabelText("Driver signature")).toHaveClass("signature-pad", "touch-none");
+    expect(screen.getByLabelText("Customer signature")).toHaveClass("signature-pad", "touch-none");
+    expect(screen.getAllByText("Sign inside the box. Rotate your phone for more width.")).toHaveLength(2);
+    expect(screen.getAllByText("Not signed")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(screen.getByLabelText("Customer signature")).toBeInTheDocument(); // unsigned still cannot proceed
+  });
+
+  it("restores both signers independently and clears only the chosen signature", () => {
+    const driver = "axentra.signature.pickup.job-1.driver";
+    const customer = "axentra.signature.pickup.job-1.customer";
+    const draft = JSON.stringify({ ref: { w: 300, h: 120 }, strokes: [[[10, 20], [80, 100]]] });
+    sessionStorage.setItem(driver, draft);
+    sessionStorage.setItem(customer, draft);
+    renderAt(5, { driverName: "Dee", customerName: "Pat" });
+    expect(screen.getAllByText("Signed")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Clear customer signature" }));
+    expect(sessionStorage.getItem(customer)).toBeNull();
+    expect(sessionStorage.getItem(driver)).toBe(draft);
+    expect(screen.getByRole("button", { name: "Clear driver signature" })).toBeInTheDocument();
+    expect(screen.getByText("Not signed")).toBeInTheDocument();
   });
 });
 
