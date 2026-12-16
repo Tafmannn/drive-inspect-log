@@ -10,6 +10,10 @@
     <!-- Home-screen / standalone-app behavior (no browser chrome once launched) -->
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0b1c3f" />
+    <!-- Declares that Axentra ships its own dark theme, so Android browsers in
+         dark mode (Chrome "dark theme for sites", Samsung Internet) don't
+         force-darken the light theme into flat grey. -->
+    <meta name="color-scheme" content="light dark" />
     <link rel="apple-touch-icon" href="/axentra-app-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

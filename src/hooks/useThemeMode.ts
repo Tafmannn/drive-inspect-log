@@ -16,6 +16,16 @@ function isDaytime(date: Date = new Date()): boolean {
   return h >= DAY_START_HOUR && h < DAY_END_HOUR;
 }
 
+// True when the phone/OS itself is in dark mode. Guarded: older WebViews and
+// test environments may not implement matchMedia.
+function systemPrefersDark(): boolean {
+  try {
+    return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  } catch {
+    return false;
+  }
+}
+
 function readStoredMode(): ThemeMode {
   try {
     const raw = localStorage.getItem(MODE_KEY);
@@ -30,10 +40,12 @@ function readStoredMode(): ThemeMode {
  * User-facing appearance preference (Light / Dark / Auto), layered on top of
  * next-themes.
  *
- * "Auto" does NOT follow the OS's prefers-color-scheme (next-themes' own
- * "system" mode) — per the appearance complaint this replaces, it follows
- * the LOCAL CLOCK instead: light during the day, dark in the evening/night,
- * re-checked every few minutes so it switches live without a reload.
+ * "Auto" is dark whenever the phone/OS is in dark mode, and otherwise follows
+ * the LOCAL CLOCK: light during the day, dark in the evening/night. It is
+ * re-checked every few minutes and whenever the OS setting changes, so it
+ * switches live without a reload. Following the OS matters on Android: a
+ * phone in dark mode otherwise force-darkens the light theme into flat grey
+ * (pale tiles, white-on-grey buttons) instead of showing our own dark theme.
  *
  * The chosen mode is stored separately from next-themes' own "theme" key
  * (which always ends up holding a concrete "light"/"dark" — never
@@ -45,14 +57,24 @@ export function useThemeMode() {
   const [mode, setModeState] = useState<ThemeMode>(readStoredMode);
 
   const applyAuto = useCallback(() => {
-    setTheme(isDaytime() ? "light" : "dark");
+    setTheme(systemPrefersDark() || !isDaytime() ? "dark" : "light");
   }, [setTheme]);
 
   useEffect(() => {
     if (mode === "auto") {
       applyAuto();
       const id = setInterval(applyAuto, RECHECK_INTERVAL_MS);
-      return () => clearInterval(id);
+      let mql: MediaQueryList | undefined;
+      try {
+        mql = window.matchMedia?.("(prefers-color-scheme: dark)");
+        mql?.addEventListener?.("change", applyAuto);
+      } catch {
+        mql = undefined;
+      }
+      return () => {
+        clearInterval(id);
+        mql?.removeEventListener?.("change", applyAuto);
+      };
     }
     setTheme(mode);
   }, [mode, applyAuto, setTheme]);
