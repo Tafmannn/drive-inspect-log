@@ -22,6 +22,7 @@ import {
 } from "./invoiceDocument";
 import { getInvoicePdf, INVOICE_PDF_BUCKET } from "./invoiceLifecycle";
 import { fetchReceiptBlob } from "./receiptImages";
+import type { ReceiptRef } from "../lib/invoiceMath";
 import { issuedPackPath } from "./invoicePackPath";
 
 export interface InvoicePackResult {
@@ -72,6 +73,43 @@ function jobRefsFromLineItems(raw: unknown): Map<string, string> {
   return map;
 }
 
+export type PlannedReceiptFile =
+  | { kind: "missing"; ref: string }
+  | { kind: "duplicate" }
+  | { kind: "file"; line: InvoiceExpenseLine; file: ReceiptRef; index: number; stem: string };
+
+/**
+ * The receipt files an invoice pack contains, in order: one per receipt per recharged
+ * expense, named after the invoice's receipt reference. A line with no receipt is
+ * "missing"; the same file listed twice on one expense is a "duplicate" (not zipped).
+ * Shared by the browser pack builder and the server-assembly manifest so both name
+ * and count files identically.
+ */
+export function planReceiptFiles(record: Pick<InvoiceRecord, "line_items">, lines: InvoiceExpenseLine[]): PlannedReceiptFile[] {
+  const jobRefs = jobRefsFromLineItems(record.line_items);
+  const plan: PlannedReceiptFile[] = [];
+  for (const line of lines) {
+    const jobRef = (line.job_id && jobRefs.get(line.job_id)) || "";
+    if (line.receipts.length === 0) {
+      plan.push({ kind: "missing", ref: line.ref });
+      continue;
+    }
+    // Do not create an empty folder or duplicate the same underlying file for one expense.
+    const seen = new Set<string>();
+    for (let i = 0; i < line.receipts.length; i++) {
+      const file = line.receipts[i];
+      const identity = JSON.stringify([line.id, file.backend ?? "", file.backend_ref || file.url]);
+      if (seen.has(identity)) {
+        plan.push({ kind: "duplicate" });
+        continue;
+      }
+      seen.add(identity);
+      plan.push({ kind: "file", line, file, index: i, stem: receiptFileStem(line, jobRef, i) });
+    }
+  }
+  return plan;
+}
+
 /** ZIP of the invoice PDF + a receipts/ folder for the expenses on that invoice. */
 export async function buildInvoicePack(
   record: InvoiceRecord,
@@ -108,38 +146,25 @@ export async function buildInvoicePackArchive(
   const zip = new JSZip();
 
   const lines = prepared?.lines ?? await fetchInvoiceExpenseLines(record.id);
-  const jobRefs = jobRefsFromLineItems(record.line_items);
+  const plan = planReceiptFiles(record, lines);
   const failed: string[] = [];
   let succeeded = 0;
   let done = 0;
-  const total = lines.reduce((n, l) => n + Math.max(1, l.receipts.length), 0);
-  // Do not create an empty folder or duplicate the same underlying file for one expense.
-  const seen = new Set<string>();
+  const total = plan.length;
 
-  for (const line of lines) {
-    const jobRef = (line.job_id && jobRefs.get(line.job_id)) || "";
-    if (line.receipts.length === 0) {
-      failed.push(`${line.ref} (no receipt on file)`);
-      onProgress?.(++done, total);
-      continue;
-    }
-    for (let i = 0; i < line.receipts.length; i++) {
-      const file = line.receipts[i];
-      const identity = JSON.stringify([line.id, file.backend ?? '', file.backend_ref || file.url]);
-      if (seen.has(identity)) {
-        onProgress?.(++done, total);
-        continue;
-      }
-      const blob = await fetchReceiptBlob(file);
+  for (const item of plan) {
+    if (item.kind === "missing") {
+      failed.push(`${item.ref} (no receipt on file)`);
+    } else if (item.kind === "file") {
+      const blob = await fetchReceiptBlob(item.file);
       if (blob && blob.size > 0) {
-        zip.file("receipts/" + receiptFileStem(line, jobRef, i) + guessExtension(file.url, blob.type), blob);
-        seen.add(identity);
+        zip.file("receipts/" + item.stem + guessExtension(item.file.url, blob.type), blob);
         succeeded++;
       } else {
-        failed.push(`${receiptFileRef(line.ref, i)} (download failed)`);
+        failed.push(`${receiptFileRef(item.line.ref, item.index)} (download failed)`);
       }
-      onProgress?.(++done, total);
     }
+    onProgress?.(++done, total);
   }
 
   // A complete draft pack has its evidence alongside the invoice, not embedded.

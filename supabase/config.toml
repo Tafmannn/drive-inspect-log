@@ -66,6 +66,9 @@ verify_jwt = false
 [functions.send-pod-email]
 verify_jwt = false
 
+[functions.assemble-invoice-pack]
+verify_jwt = false
+
 [functions.send-invoice-email]
 verify_jwt = false
 
