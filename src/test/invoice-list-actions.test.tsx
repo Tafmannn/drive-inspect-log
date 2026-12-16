@@ -26,13 +26,14 @@ const h = vi.hoisted(() => {
     getInvoicePdf: fn(), markInvoiceSent: fn(), markInvoicePaid: fn(), markInvoiceUnpaid: fn(), cancelInvoice: fn(),
     buildInvoicePack: fn(), emailInvoice: fn(), fetchDelivery: fn(), buildInvoiceDocument: fn(), prepareInvoiceDelivery: fn(), markPreparedInvoiceSent: fn(),
     defer: vi.fn(),
+    queueInvoke: vi.fn(),
     downloads: [] as string[],
     toasts: [] as { title?: string; description?: string; variant?: string }[],
     changed: [] as string[],
   };
 });
 
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: (...a: unknown[]) => h.queueInvoke(...a) } } }));
 vi.mock("@/features/invoicing/api/invoiceCorrectionRequests", () => ({ deferInvoiceCorrection: (...a: unknown[]) => h.defer(...a) }));
 vi.mock("@/hooks/use-toast", () => ({ toast: (t: { title?: string }) => h.toasts.push(t) }));
 vi.mock("@/features/invoicing/api/invoiceLifecycle", () => ({
@@ -122,6 +123,7 @@ async function choose(number: string, item: RegExp) {
 }
 
 beforeEach(() => {
+  h.queueInvoke.mockReset().mockResolvedValue({ data: { version: 0 }, error: null });
   const blob = new Blob(["pdf"]);
   h.getInvoicePdf = vi.fn().mockResolvedValue(blob);
   h.markInvoiceSent = vi.fn().mockResolvedValue(undefined);
@@ -390,6 +392,43 @@ describe("invoice actions", () => {
     expect(h.emailInvoice.mock.calls[0][0]).toMatchObject({ invoiceId: "AX26-1007", orgId: "org-1", to: "ap@cje.example", storedPdfPath: "org-1/prepared.pdf", sendAttemptId: expect.stringMatching(/^[A-Za-z0-9-]{8,64}$/) });
     await waitFor(() => expect(h.toasts[0]).toMatchObject({ title: "Invoice email accepted", description: expect.stringContaining("AX26-1007 accepted for delivery to ap@cje.example.") }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("saves the durable send request and closes the dialog while pack rendering is still running", async () => {
+    let request: Record<string, unknown> | null = null;
+    let finish: (path: string) => void = () => {};
+    h.prepareInvoiceDelivery = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
+    h.queueInvoke.mockImplementation(async (_name, { body }) => {
+      if (body.action === "capability") return { data: { version: 1 }, error: null };
+      if (body.action === "list") return { data: { requests: request ? [request] : [] }, error: null };
+      if (body.action === "enqueue") {
+        request = { id:"queue-1", invoice_id:"AX26-1007", status:"awaiting_pack", recipient:body.to, error_code:null };
+        return { data: { request }, error: null };
+      }
+      return { data:{ queued:true }, error:null };
+    });
+    renderList([inv({ invoice_number: "AX26-1007" })]);
+    await choose("AX26-1007", /Email to client/);
+    fireEvent.click(await screen.findByText("Send email"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(h.prepareInvoiceDelivery).toHaveBeenCalledTimes(1);
+    expect(h.emailInvoice).not.toHaveBeenCalled();
+    expect(await screen.findByText("Preparing email pack")).toBeTruthy();
+    finish("org-1/prepared.pdf");
+    await waitFor(() => expect(h.queueInvoke).toHaveBeenCalledWith("invoice-email-queue", { body: { action:"kick", orgId:"org-1", id:"queue-1" } }));
+  });
+
+  it("does not fall back to direct email when enqueue returns an uncertain result", async () => {
+    h.queueInvoke.mockImplementation(async (_name, { body }) =>
+      body.action === "capability" ? { data:{ version:1 },error:null }
+        : body.action === "list" ? { data:{ requests:[] },error:null }
+          : { data:null,error:new Error("network interrupted") });
+    renderList([inv({ invoice_number:"AX26-1007" })]);
+    await choose("AX26-1007", /Email to client/);
+    fireEvent.click(await screen.findByText("Send email"));
+    await waitFor(() => expect(h.toasts[0]).toMatchObject({ title:"Invoice email failed", description:expect.stringContaining("could not be confirmed") }));
+    expect(h.emailInvoice).not.toHaveBeenCalled();
+    expect(h.prepareInvoiceDelivery).not.toHaveBeenCalled();
   });
 
   it("gives each confirm-dialog opening its own send attempt id", async () => {
