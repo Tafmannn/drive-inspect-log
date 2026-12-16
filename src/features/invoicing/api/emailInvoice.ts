@@ -18,7 +18,8 @@ export interface EmailInvoiceInput {
   invoiceId: string;
   invoiceNumber: string;
   orgId: string;
-  pdfData: InvoiceData;
+  /** Required only for a legacy/new standalone invoice without a stored PDF. */
+  pdfData?: InvoiceData;
   to: string;
   /** Optional copies; validated again by the edge function. */
   cc?: string[];
@@ -48,6 +49,7 @@ export async function emailInvoice({
 }: EmailInvoiceInput): Promise<{ recipient: string; pdfPath: string; providerId: string | null }> {
   let path = storedPdfPath || "";
   if (!path) {
+    if (!pdfData) throw new Error("Invoice PDF data is required when no stored PDF exists.");
     const blob = await generateInvoicePdf(pdfData);
     path = `${orgId}/${invoicePdfFileName(invoiceNumber)}`;
 

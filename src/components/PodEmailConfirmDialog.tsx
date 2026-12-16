@@ -57,6 +57,8 @@ interface PodEmailConfirmDialogProps {
   allowCopies?: boolean;
   /** Shown while sending, e.g. that building the document can take a while. */
   sendingNote?: string;
+  /** POD-only failure: a persistent error and explicit manual PDF action. */
+  sendFailure?: { message: string; onSharePdf: () => void };
   onConfirm: (email: string, copies?: EmailCopies) => void | Promise<void>;
 }
 
@@ -68,6 +70,7 @@ export function PodEmailConfirmDialog({
   sending,
   allowCopies = false,
   sendingNote,
+  sendFailure,
   onConfirm,
 }: PodEmailConfirmDialogProps) {
   const [email, setEmail] = useState(defaultEmail);
@@ -221,6 +224,15 @@ export function PodEmailConfirmDialog({
 
         {sending && sendingNote && (
           <p className="text-xs text-muted-foreground" role="status">{sendingNote}</p>
+        )}
+
+        {!sending && sendFailure && (
+          <div className="space-y-2 rounded-md border border-destructive/40 p-3">
+            <p role="alert" className="text-sm text-destructive">Email not sent. {sendFailure.message}</p>
+            <Button type="button" variant="outline" className="w-full" onClick={sendFailure.onSharePdf}>
+              Share PDF manually
+            </Button>
+          </div>
         )}
 
         <DialogFooter className="gap-2 sm:gap-2">

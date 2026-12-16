@@ -46,12 +46,14 @@ describe("clearSignatureDrafts", () => {
     const customer = signatureDraftKey("pickup", "job-1", "customer");
     const otherJob = signatureDraftKey("pickup", "job-2", "driver");
     const otherType = signatureDraftKey("delivery", "job-1", "driver");
-    for (const k of [driver, customer, otherJob, otherType, "unrelated"]) sessionStorage.setItem(k, "x");
+    for (const k of [driver, customer, driver + ".editing", customer + ".editing", otherJob, otherType, "unrelated"]) sessionStorage.setItem(k, "x");
 
     clearSignatureDrafts("pickup", "job-1");
 
     expect(sessionStorage.getItem(driver)).toBeNull();
     expect(sessionStorage.getItem(customer)).toBeNull();
+    expect(sessionStorage.getItem(driver + ".editing")).toBeNull();
+    expect(sessionStorage.getItem(customer + ".editing")).toBeNull();
     expect(sessionStorage.getItem(otherJob)).toBe("x");
     expect(sessionStorage.getItem(otherType)).toBe("x");
     expect(sessionStorage.getItem("unrelated")).toBe("x");

@@ -111,6 +111,27 @@ describe("PodEmailConfirmDialog", () => {
     );
   });
 
+  it("keeps a failed email visible and offers the PDF only on an explicit click", () => {
+    const onSharePdf = vi.fn();
+    const onConfirm = vi.fn();
+    render(
+      <PodEmailConfirmDialog
+        open
+        onOpenChange={() => {}}
+        defaultEmail="onfile@example.com"
+        documentLabel="Job AX0063's POD"
+        sending={false}
+        sendFailure={{ message: "Could not reach the email service.", onSharePdf }}
+        onConfirm={onConfirm}
+      />
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Email not sent");
+    expect(onSharePdf).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Share PDF manually" }));
+    expect(onSharePdf).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("does not allow closing while a send is in progress", () => {
     const onOpenChange = vi.fn();
     render(

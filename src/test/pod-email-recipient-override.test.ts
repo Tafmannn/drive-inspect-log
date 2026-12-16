@@ -43,7 +43,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-import { emailPodPdf, emailPocPdf } from "@/lib/podPdf";
+import { emailPodPdf, emailPocPdf, preparePodPdfFile } from "@/lib/podPdf";
 
 function makeJob(overrides: Partial<JobWithRelations> = {}): JobWithRelations {
   return {
@@ -66,6 +66,25 @@ function makeJob(overrides: Partial<JobWithRelations> = {}): JobWithRelations {
   } as unknown as JobWithRelations;
 }
 
+function withFinanceData(job: JobWithRelations) {
+  return Object.assign(job, {
+    expenses: [{ category: "fuel", label: "PRIVATE_BILLABLE_EXPENSE", amount: 20, billable_on_pod: true }],
+    driver_expenses: [{ category: "parking", label: "PRIVATE_DRIVER_EXPENSE", amount: 5, billable_on_pod: false }],
+  });
+}
+
+async function expectEvidenceOnlyPdf(file: Blob) {
+  const pdf = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reject;
+    reader.readAsText(file, "windows-1252");
+  });
+  expect(pdf).toMatch(/^%PDF-/);
+  expect(pdf).toContain("(JOURNEY)");
+  expect(pdf).not.toMatch(/Billable Expenses|Driver Expenses|\(Expenses\)|PRIVATE_BILLABLE_EXPENSE|PRIVATE_DRIVER_EXPENSE/i);
+}
+
 describe("emailPodPdf recipient resolution", () => {
   beforeEach(() => {
     invokeMock.mockReset();
@@ -75,33 +94,37 @@ describe("emailPodPdf recipient resolution", () => {
   });
 
   it("sends to the admin-confirmed override, not the job's stored contact email", async () => {
-    const job = makeJob();
-    const result = await emailPodPdf(job, [], "confirmed@correct-address.com");
+    const job = withFinanceData(makeJob());
+    const result = await emailPodPdf(job, "confirmed@correct-address.com");
 
     expect(result).toEqual({ method: "resend", recipient: "confirmed@correct-address.com" });
     expect(invokeMock).toHaveBeenCalledWith(
       "send-pod-email",
       expect.objectContaining({ body: expect.objectContaining({ to: "confirmed@correct-address.com" }) })
     );
+    expect(createSignedUrlMock).toHaveBeenCalledWith(
+      "org-1/AXENTRA_POD_AX0063_OV66BKY_2026-07-12.pdf", 60 * 60 * 24 * 30, { download: true },
+    );
+    await expectEvidenceOnlyPdf(uploadMock.mock.calls.at(-1)?.[1] as Blob);
   });
 
   it("falls back to the job's stored contact email when no override is given", async () => {
     const job = makeJob();
-    const result = await emailPodPdf(job, []);
+    const result = await emailPodPdf(job);
 
     expect(result).toEqual({ method: "resend", recipient: "onfile@example.com" });
   });
 
   it("trims whitespace on the override before using it", async () => {
     const job = makeJob();
-    const result = await emailPodPdf(job, [], "  spaced@example.com  ");
+    const result = await emailPodPdf(job, "  spaced@example.com  ");
 
     expect(result).toEqual({ method: "resend", recipient: "spaced@example.com" });
   });
 
   it("an empty override does not suppress the stored contact email fallback", async () => {
     const job = makeJob();
-    const result = await emailPodPdf(job, [], "   ");
+    const result = await emailPodPdf(job, "   ");
 
     expect(result).toEqual({ method: "resend", recipient: "onfile@example.com" });
   });
@@ -122,7 +145,7 @@ describe("emailPodPdf when the branded email can't be sent", () => {
       error: { message: "Edge Function returned a non-2xx status code", context: new Response(JSON.stringify({ error: "RECIPIENT_NOT_ON_FILE", message }), { status: 403 }) },
     });
 
-    const result = await emailPodPdf(makeJob(), [], "someone-else@example.com");
+    const result = await emailPodPdf(makeJob(), "someone-else@example.com");
 
     expect(result.method).toBe("failed");
     if (result.method !== "failed") throw new Error("unreachable");
@@ -132,27 +155,49 @@ describe("emailPodPdf when the branded email can't be sent", () => {
     open.mockRestore();
   });
 
-  it("only shares when asked, with a tidy message and no 'Dear Customer'", async () => {
+  it("returns the generated PDF itself after email failure, never a text share", async () => {
     const share = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "share", { value: share, configurable: true });
     invokeMock.mockResolvedValue({ data: null, error: { message: "boom" } });
 
-    const result = await emailPodPdf(makeJob(), [], "x@example.com");
+    const result = await emailPodPdf(withFinanceData(makeJob()), "x@example.com");
     if (result.method !== "failed") throw new Error("expected failure");
     expect(result.message).toBe("The email couldn't be sent. Please try again.");
+    expect(share).not.toHaveBeenCalled();
+    expect(result.file.name).toBe("AXENTRA_POD_AX0063_OV66BKY_2026-07-12.pdf");
+    expect(result.file.type).toBe("application/pdf");
+    const header = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(result.file.slice(0, 5));
+    });
+    expect(header).toBe("%PDF-");
+    await expectEvidenceOnlyPdf(result.file);
+  });
 
-    await result.shareManually();
-    expect(share).toHaveBeenCalledTimes(1);
-    const arg = share.mock.calls[0][0] as { title: string; text: string };
-    expect(arg.title).toBe("Proof of Delivery – OV66BKY (AX0063)");
-    expect(arg.text).toContain("Proof of Delivery (PDF):\nhttps://example.com/signed.pdf");
-    expect(arg.text).toContain("Glasgow → Hart");
-    expect(arg.text).not.toContain("Dear Customer");
+  it("returns a real named PDF if storage upload fails, without calling the email provider", async () => {
+    uploadMock.mockResolvedValueOnce({ error: { message: "offline" } });
+    const result = await emailPodPdf(makeJob());
+    expect(result).toMatchObject({ method: "failed", message: expect.stringContaining("couldn't be uploaded") });
+    if (result.method !== "failed") throw new Error("expected failure");
+    expect(result.file.type).toBe("application/pdf");
+    expect(result.file.name).toMatch(/\.pdf$/);
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("prepares a named local POD without invoking the email service", async () => {
+    const file = await preparePodPdfFile(withFinanceData(makeJob()));
+    expect(file.name).toBe("AXENTRA_POD_AX0063_OV66BKY_2026-07-12.pdf");
+    expect(file.type).toBe("application/pdf");
+    expect(file.size).toBeGreaterThan(1000);
+    await expectEvidenceOnlyPdf(file);
+    expect(invokeMock).not.toHaveBeenCalled();
   });
 
   it("says why when the network call itself fails", async () => {
     invokeMock.mockRejectedValue(new Error("offline"));
-    const result = await emailPodPdf(makeJob(), [], "x@example.com");
+    const result = await emailPodPdf(makeJob(), "x@example.com");
     expect(result).toMatchObject({ method: "failed", message: expect.stringContaining("Couldn't reach the email service") });
   });
 });
@@ -193,7 +238,7 @@ describe("emailPocPdf (manual Proof of Collection)", () => {
   });
 
   it("the POD send does not carry the collection flag", async () => {
-    await emailPodPdf(makeJob(), []);
+    await emailPodPdf(makeJob());
     const body = invokeMock.mock.calls.at(-1)?.[1]?.body;
     expect(body.kind).toBeUndefined();
   });

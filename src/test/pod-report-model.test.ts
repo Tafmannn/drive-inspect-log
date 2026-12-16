@@ -118,18 +118,21 @@ describe("buildPodReportModel", () => {
     ]);
   });
 
-  it("lists damage, sign-offs and only POD-billable expenses", () => {
-    const m = buildPodReportModel(makeJob(), noPhotos, [
-      { category: "fuel", label: "Top-up", billable_on_pod: true },
-      { category: "parking", label: "internal", billable_on_pod: false },
-    ]);
+  it("lists damage and sign-offs without exposing any job or driver expenses", () => {
+    const m = buildPodReportModel(makeJob({
+      expenses: [{ category: "fuel", label: "PRIVATE_BILLABLE_EXPENSE", billable_on_pod: true, amount: 20 }],
+      driver_expenses: [{ category: "parking", label: "PRIVATE_DRIVER_EXPENSE", billable_on_pod: false, amount: 5 }],
+      agreed_price: 320,
+    }), noPhotos);
     expect(m.damages).toEqual([
       { stage: "Delivery", location: "Rear", item: "Bumper", damage: "Scratch, Scuff", notes: null },
     ]);
     expect(m.signoffs.map((s) => s.stage)).toEqual(["Collection", "Delivery"]);
     expect(m.signoffs[0].signatures[1]).toEqual({ role: "Released by (customer)", name: "Sam", url: null });
     expect(m.signoffs[1].signatures[1]).toEqual({ role: "Received by (customer)", name: "Terrence", url: "sig-dc" });
-    expect(m.expenses).toEqual([{ category: "Fuel", description: "Top-up" }]);
+    expect(m).not.toHaveProperty("expenses");
+    expect(m).not.toHaveProperty("driver_expenses");
+    expect(JSON.stringify(m)).not.toContain("PRIVATE_");
   });
 
   it("handles a job that has not been delivered yet", () => {
@@ -192,12 +195,12 @@ describe("Proof of Collection", () => {
     expect(c.damage_items.map((d) => d.id)).toEqual(["dp"]);
     expect(c.photos.map((p) => p.id)).toEqual(["p1", "p3", "p5"]);
 
-    const m = toCollectionModel(buildPodReportModel(c, noPhotos, [{ category: "fuel", label: "x" }]));
+    const m = toCollectionModel(buildPodReportModel(c, noPhotos));
     expect(m.status).toEqual({ label: "Collected", tone: "info" });
     expect(m.stats.map((s) => s.label)).not.toContain("Delivered");
     expect(m.delivery.done).toBe(false);
     expect(m.signoffs.map((s) => s.stage)).toEqual(["Collection"]);
     expect(m.damages.map((d) => d.stage)).toEqual(["Collection"]);
-    expect(m.expenses).toEqual([]);
+    expect(m).not.toHaveProperty("expenses");
   });
 });

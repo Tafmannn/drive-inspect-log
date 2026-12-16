@@ -845,20 +845,6 @@ export function layoutPodPdf(doc: jsPDF, model: PodReportModel, assets: PodLayou
     else flow.y += SECTION_GAP - 5;
   }
 
-  if (model.expenses.length) {
-    placeTable(
-      flow,
-      doc,
-      { title: "Expenses", right: `${model.expenses.length} item${model.expenses.length === 1 ? "" : "s"}` },
-      [
-        { title: "Type", w: 0.3, bold: true },
-        { title: "Description", w: 0.7 },
-      ],
-      model.expenses.map((e) => [e.category, e.description ?? "—"]),
-    );
-    flow.y += SECTION_GAP;
-  }
-
   const photoCount = model.photoGroups.reduce((a, g) => a + g.photos.length, 0);
   model.photoGroups.forEach((g, i) => {
     if (i === 0 && assets.photosZipUrl) {

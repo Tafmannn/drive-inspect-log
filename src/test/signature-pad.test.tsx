@@ -5,6 +5,7 @@
  * that a drawing survives the canvas being resized (the iPhone rotation bug).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
 import { act, render } from "@testing-library/react";
 import { createRef } from "react";
 import { SignaturePad, type SignaturePadRef } from "@/components/SignaturePad";
@@ -89,6 +90,26 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe("SignaturePad — larger signing surface", () => {
+  it("uses a large responsive surface, not the old fixed 120px height", () => {
+    const { canvas } = mount({ label: "Customer signature" });
+    expect(canvas).toHaveClass("signature-pad", "w-full", "touch-none");
+    expect(canvas).toHaveAttribute("aria-label", "Customer signature");
+    expect(canvas.style.height).toBe("");
+    // jsdom has no layout engine. Guard the real CSS rule as well as its DOM hook.
+    const stylesheet = readFileSync("src/index.css", "utf8");
+    expect(stylesheet).toMatch(/\.signature-pad\s*\{\s*height: 280px;\s*height: clamp\(260px, 40svh, 340px\);/);
+    resizeTo(canvas, 330, 300);
+    expect(canvas.width).toBe(660);
+    expect(canvas.height).toBe(600);
+  });
+
+  it("respects a deliberate height override", () => {
+    const { canvas } = mount({ height: 250 });
+    expect(canvas.style.height).toBe("250px");
+  });
 });
 
 describe("SignaturePad — drawing", () => {
@@ -234,8 +255,52 @@ describe("SignaturePad — rotating the phone", () => {
     resizeTo(canvas, 300, 120); // scale 0.5
 
     ctx.arc.mockClear();
-    pointer(canvas, "pointerdown", 100, 40); // screen px -> reference space: / 0.5
-    expect(ctx.arc).toHaveBeenCalledWith(200, 80, expect.any(Number), 0, Math.PI * 2);
+    pointer(canvas, "pointerdown", 100, 40); // reference rebased to current canvas
+    expect(ctx.arc).toHaveBeenCalledWith(100, 40, expect.any(Number), 0, Math.PI * 2);
+    expect(ctx.setTransform).toHaveBeenCalledWith(2, 0, 0, 2, 0, 0);
+  });
+});
+
+describe("SignaturePad — using extra signing space", () => {
+  it("keeps a legacy short-pad draft and new ink near the bottom of the taller pad after rotation", () => {
+    sessionStorage.setItem(KEY, JSON.stringify({
+      ref: { w: 300, h: 120 },
+      strokes: [[[20, 20], [280, 100]]],
+    }));
+    const { canvas, ref } = mount({ persistKey: KEY });
+    resizeTo(canvas, 300, 300);
+    pointer(canvas, "pointerdown", 20, 260);
+    pointer(canvas, "pointermove", 280, 290);
+    pointer(canvas, "pointerup", 280, 290);
+    const saved = JSON.parse(sessionStorage.getItem(KEY)!);
+    expect(saved.ref).toEqual({ w: 300, h: 300 });
+    expect(saved.strokes).toEqual([[[20, 20], [280, 100]], [[20, 260], [280, 290]]]);
+
+    ctx.lineTo.mockClear();
+    resizeTo(canvas, 600, 260); // rotate; the full 300px drawing must fit
+    expect(ctx.lineTo).toHaveBeenCalledWith(280, 100);
+    expect(ctx.lineTo).toHaveBeenCalledWith(280, 290);
+    expect(ctx.setTransform).toHaveBeenCalledWith(2 * 260 / 300, 0, 0, 2 * 260 / 300, 0, 0);
+    expect(290 * 260 / 300).toBeLessThan(260);
+    expect(ref.current!.isEmpty()).toBe(false);
+  });
+
+  it("keeps ink across a resize in the middle of a stroke", () => {
+    const { canvas } = mount({ persistKey: KEY });
+    resizeTo(canvas, 300, 300);
+    pointer(canvas, "pointerdown", 260, 250);
+    resizeTo(canvas, 600, 260);
+    pointer(canvas, "pointermove", 580, 240);
+    pointer(canvas, "pointerup", 580, 240);
+    const saved = JSON.parse(sessionStorage.getItem(KEY)!);
+    expect(saved.ref).toEqual({ w: 600, h: 260 });
+    expect(saved.strokes[0][0][0]).toBeCloseTo(260 * 260 / 300);
+    expect(saved.strokes[0][0][1]).toBeCloseTo(250 * 260 / 300);
+    expect(saved.strokes[0][1]).toEqual([580, 240]);
+    ctx.lineTo.mockClear();
+    resizeTo(canvas, 300, 300);
+    expect(ctx.lineTo).toHaveBeenCalledWith(580, 240);
+    expect(ctx.setTransform).toHaveBeenCalledWith(1, 0, 0, 1, 0, 0);
   });
 });
 

@@ -380,13 +380,13 @@ describe("invoice actions", () => {
     expect(h.cancelInvoice).not.toHaveBeenCalled();
   });
 
-  it("emails a draft with a freshly rendered document (which issues it)", async () => {
+  it("emails a prepared draft without rebuilding the document (which issues it)", async () => {
     renderList([inv({ invoice_number: "AX26-1007" })]);
     await choose("AX26-1007", /Email to client/);
     fireEvent.click(await screen.findByText("Send email"));
 
     await waitFor(() => expect(h.emailInvoice).toHaveBeenCalled());
-    expect(h.buildInvoiceDocument).toHaveBeenCalledWith(expect.objectContaining({ id: "AX26-1007" }), { settings: SETTINGS, withReceipts: false });
+    expect(h.buildInvoiceDocument).not.toHaveBeenCalled();
     expect(h.emailInvoice.mock.calls[0][0]).toMatchObject({ invoiceId: "AX26-1007", orgId: "org-1", to: "ap@cje.example", storedPdfPath: "org-1/prepared.pdf", sendAttemptId: expect.stringMatching(/^[A-Za-z0-9-]{8,64}$/) });
     await waitFor(() => expect(h.toasts[0]).toMatchObject({ title: "Invoice email accepted", description: expect.stringContaining("AX26-1007 accepted for delivery to ap@cje.example.") }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -452,7 +452,7 @@ describe("invoice actions", () => {
     fireEvent.click(await screen.findByText("Send email"));
     await waitFor(() => expect(h.emailInvoice).toHaveBeenCalled());
     expect(h.emailInvoice.mock.calls[0][0]).toMatchObject({ storedPdfPath: "org-1/AXENTRA_INV_AX26-1007.pdf" });
-    expect(h.buildInvoiceDocument).toHaveBeenCalledWith(expect.anything(), { settings: SETTINGS, withReceipts: false });
+    expect(h.buildInvoiceDocument).not.toHaveBeenCalled();
   });
 
   it("reports a failed email and leaves the dialog open to retry", async () => {
