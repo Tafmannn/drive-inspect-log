@@ -20,8 +20,8 @@ import {
   serialiseDamagesForDraft,
 } from "@/features/damage/damageModel";
 import { PhotoLabelModal } from "@/components/PhotoLabelModal";
-import { SignaturePad, type SignaturePadRef } from "@/components/SignaturePad";
-import { signatureDraftKey, clearSignatureDrafts } from "@/lib/signatureDraft";
+import { FullScreenSignature } from "@/components/FullScreenSignature";
+import { signatureDraftKey, clearSignatureDrafts, clearSignerDraft, readSignatureDraft, signatureToFile, type SignatureStrokeData } from "@/lib/signatureDraft";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { isTooDark, measurePhotoBrightness, prepareCapturedPhoto } from "@/lib/capturedPhoto";
 import { clearActiveInspection, markActiveInspection } from "@/lib/activeInspection";
@@ -108,9 +108,8 @@ import {
 
 /**
  * Presentational frame for one signer. Declared at module level so its type
- * is stable across renders: the SignaturePad passed as a child keeps its
- * canvas, ref and draft persistence exactly as before. The status pill shows
- * the real signed state (never a placeholder signature).
+ * is stable across renders: the signing control passed as a child keeps its
+ * editor state across re-renders. The status pill reflects confirmed ink only.
  */
 function SignerCard({
   icon, title, description, signed, onClear, children,
@@ -142,14 +141,13 @@ function SignerCard({
         </span>
       </div>
       {children}
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">{signed ? "Signature captured." : "Sign inside the box. Rotate your phone for more width."}</p>
-        {signed && (
+      {signed && (
+        <div className="flex justify-end">
           <Button variant="outline" size="sm" className="h-11 shrink-0 gap-1.5" aria-label={`Clear ${title.toLowerCase()} signature`} onClick={onClear}>
             <Trash2 className="h-3.5 w-3.5" /> Clear
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </Card>
   );
 }
@@ -290,11 +288,13 @@ export const InspectionFlow = () => {
   const [pendingPhotoPreview, setPendingPhotoPreview] = useState<string | null>(null);
   const [showPhotoLabelModal, setShowPhotoLabelModal] = useState(false);
 
-  // Signature refs (new DPR-aware SignaturePad)
-  const driverSigRef = useRef<SignaturePadRef>(null);
-  const customerSigRef = useRef<SignaturePadRef>(null);
-  const [driverSigned, setDriverSigned] = useState(false);
-  const [customerSigned, setCustomerSigned] = useState(false);
+  // Confirmed vectors outlive the editor and inspection step, even if storage is full.
+  const driverSignatureKey = jobId ? signatureDraftKey(type, jobId, "driver") : undefined;
+  const customerSignatureKey = jobId ? signatureDraftKey(type, jobId, "customer") : undefined;
+  const [driverSignature, setDriverSignature] = useState<SignatureStrokeData | null>(null);
+  const [customerSignature, setCustomerSignature] = useState<SignatureStrokeData | null>(null);
+  const driverSigned = Boolean(driverSignature);
+  const customerSigned = Boolean(customerSignature);
 
   // Eagerly-captured signature File objects — stored when leaving the signature step
   const [driverSigFile, setDriverSigFile] = useState<File | null>(null);
@@ -441,6 +441,10 @@ export const InspectionFlow = () => {
   useEffect(() => {
     if (!dk) return;
     const draft = loadDraft<Record<string, unknown>>(dk);
+    setDriverSignature(null);
+    setCustomerSignature(null);
+    setDriverSigFile(null);
+    setCustomerSigFile(null);
     const decision = decideDraftRestore({
       draft,
       sessionActive: sessionActive.current,
@@ -451,6 +455,10 @@ export const InspectionFlow = () => {
       setShowDraftPrompt(true);
       return;
     }
+    if (decision === "silent" || sessionActive.current) {
+      setDriverSignature(readSignatureDraft(driverSignatureKey));
+      setCustomerSignature(readSignatureDraft(customerSignatureKey));
+    }
     if (decision === "silent" && draft?.data) {
       const { _currentStep, ...fields } = draft.data;
       setFormState(prev => ({ ...prev, ...fields, damages: mergeRestoredDamages(prev.damages, fields.damages) }));
@@ -459,12 +467,14 @@ export const InspectionFlow = () => {
       }
     }
     markSessionActive();
-  }, [dk]);
+  }, [dk, driverSignatureKey, customerSignatureKey]);
 
   const handleRestoreDraft = () => {
     if (!dk) return;
     const draft = loadDraft<Record<string, unknown>>(dk);
     if (draft?.data) {
+      setDriverSignature(readSignatureDraft(driverSignatureKey));
+      setCustomerSignature(readSignatureDraft(customerSignatureKey));
       const { _currentStep, ...fields } = draft.data;
       setFormState(prev => ({ ...prev, ...fields, damages: mergeRestoredDamages(prev.damages, fields.damages) }));
       if (typeof _currentStep === "number" && _currentStep >= 1 && _currentStep <= totalSteps) {
@@ -478,6 +488,10 @@ export const InspectionFlow = () => {
 
   const handleDiscardDraft = () => {
     if (dk) clearDraft(dk);
+    setDriverSignature(null);
+    setCustomerSignature(null);
+    setDriverSigFile(null);
+    setCustomerSigFile(null);
     if (jobId) { void clearPhotoDraft(type, jobId); clearSignatureDrafts(type, jobId); }
     markSessionActive();
     setShowDraftPrompt(false);
@@ -768,16 +782,16 @@ export const InspectionFlow = () => {
   // ───────────────── SIGNATURE HELPERS (using SignaturePad refs) ─────────────────
 
   const clearDriverSignature = useCallback(() => {
-    driverSigRef.current?.clear();
-    setDriverSigned(false);
+    clearSignerDraft(driverSignatureKey);
+    setDriverSignature(null);
     setDriverSigFile(null);
-  }, []);
+  }, [driverSignatureKey]);
 
   const clearCustomerSignature = useCallback(() => {
-    customerSigRef.current?.clear();
-    setCustomerSigned(false);
+    clearSignerDraft(customerSignatureKey);
+    setCustomerSignature(null);
     setCustomerSigFile(null);
-  }, []);
+  }, [customerSignatureKey]);
 
 
   // tryUploadPhoto removed — all photos now go through background queue
@@ -852,8 +866,8 @@ export const InspectionFlow = () => {
       let driverSigUrl: string | null = null;
       let customerSigUrl: string | null = null;
 
-      const driverFile = driverSigFile ?? (driverSigRef.current && driverSigned ? await driverSigRef.current.toFile("driver.png") : null);
-      const customerFile = customerSigFile ?? (customerSigRef.current && customerSigned ? await customerSigRef.current.toFile("customer.png") : null);
+      const driverFile = driverSigFile ?? (driverSignature ? await signatureToFile(driverSignature, "driver.png") : null);
+      const customerFile = customerSigFile ?? (customerSignature ? await signatureToFile(customerSignature, "customer.png") : null);
 
       // If we know we're offline, skip the signature upload attempt
       // entirely — we'll enqueue the blobs and the queue drainer will
@@ -1501,16 +1515,16 @@ export const InspectionFlow = () => {
       return;
     }
 
-    // Eagerly capture signature files BEFORE the canvas unmounts
+    // Eagerly capture confirmed signature files before review.
     if (currentStep === signatureStepNumber) {
       setCapturing(true);
       try {
-        if (driverSigRef.current && driverSigned) {
-          const file = await driverSigRef.current.toFile("driver.png");
+        if (driverSignature) {
+          const file = await signatureToFile(driverSignature, "driver.png");
           setDriverSigFile(file);
         }
-        if (customerSigRef.current && customerSigned) {
-          const file = await customerSigRef.current.toFile("customer.png");
+        if (customerSignature) {
+          const file = await signatureToFile(customerSignature, "customer.png");
           setCustomerSigFile(file);
         }
       } catch (e) {
@@ -1767,12 +1781,13 @@ export const InspectionFlow = () => {
             className="mt-1 h-11 text-base"
           />
         </div>
-        <SignaturePad
-          ref={driverSigRef}
-          label="Driver signature"
-          persistKey={jobId ? signatureDraftKey(type, jobId, "driver") : undefined}
-          onSignStart={() => setDriverSigned(true)}
-          className="w-full"
+        <FullScreenSignature
+          key={driverSignatureKey}
+          signer="Driver"
+          name={formState.driverName}
+          value={driverSignature}
+          persistKey={driverSignatureKey}
+          onConfirm={data => { setDriverSignature(data); setDriverSigFile(null); }}
         />
       </SignerCard>
 
@@ -1802,12 +1817,13 @@ export const InspectionFlow = () => {
             className="mt-1 h-11 text-base"
           />
         </div>
-        <SignaturePad
-          ref={customerSigRef}
-          label="Customer signature"
-          persistKey={jobId ? signatureDraftKey(type, jobId, "customer") : undefined}
-          onSignStart={() => setCustomerSigned(true)}
-          className="w-full"
+        <FullScreenSignature
+          key={customerSignatureKey}
+          signer="Customer"
+          name={formState.customerName}
+          value={customerSignature}
+          persistKey={customerSignatureKey}
+          onConfirm={data => { setCustomerSignature(data); setCustomerSigFile(null); }}
         />
       </SignerCard>
     </div>

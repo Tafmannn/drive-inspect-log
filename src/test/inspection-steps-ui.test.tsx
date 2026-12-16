@@ -151,18 +151,44 @@ describe("Signatures step", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(["pickup", "delivery"] as const)("offers the larger driver and customer pads at %s", (type) => {
+  it.each(["pickup", "delivery"] as const)("offers full-screen tap-to-sign controls at %s", (type) => {
     if (type === "delivery") {
       job.status = "in_transit";
       job.has_pickup_inspection = true;
     }
     renderAt(type === "pickup" ? 5 : 4, {}, type);
-    expect(screen.getByLabelText("Driver signature")).toHaveClass("signature-pad", "touch-none");
-    expect(screen.getByLabelText("Customer signature")).toHaveClass("signature-pad", "touch-none");
-    expect(screen.getAllByText("Sign inside the box. Rotate your phone for more width.")).toHaveLength(2);
+    expect(screen.getAllByText("Tap here to sign")).toHaveLength(2);
+    expect(screen.queryByLabelText("Customer signature")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Not signed")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Tap here to sign — Customer" }));
+    const editor = screen.getByRole("dialog", { name: "Customer signature" });
+    expect(editor).toHaveClass("signature-editor");
+    expect(within(editor).getByLabelText("Customer signature")).toHaveClass("signature-editor-canvas", "touch-none");
+    expect(within(editor).getByRole("button", { name: "Confirm signature" })).toBeDisabled();
+    fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Customer signature" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(screen.getByRole("button", { name: "Tap here to sign — Customer" })).toBeInTheDocument(); // unsigned still cannot proceed
+  });
+
+  it("restores confirmed vectors even when the inspection reopens directly at review", () => {
+    const draft = JSON.stringify({ ref: { w: 300, h: 120 }, strokes: [[[10, 20], [80, 100]]] });
+    sessionStorage.setItem("axentra.signature.pickup.job-1.driver", draft);
+    sessionStorage.setItem("axentra.signature.pickup.job-1.customer", draft);
+    renderAt(6, { driverName: "Dee", customerName: "Pat" });
+    expect(screen.getAllByText("Signed")).toHaveLength(2);
+    expect(screen.getByText("Step 6 of 6 · Review")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Customer signature" })).not.toBeInTheDocument();
+  });
+
+  it("never restores unconfirmed editor ink as a completed signature", () => {
+    const draft = JSON.stringify({ ref: { w: 300, h: 120 }, strokes: [[[10, 20], [80, 100]]] });
+    sessionStorage.setItem("axentra.signature.pickup.job-1.driver.editing", draft);
+    sessionStorage.setItem("axentra.signature.pickup.job-1.customer.editing", draft);
+    renderAt(5, { driverName: "Dee", customerName: "Pat" });
     expect(screen.getAllByText("Not signed")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
-    expect(screen.getByLabelText("Customer signature")).toBeInTheDocument(); // unsigned still cannot proceed
+    expect(screen.getByText("Step 5 of 6 · Signatures")).toBeInTheDocument();
   });
 
   it("restores both signers independently and clears only the chosen signature", () => {

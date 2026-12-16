@@ -9,12 +9,13 @@
 // and new strokes are mapped into the same space so they land under the finger.
 
 import { useRef, useEffect, useCallback, forwardRef, useImperativeHandle } from "react";
-import { fitScale } from "@/lib/signatureDraft";
+import { cloneSignature, drawSignatureStroke, fitScale, readSignatureDraft, setSignatureStyle, writeSignatureDraft, type SignaturePoint as Point, type SignatureStrokeData as StrokeData } from "@/lib/signatureDraft";
 
 export interface SignaturePadRef {
   clear: () => void;
   toFile: (name: string) => Promise<File>;
   isEmpty: () => boolean;
+  snapshot: () => StrokeData | null;
 }
 
 interface SignaturePadProps {
@@ -23,35 +24,14 @@ interface SignaturePadProps {
   /** Optional fixed height override; otherwise the signing surface scales with the viewport. */
   height?: number;
   label?: string;
+  /** A confirmed signature may seed an edit without mutating the original. */
+  initialData?: StrokeData | null;
   /**
    * When set, strokes are kept in sessionStorage under this key, so the
    * signature survives the page being reloaded in the same tab (iOS reloads
    * backgrounded tabs under memory pressure). Cleared by `clear()`.
    */
   persistKey?: string;
-}
-
-type Point = [number, number];
-interface StrokeData {
-  /** CSS size of the canvas the strokes' coordinates are expressed in. */
-  ref: { w: number; h: number };
-  strokes: Point[][];
-}
-
-const STROKE_COLOR = "hsl(215 28% 17%)";
-const LINE_WIDTH = 2; // CSS px
-
-function loadPersisted(key?: string): StrokeData | null {
-  if (!key) return null;
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StrokeData;
-    if (!parsed?.ref?.w || !parsed?.ref?.h || !Array.isArray(parsed.strokes)) return null;
-    return parsed.strokes.length ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 // Rebase the visible strokes only when drawing resumes after a resize.
@@ -68,10 +48,10 @@ function fitDrawingToCanvas(data: StrokeData, size: StrokeData["ref"]): StrokeDa
 }
 
 export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
-  ({ onSignStart, className = "", height, label, persistKey }, ref) => {
+  ({ onSignStart, className = "", height, label, persistKey, initialData }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const drawing = useRef(false);
-    const data = useRef<StrokeData>(loadPersisted(persistKey) ?? { ref: { w: 0, h: 0 }, strokes: [] });
+    const data = useRef<StrokeData>(readSignatureDraft(persistKey) ?? (initialData ? cloneSignature(initialData) : { ref: { w: 0, h: 0 }, strokes: [] }));
     const size = useRef({ w: 0, h: 0 }); // current CSS content size
     const onSignStartRef = useRef(onSignStart);
     onSignStartRef.current = onSignStart;
@@ -83,27 +63,9 @@ export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
       const dpr = window.devicePixelRatio || 1;
       const s = fitScale(data.current.ref, size.current.w, size.current.h);
       ctx.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = STROKE_COLOR;
-      ctx.fillStyle = STROKE_COLOR;
-      ctx.lineWidth = LINE_WIDTH / s;
+      setSignatureStyle(ctx, 2 / s);
       return ctx;
     }, []);
-
-    const drawStroke = (ctx: CanvasRenderingContext2D, pts: Point[]) => {
-      if (pts.length === 0) return;
-      if (pts.length === 1) {
-        ctx.beginPath();
-        ctx.arc(pts[0][0], pts[0][1], ctx.lineWidth / 2, 0, Math.PI * 2);
-        ctx.fill();
-        return;
-      }
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.stroke();
-    };
 
     const redraw = useCallback(() => {
       const canvas = canvasRef.current;
@@ -113,18 +75,14 @@ export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.restore();
-      for (const pts of data.current.strokes) drawStroke(ctx, pts);
+      for (const pts of data.current.strokes) drawSignatureStroke(ctx, pts);
     }, [context]);
 
     const persist = useCallback(() => {
-      if (!persistKey) return;
-      try {
-        if (data.current.strokes.length) sessionStorage.setItem(persistKey, JSON.stringify(data.current));
-        else sessionStorage.removeItem(persistKey);
-      } catch { /* quota / private mode: in-memory strokes still work */ }
+      writeSignatureDraft(persistKey, data.current);
     }, [persistKey]);
 
-    // A restored signature counts as signed for the parent's validation.
+    // Restored ink enables the editor controls, but confirmation is separate.
     useEffect(() => {
       if (data.current.strokes.length) onSignStartRef.current?.();
     }, []);
@@ -173,7 +131,7 @@ export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
         const p = toRef(e);
         data.current.strokes.push([p]);
         const ctx = context();
-        if (ctx) drawStroke(ctx, [p]);
+        if (ctx) drawSignatureStroke(ctx, [p]);
         if (data.current.strokes.length === 1) onSignStartRef.current?.();
       };
 
@@ -186,7 +144,7 @@ export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
         const p = toRef(e);
         stroke.push(p);
         const ctx = context();
-        if (ctx) drawStroke(ctx, [prev, p]);
+        if (ctx) drawSignatureStroke(ctx, [prev, p]);
       };
 
       const onUp = (e: PointerEvent) => {
@@ -228,6 +186,9 @@ export const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(
             "image/png"
           );
         });
+      },
+      snapshot() {
+        return data.current.strokes.length ? cloneSignature(data.current) : null;
       },
       isEmpty() {
         return data.current.strokes.length === 0;
