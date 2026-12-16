@@ -297,9 +297,10 @@ export function InvoiceList({ invoices, isLoading, actions, isBusy, onReinvoice 
         )}
       </div>
 
-      {shown.length === 0 ? (
+      {shown.length === 0 && (
         <div className="p-6 text-center text-sm text-muted-foreground">No invoices match these filters.</div>
-      ) : isMobile ? (
+      )}
+      {shown.length > 0 && isMobile && (
         <ul className="divide-y divide-border">
           {shown.map((inv) => (
             <li key={inv.id} className={cn("px-4 py-3", displayStatus(inv) === "cancelled" && "opacity-70")}>
@@ -328,7 +329,8 @@ export function InvoiceList({ invoices, isLoading, actions, isBusy, onReinvoice 
             </li>
           ))}
         </ul>
-      ) : (
+      )}
+      {shown.length > 0 && !isMobile && (
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
