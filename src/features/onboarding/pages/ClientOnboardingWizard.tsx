@@ -225,7 +225,7 @@ export default function ClientOnboardingWizard() {
             <select
               value={data.client_type ?? ""}
               onChange={e => set("client_type", e.target.value)}
-              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-background px-3 text-sm"
+              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
               <option value="">Select…</option>
               <option value="dealer">Dealer</option>
@@ -261,7 +261,7 @@ export default function ClientOnboardingWizard() {
             <select
               value={data.payment_terms ?? "Net 30"}
               onChange={e => set("payment_terms", e.target.value)}
-              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-background px-3 text-sm"
+              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
               <option value="Due on receipt">Due on receipt</option>
               <option value="Net 7">Net 7</option>
@@ -275,7 +275,7 @@ export default function ClientOnboardingWizard() {
             <select
               value={data.rate_type ?? "per_mile"}
               onChange={e => set("rate_type", e.target.value)}
-              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-background px-3 text-sm"
+              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
               <option value="per_mile">Per mile</option>
               <option value="per_job">Per job</option>

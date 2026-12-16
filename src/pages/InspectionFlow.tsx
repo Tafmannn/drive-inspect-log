@@ -191,7 +191,7 @@ function ChoiceChips({
                 "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition-colors " +
                 (on
                   ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                  : "border-border bg-background text-foreground hover:bg-muted active:bg-muted")
+                  : "border-border bg-card text-foreground hover:bg-muted active:bg-muted")
               }
             >
               {on && <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />}
@@ -2189,7 +2189,7 @@ export const InspectionFlow = () => {
                         onClick={() => updateField(field, opt)}
                         className={
                           "min-h-[40px] rounded-lg border text-sm font-medium transition-colors " +
-                          (on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-muted active:bg-muted")
+                          (on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted active:bg-muted")
                         }
                       >
                         {opt}

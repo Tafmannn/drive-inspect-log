@@ -221,7 +221,7 @@ export default function OrganisationOnboardingWizard() {
                 type="color"
                 value={data.primary_colour ?? "#0052CC"}
                 onChange={e => set("primary_colour", e.target.value)}
-                className="h-10 w-14 rounded border border-input bg-background"
+                className="h-10 w-14 rounded border border-input bg-card"
                 aria-label="Primary brand colour"
               />
               <Input
@@ -242,7 +242,7 @@ export default function OrganisationOnboardingWizard() {
             <select
               value={data.billing_plan ?? ""}
               onChange={e => set("billing_plan", e.target.value)}
-              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-background px-3 text-sm"
+              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
               <option value="">Select…</option>
               <option value="trial">Trial</option>

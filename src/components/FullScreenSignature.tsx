@@ -66,7 +66,7 @@ export function FullScreenSignature({ signer, name, value, persistKey, onConfirm
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[59] bg-background" />
+        <Dialog.Overlay className="fixed inset-0 z-[59] bg-card" />
         <Dialog.Content
           className="signature-editor"
           onPointerDownOutside={event => event.preventDefault()}

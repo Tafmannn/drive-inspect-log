@@ -43,7 +43,7 @@ export function ThemeToggle() {
                 className={cn(
                   "flex min-h-[40px] items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors",
                   active
-                    ? "bg-background text-foreground shadow-sm"
+                    ? "bg-card text-foreground shadow-sm"
                     : "text-muted-foreground active:bg-background/60",
                 )}
               >

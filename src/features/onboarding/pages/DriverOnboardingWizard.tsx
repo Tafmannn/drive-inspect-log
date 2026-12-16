@@ -350,7 +350,7 @@ export default function DriverOnboardingWizard() {
                     "px-3 py-1.5 rounded-full text-xs font-medium border transition-colors " +
                     ((data.licence_categories ?? []).includes(c)
                       ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background text-muted-foreground border-border")
+                      : "bg-card text-muted-foreground border-border")
                   }
                 >{c}</button>
               ))}
@@ -362,7 +362,7 @@ export default function DriverOnboardingWizard() {
             <select
               value={data.right_to_work ?? ""}
               onChange={e => set("right_to_work", e.target.value)}
-              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-background px-3 text-sm"
+              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
               <option value="">Select…</option>
               <option value="british_citizen">British citizen</option>
@@ -377,7 +377,7 @@ export default function DriverOnboardingWizard() {
             <select
               value={data.employment_type ?? "contractor"}
               onChange={e => set("employment_type", e.target.value)}
-              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-background px-3 text-sm"
+              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
               {EMPLOYMENT_TYPES.map((t) => (
                 <option key={t.value} value={t.value}>{t.label}</option>
@@ -410,7 +410,7 @@ export default function DriverOnboardingWizard() {
                     "px-3 py-1.5 rounded-full text-xs font-medium border transition-colors " +
                     ((data.preferred_regions ?? []).includes(r)
                       ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background text-muted-foreground border-border")
+                      : "bg-card text-muted-foreground border-border")
                   }
                 >{r}</button>
               ))}
@@ -428,7 +428,7 @@ export default function DriverOnboardingWizard() {
                     "px-3 py-1.5 rounded-full text-xs font-medium border transition-colors " +
                     ((data.unavailable_regions ?? []).includes(r)
                       ? "bg-destructive text-destructive-foreground border-destructive"
-                      : "bg-background text-muted-foreground border-border")
+                      : "bg-card text-muted-foreground border-border")
                   }
                 >{r}</button>
               ))}
@@ -458,7 +458,7 @@ export default function DriverOnboardingWizard() {
             <select
               value={data.payout_terms ?? ""}
               onChange={e => set("payout_terms", e.target.value)}
-              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-background px-3 text-sm"
+              className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
               <option value="">Select…</option>
               <option value="weekly">Weekly</option>

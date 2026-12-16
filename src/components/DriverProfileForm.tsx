@@ -203,7 +203,7 @@ export function DriverProfileForm({ userId, orgId }: { userId: string; orgId: st
                   className={"px-2.5 py-1 rounded-full text-xs font-medium border transition-colors disabled:opacity-60 disabled:cursor-default " +
                     (p.licence_categories.includes(c)
                       ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background text-muted-foreground border-border")
+                      : "bg-card text-muted-foreground border-border")
                   }
                 >{c}</button>
               ))}

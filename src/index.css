@@ -8,7 +8,7 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
+    --background: 216 33% 97%;
     /* Phase 1a (Concept A, docs/ui-redesign-review/04-design-system.md): light-theme
        values only. The .dark block below is intentionally NOT changed. */
     --foreground: 216 50% 12%;
