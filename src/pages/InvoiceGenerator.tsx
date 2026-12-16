@@ -74,7 +74,7 @@ function LineItemRow({ item, onChange, onRemove, isOnly }: LineItemRowProps) {
       </div>
       <div className="col-span-2">
         <Input
-          type="number" min={1} placeholder="Qty"
+          type="number" inputMode="numeric" min={1} placeholder="Qty"
           value={item.quantity}
           onChange={e => onChange(item.id, "quantity", parseFloat(e.target.value) || 1)}
           className="min-h-[40px] text-sm text-center"
@@ -84,7 +84,7 @@ function LineItemRow({ item, onChange, onRemove, isOnly }: LineItemRowProps) {
         <div className="relative">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">£</span>
           <Input
-            type="number" min={0} step={0.01} placeholder="0.00"
+            type="number" inputMode="decimal" min={0} step={0.01} placeholder="0.00"
             value={item.unitPrice}
             onChange={e => onChange(item.id, "unitPrice", parseFloat(e.target.value) || 0)}
             className="min-h-[40px] text-sm pl-6"

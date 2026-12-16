@@ -175,7 +175,7 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
           </div>
           <div>
             <Label className="text-[11px]">Phone</Label>
-            <Input className="h-11 sm:h-8 text-xs mt-1" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} disabled={!canEdit} />
+            <Input type="tel" className="h-11 sm:h-8 text-xs mt-1" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} disabled={!canEdit} />
           </div>
         </div>
         <div>
@@ -281,7 +281,7 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
             </div>
             <div>
               <Label className="text-[11px]">Phone</Label>
-              <Input className="h-11 sm:h-8 text-xs mt-1" value={driverForm.phone ?? ""} onChange={(e) => setDriverField("phone", e.target.value)} disabled={!canEdit} />
+              <Input type="tel" className="h-11 sm:h-8 text-xs mt-1" value={driverForm.phone ?? ""} onChange={(e) => setDriverField("phone", e.target.value)} disabled={!canEdit} />
             </div>
             <div>
               <Label className="text-[11px]">Licence Number</Label>
@@ -351,7 +351,7 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
               </div>
               <div>
                 <Label className="text-[11px]">Phone</Label>
-                <Input className="h-11 sm:h-8 text-xs mt-1" value={driverForm.emergency_contact_phone ?? ""} onChange={(e) => setDriverField("emergency_contact_phone", e.target.value)} disabled={!canEdit} />
+                <Input type="tel" className="h-11 sm:h-8 text-xs mt-1" value={driverForm.emergency_contact_phone ?? ""} onChange={(e) => setDriverField("emergency_contact_phone", e.target.value)} disabled={!canEdit} />
               </div>
             </div>
           </div>

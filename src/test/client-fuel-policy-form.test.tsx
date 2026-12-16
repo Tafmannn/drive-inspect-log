@@ -66,6 +66,25 @@ describe("Fuel setting on the client form", () => {
     h.upsertRateCard.mockReset().mockResolvedValue(undefined);
   });
 
+  it.each(["07700900000", "+44 7700 900000"])("preserves the telephone value %s on save", async (phone) => {
+    render(<ClientFormModal open onOpenChange={() => {}} client={client()} />);
+    const input = screen.getByLabelText("Phone");
+    expect(input).toHaveAttribute("type", "tel");
+    expect(input).toHaveAttribute("inputmode", "tel");
+    fireEvent.change(input, { target: { value: phone } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(h.update.mock.calls[0][0]).toMatchObject({ input: { phone } }));
+  });
+
+  it("opens the decimal keyboard for all client rate card fields", () => {
+    render(<ClientFormModal open onOpenChange={() => {}} client={client()} />);
+    for (const label of ["Rate £/mile", "Minimum charge £", "Flat agreed price £", "Waiting £/hour"]) {
+      const input = screen.getByLabelText(label);
+      expect(input).toHaveAttribute("inputmode", "decimal");
+      expect(input).toHaveAttribute("step", "0.01");
+    }
+  });
+
   it("offers both choices, in plain words", () => {
     render(<ClientFormModal open onOpenChange={() => {}} client={client()} />);
     const options = Array.from(fuel().options).map((o) => [o.value, o.textContent]);
