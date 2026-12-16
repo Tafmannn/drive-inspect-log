@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queueDispatchEnabled, queuePackPath, queueProviderOutcome, queueRecipients } from "../../supabase/functions/_shared/invoiceEmailQueue";
-import { activeInvoiceEmail, canQueueInvoice, invoiceEmailQueueLabel } from "@/features/invoicing/api/invoiceEmailQueue";
+import { activeInvoiceEmail, canQueueInvoice, invoiceEmailQueueLabel, invoiceEmailQueueAvailable, enqueueInvoiceEmail, listInvoiceEmailRequests, kickInvoiceEmail, cancelInvoiceEmail } from "@/features/invoicing/api/invoiceEmailQueue";
 import type { InvoiceRecord } from "@/features/invoicing/hooks/useInvoices";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 
 describe("durable invoice delivery safety", () => {
   it("deduplicates recipients across To, CC and BCC, without losing intended copies", () => {
@@ -46,5 +49,61 @@ describe("durable invoice delivery safety", () => {
     expect(canQueueInvoice({ ...inv,document_type:"credit_note" })).toBe(false);
     expect(canQueueInvoice({ ...inv,self_billed:true })).toBe(false);
     expect(canQueueInvoice({ ...inv,status:"sent",pdf_url:"legacy.pdf" })).toBe(false);
+  });
+});
+
+describe("invoice queue transport contract", () => {
+  const request = { id: "queue-1", invoice_id: "inv-1", status: "queued", recipient: "client@example.invalid" };
+  beforeEach(() => invoke.mockReset());
+
+  it("uses the direct path only for an explicit disabled version or missing endpoint", async () => {
+    invoke.mockResolvedValueOnce({ data: { version: 0 }, error: null });
+    await expect(invoiceEmailQueueAvailable()).resolves.toBe(false);
+    invoke.mockResolvedValueOnce({ data: null, error: { context: { status: 404 } } });
+    await expect(invoiceEmailQueueAvailable()).resolves.toBe(false);
+    invoke.mockResolvedValueOnce({ data: { version: 1 }, error: null });
+    await expect(invoiceEmailQueueAvailable()).resolves.toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith("invoice-email-queue", { body: { action: "capability" } });
+  });
+
+  it("fails closed for unavailable or unknown queue versions", async () => {
+    invoke.mockResolvedValueOnce({ data: null, error: { context: { status: 503 } } });
+    await expect(invoiceEmailQueueAvailable()).rejects.toThrow("Could not verify email queue availability");
+    invoke.mockResolvedValueOnce({ data: { version: 2 }, error: null });
+    await expect(invoiceEmailQueueAvailable()).rejects.toThrow("Unrecognised email queue capability");
+  });
+
+  it("sends a complete immutable request and returns the confirmed queue record", async () => {
+    const input = { orgId: "org-1", invoiceId: "inv-1", attemptId: "attempt-1", to: "client@example.invalid", cc: ["copy@example.invalid"], bcc: [] };
+    invoke.mockResolvedValueOnce({ data: { request }, error: null });
+    await expect(enqueueInvoiceEmail(input)).resolves.toEqual(request);
+    expect(invoke).toHaveBeenCalledWith("invoice-email-queue", { body: { action: "enqueue", ...input } });
+  });
+
+  it("reports an uncertain enqueue including a malformed success response", async () => {
+    const input = { orgId: "org-1", invoiceId: "inv-1", attemptId: "attempt-1", to: "client@example.invalid" };
+    invoke.mockResolvedValueOnce({ data: null, error: { message: "timeout" } });
+    await expect(enqueueInvoiceEmail(input)).rejects.toThrow("could not be confirmed");
+    invoke.mockResolvedValueOnce({ data: { request: {} }, error: null });
+    await expect(enqueueInvoiceEmail(input)).rejects.toThrow("could not be confirmed");
+  });
+
+  it("lists only the requested organisation and rejects malformed status results", async () => {
+    invoke.mockResolvedValueOnce({ data: { requests: [request] }, error: null });
+    await expect(listInvoiceEmailRequests("org-1")).resolves.toEqual([request]);
+    expect(invoke).toHaveBeenCalledWith("invoice-email-queue", { body: { action: "list", orgId: "org-1" } });
+    invoke.mockResolvedValueOnce({ data: { requests: null }, error: null });
+    await expect(listInvoiceEmailRequests("org-1")).rejects.toThrow("Could not read email queue");
+  });
+
+  it("kicks and cancels a specific request, refusing an unconfirmed cancellation", async () => {
+    invoke.mockResolvedValueOnce({ data: { queued: true }, error: null });
+    await expect(kickInvoiceEmail("org-1", "queue-1")).resolves.toBeUndefined();
+    expect(invoke).toHaveBeenLastCalledWith("invoice-email-queue", { body: { action: "kick", orgId: "org-1", id: "queue-1" } });
+    invoke.mockResolvedValueOnce({ data: { cancelled: true }, error: null });
+    await expect(cancelInvoiceEmail("org-1", "queue-1")).resolves.toBeUndefined();
+    expect(invoke).toHaveBeenLastCalledWith("invoice-email-queue", { body: { action: "cancel", orgId: "org-1", id: "queue-1" } });
+    invoke.mockResolvedValueOnce({ data: { cancelled: false }, error: null });
+    await expect(cancelInvoiceEmail("org-1", "queue-1")).rejects.toThrow("could not be cancelled");
   });
 });

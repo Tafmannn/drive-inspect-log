@@ -431,6 +431,44 @@ describe("invoice actions", () => {
     expect(h.prepareInvoiceDelivery).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["queued", "Email queued", "The server is handling the saved request."],
+    ["review_required", "Email needs review", "Do not send again until the provider record is checked."],
+    ["failed", "Email failed", "Review the error before retrying."],
+  ])("reports queue state %s without polling provider delivery", async (status, label, hint) => {
+    const request = { id:"queue-1", invoice_id:"AX26-1007", status, recipient:"ap@cje.example", error_code:null };
+    h.queueInvoke.mockImplementation(async (_name, { body }) => {
+      if (body.action === "capability") return { data:{ version:1 },error:null };
+      if (body.action === "list") return { data:{ requests:[request] },error:null };
+      return { data:null,error:new Error("unexpected action") };
+    });
+    renderList([inv({ invoice_number:"AX26-1007" })]);
+    expect(await screen.findByText(label)).toBeTruthy();
+    await choose("AX26-1007", /Check email delivery/);
+    await waitFor(() => expect(h.toasts[0]).toMatchObject({ title:label,description:expect.stringContaining(hint) }));
+    expect(h.fetchDelivery).not.toHaveBeenCalled();
+  });
+
+  it("locks the relevant invoice actions until the queued email is cancelled", async () => {
+    let status = "queued";
+    h.queueInvoke.mockImplementation(async (_name, { body }) => {
+      if (body.action === "capability") return { data:{ version:1 },error:null };
+      if (body.action === "list") return { data:{ requests:[{ id:"queue-1",invoice_id:"AX26-1007",status,recipient:"ap@cje.example" }] },error:null };
+      if (body.action === "cancel") { status="cancelled"; return { data:{ cancelled:true },error:null }; }
+      return { data:null,error:new Error("unexpected action") };
+    });
+    renderList([inv({ invoice_number:"AX26-1007" })]);
+    expect(await screen.findByText("Email queued")).toBeTruthy();
+    const menu = await openMenu("AX26-1007");
+    expect(menu.getByRole("menuitem",{ name:"Email to client" }).getAttribute("aria-disabled")).toBe("true");
+    expect(menu.getByRole("menuitem",{ name:"Mark as sent" }).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(menu.getByRole("menuitem",{ name:"Cancel queued email" }));
+    await waitFor(() => expect(h.queueInvoke).toHaveBeenCalledWith("invoice-email-queue",{ body:{action:"cancel",orgId:"org-1",id:"queue-1"} }));
+    expect(await screen.findByText("Email request cancelled")).toBeTruthy();
+    await waitFor(() => expect(h.toasts[0]?.title).toBe("Queued email cancelled"));
+    expect(h.emailInvoice).not.toHaveBeenCalled();
+  });
+
   it("gives each confirm-dialog opening its own send attempt id", async () => {
     renderList([inv({ invoice_number: "AX26-1007", status: "sent" })]);
     await choose("AX26-1007", /Email to client/);
