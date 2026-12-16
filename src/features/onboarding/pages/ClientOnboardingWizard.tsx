@@ -351,9 +351,9 @@ export default function ClientOnboardingWizard() {
   );
 }
 
-function Field({ label, value, onChange, type = "text", placeholder, inputMode }: {
+function Field({ label, value, onChange, type = "text", placeholder, inputMode }: Readonly<{
   label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; inputMode?: ComponentProps<"input">["inputMode"];
-}) {
+}>) {
   return (
     <div>
       <Label className="text-xs text-muted-foreground">{label}</Label>
