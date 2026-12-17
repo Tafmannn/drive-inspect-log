@@ -270,10 +270,6 @@ const App = () => {
   // defaultTheme="light" (not "system"): the app has always rendered light,
   // so existing users keep what they have until they opt in via the
   // Appearance switch — which includes a follow-system option.
-  // enableColorScheme={false}: next-themes would otherwise pin an inline
-  // color-scheme: light on <html>, which tells Android browsers the page has
-  // no dark theme and invites them to force-darken it. The meta tag in
-  // index.html plus .dark { color-scheme: dark } handle it instead.
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem enableColorScheme={false} disableTransitionOnChange>
     <QueryClientProvider client={queryClient}>

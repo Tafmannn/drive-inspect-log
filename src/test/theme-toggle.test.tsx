@@ -159,6 +159,43 @@ describe("ThemeToggle", () => {
       }
     });
 
+    it("falls back to the clock when the browser can't report dark mode", async () => {
+      const original = window.matchMedia;
+      try {
+        vi.setSystemTime(new Date(2026, 0, 1, 22, 0, 0)); // 10pm
+        renderToggle();
+        await flush();
+        // Break matchMedia only after next-themes has mounted.
+        window.matchMedia = vi.fn(() => {
+          throw new Error("matchMedia unsupported");
+        }) as unknown as typeof window.matchMedia;
+        fireEvent.click(screen.getByRole("radio", { name: /auto/i }));
+        await flush();
+        expect(document.documentElement.classList.contains("dark")).toBe(true);
+      } finally {
+        window.matchMedia = original;
+      }
+    });
+
+    it("keeps working when the browser can't watch for dark-mode changes", async () => {
+      const original = window.matchMedia;
+      mockOsDark(true);
+      const mocked = window.matchMedia;
+      window.matchMedia = vi.fn((q: string) => {
+        const m = (mocked as unknown as (q: string) => MediaQueryList)(q);
+        return { ...m, matches: m.matches, addEventListener: () => { throw new Error("unsupported"); } };
+      }) as unknown as typeof window.matchMedia;
+      try {
+        vi.setSystemTime(new Date(2026, 0, 1, 12, 0, 0)); // noon
+        renderToggle();
+        fireEvent.click(screen.getByRole("radio", { name: /auto/i }));
+        await flush();
+        expect(document.documentElement.classList.contains("dark")).toBe(true);
+      } finally {
+        window.matchMedia = original;
+      }
+    });
+
     it("Light mode stays light even when the phone is dark", async () => {
       const original = window.matchMedia;
       mockOsDark(true);
