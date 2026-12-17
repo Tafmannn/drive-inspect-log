@@ -282,7 +282,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                 id="client-type"
                 value={form.client_type}
                 onChange={(e) => setForm((f) => ({ ...f, client_type: e.target.value }))}
-                className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                className="mt-1 h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
               >
                 <option value="">Select…</option>
                 <option value="dealer">Dealer</option>
@@ -301,7 +301,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                 id="client-payment-terms"
                 value={form.payment_terms}
                 onChange={(e) => setForm((f) => ({ ...f, payment_terms: e.target.value }))}
-                className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                className="mt-1 h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
               >
                 <option value="">Not set</option>
                 <option value="Due on receipt">Due on receipt</option>

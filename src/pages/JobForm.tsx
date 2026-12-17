@@ -53,7 +53,7 @@ import { inferBodyTypeFromModel } from "@/features/damage/bodyTypeFromModel";
 type ErrorMap = Record<string, string>;
 
 // Native selects: 16px on phones so iOS does not zoom the page on focus.
-const SELECT_CLASS = "mt-1 flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive";
+const SELECT_CLASS = "mt-1 flex h-10 w-full items-center rounded-md border border-input bg-card px-3 py-2 text-base sm:text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive";
 // A focused number input changes value under the mouse wheel; never let a scroll edit a price.
 const blurOnWheel = (e: WheelEvent<HTMLInputElement>) => e.currentTarget.blur();
 // A route call that never answers must not leave the booking stuck on "Calculating route…".
@@ -1906,7 +1906,7 @@ export const JobForm = () => {
           {renderAddressSection("pickup")}
           {renderAddressSection("delivery")}
           {renderOperationsSection()}
-          <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto max-w-3xl px-4 pt-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground" aria-live="polite">
                 <span>{sectionCount} of 4 sections {isEdit ? "complete" : "reviewed"}</span>

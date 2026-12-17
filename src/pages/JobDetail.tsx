@@ -454,7 +454,7 @@ export const JobDetail = () => {
             </span>
           </div>
           {showPrimaryCta && (
-            <div data-testid="job-primary-action-dock" className="fixed z-40 inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom,0px))] border-t border-border bg-background/95 p-2 backdrop-blur-sm">
+            <div data-testid="job-primary-action-dock" className="fixed z-40 inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom,0px))] border-t border-border bg-card/95 p-2 backdrop-blur-sm">
             <div className="max-w-lg lg:max-w-3xl mx-auto pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
             <Button
               className="w-full min-h-[48px] rounded-lg text-base"

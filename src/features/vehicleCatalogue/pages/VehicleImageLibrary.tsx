@@ -227,7 +227,7 @@ export function VehicleImageLibrary() {
               </CardTitle>
               <select
                 aria-label="Set body type for all"
-                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                className="h-8 rounded-md border border-input bg-card px-2 text-xs"
                 defaultValue=""
                 onChange={(e) => e.target.value && setAllBodyTypes(e.target.value)}
                 disabled={saving}
@@ -286,7 +286,7 @@ export function VehicleImageLibrary() {
                             <Badge variant="secondary" className="text-[10px] capitalize">{r.parsed.colour}</Badge>
                             <select
                               aria-label="Body type"
-                              className="h-6 rounded-md border border-input bg-background px-1 text-[11px]"
+                              className="h-6 rounded-md border border-input bg-card px-1 text-[11px]"
                               value={r.bodyType}
                               onChange={(e) => edit(r.id, { bodyType: e.target.value })}
                               disabled={locked || saving}

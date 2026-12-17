@@ -213,7 +213,7 @@ export function AccountsSection() {
               id="accounts-period"
               value={presetIndex}
               onChange={(e) => setPresetIndex(e.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
             >
               {presets.map((p, i) => (
                 <option key={`${p.from}-${p.to}`} value={String(i)}>

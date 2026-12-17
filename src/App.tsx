@@ -271,7 +271,7 @@ const App = () => {
   // so existing users keep what they have until they opt in via the
   // Appearance switch — which includes a follow-system option.
   return (
-    <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem enableColorScheme={false} disableTransitionOnChange>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />

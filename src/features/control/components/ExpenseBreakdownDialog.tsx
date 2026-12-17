@@ -58,7 +58,7 @@ export function ExpenseBreakdownDialog({
                       const slice = payload[0].payload as (typeof slices)[number];
                       const value = measure === "amount" ? slice.amount : slice.count;
                       return (
-                        <div className="grid gap-1 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+                        <div className="grid gap-1 rounded-lg border border-border/50 bg-card px-2.5 py-1.5 text-xs shadow-xl">
                           <div className="flex items-center gap-1.5">
                             <span
                               className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
