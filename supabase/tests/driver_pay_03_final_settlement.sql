@@ -25,6 +25,19 @@ DO $$ DECLARE m jsonb; BEGIN
  ASSERT jsonb_array_length(m->'exceptions')>0;
  PERFORM pg_temp.denied(format('SELECT pg_temp.leaver_approve(%L)',m->>'fingerprint'),'DRIVER_PAY_FINAL_REVIEW_BLOCKED');
 END $$;
+-- A pre-cutoff scheduled job actually inspected after cutoff cannot disappear
+-- from final reconciliation just because the planned date was historical.
+RESET ROLE;
+UPDATE public.jobs SET job_date=current_date-15 WHERE id=(SELECT job_id FROM fixture_job WHERE label='leaver-work');
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+DO $$ BEGIN
+ ASSERT EXISTS(SELECT 1 FROM jsonb_array_elements(pg_temp.leaver_preview()->'exceptions') x WHERE x->>'exception'='unresolved_or_later_job');
+END $$;
+RESET ROLE;
+UPDATE public.jobs SET job_date=current_date-2 WHERE id=(SELECT job_id FROM fixture_job WHERE label='leaver-work');
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
 SELECT pg_temp.approve(pg_temp.record('leaver-work'));
 DO $$ DECLARE m jsonb; final jsonb; req uuid:=gen_random_uuid(); BEGIN
  m:=pg_temp.leaver_preview();
