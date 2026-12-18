@@ -340,3 +340,34 @@ Payments, allocations, statements and PDF/Send follow in Batch 02. Each step is 
 - **B7.** Confirm that drivers are never hard-deleted while they have claimed expenses (FK RESTRICT).
 
 Batch 00B stops here. Batch 01 has not been started.
+
+---
+
+## 16. Post-approval execution log (18 Dec 2026, owner: "Confirm and approve everything")
+
+All items below are VERIFIED unless marked otherwise.
+
+| Item | Action taken | Evidence | Rollback |
+|---|---|---|---|
+| B5 production identity marker | Set the production database comment to `axentra-production:lynkvfduzqdyvlzgriyh`. This is the **only** production write. | Read back from production: comment = marker | `COMMENT ON DATABASE postgres IS 'default administrative connection database';` |
+| B5 follow-up | `target-guard.mjs` (`--verify-live`) and `mark-local-disposable.sh` now refuse any database carrying a production marker, whatever its URL says | self-test 23/23; live check on a local DB labelled as production: `REFUSED [local]: connected database is marked as PRODUCTION` (exit 2) | revert commit |
+| B1 / §6 step 3: staging `20261204225510_manual_job_creation_gates` | Applied in one transaction, guarded by the staging marker, and recorded in the history under the repo version, as `sync-staging-migrations.sh` does | `jobs_require_complete_booking` present; history 134 → 135 | `DROP POLICY jobs_require_complete_booking ON public.jobs;` plus delete the history row |
+| B3: staging N-01 `20261218100000` | Applied the same way | history 136; `driver_pay.legacy_pay_terms` exists; guard trigger present; 0 legacy values on staging, so nothing was moved | `supabase/rollback/…100000….down.sql` (after F-01's down) |
+| B3: staging F-01 `20261218100100` | Applied the same way, with the file text verbatim | history 137; both expense triggers present | `supabase/rollback/…100100….down.sql` |
+| Function parity | All 14 Batch 00B functions on staging match the repo-applied local database exactly (md5 of `pg_get_functiondef`). The first N-01 paste had stripped comments; those 4 functions were re-created verbatim. | md5 lists identical | n/a |
+| B3: staging behaviour tests | Ran the N-01 and F-01 sections of `driver_pay_00b_security.sql` on staging. Synthetic identities only; one transaction, forcibly rolled back; refused unless assertions are enabled and the staging marker is present. | ended at the deliberate `ALL_00B_ASSERTIONS_PASSED_ON_STAGING (rolled back)` error; afterwards 0 synthetic organisations, users, expenses or audit rows; jobs 28 and driver profiles 4, unchanged | n/a (nothing persisted) |
+| Staging advisors | No new ERROR. New WARNINGs are only the expected "authenticated can execute SECURITY DEFINER" lint for the 7 new caller-checked functions (38 → 45). | `get_advisors` | n/a |
+| B4 | **Accepted by owner:** pre-00B (`legacy_unattributed`) expenses are admin-edit-only until attributed | decision 00B-D5 | n/a |
+| B7 | **Accepted by owner:** drivers are archived, not hard-deleted (FK RESTRICT stays) | decision | n/a |
+
+### Deviations from the §6 plan
+- **Backup substitution.** The full encrypted backup (`backup-staging.mjs`) could not run in this session: it has no `STAGING_DB_URL` and no age recipient key. Before any write, I confirmed the affected data on staging was empty or trivial: 4 driver profiles with no legacy pay values, 0 expenses, 0 receipt files. I took a metadata snapshot instead (all affected policies, grants, function md5s, constraints and expense columns), and every change has a rehearsed `.down.sql`. **A full encrypted staging backup is still recommended** before the next staging change that touches real data.
+- Applied through the Supabase connection (same SQL, same history row format as the sync script), not via `scripts/sync-staging-migrations.sh`, which needs a direct DB URL.
+- The staging test omitted the `\ir` migration re-run block, which is psql-only. That block passes in the local rehearsal.
+
+### Still open (approval given, but a choice or access is needed)
+- **Outbox (B1):** "approve everything" doesn't choose between landing `fix/invoice-email-outbox` through a PR (a) and reverting it on staging (b). It is left untouched on staging, which is harmless.
+- **Lovable dev preview (B2):** no setting was changed (no access to Lovable env). This matters only once this branch reaches `main`: set `AXENTRA_ALLOW_PRODUCTION_DEV=lynkvfduzqdyvlzgriyh` there, or accept that the dev server needs a local or staging target.
+- **B6 pre-existing items:** not executed. Each needs its own specific change: an Auth dashboard setting that may need a paid plan, a schema-wide grant migration, dependency upgrades, and edge-function auth (some may be intentionally public).
+- **Production rollout** of the three migrations was not requested in B1–B7 and was not done. It goes through `production-release.yml` after merge.
+- The real HTTP / Storage / Auth tests (actual sign-ins) are still UNTESTED. The staging tests are database-level, simulating roles.

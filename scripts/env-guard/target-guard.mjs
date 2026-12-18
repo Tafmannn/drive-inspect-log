@@ -40,6 +40,8 @@ export const PRODUCTION_REF = "lynkvfduzqdyvlzgriyh";
 export const STAGING_REF = "mfedxybzajdgavzmajkl";
 export const STAGING_MARKER = `axentra-staging:${STAGING_REF}`;
 export const LOCAL_MARKER = "axentra-local-disposable";
+// Set on production 18 Dec 2026 (owner-approved, Batch 00B B5).
+export const PRODUCTION_MARKER = `axentra-production:${PRODUCTION_REF}`;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 function refsFromDbUrl(raw) {
@@ -162,6 +164,10 @@ export function verifyLiveIdentity(target, run = defaultPsql) {
   } catch (e) {
     return { ok: false, why: `cannot read database identity marker: ${String(e.message || e).split("\n")[0]}` };
   }
+  // Whatever the URL says, a database labelled as production is never written.
+  if (marker.startsWith("axentra-production:")) {
+    return { ok: false, why: "connected database is marked as PRODUCTION" };
+  }
   if (target.kind === "staging") {
     return marker === STAGING_MARKER
       ? { ok: true, why: "staging identity marker verified" }
@@ -220,6 +226,8 @@ function selfTest() {
     [{ kind: "staging" }, live(STAGING_MARKER), true],
     [{ kind: "staging" }, live(""), false],
     [{ kind: "production" }, live(""), false],
+    [{ kind: "local" }, live(PRODUCTION_MARKER), false],
+    [{ kind: "staging" }, live(PRODUCTION_MARKER), false],
   ];
   for (const [t, run, ok] of checks) {
     if (verifyLiveIdentity(t, run).ok !== ok) throw new Error(`live self-test failed for ${t.kind}`);

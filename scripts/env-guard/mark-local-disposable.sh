@@ -12,7 +12,7 @@ for v in AXENTRA_TARGET_DB_URL SUPABASE_DB_URL DATABASE_URL STAGING_DB_URL; do
   if [[ -n "${!v:-}" ]]; then echo "REFUSED: $v is set; unset hosted connection strings first" >&2; exit 2; fi
 done
 marker="$(psql -X -A -t -v ON_ERROR_STOP=1 -c "select coalesce(shobj_description(oid,'pg_database'),'') from pg_database where datname=current_database()")"
-if [[ "$marker" == axentra-staging:* ]]; then echo "REFUSED: database is marked as staging" >&2; exit 2; fi
+if [[ "$marker" == axentra-staging:* || "$marker" == axentra-production:* ]]; then echo "REFUSED: database is marked as staging/production" >&2; exit 2; fi
 if [[ "$marker" == axentra-local-disposable ]]; then echo "already marked: axentra-local-disposable"; exit 0; fi
 ledger=0
 if [[ "$(psql -X -A -t -v ON_ERROR_STOP=1 -c "select to_regclass('supabase_migrations.schema_migrations') is not null")" == t ]]; then
