@@ -58,6 +58,25 @@ jobs:
           version: 3.7.0
       - name: Link production project
         run: supabase link --project-ref "$PROJECT_REF"
+      # GitHub runners have no IPv6, so the push must use the IPv4 pooler. The
+      # CLI swallows pooler-lookup errors and then reports "IPv6 is not
+      # supported", so check the lookup here and fail with the real reason.
+      # The connection string holds no password; only its host is printed.
+      - name: Resolve IPv4 pooler
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o "$RUNNER_TEMP/pooler.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF/config/database/pooler")
+          echo "pooler config API: HTTP $code"
+          if [ "$code" != 200 ]; then
+            echo "::error::Access token cannot read the pooler config (HTTP $code). Give the token the database pooling config READ permission for this project."
+            exit 2
+          fi
+          url=$(jq -r 'map(select(.database_type=="PRIMARY"))[0].connection_string // empty' "$RUNNER_TEMP/pooler.json")
+          [ -n "$url" ] || { echo "::error::No PRIMARY pooler connection string returned"; exit 2; }
+          echo "pooler host: $(sed -E 's#^[a-z]+://[^@]*@([^:/]+).*#\1#' <<<"$url")"
+          printf '%s' "$url" > supabase/.temp/pooler-url
       # Bare --remote = the linked project, which uses the IPv4 pooler saved by
       # `link` (--remote=<ref> connects directly over IPv6, which GitHub runners
       # lack). The linked ref is asserted to be production first. Without
