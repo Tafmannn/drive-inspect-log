@@ -7,7 +7,7 @@
  * are saved via DocumentsUploader against driver_profiles.id.
  */
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { fetchLegacyPayTerms, setLegacyPayTerms, type LegacyPayTerms } from "@/lib/driverPayLegacyTerms";
+import { fetchLegacyPayTerms, saveLegacyPayoutTermsIfChanged, type LegacyPayTerms } from "@/lib/driverPayLegacyTerms";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -229,17 +229,12 @@ export default function DriverOnboardingWizard() {
       const profileId = saved?.id ?? driverProfileId;
       // Payout terms changed? Save through the audited admin RPC, keeping the
       // existing (unverified) legacy rate/basis untouched.
-      const prevTerms = legacyTermsRef.current?.payoutTerms ?? "";
-      const nextTerms = (data.payout_terms ?? "").trim();
-      if (profileId && nextTerms !== prevTerms.trim()) {
-        legacyTermsRef.current = await setLegacyPayTerms({
-          driverProfileId: profileId,
-          payRate: legacyTermsRef.current?.payRate ?? null,
-          payBasis: legacyTermsRef.current?.payBasis ?? null,
-          payoutTerms: nextTerms || null,
-          reason: "Payout terms updated in driver onboarding wizard",
-        });
-      }
+      legacyTermsRef.current = await saveLegacyPayoutTermsIfChanged({
+        driverProfileId: profileId,
+        current: legacyTermsRef.current,
+        nextPayoutTerms: data.payout_terms,
+        reason: "Payout terms updated in driver onboarding wizard",
+      });
       return profileId;
     } catch (e) {
       toast({ title: "Save failed", description: String((e as Error).message ?? e), variant: "destructive" });

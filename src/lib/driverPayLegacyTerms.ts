@@ -76,3 +76,39 @@ export async function setLegacyPayTerms(input: {
   if (!row) throw new Error("Legacy pay terms were not saved");
   return toTerms({ ...row, driver_profile_id: input.driverProfileId });
 }
+
+/**
+ * For admin list/detail screens: a failed lookup (e.g. the caller lacks
+ * driver_pay.* permission) leaves terms UNKNOWN (absent) rather than failing
+ * the whole screen. Never substitute a default rate.
+ */
+export async function fetchLegacyPayTermsOrUnknown(driverProfileIds: string[]): Promise<Map<string, LegacyPayTerms>> {
+  try {
+    return await fetchLegacyPayTerms(driverProfileIds);
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * Saves edited payout terms through the audited RPC only when they changed,
+ * keeping the existing (unverified) legacy rate and basis untouched.
+ * Returns the terms now held (unchanged input when nothing was saved).
+ */
+export async function saveLegacyPayoutTermsIfChanged(input: {
+  driverProfileId: string | null | undefined;
+  current: LegacyPayTerms | null;
+  nextPayoutTerms: string | null | undefined;
+  reason: string;
+}): Promise<LegacyPayTerms | null> {
+  const prev = (input.current?.payoutTerms ?? "").trim();
+  const next = (input.nextPayoutTerms ?? "").trim();
+  if (!input.driverProfileId || next === prev) return input.current;
+  return setLegacyPayTerms({
+    driverProfileId: input.driverProfileId,
+    payRate: input.current?.payRate ?? null,
+    payBasis: input.current?.payBasis ?? null,
+    payoutTerms: next || null,
+    reason: input.reason,
+  });
+}

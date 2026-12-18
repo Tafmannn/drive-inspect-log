@@ -7,7 +7,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchLegacyPayTerms, type LegacyPayTerms } from "@/lib/driverPayLegacyTerms";
+import { fetchLegacyPayTermsOrUnknown } from "@/lib/driverPayLegacyTerms";
 import { ACTIVE_STATUSES, PENDING_STATUSES } from "@/lib/statusConfig";
 import { isJobStale } from "@/features/control/pages/jobs/jobsUtils";
 
@@ -89,12 +89,7 @@ export function useControlDrivers(search: string, filter: DriverFilter = "all") 
 
       // N-01: payout terms live in restricted storage; this is an admin screen.
       // A failed lookup leaves terms unknown rather than failing the list.
-      let legacyTerms = new Map<string, LegacyPayTerms>();
-      try {
-        legacyTerms = await fetchLegacyPayTerms((drivers ?? []).map((d) => d.id));
-      } catch {
-        legacyTerms = new Map();
-      }
+      const legacyTerms = await fetchLegacyPayTermsOrUnknown((drivers ?? []).map((d) => d.id));
 
       // Fetch workload jobs — include driver_id + driver_name for hybrid matching
       const { data: jobs, error: jErr } = await supabase

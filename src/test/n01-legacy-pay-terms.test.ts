@@ -6,7 +6,13 @@ import { readFileSync } from "node:fs";
 const rpc = vi.fn();
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: unknown[]) => rpc(...a) } }));
 
-import { fetchLegacyPayTerms, setLegacyPayTerms } from "@/lib/driverPayLegacyTerms";
+import {
+  fetchLegacyPayTerms,
+  fetchLegacyPayTermsOrUnknown,
+  saveLegacyPayoutTermsIfChanged,
+  setLegacyPayTerms,
+  type LegacyPayTerms,
+} from "@/lib/driverPayLegacyTerms";
 
 beforeEach(() => rpc.mockReset());
 
@@ -44,6 +50,52 @@ describe("legacy pay terms API", () => {
       p_driver_profile_id: "d1", p_pay_rate: 120, p_pay_basis: "per_job", p_payout_terms: "14 days", p_reason: "agreed",
     });
     expect(t.verificationStatus).toBe("admin_entered_unverified");
+  });
+});
+
+describe("screen helpers", () => {
+  const current: LegacyPayTerms = {
+    driverProfileId: "d1", payRate: 0.85, payBasis: "per_mile", payoutTerms: "weekly", verificationStatus: "unverified_legacy",
+  };
+
+  it("leaves terms unknown (absent, never zero) when the lookup is refused", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "DRIVER_PAY_ADMIN_ONLY" } });
+    const m = await fetchLegacyPayTermsOrUnknown(["d1"]);
+    expect(m.size).toBe(0);
+    expect(m.get("d1")?.payRate).toBeUndefined();
+  });
+
+  it("returns looked-up terms when permitted", async () => {
+    rpc.mockResolvedValue({ data: [{ driver_profile_id: "d1", pay_rate: "120", pay_basis: "per_job", payout_terms: null, verification_status: "unverified_legacy" }], error: null });
+    expect((await fetchLegacyPayTermsOrUnknown(["d1"])).get("d1")?.payRate).toBe(120);
+  });
+
+  it("does not write when payout terms are unchanged (ignoring whitespace)", async () => {
+    const r = await saveLegacyPayoutTermsIfChanged({ driverProfileId: "d1", current, nextPayoutTerms: "  weekly ", reason: "x" });
+    expect(r).toBe(current);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("does not write without a driver profile id", async () => {
+    expect(await saveLegacyPayoutTermsIfChanged({ driverProfileId: null, current: null, nextPayoutTerms: "14 days", reason: "x" })).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("saves changed terms with a reason, keeping the unverified rate and basis untouched", async () => {
+    rpc.mockResolvedValue({ data: [{ pay_rate: "0.85", pay_basis: "per_mile", payout_terms: "14 days", verification_status: "admin_entered_unverified" }], error: null });
+    const r = await saveLegacyPayoutTermsIfChanged({ driverProfileId: "d1", current, nextPayoutTerms: " 14 days ", reason: "wizard" });
+    expect(rpc).toHaveBeenCalledWith("driver_pay_set_legacy_terms", {
+      p_driver_profile_id: "d1", p_pay_rate: 0.85, p_pay_basis: "per_mile", p_payout_terms: "14 days", p_reason: "wizard",
+    });
+    expect(r?.payoutTerms).toBe("14 days");
+  });
+
+  it("clears terms to null (not empty string) and keeps an unknown rate null", async () => {
+    rpc.mockResolvedValue({ data: [{ pay_rate: null, pay_basis: null, payout_terms: null, verification_status: "admin_entered_unverified" }], error: null });
+    await saveLegacyPayoutTermsIfChanged({ driverProfileId: "d2", current: null, nextPayoutTerms: "", reason: "r" });
+    expect(rpc).not.toHaveBeenCalled(); // "" vs no terms is not a change
+    await saveLegacyPayoutTermsIfChanged({ driverProfileId: "d1", current: { ...current, payRate: null, payBasis: null }, nextPayoutTerms: "  ", reason: "r" });
+    expect(rpc).toHaveBeenCalledWith("driver_pay_set_legacy_terms", expect.objectContaining({ p_pay_rate: null, p_pay_basis: null, p_payout_terms: null }));
   });
 });
 
