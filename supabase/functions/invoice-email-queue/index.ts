@@ -141,6 +141,27 @@ serve(async req => {
   if (req.method !== "POST") return jsonRes({ error: "METHOD_NOT_ALLOWED" },405);
   try {
     const body = await req.json();
+    // Private, read-only staging readiness probe: never returns secret values,
+    // performs provider requests, or claims a queue row.
+    if (body?.action === "health") {
+      const guard = emailDeliveryGate("fixture@axentra-staging.test");
+      if (guard.environment !== "staging" ||
+          !await validSecret(req.headers.get("x-invoice-worker-secret"),Deno.env.get("INVOICE_EMAIL_WORKER_SECRET"))) {
+        return jsonRes({ error: "FORBIDDEN" },403);
+      }
+      const configured = Deno.env.get("STAGING_EMAIL_ALLOWLIST") || "";
+      const entries = configured.split(",").map(value => value.trim()).filter(Boolean);
+      return jsonRes({
+        worker_secret_matches: true,
+        queue_enabled: enabled(),
+        provider_key_present: !!Deno.env.get("RESEND_API_KEY")?.trim(),
+        invoice_sender_configured: !!senderFor("invoice"),
+        pod_sender_configured: !!senderFor("pod"),
+        invite_sender_configured: !!senderFor("auth"),
+        allowlist_explicit: entries.length > 0,
+        allowlist_mailboxes_only: entries.length > 0 && entries.every(value => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)),
+      });
+    }
     if (body?.action === "drain") {
       if (!enabled() || !await validSecret(req.headers.get("x-invoice-worker-secret"),Deno.env.get("INVOICE_EMAIL_WORKER_SECRET"))) {
         return jsonRes({ error: "FORBIDDEN" },403);
