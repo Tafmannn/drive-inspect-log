@@ -5,6 +5,7 @@ if [[ "$AXENTRA_DISPOSABLE_DB" != YES || "$PGHOST" != 127.0.0.1 || "$PGPORT" != 
   exit 2
 fi
 export PGUSER=postgres PGDATABASE=postgres PGPASSWORD=postgres PGSSLMODE=disable
+node "$(dirname "$0")/../env-guard/target-guard.mjs" --mutation --verify-live
 echo "Invoice lifecycle SQL scenario"
 # invoice_lifecycle.test.sql commits its fixtures by design; wrap it so it never
 # leaks rows into the scenarios that follow (or into a reused local database).
@@ -15,6 +16,10 @@ echo "Job Workspace deferred correction SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_workspace_deferred_correction.sql
 echo "Manual booking creation gates SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/manual_job_creation_gates.sql
+echo "Driver pay 00B N-01/F-01 security SQL (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_security.sql)
+echo "Driver pay 00B rollback + re-apply rehearsal (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_rollback.sql)
 echo "Abort fees and authorization SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_abort_workflow.sql
 if ls supabase/migrations/*_digital_id_v2.sql >/dev/null 2>&1; then

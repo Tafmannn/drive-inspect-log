@@ -6,7 +6,8 @@
  * Reads/writes the driver_profiles row keyed by user_id; documents
  * are saved via DocumentsUploader against driver_profiles.id.
  */
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { fetchLegacyPayTerms, setLegacyPayTerms, type LegacyPayTerms } from "@/lib/driverPayLegacyTerms";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -102,6 +103,7 @@ export default function DriverOnboardingWizard() {
   const [saving, setSaving] = useState(false);
   const [orgId, setOrgId] = useState<string>("");
   const [driverProfileId, setDriverProfileId] = useState<string>("");
+  const legacyTermsRef = useRef<LegacyPayTerms | null>(null);
   const [data, setData] = useState<typeof EMPTY>(EMPTY);
 
   const load = useCallback(async () => {
@@ -124,6 +126,14 @@ export default function DriverOnboardingWizard() {
 
       if (dp) {
         setDriverProfileId(dp.id);
+        // N-01: payout terms are held in restricted storage (admin RPC), not on driver_profiles.
+        let legacy: LegacyPayTerms | null = null;
+        try {
+          legacy = (await fetchLegacyPayTerms([dp.id])).get(dp.id) ?? null;
+        } catch {
+          legacy = null; // shown as empty; saving a change will surface the permission error
+        }
+        legacyTermsRef.current = legacy;
         setData({
           full_name: dp.full_name ?? "",
           display_name: dp.display_name ?? "",
@@ -151,7 +161,7 @@ export default function DriverOnboardingWizard() {
           manual_capable: dp.manual_capable ?? true,
           automatic_capable: dp.automatic_capable ?? true,
           availability_notes: dp.availability_notes ?? "",
-          payout_terms: dp.payout_terms ?? "",
+          payout_terms: legacy?.payoutTerms ?? "",
           bank_captured: dp.bank_captured ?? false,
           notes: dp.notes ?? "",
         });
@@ -205,7 +215,6 @@ export default function DriverOnboardingWizard() {
         manual_capable: data.manual_capable,
         automatic_capable: data.automatic_capable,
         availability_notes: data.availability_notes || null,
-        payout_terms: data.payout_terms || null,
         bank_captured: data.bank_captured,
         notes: data.notes || null,
       };
@@ -217,7 +226,21 @@ export default function DriverOnboardingWizard() {
         .single();
       if (error) throw error;
       if (saved?.id) setDriverProfileId(saved.id);
-      return saved?.id ?? driverProfileId;
+      const profileId = saved?.id ?? driverProfileId;
+      // Payout terms changed? Save through the audited admin RPC, keeping the
+      // existing (unverified) legacy rate/basis untouched.
+      const prevTerms = legacyTermsRef.current?.payoutTerms ?? "";
+      const nextTerms = (data.payout_terms ?? "").trim();
+      if (profileId && nextTerms !== prevTerms.trim()) {
+        legacyTermsRef.current = await setLegacyPayTerms({
+          driverProfileId: profileId,
+          payRate: legacyTermsRef.current?.payRate ?? null,
+          payBasis: legacyTermsRef.current?.payBasis ?? null,
+          payoutTerms: nextTerms || null,
+          reason: "Payout terms updated in driver onboarding wizard",
+        });
+      }
+      return profileId;
     } catch (e) {
       toast({ title: "Save failed", description: String((e as Error).message ?? e), variant: "destructive" });
       return null;

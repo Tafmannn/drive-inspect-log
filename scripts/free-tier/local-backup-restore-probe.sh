@@ -6,6 +6,7 @@ if [[ "$AXENTRA_DISPOSABLE_DB" != YES || "$PGHOST" != 127.0.0.1 || "$PGPORT" != 
   exit 2
 fi
 export PGUSER=postgres PGDATABASE=postgres PGPASSWORD=postgres PGSSLMODE=disable
+node "$(dirname "$0")/../env-guard/target-guard.mjs" --mutation --verify-live
 name=axentra_restore_probe
 scratch="$(mktemp -d)"
 cleanup() {

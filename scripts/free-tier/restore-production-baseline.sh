@@ -21,6 +21,8 @@ if [[ "${AXENTRA_DISPOSABLE_DB:-}" != YES || "${PGHOST:-}" != 127.0.0.1 || "${PG
 fi
 export PGUSER=postgres PGDATABASE=postgres PGPASSWORD="${PGPASSWORD:-postgres}" PGSSLMODE=disable
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# N-02: positive identity check (loopback + local-disposable marker) before any write.
+node "$ROOT/scripts/env-guard/target-guard.mjs" --mutation --verify-live
 BASE="$ROOT/supabase/bootstrap/verified-production-baseline.sql"
 MANIFEST="$ROOT/supabase/bootstrap/verified-production-baseline.manifest.json"
 MIG="$ROOT/supabase/migrations"

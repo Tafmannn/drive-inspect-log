@@ -73,3 +73,52 @@ export function checkSupabaseTarget(input: TargetInput): { ok: boolean; ref: str
   if (appEnv && !["staging", "production"].includes(appEnv)) errors.push(`unsupported VITE_APP_ENV ${appEnv}`);
   return { ok: errors.length === 0, ref, errors };
 }
+
+export type DevServerInput = {
+  url?: string | null;
+  key?: string | null;
+  /** VITE_SUPABASE_PROJECT_ID, if configured */
+  projectId?: string | null;
+  /** AXENTRA_ALLOW_PRODUCTION_DEV: must equal PRODUCTION_REF to acknowledge */
+  allowProduction?: string | null;
+};
+
+/**
+ * N-02: a local `vite` dev server is a mutation-capable workflow (it serves the
+ * full app, which writes through the signed-in user). The committed .env targets
+ * production, so a dev server must fail closed unless:
+ *   - it targets a loopback Supabase (supabase start), or staging, and
+ *   - the URL, project id and publishable key all name the same project;
+ * or the operator explicitly acknowledges production by setting
+ * AXENTRA_ALLOW_PRODUCTION_DEV to the production project ref.
+ */
+export function checkDevServerTarget(input: DevServerInput): { ok: boolean; ref: string | null; kind: string; errors: string[] } {
+  const errors: string[] = [];
+  const rawUrl = String(input.url ?? "");
+  const ref = projectRefFromUrl(rawUrl);
+  const loopback = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(rawUrl);
+  const ids = new Set<string>();
+  if (ref) ids.add(ref);
+  if (input.projectId) ids.add(String(input.projectId));
+  const key = String(input.key ?? "");
+  if (key.split(".").length === 3) {
+    const claims = b64urlJson(key.split(".")[1]);
+    if (typeof claims?.ref === "string") ids.add(claims.ref);
+    if (claims?.role === "service_role") errors.push("a service_role key must never be used by the dev server");
+  }
+  if (key.startsWith("sb_secret_")) errors.push("a secret key must never be used by the dev server");
+  if (loopback && ids.size > 0) errors.push(`loopback URL but hosted project identity ${[...ids].join(", ")} also configured`);
+  if (ids.size > 1) errors.push(`conflicting project identities: ${[...ids].join(", ")}`);
+  let kind = "unknown";
+  if (loopback) kind = "local";
+  else if (ref === PRODUCTION_REF) kind = "production";
+  else if (ref === STAGING_REF) kind = "staging";
+  if (kind === "unknown") errors.push(`unrecognised Supabase target ${rawUrl || "(unset)"}`);
+  if (kind === "production" && input.allowProduction !== PRODUCTION_REF) {
+    errors.push(
+      "dev server targets the PRODUCTION project. Use a local Supabase (.env.local with http://127.0.0.1:54321) " +
+        "or staging; to knowingly run against production set AXENTRA_ALLOW_PRODUCTION_DEV=" + PRODUCTION_REF,
+    );
+  }
+  return { ok: errors.length === 0, ref, kind, errors };
+}
