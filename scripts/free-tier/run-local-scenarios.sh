@@ -22,6 +22,7 @@ echo "Driver pay 00B N-01/F-01 security SQL (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_security.sql)
 echo "Driver pay 00B rollback + re-apply rehearsal (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_rollback.sql)
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f api_role_ddl_privileges.sql)
 echo "Abort fees and authorization SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_abort_workflow.sql
 if ls supabase/migrations/*_digital_id_v2.sql >/dev/null 2>&1; then
