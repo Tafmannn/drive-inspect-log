@@ -29,6 +29,22 @@ async function validSecret(input: string | null, expected: string | undefined) {
   return new Uint8Array(a).reduce((n, v, i) => n | (v ^ new Uint8Array(b)[i]), 0) === 0;
 }
 
+function stagingReadiness(workerSecretMatches: boolean) {
+  const configured = Deno.env.get("STAGING_EMAIL_ALLOWLIST") || "";
+  const entries = configured.split(",").map(value => value.trim()).filter(Boolean);
+  return {
+    worker_secret_matches: workerSecretMatches,
+    worker_secret_configured: (Deno.env.get("INVOICE_EMAIL_WORKER_SECRET")?.length ?? 0) >= 32,
+    queue_enabled: enabled(),
+    provider_key_present: !!Deno.env.get("RESEND_API_KEY")?.trim(),
+    invoice_sender_configured: !!senderFor("invoice"),
+    pod_sender_configured: !!senderFor("pod"),
+    invite_sender_configured: !!senderFor("auth"),
+    allowlist_explicit: entries.length > 0,
+    allowlist_mailboxes_only: entries.length > 0 && entries.every(value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)),
+  };
+}
+
 async function dispatch(admin: SupabaseClient, q: QueueRow) {
   const priorPossibleSend = !!q.provider_payload;
   let payload = q.provider_payload;
@@ -149,18 +165,7 @@ serve(async req => {
           !await validSecret(req.headers.get("x-invoice-worker-secret"),Deno.env.get("INVOICE_EMAIL_WORKER_SECRET"))) {
         return jsonRes({ error: "FORBIDDEN" },403);
       }
-      const configured = Deno.env.get("STAGING_EMAIL_ALLOWLIST") || "";
-      const entries = configured.split(",").map(value => value.trim()).filter(Boolean);
-      return jsonRes({
-        worker_secret_matches: true,
-        queue_enabled: enabled(),
-        provider_key_present: !!Deno.env.get("RESEND_API_KEY")?.trim(),
-        invoice_sender_configured: !!senderFor("invoice"),
-        pod_sender_configured: !!senderFor("pod"),
-        invite_sender_configured: !!senderFor("auth"),
-        allowlist_explicit: entries.length > 0,
-        allowlist_mailboxes_only: entries.length > 0 && entries.every(value => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)),
-      });
+      return jsonRes(stagingReadiness(true));
     }
     if (body?.action === "drain") {
       if (!enabled() || !await validSecret(req.headers.get("x-invoice-worker-secret"),Deno.env.get("INVOICE_EMAIL_WORKER_SECRET"))) {
@@ -173,6 +178,16 @@ serve(async req => {
     if ("error" in auth) return auth.error;
     const { caller, admin } = auth;
     if (!caller.isAdmin || inactiveAccountError(caller.accountStatus)) return jsonRes({ error: "FORBIDDEN" },403);
+    // Only the known synthetic staging admin can inspect configuration flags.
+    // This is not a worker authentication fallback and cannot dispatch.
+    if (body?.action === "configuration_health") {
+      if (caller.id !== "5f000000-0000-4000-8000-0000000000a1" ||
+          emailDeliveryGate("fixture@axentra-staging.test").environment !== "staging") {
+        return jsonRes({ error: "FORBIDDEN" },403);
+      }
+      const matches = await validSecret(req.headers.get("x-invoice-worker-secret"),Deno.env.get("INVOICE_EMAIL_WORKER_SECRET"));
+      return jsonRes(stagingReadiness(matches));
+    }
     if (body?.action === "capability") {
       if (!enabled()) return jsonRes({ version: 0 });
       const { error } = await admin.from("invoice_email_outbox").select("id").limit(1);
