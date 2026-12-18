@@ -3,10 +3,10 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
-import { checkSupabaseTarget } from "./src/lib/supabaseTarget";
+import { checkDevServerTarget, checkSupabaseTarget } from "./src/lib/supabaseTarget";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode, command }) => {
+export default defineConfig(({ mode, command, isPreview }) => {
   // Fail the build (not just the page) when the target project is wrong — e.g.
   // a staging branch whose own variables are missing would otherwise silently
   // fall back to the committed production .env.
@@ -21,6 +21,21 @@ export default defineConfig(({ mode, command }) => {
     });
     if (!target.ok) throw new Error("Supabase target check failed: " + target.errors.join("; "));
     console.log(`[supabase-target] building against project ${target.ref} (VITE_APP_ENV=${env.VITE_APP_ENV || "unset"})`);
+  }
+  // N-02: the dev server is mutation-capable and the committed .env targets
+  // production, so `vite` (serve) fails closed unless the target is local or
+  // staging, or production is explicitly acknowledged. Vitest does not run this
+  // path (command "serve" with mode "test" uses its own inert env).
+  if (command === "serve" && !isPreview && mode !== "test" && !process.env.VITEST) {
+    const env = loadEnv(mode, process.cwd(), "");
+    const dev = checkDevServerTarget({
+      url: env.VITE_SUPABASE_URL,
+      key: env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      projectId: env.VITE_SUPABASE_PROJECT_ID,
+      allowProduction: process.env.AXENTRA_ALLOW_PRODUCTION_DEV,
+    });
+    if (!dev.ok) throw new Error("Supabase dev-server target check failed: " + dev.errors.join("; "));
+    console.log(`[supabase-target] dev server against ${dev.kind}${dev.ref ? " " + dev.ref : ""}`);
   }
   return {
   server: {

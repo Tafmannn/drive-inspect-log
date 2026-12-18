@@ -65,3 +65,21 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: () => {},
   }),
 });
+
+// N-02 fail-closed network guard: no unit test may reach a hosted Supabase
+// project (production or staging). vitest.config.ts already injects an inert
+// loopback URL; this guard catches any code path that builds its own client or
+// URL from other configuration. Tests that need fetch stub it explicitly.
+{
+  const HOSTED_SUPABASE = /^https?:\/\/[^/]*\.(supabase\.co|supabase\.com|supabase\.in)(\/|:|$)/i;
+  const realFetch = globalThis.fetch?.bind(globalThis);
+  if (realFetch) {
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+      if (HOSTED_SUPABASE.test(url)) {
+        return Promise.reject(new Error(`TEST NETWORK GUARD: refused request to hosted Supabase (${new URL(url).host})`));
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+  }
+}

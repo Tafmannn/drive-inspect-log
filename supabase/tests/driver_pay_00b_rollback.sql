@@ -1,0 +1,40 @@
+-- Batch 00B — rollback rehearsal: down (F-01 then N-01) restores the previous
+-- behaviour and keeps financial data; up re-applies cleanly. Rolled back.
+\set ON_ERROR_STOP on
+BEGIN;
+INSERT INTO public.organisations (id, name) VALUES ('d0b10000-0000-0000-0000-000000000a01', 'Synthetic rollback org');
+INSERT INTO auth.users (id, email) VALUES ('d0b10000-0000-0000-0000-0000000000d1', '00b-rb-driver@example.test');
+INSERT INTO public.user_profiles (auth_user_id, org_id, role, account_status, email)
+VALUES ('d0b10000-0000-0000-0000-0000000000d1', 'd0b10000-0000-0000-0000-000000000a01', 'driver', 'active', '00b-rb-driver@example.test')
+ON CONFLICT (auth_user_id) DO UPDATE SET org_id = EXCLUDED.org_id, role = 'driver', account_status = 'active';
+INSERT INTO public.driver_profiles (id, user_id, org_id, full_name)
+VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-0000000000d1', 'd0b10000-0000-0000-0000-000000000a01', 'RB Driver');
+INSERT INTO driver_pay.legacy_pay_terms (driver_profile_id, org_id, pay_rate, pay_basis, payout_terms, source)
+VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-000000000a01', 95.5, 'per_job', 'weekly', 'legacy_driver_profiles_import');
+
+\ir ../rollback/20261218100100_driver_pay_f01_expense_ownership.down.sql
+\ir ../rollback/20261218100000_driver_pay_n01_restrict_legacy_pay_terms.down.sql
+DO $$ BEGIN
+  ASSERT (SELECT pay_rate = 95.5 AND pay_basis = 'per_job' AND payout_terms = 'weekly' FROM public.driver_profiles WHERE id = 'd0b10000-0000-0000-0000-00000000dd01'), 'values restored';
+  ASSERT to_regclass('driver_pay.audit_events') IS NOT NULL AND to_regclass('driver_pay.legacy_pay_terms') IS NOT NULL, 'financial data kept';
+  ASSERT to_regprocedure('public.driver_pay_list_legacy_terms(uuid[])') IS NULL, 'RPC removed';
+  ASSERT (SELECT count(*) FROM pg_trigger WHERE tgname IN ('expenses_enforce_ownership', 'guard_driver_profile_financial_fields')) = 0, 'guards removed';
+  ASSERT (SELECT qual FROM pg_policies WHERE tablename = 'expenses' AND policyname = 'expenses_select_scoped') LIKE '%driver_owns_job(job_id)%', 'original policy restored';
+  ASSERT (SELECT count(*) FROM public.permissions_catalog WHERE key LIKE 'driver_pay.%') = 0, 'permissions removed';
+END $$;
+-- Insert still works after rollback (ownership_source default restored).
+INSERT INTO public.jobs (id, org_id, vehicle_reg, vehicle_make, vehicle_model, vehicle_colour, pickup_contact_name, pickup_contact_phone,
+  pickup_address_line1, pickup_city, pickup_postcode, delivery_contact_name, delivery_contact_phone, delivery_address_line1, delivery_city, delivery_postcode)
+VALUES ('d0b10000-0000-0000-0000-000000000ca1', 'd0b10000-0000-0000-0000-000000000a01', 'RB1', 'T', 'C', 'G', 'P', '070', '1 St', 'Leeds', 'LS1 1AA', 'D', '071', '2 Rd', 'York', 'YO1 1AA');
+INSERT INTO public.expenses (job_id, org_id, date, amount, category, upload_status)
+VALUES ('d0b10000-0000-0000-0000-000000000ca1', 'd0b10000-0000-0000-0000-000000000a01', current_date, 1, 'Fuel', 'uploaded');
+
+-- Re-apply (up) after rollback: must succeed and re-protect the data.
+\ir ../migrations/20261218100000_driver_pay_n01_restrict_legacy_pay_terms.sql
+\ir ../migrations/20261218100100_driver_pay_f01_expense_ownership.sql
+DO $$ BEGIN
+  ASSERT (SELECT pay_rate IS NULL FROM public.driver_profiles WHERE id = 'd0b10000-0000-0000-0000-00000000dd01'), 're-applied: cleared again';
+  ASSERT (SELECT count(*) FROM pg_trigger WHERE tgname IN ('expenses_enforce_ownership', 'guard_driver_profile_financial_fields')) = 2, 're-applied: guards back';
+END $$;
+\echo PASS: DRIVER PAY 00B ROLLBACK AND RE-APPLY
+ROLLBACK;

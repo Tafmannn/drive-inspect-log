@@ -73,6 +73,8 @@ if [[ "${STAGING_BACKUP_VERIFIED:-}" != "YES" ]]; then
   echo "REFUSING: confirm a restorable staging backup before applying (STAGING_BACKUP_VERIFIED=YES)." >&2
   exit 3
 fi
+# N-02: explicit per-session approval token + live staging identity marker.
+STAGING_DB_URL="$DB" node "$(dirname "$0")/env-guard/target-guard.mjs" --mutation --verify-live
 
 for f in "${pending[@]}"; do
   base="$(basename "$f" .sql)"

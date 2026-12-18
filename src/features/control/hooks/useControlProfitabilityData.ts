@@ -9,7 +9,7 @@
  *                             revenue, because the cost side already includes
  *                             the underlying expense — omitting it understated
  *                             margin on every job with a recharged train fare etc.
- *   - driver_profiles table → pay_rate / pay_basis, joined via jobs.driver_id = driver_profiles.id
+ *   - legacy pay terms (UNVERIFIED) via rpc driver_pay_list_legacy_terms (N-01), keyed by jobs.driver_id = driver_profiles.id
  *
  * MARGIN DERIVATION (deliberately conservative — never guesses):
  *   - cost  = sum(expenses for the job) + driverCost
@@ -22,6 +22,7 @@
  *   the KPI totals stay honest about what's actually been logged rather
  *   than silently overstating margin.
  */
+import { fetchLegacyPayTerms } from "@/lib/driverPayLegacyTerms";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { subDays, subMonths } from "date-fns";
@@ -152,9 +153,11 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
         jobIds.length > 0
           ? supabase.from("expenses").select("job_id, amount").eq("is_hidden", false).in("job_id", jobIds)
           : Promise.resolve({ data: [], error: null }),
-        driverIds.length > 0
-          ? (supabase.from("driver_profiles") as any).select("id, pay_rate, pay_basis").in("id", driverIds)
-          : Promise.resolve({ data: [], error: null }),
+        // N-01: legacy pay terms come from the admin-scoped RPC, not driver_profiles.
+        fetchLegacyPayTerms(driverIds).then(
+          (m) => ({ data: m, error: null as Error | null }),
+          (e: unknown) => ({ data: null, error: e instanceof Error ? e : new Error(String(e)) }),
+        ),
         jobIds.length > 0
           ? supabase.from("invoice_expenses").select("job_id, amount_charged").eq("voided", false).in("job_id", jobIds)
           : Promise.resolve({ data: [], error: null }),
@@ -173,8 +176,8 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
         expensesByJob.set(e.job_id, (expensesByJob.get(e.job_id) ?? 0) + (Number(e.amount) || 0));
       }
       const driverById = new Map<string, { pay_rate: number | null; pay_basis: string | null }>();
-      for (const d of (driversRes.data ?? []) as { id: string; pay_rate: number | null; pay_basis: string | null }[]) {
-        driverById.set(d.id, { pay_rate: d.pay_rate, pay_basis: d.pay_basis });
+      for (const [id, t] of driversRes.data ?? new Map()) {
+        driverById.set(id, { pay_rate: t.payRate, pay_basis: t.payBasis });
       }
 
       const rows: ProfitabilityRow[] = (jobs ?? []).map((j) => {

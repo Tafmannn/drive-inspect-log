@@ -7,6 +7,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchLegacyPayTermsOrUnknown } from "@/lib/driverPayLegacyTerms";
 import { ACTIVE_STATUSES, PENDING_STATUSES } from "@/lib/statusConfig";
 import { isJobStale } from "@/features/control/pages/jobs/jobsUtils";
 
@@ -81,10 +82,14 @@ export function useControlDrivers(search: string, filter: DriverFilter = "all") 
       // Fetch drivers
       const { data: drivers, error: dErr } = await supabase
         .from("driver_profiles")
-        .select("id, user_id, full_name, display_name, phone, is_active, licence_expiry, trade_plate_number, employment_type, created_at, licence_number, right_to_work, home_postcode, payout_terms, bank_captured")
+        .select("id, user_id, full_name, display_name, phone, is_active, licence_expiry, trade_plate_number, employment_type, created_at, licence_number, right_to_work, home_postcode, bank_captured")
         .order("full_name", { ascending: true })
         .limit(200);
       if (dErr) throw dErr;
+
+      // N-01: payout terms live in restricted storage; this is an admin screen.
+      // A failed lookup leaves terms unknown rather than failing the list.
+      const legacyTerms = await fetchLegacyPayTermsOrUnknown((drivers ?? []).map((d) => d.id));
 
       // Fetch workload jobs — include driver_id + driver_name for hybrid matching
       const { data: jobs, error: jErr } = await supabase
@@ -129,6 +134,7 @@ export function useControlDrivers(search: string, filter: DriverFilter = "all") 
 
         return {
           ...d,
+          payout_terms: legacyTerms.get(d.id)?.payoutTerms ?? null,
           activeJobCount: matchedJobs?.length ?? 0,
           latestJobReg: latest?.vehicle_reg ?? null,
           latestJobStatus: latest?.status ?? null,

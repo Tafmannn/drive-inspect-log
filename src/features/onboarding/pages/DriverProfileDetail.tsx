@@ -9,6 +9,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { resolveBackTarget } from "@/lib/navigationUtils";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchLegacyPayTermsOrUnknown } from "@/lib/driverPayLegacyTerms";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +46,10 @@ export default function DriverProfileDetail() {
         supabase.from("driver_profiles").select("*").eq("user_id", userId).maybeSingle(),
         supabase.from("user_profiles").select("*").eq("auth_user_id", userId).maybeSingle(),
       ]);
-      setDriver(dp.data);
+      // N-01: payout terms come from the admin-scoped RPC (restricted storage).
+      const dpId = dp.data?.id;
+      const payoutTerms = dpId ? (await fetchLegacyPayTermsOrUnknown([dpId])).get(dpId)?.payoutTerms ?? null : null;
+      setDriver(dp.data ? { ...dp.data, payout_terms: payoutTerms } : dp.data);
       setProfile(up.data);
       if (dp.data?.id) {
         const { data: docRows } = await supabase

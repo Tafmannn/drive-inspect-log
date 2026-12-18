@@ -22,13 +22,18 @@
 
 \set ON_ERROR_STOP on
 
--- Refuse the production project as a defence-in-depth guard (matches the
--- framework + staging rollout script). current_database() can't see the ref,
--- so we guard on a sentinel you can set; by default this is a no-op.
+-- N-02 fail-closed target guard: seed data may only be written to a database
+-- that POSITIVELY identifies itself as Axentra staging (marker set by
+-- supabase/staging-reconcile/20261125100000_staging_only_mark_target.sql) or as
+-- a disposable local database (scripts/env-guard/mark-local-disposable.sh).
+-- Production carries neither marker, so an unmarked target is refused.
 DO $$
+DECLARE v_marker text;
 BEGIN
-  IF current_setting('app.prod_guard', true) = 'lynkvfduzqdyvlzgriyh' THEN
-    RAISE EXCEPTION 'REFUSING: this looks like the production project';
+  SELECT coalesce(shobj_description(oid, 'pg_database'), '') INTO v_marker
+    FROM pg_database WHERE datname = current_database();
+  IF v_marker NOT IN ('axentra-staging:mfedxybzajdgavzmajkl', 'axentra-local-disposable') THEN
+    RAISE EXCEPTION 'REFUSING: seed target is not marked as Axentra staging or local disposable (marker=%)', v_marker;
   END IF;
 END $$;
 

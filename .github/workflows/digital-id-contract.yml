@@ -45,6 +45,7 @@ jobs:
           mv supabase/migrations/*.sql "$RUNNER_TEMP/axentra-historical-migrations/"
           supabase db start
           mv "$RUNNER_TEMP/axentra-historical-migrations/"*.sql supabase/migrations/
+          bash scripts/env-guard/mark-local-disposable.sh
       # Real production schema (reviewed baseline) instead of synthetic fixtures,
       # then every Digital ID migration production has not yet recorded.
       - name: Restore production baseline and replay newer migrations

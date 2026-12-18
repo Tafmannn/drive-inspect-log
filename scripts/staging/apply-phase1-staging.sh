@@ -29,6 +29,8 @@ if [[ "$STAGING_DB_URL" == *"$PROD_REF"* ]]; then
   echo "REFUSING: STAGING_DB_URL points at the production project ($PROD_REF)." >&2
   exit 1
 fi
+# N-02: explicit per-session approval token + live staging identity marker.
+node "$(dirname "$0")/../env-guard/target-guard.mjs" --mutation --verify-live
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MIG="$REPO_ROOT/supabase/migrations"

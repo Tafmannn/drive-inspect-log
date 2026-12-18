@@ -37,6 +37,7 @@ jobs:
           node-version: "22"
       - name: Migration inventory and target guard self-test
         run: |
+          node scripts/env-guard/target-guard.mjs --self-test
           node scripts/free-tier/verify-local-db.mjs --static
           node scripts/free-tier/staging-readonly.mjs --self-test
           node scripts/free-tier/backup-staging.mjs --self-test
@@ -64,6 +65,7 @@ jobs:
           mv supabase/migrations/*.sql "$RUNNER_TEMP/axentra-migrations/"
           supabase db start
           mv "$RUNNER_TEMP/axentra-migrations/"*.sql supabase/migrations/
+          bash scripts/env-guard/mark-local-disposable.sh
       - name: Restore production baseline and replay newer migrations
         run: bash scripts/free-tier/restore-production-baseline.sh
       - name: Prove migration completeness and RLS
