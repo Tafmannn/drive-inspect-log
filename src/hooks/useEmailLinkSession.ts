@@ -84,7 +84,14 @@ export function useEmailLinkSession(expiredMessage: string) {
         setSession(current);
       }
       const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
+      if (error) {
+        // The link was already redeemed above, so the person is signed in even
+        // though nothing changed. Say so instead of showing the raw API error.
+        if ((error as { code?: string }).code === "same_password") {
+          throw new Error(SAME_PASSWORD_MESSAGE);
+        }
+        throw error;
+      }
       return { session: current };
     },
     [linkToken, session],
@@ -92,6 +99,9 @@ export function useEmailLinkSession(expiredMessage: string) {
 
   return { search, fromTokenLink: !!linkToken, hasSession, linkError, session, saveNewPassword };
 }
+
+export const SAME_PASSWORD_MESSAGE =
+  "That's already your current password, so nothing was changed. You're signed in now. Choose a different password to change it, or go back to the app.";
 
 /** The shared new-password rules; null when the pair is acceptable. */
 export function newPasswordProblem(password: string, confirm: string): string | null {
