@@ -8,14 +8,43 @@ export interface JobCost { id: string; run_id: string; reference: string; vehicl
 export interface Earning extends Money { id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
 export interface Work { id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string }
 export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null }
-export interface Expense { id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string }
+export interface Expense { id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string; approval?: (Money & { id: string; eligibility: string }) | null }
 export interface ExpenseReview extends Money { fingerprint: string; expense_id: string; expense_date: string; category: string; driver_profile_id: string; receipts: { id: string }[] }
 export interface DraftItem extends Money { kind: string; source_id: string; source_date: string; event_kind: string; carried_forward: boolean }
 export interface DraftSnapshot { fingerprint: string; cutoff: string; period: { starts_on: string; ends_before: string; cycle: string }; items: DraftItem[]; exceptions: { kind: string; source_id: string; exception: string }[]; reconciliation?: (Money & { kind: string; source_id: string; original_draft_id: string; state: string })[]; totals: Money[] }
-export interface Draft { id: string; revision: number; created_at: string; latest: boolean; period: { starts_on: string; ends_before: string; cycle: string; driver_profile_id: string }; snapshot: DraftSnapshot }
+export interface Draft { status?: string; locked_id?: string | null; id: string; revision: number; created_at: string; latest: boolean; period: { starts_on: string; ends_before: string; cycle: string; driver_profile_id: string }; snapshot: DraftSnapshot }
 export interface Cutoff { driver_profile_id: string; starts_on: string }
 export interface Agreement { id: string; version_no: number; effective_from: string; settlement_cycle: string; currency: string; verified_reference: string; rules: Json }
 export interface LegDocument { id: string; stage: string; captured_at: string; review_status: string }
+
+
+export interface CreditPreview { available_minor: string; offset_minor: string }
+export interface LockReview { fingerprint: string; snapshot: DraftSnapshot; total: Money; credit: CreditPreview }
+export interface UrgentReview { fingerprint: string; item: DraftItem; credit: CreditPreview }
+export interface LockedLine { id: string; source_kind: string; source_date: string | null; event_kind: string | null; gross_minor: string; net_minor: string; vat_minor: string; state: string }
+export interface LockedSettlement extends Money {
+ id: string; driver_profile_id: string; kind: string; approved_at: string; net_minor: string; vat_minor: string; due_minor: string; cash_minor: string;
+ credit_minor: string; reduction_minor: string; payment_status: string; has_hold: boolean;
+ period: Draft["period"] | null; lines: LockedLine[];
+ corrections: { id: string; gross_delta: string; reduction_minor: string; created_at: string; reason: string }[];
+}
+export interface CorrectionReview extends Money { fingerprint: string; reduction_minor: string; credit_minor: string; additional_payable_minor: string; source_state: string }
+export interface Payment extends Money { id: string; driver_profile_id: string; amount_minor: string; paid_on: string; bank_reference: string; advance_minor: string; allocations: { settlement_id: string; amount_minor: string }[]; reversal: { reversed_on: string; bank_reference: string } | null }
+export interface DriverCredit extends Money { id: string; driver_profile_id: string; remaining_minor: string; source_kind: string; created_at: string }
+export interface OpeningBalance { id: string; driver_profile_id: string; currency: string; currency_exponent: number; signed_minor: string; cutoff: string; reference: string }
+export interface StatementPayload extends Money {
+ settlement_id: string; organisation: string; driver_name: string; approved_at: string; kind: string; net_minor: string; vat_minor: string; period: Draft["period"] | null;
+ summary: { due_minor: string; cash_minor: string; credit_minor: string; reduction_minor: string; payment_status: string };
+ items: { description: string; service_date: string | null; net_minor: string; vat_minor: string; gross_minor: string }[];
+ corrections: { date: string; gross_minor: string; applied_minor: string }[];
+ payments: { date: string; amount_minor: string; reversed: boolean }[];
+}
+export interface Statement { id: string; issued_at: string; payload: StatementPayload }
+export interface FinanceRow extends Money { basis: string; account: string; net_minor: string | null; vat_minor: string | null }
+export interface FinanceReport { from: string; to: string; rows: FinanceRow[] }
+export interface CloseReview { fingerprint: string; ends_before: string; unpaid_count: number; held_count: number; imbalance_count: number; rows: FinanceRow[] }
+export interface Reconciliation { driver_profile_id: string; currency: string; currency_exponent: number; obligations_minor: string; cash_minor: string; outstanding_minor: string; available_credit_minor: string; difference_minor: string }
+export interface FinanceClose { id: string; ends_before: string; closed_at: string }
 
 type Scope = { p_org_id: string };
 type DriverScope = Scope & { p_driver_profile_id: string };
@@ -24,6 +53,26 @@ type SegmentScope = Scope & { p_segment_id: string };
 type DraftScope = DriverScope & { p_cycle: string; p_starts_on: string };
 type ExpenseScope = SegmentScope & { p_expense_id: string };
 interface Contracts {
+  driver_pay_review_settlement_lock: [Scope & { p_draft_id: string }, LockReview];
+  driver_pay_approve_settlement: [Scope & Requested & { p_draft_id: string; p_fingerprint: string; p_acknowledge_expenses: boolean }, Json];
+  driver_pay_review_urgent_reimbursement: [Scope & { p_approval_id: string }, UrgentReview];
+  driver_pay_approve_urgent_reimbursement: [Scope & Requested & { p_approval_id: string; p_fingerprint: string }, Json];
+  driver_pay_list_locked_settlements: [Scope & { p_driver_profile_id: string | null }, LockedSettlement[]];
+  driver_pay_review_correction: [Scope & { p_line_id: string }, CorrectionReview];
+  driver_pay_approve_correction: [Scope & Requested & { p_line_id: string; p_fingerprint: string; p_review_reference: string }, Json];
+  driver_pay_list_payments: [Scope & { p_driver_profile_id: string | null }, Payment[]];
+  driver_pay_list_credits: [Scope & { p_driver_profile_id: string | null }, DriverCredit[]];
+  driver_pay_record_payment: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number; p_amount_minor: string; p_paid_on: string; p_bank_reference: string; p_allocations: Json; p_confirm_credit: boolean; p_confirm_similar: boolean }, Json];
+  driver_pay_reverse_payment: [Scope & Requested & { p_payment_id: string; p_reversed_on: string; p_bank_reference: string }, Json];
+  driver_pay_verify_opening_balance: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number; p_signed_minor: string; p_reference: string }, Json];
+  driver_pay_list_opening_balances: [Scope & { p_driver_profile_id: string | null }, OpeningBalance[]];
+  driver_pay_issue_statement: [Scope & { p_settlement_id: string; p_request_id: string }, Statement];
+  driver_pay_list_statements: [Scope & { p_settlement_id: string }, Statement[]];
+  driver_pay_reconcile_finance: [Scope & { p_driver_profile_id: string | null }, Reconciliation[]];
+  driver_pay_finance_export: [Scope & { p_from: string; p_to: string }, FinanceReport];
+  driver_pay_review_finance_close: [Scope & { p_ends_before: string }, CloseReview];
+  driver_pay_close_finance_period: [Scope & Requested & { p_ends_before: string; p_fingerprint: string }, Json];
+  driver_pay_list_finance_closes: [Scope, FinanceClose[]];
   driver_pay_workspace_drivers: [Scope, Driver[]];
   driver_pay_workspace_jobs: [Scope & { p_from: string; p_to: string }, JobCost[]];
   driver_pay_workspace_leg_documents: [SegmentScope, LegDocument[]];

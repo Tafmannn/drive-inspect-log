@@ -11,6 +11,8 @@ vi.mock("@/context/AuthContext",()=>({useAuth:()=>({user:mock.user,isAdmin:mock.
 vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:mock.rpc,from:mock.from}}));
 import { DriverPayWorkspace } from "./DriverPayWorkspace";
 import { formatMinor,londonDate,mileageVariance,readableState,payRpc } from "./workspaceApi";
+import { parseMoneyInput,financeCsv,moneyAmount,settlementLabel } from "./financeFormat";
+import { buildStatementPdf } from "./statementPdf";
 import { useAction } from "./usePayAction";
 import { ActionFeedback,ActionButton } from "./components/PayShared";
 
@@ -24,7 +26,19 @@ const work={id:"work-1",job_id:job.id,segment_id:segment.id,driver_profile_id:dr
 const expense={id:"expense-1",job_id:job.id,driver_profile_id:driver.id,date:"2026-12-10",category:"Fuel",currency:"GBP",amount:"12.34",funded_by:"driver_personal",receipt_count:1,segment_ids:[segment.id],state:"pending_review"};
 const snapshot={fingerprint:"draft-hash",cutoff:"2026-12-01",period:{starts_on:"2026-12-07",ends_before:"2026-12-14",cycle:"weekly"},items:[{...earning,kind:"earning",source_id:earning.id,source_date:earning.period_start,carried_forward:false}],exceptions:[{kind:"expense",source_id:"expense-2",exception:"expense_approval_required"}],totals:[earning]};
 const draft={id:"draft-1",revision:1,created_at:"2026-12-15",latest:true,period:{...snapshot.period,driver_profile_id:driver.id},snapshot};
+const locked={id:"lock-123456789",driver_profile_id:driver.id,kind:"regular",approved_at:"2026-12-15T10:00:00Z",currency:"GBP",currency_exponent:2,net_minor:"6015",vat_minor:"0",gross_minor:"6015",due_minor:"5015",cash_minor:"1000",credit_minor:"0",reduction_minor:"0",payment_status:"partially_paid",has_hold:false,period:draft.period,lines:[{id:"line-1",source_kind:"earning",source_date:"2026-12-10",event_kind:"segment",gross_minor:"6015",net_minor:"6015",vat_minor:"0",state:"payable"}],corrections:[]};
+const payment={id:"payment-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,amount_minor:"1000",gross_minor:"1000",paid_on:"2026-12-15",bank_reference:"BANK-TEST",advance_minor:"0",allocations:[{settlement_id:locked.id,amount_minor:"1000"}],reversal:null};
+const statement={id:"statement-1",issued_at:"2026-12-15T12:00:00Z",payload:{settlement_id:locked.id,organisation:"Axentra Fixture",driver_name:driver.name,kind:"regular",approved_at:locked.approved_at,currency:"GBP",currency_exponent:2,gross_minor:"6015",net_minor:"6015",vat_minor:"0",period:draft.period,summary:{due_minor:"5015",cash_minor:"1000",credit_minor:"0",reduction_minor:"0",payment_status:"partially_paid"},items:[{description:"Driver earnings",service_date:"2026-12-10",gross_minor:"6015",net_minor:"6015",vat_minor:"0"}],corrections:[{date:"2026-12-15",gross_minor:"-5",applied_minor:"5"}],payments:[{date:"2026-12-15",amount_minor:"1000",reversed:false},{date:"2026-12-15",amount_minor:"12",reversed:true}]}};
+const financeRows=[{basis:"approval_date",account:"driver_remuneration",currency:"GBP",currency_exponent:2,net_minor:"6015",vat_minor:"0",gross_minor:"6015"},{basis:"cash_date",account:"external_driver_transfers",currency:"GBP",currency_exponent:2,net_minor:null,vat_minor:null,gross_minor:"1000"}];
 const responses:Record<string,unknown>={
+ driver_pay_list_opening_balances:[{id:"opening-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,signed_minor:"0",cutoff:"2026-12-01",reference:"Verified opening"}],
+ driver_pay_list_locked_settlements:[locked],driver_pay_review_settlement_lock:{fingerprint:"lock-hash",snapshot,total:earning,credit:{available_minor:"1000",offset_minor:"1000"}},driver_pay_approve_settlement:{id:locked.id},
+ driver_pay_review_urgent_reimbursement:{fingerprint:"urgent-hash",item:{...earning,kind:"expense",source_id:"exp-approval",source_date:expense.date,event_kind:"reimbursement",gross_minor:"1234"},credit:{available_minor:"0",offset_minor:"0"}},driver_pay_approve_urgent_reimbursement:{id:"urgent"},
+ driver_pay_review_correction:{fingerprint:"cor-hash",currency:"GBP",currency_exponent:2,gross_minor:"-6015",reduction_minor:"5015",credit_minor:"1000",additional_payable_minor:"0",source_state:"payable"},driver_pay_approve_correction:{id:"correction"},
+ driver_pay_list_payments:[payment],driver_pay_list_credits:[{id:"credit-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,gross_minor:"1000",remaining_minor:"500",source_kind:"payment",created_at:"2026-12-15"}],driver_pay_record_payment:{id:payment.id},driver_pay_reverse_payment:{id:payment.id},
+ driver_pay_issue_statement:statement,driver_pay_list_statements:[statement],driver_pay_verify_opening_balance:{id:"opening-1"},
+ driver_pay_reconcile_finance:[{driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,obligations_minor:"6015",cash_minor:"1000",outstanding_minor:"5015",available_credit_minor:"0",difference_minor:"0"}],driver_pay_finance_export:{from:"2026-12-01",to:"2026-12-18",rows:financeRows},driver_pay_list_finance_closes:[{id:"close-1",ends_before:"2026-11-01",closed_at:"2026-11-04"}],driver_pay_review_finance_close:{fingerprint:"close-hash",ends_before:"2026-12-01",unpaid_count:0,held_count:0,imbalance_count:0,rows:financeRows},driver_pay_close_finance_period:{id:"close"},
+
  driver_pay_workspace_drivers:[driver,second],driver_pay_workspace_jobs:[job,unplanned],driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2026-12-01"}],
  driver_pay_list_work_records:[work],driver_pay_list_earnings:[earning],
  driver_pay_review_segment_evidence:{fingerprint:"hash",event:"segment",planned_miles:100.25,work_date:"2026-12-10",driver_profile_id:driver.id},
@@ -118,9 +132,9 @@ describe("driver pay workspace",()=>{
   const section=screen.getByText("Prepare settlement draft").closest("section")!;
   fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});
   change("Period start","2026-12-07");click("Review draft");await screen.findByText("Draft source set reviewed.");
-  expect(screen.getByText("Review exceptions (1)")).toBeInTheDocument();change("Reason","Reviewed draft");click("Save draft revision");await called("driver_pay_prepare_settlement_draft");
+  expect(screen.getByText("Review exceptions (1)")).toBeInTheDocument();fireEvent.change(within(section).getByLabelText("Reason"),{target:{value:"Reviewed draft"}});click("Save draft revision");await called("driver_pay_prepare_settlement_draft");
   click("Inspect snapshot");expect(screen.getByText(/Saved revision 1/)).toBeInTheDocument();
-  click("Payment History");expect(screen.getByText(/reserved for Batch 02/)).toBeInTheDocument();
+  click("Payment History");expect(screen.getByText("Record an external bank transfer")).toBeInTheDocument();
  });
  it("reviews and saves a selected bulk draft without approving it",async()=>{
   renderWorkspace();await openTab("Settlements");
@@ -164,6 +178,71 @@ describe("driver pay workspace",()=>{
  it("blocks non-staff and surfaces RPC refusal rather than false empty results",async()=>{
   mock.isAdmin=false;const view=renderWorkspace();expect(screen.getByRole("alert")).toHaveTextContent("Staff access required");expect(mock.rpc).not.toHaveBeenCalled();view.unmount();
   mock.isAdmin=true;mock.rpc.mockResolvedValue({data:null,error:{message:"PERMISSION_DENIED"}});renderWorkspace();expect(await screen.findAllByRole("alert")).not.toHaveLength(0);
+ });
+});
+
+describe("Batch 02 financial controls",()=>{
+ function section(title:string){return screen.getByText(title,{exact:true}).closest("section")!;}
+ function field(root:HTMLElement,label:string,value:string){fireEvent.change(within(root).getByLabelText(label,{exact:true}),{target:{value}});}
+ it("explicitly reviews, acknowledges exceptions and locks the exact revision",async()=>{
+  renderWorkspace();await openTab("Settlements");await screen.findByText("Verified opening");click("Inspect snapshot");click("Review for approval");
+  await screen.findByText("Current draft and credits reviewed.");
+  expect(screen.getByRole("button",{name:"Approve and lock settlement"})).toBeDisabled();
+  const root=section("Draft history");field(root,"Reason","Reviewed current draft");
+  fireEvent.click(within(root).getByLabelText(/Defer the unapproved expenses/));fireEvent.click(within(root).getByLabelText(/Approve and lock this exact revision/));
+  click("Approve and lock settlement");await called("driver_pay_approve_settlement");
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_settlement",expect.objectContaining({p_draft_id:draft.id,p_fingerprint:"lock-hash",p_acknowledge_expenses:true}));
+ });
+ it("reviews and approves a source reversal, not a destructive edit",async()=>{
+  renderWorkspace();await openTab("Settlements");await screen.findByRole("button",{name:"Inspect locked settlement"});click("Inspect locked settlement");
+  const root=screen.getByText("Reverse a locked source").closest("details")!;fireEvent.click(within(root).getByText("Reverse a locked source"));
+  field(root,"Original settlement item","line-1");click("Review reversal");await screen.findByText("Balancing entry reviewed.");
+  field(root,"Reason","Verified correction");field(root,"Evidence / agreement reference","Receipt check");fireEvent.click(within(root).getByLabelText(/I verified that the original item/));
+  click("Approve balancing entry");await called("driver_pay_approve_correction");
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_correction",expect.objectContaining({p_line_id:"line-1",p_fingerprint:"cor-hash"}));
+ });
+ it("requires explicit external cash confirmation and advance allocation",async()=>{
+  renderWorkspace();await openTab("Payment History");const root=section("Record an external bank transfer");
+  field(root,"Driver",driver.id);await screen.findByText("Outstanding £50.15");
+  field(root,"Bank transfer total (major units)","60.15");field(root,"Allocation · lock-123","50.15");field(root,"Unique bank transaction reference","BANK-NEW");field(root,"Reason","Verified bank payment");
+  fireEvent.click(within(root).getByLabelText(/I verified the actual bank movement/));expect(screen.getByRole("button",{name:"Record payment"})).toBeDisabled();
+  fireEvent.click(within(root).getByLabelText(/Record the unallocated amount/));
+  click("Record payment");await called("driver_pay_record_payment");
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_record_payment",expect.objectContaining({p_amount_minor:"6015",p_confirm_credit:true,p_allocations:[{settlement_id:locked.id,amount_minor:"5015"}]}));
+ });
+ it("records a verified reversal and preserves existing payment history",async()=>{
+  renderWorkspace();await openTab("Payment History");const root=section("Payment history");field(root,"Payment date from","2026-12-01");field(root,"Payment date to","2026-12-31");
+  await screen.findByText("BANK-TEST");click("Inspect transfer");field(root,"Unique reversal bank reference","BANK-REVERSE");field(root,"Reason","Verified reversal");fireEvent.click(within(root).getByLabelText(/I verified the actual bank reversal/));click("Record reversal");await called("driver_pay_reverse_payment");
+ });
+ it("reviews neutral account totals and internal export filters",async()=>{
+  renderWorkspace();await openTab("Reports");click("Review account totals");await screen.findByText("Approved finance totals retrieved.");expect(screen.getByText("Balanced")).toBeInTheDocument();expect(screen.getByText("driver remuneration")).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:"Download account totals CSV"})).toBeEnabled();
+  const internal=section("Internal driver reports");field(internal,"Service from","2026-12-01");field(internal,"Service to","2026-12-31");await expect(screen.findByRole("button",{name:"Export earnings (1)"})).resolves.toBeEnabled();
+ });
+ it("reviews and verifies opening balance as super admin",async()=>{
+  mock.isSuperAdmin=true;renderWorkspace();await screen.findByText("Select an organisation to access its driver pay workspace.");change("Organisation","org-1");await openTab("Settlements");
+  const root=(await screen.findByText("Verify opening balance")).closest("details")!;fireEvent.click(within(root).getByText("Verify opening balance"));
+  field(root,"Driver",driver.id);field(root,"Signed opening balance (major units)","-10.00");field(root,"Evidence / agreement reference","Opening reference");field(root,"Reason","Verified");fireEvent.click(within(root).getByLabelText(/I have independently checked/));click("Verify balance");await called("driver_pay_verify_opening_balance");
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_verify_opening_balance",expect.objectContaining({p_signed_minor:"-1000"}));
+ });
+ it("review and close are distinct, super-admin-only controls",async()=>{
+  mock.isSuperAdmin=true;renderWorkspace();await screen.findByText("Select an organisation to access its driver pay workspace.");change("Organisation","org-1");await openTab("Reports");click("Review period close");await screen.findByText("Period close reviewed.");
+  const root=section("Close accounting month");field(root,"Reason","Reconciled");fireEvent.click(within(root).getByLabelText(/I have reconciled the month/));click("Close finance month");await called("driver_pay_close_finance_period");
+ });
+ it("creates a real PDF from the statement whitelist, parses amounts and sanitises CSV",()=>{
+  expect(parseMoneyInput("60.15",2)).toBe("6015");
+  expect(parseMoneyInput("-10.00",2,true)).toBe("-1000");
+  expect(parseMoneyInput("0",2,true)).toBe("0");
+  expect(parseMoneyInput("1.001",2)).toBeNull();
+  expect(parseMoneyInput("1e2",2)).toBeNull();
+  expect(parseMoneyInput("-5",2)).toBeNull();
+  expect(parseMoneyInput("123456789012345",2)).toBeNull();
+  expect(parseMoneyInput("0",2)).toBeNull();
+  expect(parseMoneyInput("12",5)).toBeNull();
+  expect(moneyAmount(locked,"123")).toBe("£1.23");
+  expect(settlementLabel({...locked,period:null,kind:"urgent_reimbursement"})).toContain("urgent reimbursement");
+  expect(financeCsv([["=SUM(1,1)","-20",'a"b',null]])).toBe('"\'=SUM(1,1)","-20","a""b",""');
+  const pdf=buildStatementPdf(statement);const bytes=pdf.output();expect(bytes.startsWith("%PDF-")).toBe(true);expect(bytes).toContain("Driver settlement statement");expect(bytes).not.toContain("odometer");
  });
 });
 describe("money, time, retry contract",()=>{

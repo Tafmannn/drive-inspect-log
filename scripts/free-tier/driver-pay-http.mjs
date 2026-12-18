@@ -182,7 +182,55 @@ assert.equal(Number(jobCosts.find(j=>j.id===job).planned_miles),100.25);
 assert.equal(jobCosts.find(j=>j.id===job).odometer_miles,'500');checked('workspace separates planned and odometer miles');
 assert.equal(ok(await rpc('driver_pay_list_settlement_drafts',admin.token,read),'draft list').length,1);checked('one draft in authorised list');
 assert.equal(ok(await rpc('driver_pay_list_expense_reviews',admin.token,read),'expense list')[0].state,'payable');checked('approved expense in authorised review list');
-for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals']) {
+
+// Batch 02: real JWTs, exact retries, scope and bank duplicate checks.
+// The historical cutoff above precedes the agreement activated in this run;
+// trusted synthetic opening only so the normal API never backdates an agreement.
+const openingReq={...read,p_currency:'GBP',p_currency_exponent:2,p_signed_minor:'0',p_reference:'Synthetic opening balance',p_reason:'Verified fixture',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_verify_opening_balance',admin.token,openingReq),'admin cannot verify opening balance',/PERMISSION_DENIED|SUPER_ADMIN_ONLY/);
+sql(`INSERT INTO driver_pay.opening_balances(org_id,driver_profile_id,currency,currency_exponent,signed_minor,cutoff,reference,reason,request_id,created_by)
+VALUES(${uuid(orgA)},${uuid(driver)},'GBP',2,0,date_trunc('week',now())::date-7,'Synthetic opening','Test',${uuid(randomUUID())},${uuid(superAdmin.id)});`);
+const approvalId=ok(expenseA,'approved expense').id;
+const urgentScope={p_org_id:orgA,p_approval_id:approvalId};
+for(const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
+ denied(await rpc('driver_pay_review_urgent_reimbursement',user.token,urgentScope),label+' urgent reimbursement denied',pattern);
+ denied(await rpc('driver_pay_list_locked_settlements',user.token,read),label+' locked settlements denied',pattern);
+ denied(await rpc('driver_pay_list_payments',user.token,read),label+' cash history denied',pattern);
+ denied(await rpc('driver_pay_finance_export',user.token,{p_org_id:orgA,p_from:dates.today,p_to:dates.today}),label+' accounting export denied',pattern);
+}
+const urgent=ok(await rpc('driver_pay_review_urgent_reimbursement',admin.token,urgentScope),'urgent review');
+const urgentReq={...urgentScope,p_fingerprint:urgent.fingerprint,p_reason:'Synthetic urgent reimbursement',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_approve_urgent_reimbursement',admin.token,{...urgentReq,p_fingerprint:'0'.repeat(64)}),'forged urgent lock rejected',/DRIVER_PAY_LOCK_REVIEW_CHANGED/);
+const [lockedA,lockedB]=await Promise.all([rpc('driver_pay_approve_urgent_reimbursement',admin.token,urgentReq),rpc('driver_pay_approve_urgent_reimbursement',superAdmin.token,urgentReq)]);
+const settlement=ok(lockedA,'lock urgent');assert.equal(settlement.id,ok(lockedB,'lock retry').id);assert.equal(settlement.due_minor,'1789');checked('concurrent urgent approval locks exactly once');
+const paymentReq={...read,p_currency:'GBP',p_currency_exponent:2,p_amount_minor:'1000',p_paid_on:dates.today,p_bank_reference:'Synthetic Bank '+run,p_allocations:[{settlement_id:settlement.id,amount_minor:'1000'}],p_confirm_credit:false,p_confirm_similar:false,p_reason:'Verified synthetic transfer',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_record_payment',otherAdmin.token,paymentReq),'other organisation cannot record cash',/DRIVER_PAY_ORGANISATION_NOT_FOUND/);
+denied(await rpc('driver_pay_record_payment',driverUser.token,paymentReq),'driver cannot record cash',/DRIVER_PAY_ADMIN_ONLY/);
+denied(await rpc('driver_pay_record_payment',admin.token,{...paymentReq,p_amount_minor:'1001'}),'overpayment requires advance confirmation',/DRIVER_PAY_ADVANCE_CONFIRMATION_REQUIRED/);
+const [paymentA,paymentB]=await Promise.all([rpc('driver_pay_record_payment',admin.token,paymentReq),rpc('driver_pay_record_payment',superAdmin.token,paymentReq)]);
+const payment=ok(paymentA,'record partial payment');assert.equal(payment.id,ok(paymentB,'payment retry').id);checked('concurrent transfer recording and allocation is idempotent');
+denied(await rpc('driver_pay_record_payment',admin.token,{...paymentReq,p_request_id:randomUUID(),p_bank_reference:paymentReq.p_bank_reference.toUpperCase()}),'duplicate bank reference blocked',/DRIVER_PAY_BANK_REFERENCE_DUPLICATE/);
+const listLocked=async()=>ok(await rpc('driver_pay_list_locked_settlements',admin.token,read),'locked list').find(s=>s.id===settlement.id);
+assert.equal((await listLocked()).due_minor,'789');checked('partial payment balance exact');
+const statementReq={p_org_id:orgA,p_settlement_id:settlement.id,p_request_id:randomUUID()};
+denied(await rpc('driver_pay_issue_statement',driverUser.token,statementReq),'driver cannot issue statement',/DRIVER_PAY_ADMIN_ONLY/);
+const statement=ok(await rpc('driver_pay_issue_statement',admin.token,statementReq),'private statement');
+assert.equal(statement.payload.summary.due_minor,'789');assert.ok(!/planned_miles|odometer|bank_reference|source_manifest/.test(JSON.stringify(statement.payload)));checked('statement whitelist and partial balance');
+assert.equal(statement.id,ok(await rpc('driver_pay_issue_statement',superAdmin.token,statementReq),'exact statement retry').id);checked('statement snapshot idempotent');
+sql(`UPDATE public.expenses SET amount=19.99 WHERE id=${uuid(expenseId)};`);
+const heldLock=await listLocked();assert.equal(heldLock.has_hold,true);checked('changed reimbursement holds original locked source');
+denied(await rpc('driver_pay_record_payment',admin.token,{...paymentReq,p_amount_minor:'789',p_allocations:[{settlement_id:settlement.id,amount_minor:'789'}],p_request_id:randomUUID(),p_bank_reference:'Held '+run}),'held settlement cannot receive payment allocation',/DRIVER_PAY_SETTLEMENT_SOURCE_HELD/);
+const correctionScope={p_org_id:orgA,p_line_id:heldLock.lines[0].id};
+const correction=ok(await rpc('driver_pay_review_correction',admin.token,correctionScope),'correction preview');
+assert.equal(correction.reduction_minor,'789');assert.equal(correction.credit_minor,'1000');
+const correctionReq={...correctionScope,p_fingerprint:correction.fingerprint,p_review_reference:'Synthetic changed receipt',p_reason:'Verified full reversal',p_request_id:randomUUID()};
+const [corA,corB]=await Promise.all([rpc('driver_pay_approve_correction',admin.token,correctionReq),rpc('driver_pay_approve_correction',superAdmin.token,correctionReq)]);
+assert.equal(ok(corA,'correction').id,ok(corB,'correction retry').id);assert.equal((await listLocked()).due_minor,'0');checked('concurrent correction reduces unpaid and carries paid portion');
+const credit=ok(await rpc('driver_pay_list_credits',superAdmin.token,read),'credit list');assert.equal(credit[0].remaining_minor,'1000');checked('paid portion available for future credit');
+const finance=ok(await rpc('driver_pay_finance_export',admin.token,{p_org_id:orgA,p_from:dates.today,p_to:dates.today}),'account totals');
+assert.ok(!JSON.stringify(finance).includes(driver));assert.equal(finance.rows.find(r=>r.basis==='cash_date').gross_minor,'1000');checked('export aggregates cash without driver identifier');
+const balances=ok(await rpc('driver_pay_reconcile_finance',admin.token,read),'reconciliation');assert.equal(balances[0].difference_minor,'0');assert.equal(balances[0].available_credit_minor,'1000');checked('obligation, external cash and remaining credit reconcile');
+for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals','locked_settlements','locked_settlement_lines','external_payments','payment_allocations','payment_reversals','settlement_corrections','driver_credits','credit_allocations','opening_balances','issued_statements','finance_closes']) {
   denied(await http(rest, `/${name}?select=*`, { token: driverUser.token, method: 'GET', headers: { 'accept-profile': 'driver_pay' } }), `private schema unavailable: ${name}`);
 }
 const publicProfile = ok(await http(rest, `/driver_profiles?id=eq.${driver}&select=*`, { token: driverUser.token, method: 'GET' }), 'driver own profile');

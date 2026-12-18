@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery,useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { ControlShell,ControlHeader,ControlSection } from "@/features/control/components/shared/ControlShell";
+import { ControlShell,ControlHeader } from "@/features/control/components/shared/ControlShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RefreshCw } from "lucide-react";
@@ -12,9 +12,11 @@ import { OverviewPanel } from "./components/OverviewPanel";
 import { EarningsPanel } from "./components/EarningsPanel";
 import { ExpensesPanel } from "./components/ExpensesPanel";
 import { SettlementsPanel } from "./components/SettlementsPanel";
+import { PaymentHistoryPanel } from "./components/PaymentHistoryPanel";
+import { FinanceReportsPanel } from "./components/FinanceReportsPanel";
 import { AgreementsPanel } from "./components/AgreementsPanel";
 
-const tabs=["Overview","Earnings","Expenses","Settlements","Payment History","Agreements"] as const;
+const tabs=["Overview","Earnings","Expenses","Settlements","Payment History","Agreements","Reports"] as const;
 type Tab=typeof tabs[number];
 function Workspace({org,isSuperAdmin}:{org:string;isSuperAdmin:boolean}) {
  const client=useQueryClient(),[tab,setTab]=useState<Tab>("Overview"),[from,setFrom]=useState(()=>monthStart(londonDate())),[to,setTo]=useState(londonDate);
@@ -31,7 +33,8 @@ function Workspace({org,isSuperAdmin}:{org:string;isSuperAdmin:boolean}) {
  {drivers.data&&tab==="Expenses"&&<ExpensesPanel org={org} drivers={drivers.data} refresh={refresh}/>}
  {drivers.data&&tab==="Settlements"&&<SettlementsPanel org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin}/>}
  {drivers.data&&tab==="Agreements"&&<AgreementsPanel org={org} drivers={drivers.data} refresh={refresh}/>}
- {tab==="Payment History"&&<ControlSection title="Payment history"><Empty>Payment recording, allocation and statements are reserved for Batch 02. No payments can be made from this workspace.</Empty></ControlSection>}
+ {drivers.data&&tab==="Payment History"&&<PaymentHistoryPanel org={org} drivers={drivers.data} refresh={refresh}/>}
+ {drivers.data&&tab==="Reports"&&<FinanceReportsPanel org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin}/>}
  </div>;
 }
 export function DriverPayWorkspace() {
@@ -49,7 +52,7 @@ export function DriverPayWorkspace() {
  // or cross-tenant org fallback.
  const selected=isSuperAdmin?org:organisations.data?.[0]?.id??"";
  if(!isAdmin&&!isSuperAdmin)return <Notice error>Staff access required.</Notice>;
- return <ControlShell><ControlHeader title="Driver pay & settlements" subtitle="Internal financial controls · draft-only settlements"/>
+ return <ControlShell><ControlHeader title="Driver pay & settlements" subtitle="Internal financial controls · approval, reconciliation and external payment records"/>
  <LoadState loading={organisations.isLoading} error={organisations.error}/>
  {isSuperAdmin&&<Field label="Organisation"><select value={org} className={selectClass} onChange={e=>setOrg(e.target.value)}><option value="">Select organisation</option>{organisations.data?.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
  {!isSuperAdmin&&organisations.data?.length===1&&<p className="text-sm text-muted-foreground">{organisations.data[0].name}</p>}

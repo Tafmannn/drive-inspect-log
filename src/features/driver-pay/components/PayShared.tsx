@@ -28,7 +28,7 @@ export function Status({ value }: { value: string }) {
   const negative=value.startsWith("held")||value==="superseded"||value==="not_reimbursable";
   let tone="bg-muted text-muted-foreground";
   if(negative) tone="bg-destructive/10 text-destructive";
-  else if(value==="payable"||value==="approved") tone="bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100";
+  else if(value==="payable"||value==="approved"||value==="fully_paid"||value==="locked") tone="bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100";
   return <span className={"inline-flex max-w-full rounded-full px-2.5 py-1 text-xs font-medium break-words "+tone}>{readableState(value)}</span>;
 }
 export function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
