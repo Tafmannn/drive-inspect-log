@@ -12,6 +12,8 @@ VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-0000000
 INSERT INTO driver_pay.legacy_pay_terms (driver_profile_id, org_id, pay_rate, pay_basis, payout_terms, source)
 VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-000000000a01', 95.5, 'per_job', 'weekly', 'legacy_driver_profiles_import');
 
+\ir ../rollback/20261218101800_driver_pay_04_accounting_packages.down.sql
+\ir ../rollback/20261218101700_driver_pay_04_reviewed_advance_reversal.down.sql
 \ir ../rollback/20261218101600_driver_pay_03_statement_delivery.down.sql
 \ir ../rollback/20261218101500_driver_pay_03_operational_gates.down.sql
 \ir ../rollback/20261218101400_driver_pay_03_profitability.down.sql
@@ -64,5 +66,7 @@ END $$;
 \ir ../migrations/20261218101400_driver_pay_03_profitability.sql
 \ir ../migrations/20261218101500_driver_pay_03_operational_gates.sql
 \ir ../migrations/20261218101600_driver_pay_03_statement_delivery.sql
+\ir ../migrations/20261218101700_driver_pay_04_reviewed_advance_reversal.sql
+\ir ../migrations/20261218101800_driver_pay_04_accounting_packages.sql
 \echo PASS: DRIVER PAY 00B ROLLBACK AND RE-APPLY
 ROLLBACK;

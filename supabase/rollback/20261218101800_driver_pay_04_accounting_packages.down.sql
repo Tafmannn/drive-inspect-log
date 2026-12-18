@@ -1,0 +1,14 @@
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM driver_pay.accounting_mappings) OR EXISTS(SELECT 1 FROM driver_pay.accounting_packages) OR EXISTS(SELECT 1 FROM driver_pay.accounting_handoffs) THEN RAISE EXCEPTION 'DRIVER_PAY_ACCOUNTING_PACKAGE_HISTORY_REQUIRES_FORWARD_FIX'; END IF; END $$;
+DROP FUNCTION IF EXISTS public.driver_pay_confirm_accounting_handoff(uuid,uuid,date,text,text,uuid);
+DROP FUNCTION IF EXISTS public.driver_pay_list_accounting_packages(uuid);
+DROP FUNCTION IF EXISTS public.driver_pay_issue_accounting_package(uuid,uuid,text,text,uuid);
+DROP FUNCTION IF EXISTS public.driver_pay_review_accounting_package(uuid,uuid);
+DROP FUNCTION IF EXISTS driver_pay.accounting_package_candidate(uuid,uuid);
+DROP FUNCTION IF EXISTS public.driver_pay_current_accounting_map(uuid);
+DROP FUNCTION IF EXISTS public.driver_pay_configure_accounting_map(uuid,text,jsonb,text,text,uuid);
+DROP FUNCTION IF EXISTS driver_pay.account_code_map_valid(jsonb);
+DROP TABLE IF EXISTS driver_pay.accounting_handoffs;
+DROP TABLE IF EXISTS driver_pay.accounting_packages;
+DROP TABLE IF EXISTS driver_pay.accounting_mappings;
+DELETE FROM public.role_permission_templates WHERE permission_key IN ('driver_pay.accounting.configure','driver_pay.accounting.issue');
+DELETE FROM public.permissions_catalog WHERE key IN ('driver_pay.accounting.configure','driver_pay.accounting.issue');

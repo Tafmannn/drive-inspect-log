@@ -4,9 +4,9 @@ import { ControlSection } from "@/features/control/components/shared/ControlShel
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAction } from "../usePayAction";
-import { driverName, formatMinor, londonDate, monthStart, payRpc, type Driver, type LockedSettlement, type Payment } from "../workspaceApi";
+import { driverName, formatMinor, londonDate, monthStart, payRpc, type AdvanceReversalReview, type Driver, type LockedSettlement, type Payment } from "../workspaceApi";
 import { downloadFinanceCsv, moneyAmount, parseMoneyInput, settlementLabel } from "../financeFormat";
-import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, ReasonFields, Status, Table } from "./PayShared";
+import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, Notice, ReasonFields, Status, Table } from "./PayShared";
 import { Confirm, CurrencyFields } from "./SettlementLedger";
 type Props={org:string;drivers:Driver[];refresh:()=>void};
 
@@ -52,14 +52,30 @@ function RecordPayment({org,drivers,refresh}:Props) {
  <ActionButton busy={action.busy} disabled={invalid} onClick={()=>void action.run(JSON.stringify(args),async id=>{await payRpc("driver_pay_record_payment",{...args,p_request_id:id});setConfirmed(false);},"External transfer recorded. No money sent.")}>Record payment</ActionButton><ActionFeedback action={action}/>
  </div></ControlSection>;
 }
+function ConsumedAdvanceReview({org,payment,date,reference,reason,refresh}:{org:string;payment:Payment;date:string;reference:string;reason:string;refresh:()=>void}) {
+ const [preview,setPreview]=useState<AdvanceReversalReview|null>(null),[confirmedFor,setConfirmedFor]=useState("");
+ const review=useAction(),action=useAction(refresh),scope={p_org_id:org,p_payment_id:payment.id,p_reversed_on:date};
+ const confirmationKey=JSON.stringify([scope,reference,reason,preview?.fingerprint]);
+ const confirmed=confirmedFor===confirmationKey;
+ return <details className="mt-3 space-y-2 border rounded-md p-3"><summary className="font-medium cursor-pointer">Review consumed advance reversal</summary>
+ <p className="text-sm text-muted-foreground">If an advance has already been applied to settlements, review the exact allocations to reopen. Corrected or held balances remain blocked.</p>
+ <ActionButton busy={review.busy} disabled={!date} onClick={()=>void review.run(JSON.stringify(scope),async()=>{setPreview(null);setConfirmedFor("");setPreview(await payRpc("driver_pay_review_advance_reversal",scope));},"Advance reversal reviewed.")}>Review advance reversal</ActionButton><ActionFeedback action={review}/>
+ {preview&&<div className="space-y-2"><p className="text-sm">Cash reopened: {moneyAmount(preview,preview.cash_reopened_minor)} · Credits reopened: {moneyAmount(preview,preview.credit_reopened_minor)} · Unused credit cancelled: {moneyAmount(preview,preview.unused_credit_cancelled_minor)}</p>
+ <Table headers={["Settlement","Due before","Due after","Review"]}>{preview.impacts.map(i=><tr key={i.settlement_id}><Cell>{i.settlement_id.slice(0,8)}</Cell><Cell>{moneyAmount(preview,i.due_before_minor)}</Cell><Cell>{moneyAmount(preview,i.due_after_minor)}</Cell><Cell>{i.blocked?"Blocked":"Reviewed"}</Cell></tr>)}</Table>
+ {preview.blocked&&<Notice error>Reconciliation blocked. A corrected, held, inconsistent or later allocation requires separate review.</Notice>}
+ <Confirm checked={confirmed} change={value=>setConfirmedFor(value?confirmationKey:"")}>I verified the actual bank reversal and the reopened balances shown above.</Confirm>
+ <ActionButton busy={action.busy} disabled={preview.blocked||!confirmed||!reference.trim()||!reason.trim()} onClick={()=>void action.run(JSON.stringify([scope,reference,reason,preview.fingerprint]),id=>payRpc("driver_pay_approve_advance_reversal",{...scope,p_bank_reference:reference,p_reason:reason,p_fingerprint:preview.fingerprint,p_request_id:id}),"Reviewed bank reversal recorded; no money moved.")}>Approve reviewed advance reversal</ActionButton><ActionFeedback action={action}/></div>}
+ </details>;
+}
 function ReversalForm({org,payment,refresh}:{org:string;payment:Payment;refresh:()=>void}) {
  const [date,setDate]=useState(londonDate),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[confirmed,setConfirmed]=useState(false);
  const action=useAction(refresh),args={p_org_id:org,p_payment_id:payment.id,p_reversed_on:date,p_bank_reference:reference,p_reason:reason};
  if(payment.reversal)return <p className="text-sm">Bank reversal recorded on {payment.reversal.reversed_on}.</p>;
- return <div className="mt-3 space-y-3 border rounded-md p-3"><h3 className="font-medium">Record a verified bank reversal</h3><p className="text-sm text-muted-foreground">This preserves the original transfer and reopens its allocations. A consumed advance or subsequent correction requires separate reconciliation.</p>
- <Field label="Reversal date"><Input type="date" min={payment.paid_on} max={londonDate()} value={date} onChange={e=>setDate(e.target.value)}/></Field><Field label="Unique reversal bank reference"><Input value={reference} onChange={e=>setReference(e.target.value)} maxLength={200}/></Field>
+ return <div className="mt-3 space-y-3 border rounded-md p-3"><h3 className="font-medium">Record a verified bank reversal</h3><p className="text-sm text-muted-foreground">This preserves the original transfer and reopens its allocations. A consumed advance requires a reviewed reversal below; subsequent corrections remain blocked.</p>
+ <Field label="Reversal date"><Input type="date" min={payment.paid_on} max={londonDate()} value={date} onChange={e=>{setDate(e.target.value);setConfirmed(false);}}/></Field><Field label="Unique reversal bank reference"><Input value={reference} onChange={e=>setReference(e.target.value)} maxLength={200}/></Field>
  <ReasonFields reason={reason} setReason={setReason}/><Confirm checked={confirmed} change={setConfirmed}>I verified the actual bank reversal.</Confirm>
  <ActionButton busy={action.busy} disabled={!date||!reference.trim()||!reason.trim()||!confirmed} onClick={()=>void action.run(JSON.stringify(args),id=>payRpc("driver_pay_reverse_payment",{...args,p_request_id:id}),"Bank reversal recorded; original retained.")}>Record reversal</ActionButton><ActionFeedback action={action}/>
+ {BigInt(payment.advance_minor)>0n&&<ConsumedAdvanceReview key={date} org={org} payment={payment} date={date} reference={reference} reason={reason} refresh={refresh}/>}
  </div>;
 }
 function CashHistory({org,drivers,refresh}:Props) {

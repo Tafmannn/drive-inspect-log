@@ -32,7 +32,15 @@ const statement={id:"statement-1",issued_at:"2026-12-15T12:00:00Z",payload:{sett
 const financeRows=[{basis:"approval_date",account:"driver_remuneration",currency:"GBP",currency_exponent:2,net_minor:"6015",vat_minor:"0",gross_minor:"6015"},{basis:"cash_date",account:"external_driver_transfers",currency:"GBP",currency_exponent:2,net_minor:null,vat_minor:null,gross_minor:"1000"}];
 const contribution={revenue_minor:"10001",remuneration_minor:"6000",expenses_minor:"100",contribution_minor:"3901"};
 const contributionTotal={...contribution,jobs:1,jobs_with_issues:1};
+const mapping={id:"mapping-1",revision:1,destination:"xero",codes:{driver_remuneration:"0050",driver_expense_reimbursements:"0051",verified_opening_balance:"2101",external_driver_transfers:"1200"},verified_reference:"Synthetic accountant check"};
+const packageReview={finance_close_id:"close-1",mapping_id:mapping.id,mapping_revision:1,destination:"xero",from:"2026-10-01",to:"2026-10-31",fingerprint:"package-hash",rows:financeRows.map(r=>({...r,account_code:r.basis==="approval_date"?"0050":"1200"}))};
+const packageFixture={id:"package-1",issued_at:"2026-12-15T12:00:00Z",payload:packageReview,handoff:null};
+const advanceReview={currency:"GBP",currency_exponent:2,gross_minor:"1000",fingerprint:"adv-hash",blocked:false,credit_reopened_minor:"1000",cash_reopened_minor:"0",unused_credit_cancelled_minor:"0",impacts:[{settlement_id:locked.id,due_before_minor:"5015",due_after_minor:"6015",blocked:false}]};
 const responses:Record<string,unknown>={
+ driver_pay_current_accounting_map:mapping,driver_pay_list_accounting_packages:[],driver_pay_configure_accounting_map:mapping,
+ driver_pay_review_accounting_package:packageReview,driver_pay_issue_accounting_package:packageFixture,driver_pay_confirm_accounting_handoff:{id:"handoff"},
+ driver_pay_review_advance_reversal:advanceReview,driver_pay_approve_advance_reversal:{id:payment.id},
+
  driver_pay_statement_delivery_status:{driver_profile_id:driver.id,account_email:"driver@example.test",verified_recipient:{id:"recipient-1",email:"driver@example.test"},files:[{statement_id:"statement-1",archived:true,current:true,status:null,pdf_sha256:"test"}]},
  driver_pay_verify_statement_recipient:{id:"recipient-1"},
  driver_pay_profitability:{from:"2026-12-01",to:"2026-12-18",currency:"GBP",currency_exponent:2,totals:contributionTotal,rows:[{...contributionTotal,driver_profile_id:driver.id}],lines:[{...contribution,job_id:"job-1",driver_profile_id:driver.id,issues:["expense_review_required"]}]},
@@ -369,4 +377,84 @@ it("refuses missing or invalid archived PDF responses",async()=>{
  expect(await screen.findByText(/PDF archive unavailable/i)).toBeInTheDocument();
  mock.invoke.mockResolvedValue({data:{pdf_base64:btoa("not pdf")},error:null});click("Download archived PDF");
  expect(await screen.findByText(/Invalid archived PDF/i)).toBeInTheDocument();
+});
+
+
+it("reviews a consumed advance and requires confirmation of the exact reopened balance",async()=>{
+ mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_list_payments"?[{...payment,advance_minor:"1000",allocations:[]}]:responses[name]??{},error:null}));
+ renderWorkspace();await openTab("Payment History");
+ await screen.findByText("BANK-TEST");click("Inspect transfer");
+ const root=(await screen.findByText("Review consumed advance reversal")).closest("details")!;
+ const parent=root.parentElement!;
+ field(parent,"Unique reversal bank reference","BANK-REVIEWED");
+ field(parent,"Reason","Verified bank movement");
+ fireEvent.click(within(root).getByText("Review consumed advance reversal"));click("Review advance reversal");
+ await screen.findByText("Advance reversal reviewed.");
+ const approve=within(root).getByRole("button",{name:"Approve reviewed advance reversal"});
+ expect(approve).toBeDisabled();
+ fireEvent.click(within(root).getByLabelText(/I verified the actual bank reversal and the reopened balances/));
+ expect(approve).toBeEnabled();field(parent,"Unique reversal bank reference","BANK-CHANGED");expect(approve).toBeDisabled();
+ fireEvent.click(within(root).getByLabelText(/I verified the actual bank reversal and the reopened balances/));
+ fireEvent.click(approve);await called("driver_pay_approve_advance_reversal");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_advance_reversal",expect.objectContaining({p_fingerprint:"adv-hash",p_bank_reference:"BANK-CHANGED"}));
+});
+
+it("prevents approval of a blocked reviewed reversal",async()=>{
+ mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_list_payments"?[{...payment,advance_minor:"1000",allocations:[]}]:name==="driver_pay_review_advance_reversal"?{...advanceReview,blocked:true,impacts:advanceReview.impacts.map(i=>({...i,blocked:true}))}:responses[name]??{},error:null}));
+ renderWorkspace();await openTab("Payment History");await screen.findByText("BANK-TEST");click("Inspect transfer");
+ const root=(await screen.findByText("Review consumed advance reversal")).closest("details")!;
+ fireEvent.click(within(root).getByText("Review consumed advance reversal"));click("Review advance reversal");
+ await screen.findByText(/Reconciliation blocked/);expect(within(root).getByRole("button",{name:"Approve reviewed advance reversal"})).toBeDisabled();
+});
+
+it("requires super-admin confirmation and validated accountant mapping codes",async()=>{
+ mock.isSuperAdmin=true;renderWorkspace();await screen.findByText("Select an organisation to access its driver pay workspace.");change("Organisation","org-1");await openTab("Reports");
+ const root=(await screen.findByText("Configure verified account mapping")).closest("details")!;
+ fireEvent.click(within(root).getByText("Configure verified account mapping"));
+ field(root,"Accounting destination","sage");field(root,"Driver remuneration account code","=BAD");field(root,"Evidence / agreement reference","Accountant verification");field(root,"Reason","Verified mapping");
+ const confirm=within(root).getByLabelText(/I have verified the mapping with the accountant/);fireEvent.click(confirm);
+ expect(within(root).getByRole("button",{name:"Save verified mapping"})).toBeDisabled();
+ field(root,"Driver remuneration account code","0007");fireEvent.click(confirm);click("Save verified mapping");await called("driver_pay_configure_accounting_map");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_configure_accounting_map",expect.objectContaining({p_destination:"sage",p_codes:expect.objectContaining({driver_remuneration:"0007"})}));
+});
+
+it("issues a closed month accounting package after review without posting",async()=>{
+ renderWorkspace();await openTab("Reports");await screen.findByText(/Current destination:/);
+ const root=screen.getByText("Mapped monthly accounting packages",{exact:true}).closest("section")!;
+ expect(screen.queryByText("Configure verified account mapping")).not.toBeInTheDocument();field(root,"Closed month","close-1");click("Review accounting package");
+ await screen.findByText("Closed-month package reviewed.");expect(screen.getByText("0050")).toBeInTheDocument();
+ field(root,"Reason","Reviewed closed month");expect(screen.getByRole("button",{name:"Issue accounting package"})).toBeDisabled();
+ fireEvent.click(within(root).getByLabelText(/Issue one immutable, approved aggregate package/));click("Issue accounting package");await called("driver_pay_issue_accounting_package");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_issue_accounting_package",expect.objectContaining({p_fingerprint:"package-hash",p_finance_close_id:"close-1"}));
+ await screen.findByText("Accounting package issued; not uploaded.");
+});
+
+it("records an independent external handoff and blocks a second package for that month",async()=>{
+ mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_list_accounting_packages"?[packageFixture]:responses[name]??{},error:null}));
+ renderWorkspace();await openTab("Reports");await screen.findByText("No unissued closed months.");
+ expect(screen.getByRole("button",{name:"Review accounting package"})).toBeDisabled();
+ const root=(await screen.findByText("Record independently verified external handoff")).closest("details")!;
+ fireEvent.click(within(root).getByText("Record independently verified external handoff"));
+ field(root,"Unique external handoff reference","ACC-1");field(root,"Reason","Accountant confirmed receipt");
+ expect(within(root).getByRole("button",{name:"Confirm external handoff"})).toBeDisabled();
+ fireEvent.click(within(root).getByLabelText(/I verified the actual handoff outside this application/));click("Confirm external handoff");await called("driver_pay_confirm_accounting_handoff");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_confirm_accounting_handoff",expect.objectContaining({p_external_reference:"ACC-1",p_package_id:"package-1"}));
+});
+
+it("shows missing mapping, then prevents a package review until one is verified",async()=>{
+ mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_current_accounting_map"?null:responses[name]??{},error:null}));
+ renderWorkspace();await openTab("Reports");await screen.findByText("No verified account mapping configured.");
+ const root=screen.getByText("Mapped monthly accounting packages",{exact:true}).closest("section")!;
+ field(root,"Closed month","close-1");expect(within(root).getByRole("button",{name:"Review accounting package"})).toBeDisabled();
+});
+it("shows issued handoffs and downloads only the saved package",async()=>{
+ mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_list_accounting_packages"?[{...packageFixture,handoff:{handed_off_on:"2026-12-16",external_reference:"EXTERNAL-1"}}]:responses[name]??{},error:null}));
+ renderWorkspace();await openTab("Reports");await screen.findByText(/External handoff recorded: 2026-12-16/);
+ expect(screen.queryByRole("button",{name:"Confirm external handoff"})).not.toBeInTheDocument();
+ const create=vi.fn((_blob:Blob)=> "blob:fixture"),revoke=vi.fn();
+ vi.stubGlobal("URL",class extends URL {static createObjectURL=create;static revokeObjectURL=revoke;});const anchor=vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(()=>{});
+ try {click("Download mapped CSV");expect(create).toHaveBeenCalledTimes(1);expect(anchor).toHaveBeenCalledTimes(1);
+ const csv=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsText(create.mock.calls[0][0]);});
+ expect(csv).toContain('"0050"');expect(csv).toContain('"package-1"');expect(csv).toContain('"6015"');expect(csv).not.toContain("BANK-TEST");expect(csv).not.toContain(driver.name);
+ } finally{anchor.mockRestore();vi.unstubAllGlobals();}
 });

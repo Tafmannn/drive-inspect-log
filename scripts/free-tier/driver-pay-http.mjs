@@ -256,7 +256,61 @@ const credit=ok(await rpc('driver_pay_list_credits',superAdmin.token,read),'cred
 const finance=ok(await rpc('driver_pay_finance_export',admin.token,{p_org_id:orgA,p_from:dates.today,p_to:dates.today}),'account totals');
 assert.ok(!JSON.stringify(finance).includes(driver));assert.equal(finance.rows.find(r=>r.basis==='cash_date').gross_minor,'1000');checked('export aggregates cash without driver identifier');
 const balances=ok(await rpc('driver_pay_reconcile_finance',admin.token,read),'reconciliation');assert.equal(balances[0].difference_minor,'0');assert.equal(balances[0].available_credit_minor,'1000');checked('obligation, external cash and remaining credit reconcile');
-for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals','locked_settlements','locked_settlement_lines','external_payments','payment_allocations','payment_reversals','settlement_corrections','driver_credits','credit_allocations','opening_balances','issued_statements','finance_closes','automation_settings','automation_health','final_reviews','assignment_captures','statement_files','statement_recipients','statement_deliveries']) {
+// Batch 04: private account mappings, immutable closed-month packages, and
+// reviewed reversal of a consumed advance with real bearer token requests.
+const mappingCodes={driver_remuneration:'0050',driver_expense_reimbursements:'0051',verified_opening_balance:'2101',external_driver_transfers:'1200'};
+const mappingReq={p_org_id:orgA,p_destination:'xero',p_codes:mappingCodes,p_verified_reference:'Synthetic accountant',p_reason:'Verified synthetic mapping',p_request_id:randomUUID()};
+const newAdvanceScope={p_org_id:orgA,p_payment_id:payment.id,p_reversed_on:dates.today};
+for(const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
+ for(const [name,args] of [['driver_pay_current_accounting_map',{p_org_id:orgA}],['driver_pay_list_accounting_packages',{p_org_id:orgA}],['driver_pay_review_advance_reversal',newAdvanceScope]]) {
+  denied(await rpc(name,user.token,args),label+' '+name+' denied',pattern);
+ }
+}
+assert.equal(ok(await rpc('driver_pay_current_accounting_map',admin.token,{p_org_id:orgA}),'mapping absent'),null);
+denied(await rpc('driver_pay_configure_accounting_map',admin.token,mappingReq),'admin cannot configure accounting mapping',/PERMISSION_DENIED|SUPER_ADMIN_ONLY/);
+const configured=ok(await rpc('driver_pay_configure_accounting_map',superAdmin.token,mappingReq),'configure synthetic mapping');
+assert.equal(ok(await rpc('driver_pay_current_accounting_map',admin.token,{p_org_id:orgA}),'read mapping').codes.driver_remuneration,'0050');checked('accountant-approved mapping retains leading zeros');
+assert.equal(ok(await rpc('driver_pay_configure_accounting_map',superAdmin.token,mappingReq),'mapping retry').id,configured.id);checked('mapping exact retry');
+// Closed-month package may be empty if fixture accounting activity was all today.
+const monthEnd=sql("select date_trunc('month',now() AT TIME ZONE 'Europe/London')::date;");
+const closeScope={p_org_id:orgA,p_ends_before:monthEnd};
+const closeReview=ok(await rpc('driver_pay_review_finance_close',superAdmin.token,closeScope),'review past month');
+const close=ok(await rpc('driver_pay_close_finance_period',superAdmin.token,{...closeScope,p_fingerprint:closeReview.fingerprint,p_reason:'Synthetic reconciled month',p_request_id:randomUUID()}),'close past month');
+const pkgScope={p_org_id:orgA,p_finance_close_id:close.id};
+const pkgReview=ok(await rpc('driver_pay_review_accounting_package',admin.token,pkgScope),'accounting package review');
+denied(await rpc('driver_pay_issue_accounting_package',admin.token,{...pkgScope,p_fingerprint:'0'.repeat(64),p_reason:'Test stale review',p_request_id:randomUUID()}),'forged accounting fingerprint rejected',/DRIVER_PAY_ACCOUNTING_REVIEW_CHANGED/);
+const issueReq={...pkgScope,p_fingerprint:pkgReview.fingerprint,p_reason:'Synthetic reviewed month',p_request_id:randomUUID()};
+const [pkgA,pkgB]=await Promise.all([rpc('driver_pay_issue_accounting_package',admin.token,issueReq),rpc('driver_pay_issue_accounting_package',superAdmin.token,issueReq)]);
+const pkg=ok(pkgA,'issue package');assert.equal(pkg.id,ok(pkgB,'issue package retry').id);checked('concurrent exact package retry produces one package');
+denied(await rpc('driver_pay_review_accounting_package',admin.token,pkgScope),'second accounting package blocked',/DRIVER_PAY_ACCOUNTING_PACKAGE_ALREADY_ISSUED/);
+const handoff={p_org_id:orgA,p_package_id:pkg.id,p_handed_off_on:dates.today,p_external_reference:'SYNTH-HANDOFF-'+run,p_reason:'Verified synthetic handoff',p_request_id:randomUUID()};
+const hand=ok(await rpc('driver_pay_confirm_accounting_handoff',admin.token,handoff),'record synthetic handoff');
+assert.equal(hand.id,ok(await rpc('driver_pay_confirm_accounting_handoff',admin.token,handoff),'handoff retry').id);checked('handoff confirmation exact retry');
+denied(await rpc('driver_pay_confirm_accounting_handoff',admin.token,{...handoff,p_request_id:randomUUID()}),'duplicate handoff rejected',/DRIVER_PAY_ACCOUNTING_HANDOFF_DUPLICATE/);
+// Create a fresh approved reimbursement after the earlier correction, and
+// allocate a new advance and the prior balancing credit to that obligation.
+const advanceReq={...paymentReq,p_amount_minor:'500',p_allocations:[],p_confirm_credit:true,p_bank_reference:'Advance '+run,p_request_id:randomUUID()};
+const advance=ok(await rpc('driver_pay_record_payment',admin.token,advanceReq),'synthetic advance');
+const exp2=randomUUID(), receipt2=randomUUID();
+sql(`INSERT INTO public.expenses(id,job_id,org_id,date,amount,currency,category,run_id,ownership_source,funded_by,claimant_driver_profile_id,incurred_by_driver_profile_id)
+VALUES(${uuid(exp2)},${uuid(job)},${uuid(orgA)},current_date,16,'GBP','fuel',${uuid(jobRun)},'admin_on_behalf','driver_personal',${uuid(driver)},${uuid(driver)});
+INSERT INTO public.expense_receipts(id,expense_id,url,backend,backend_ref) VALUES(${uuid(receipt2)},${uuid(exp2)},'synthetic://receipt-two','supabase','synthetic-receipt-two');`);
+const exp2Scope={p_org_id:orgA,p_expense_id:exp2,p_segment_id:segs[0].id};
+const exp2Review=ok(await rpc('driver_pay_review_expense',admin.token,exp2Scope),'review new reimbursement');
+const exp2Approved=ok(await rpc('driver_pay_approve_expense',admin.token,{...exp2Scope,p_fingerprint:exp2Review.fingerprint,p_review_reference:'Second receipt',p_reason:'Verified synthetic expense',p_request_id:randomUUID()}),'approve new reimbursement');
+const lock2Scope={p_org_id:orgA,p_approval_id:exp2Approved.id};
+const lock2Review=ok(await rpc('driver_pay_review_urgent_reimbursement',admin.token,lock2Scope),'new reimbursement lock review');
+const lock2=ok(await rpc('driver_pay_approve_urgent_reimbursement',admin.token,{...lock2Scope,p_fingerprint:lock2Review.fingerprint,p_reason:'Synthetic approved reimbursement',p_request_id:randomUUID()}),'new reimbursement lock');
+assert.equal(lock2.due_minor,'100');
+const advScope={p_org_id:orgA,p_payment_id:advance.id,p_reversed_on:dates.today};
+const advReview=ok(await rpc('driver_pay_review_advance_reversal',admin.token,advScope),'advance reversal review');
+assert.equal(advReview.blocked,false);assert.equal(advReview.credit_reopened_minor,'500');assert.equal(advReview.impacts[0].due_after_minor,'600');
+const advReq={...advScope,p_fingerprint:advReview.fingerprint,p_bank_reference:'Reversed advance '+run,p_reason:'Synthetic verified reversal',p_request_id:randomUUID()};
+const [advA,advB]=await Promise.all([rpc('driver_pay_approve_advance_reversal',admin.token,advReq),rpc('driver_pay_approve_advance_reversal',superAdmin.token,advReq)]);
+assert.equal(ok(advA,'reviewed reversal').reversal.id,ok(advB,'reviewed reversal retry').reversal.id);checked('concurrent reviewed advance reversal recorded exactly once');
+const afterAdv=ok(await rpc('driver_pay_reconcile_finance',admin.token,read),'reconcile reopened obligation');
+assert.equal(afterAdv[0].difference_minor,'0');assert.equal(afterAdv[0].outstanding_minor,'600');checked('consumed advance reversal reopens exact balance');
+for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals','locked_settlements','locked_settlement_lines','external_payments','payment_allocations','payment_reversals','settlement_corrections','driver_credits','credit_allocations','opening_balances','issued_statements','finance_closes','automation_settings','automation_health','final_reviews','assignment_captures','statement_files','statement_recipients','statement_deliveries','accounting_mappings','accounting_packages','accounting_handoffs']) {
   denied(await http(rest, `/${name}?select=*`, { token: driverUser.token, method: 'GET', headers: { 'accept-profile': 'driver_pay' } }), `private schema unavailable: ${name}`);
 }
 const publicProfile = ok(await http(rest, `/driver_profiles?id=eq.${driver}&select=*`, { token: driverUser.token, method: 'GET' }), 'driver own profile');

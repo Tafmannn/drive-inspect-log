@@ -46,6 +46,15 @@ export interface CloseReview { fingerprint: string; ends_before: string; unpaid_
 export interface Reconciliation { driver_profile_id: string; currency: string; currency_exponent: number; obligations_minor: string; cash_minor: string; outstanding_minor: string; available_credit_minor: string; difference_minor: string }
 export interface FinanceClose { id: string; ends_before: string; closed_at: string }
 
+export interface AdvanceReversalReview extends Money {
+ fingerprint:string;reversed_on:string;blocked:boolean;cash_reopened_minor:string;credit_reopened_minor:string;unused_credit_cancelled_minor:string;
+ impacts:{settlement_id:string;cash_reopened_minor:string;credit_reopened_minor:string;due_before_minor:string;due_after_minor:string;blocked:boolean}[];
+}
+export type AccountingDestination="xero"|"quickbooks"|"sage"|"other";
+export type AccountCodes=Record<"driver_remuneration"|"driver_expense_reimbursements"|"verified_opening_balance"|"external_driver_transfers",string>;
+export interface AccountingMap {id:string;revision:number;destination:AccountingDestination;codes:AccountCodes;verified_reference:string}
+export interface AccountingPackageReview {finance_close_id:string;mapping_id:string;mapping_revision:number;destination:AccountingDestination;from:string;to:string;fingerprint:string;rows:(FinanceRow & {account_code:string})[]}
+export interface AccountingPackage {id:string;issued_at:string;payload:AccountingPackageReview;handoff?:{handed_off_on:string;external_reference:string}|null}
 export interface AutomationSetting {
  id:string; driver_profile_id:string; enabled:boolean; cycle:string; first_starts_on:string; overdue_days:number;
  health:{status:string;code:string|null;checked_at:string;period_start:string|null}|null
@@ -72,6 +81,14 @@ type SegmentScope = Scope & { p_segment_id: string };
 type DraftScope = DriverScope & { p_cycle: string; p_starts_on: string };
 type ExpenseScope = SegmentScope & { p_expense_id: string };
 interface Contracts {
+  driver_pay_review_advance_reversal:[Scope & {p_payment_id:string;p_reversed_on:string},AdvanceReversalReview];
+  driver_pay_approve_advance_reversal:[Scope & Requested & {p_payment_id:string;p_reversed_on:string;p_bank_reference:string;p_fingerprint:string},Json];
+  driver_pay_current_accounting_map:[Scope,AccountingMap|null];
+  driver_pay_configure_accounting_map:[Scope & Requested & {p_destination:AccountingDestination;p_codes:AccountCodes;p_verified_reference:string},AccountingMap];
+  driver_pay_review_accounting_package:[Scope & {p_finance_close_id:string},AccountingPackageReview];
+  driver_pay_issue_accounting_package:[Scope & Requested & {p_finance_close_id:string;p_fingerprint:string},AccountingPackage];
+  driver_pay_list_accounting_packages:[Scope,AccountingPackage[]];
+  driver_pay_confirm_accounting_handoff:[Scope & Requested & {p_package_id:string;p_handed_off_on:string;p_external_reference:string},Json];
   driver_pay_statement_delivery_status:[Scope & {p_settlement_id:string},StatementDeliveryStatus];
   driver_pay_verify_statement_recipient:[DriverScope & Requested & {p_email:string|null;p_verified:boolean;p_reference:string},Json];
   driver_pay_profitability:[Scope & {p_from:string;p_to:string},ContributionReport];

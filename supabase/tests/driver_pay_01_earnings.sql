@@ -369,4 +369,6 @@ RESET ROLE;
 \ir driver_pay_03_profitability.sql
 \ir driver_pay_03_operational_gates.sql
 \ir driver_pay_03_statement_delivery.sql
+\ir driver_pay_04_advance_reversal.sql
+\ir driver_pay_04_accounting_packages.sql
 ROLLBACK;
