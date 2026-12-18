@@ -41,7 +41,7 @@ The original Batch 00B brief prohibits enabling the driver pay feature in produc
 - Full disposable-DB scenario run (`run-local-scenarios.sh`) on PostgreSQL 17 with real pg_cron/http. Every Driver Pay scenario passed, including the new switch test and the reverse/re-apply rehearsal, as did the API DDL privileges, abort workflow and Digital ID scenarios.
 - `npm run release:validate`: migration ordering, re-apply safety, rollback coverage, static RLS/edge-function checks, typecheck, build, vitest and secret scan all PASS. The dependency audit and lint ratchet return the same WARNING as before this change. Live-DB checks were NOT_EXECUTED, which is expected.
 - Full Vitest: 266 files / 2,717 tests passed. Typecheck clean. ESLint clean on every touched file.
-- **Not run:** the loopback GoTrue/PostgREST HTTP harness. Its fixture was updated to switch the module on, but it was not executed in this session. No hosted Storage, Vault or Edge checks. No browser visual QA.
+- The loopback GoTrue/PostgREST HTTP harness was not run at the 05a checkpoint. It was run later; see the 05b–05d verification. No hosted Storage, Vault or Edge checks. No browser visual QA.
 
 ### Caveat
 
@@ -115,7 +115,18 @@ UI: Review inbox → "Unusual finance activity", shown to super admins only.
   - `npm test` passes: 267 files, 2,724 tests, including the new `Batch05Controls.test.tsx`;
   - typecheck and the touched-file ESLint run are clean;
   - `npm run release:validate` ends in WARNING only for the dependency-audit and lint-backlog items, which were there before this batch.
-- **Not run:** the loopback HTTP harness, any hosted staging check, and any production check.
+- **Real local login and API services:** 234 checks pass with real GoTrue v2.200.0 and PostgREST v12.2.3, using genuine password sign-ins. They run on loopback against the throwaway database, with a throwaway JWT secret. 34 of the checks are new for Batch 05:
+  - drivers, customers, suspended staff and other organisations are refused every new function;
+  - admins are refused the finance alerts, which super admins can read;
+  - an alert range over 366 days is refused;
+  - a forged correction fingerprint is rejected;
+  - two simultaneous approvals of the same correction record it once;
+  - a changed retry conflicts, and a second correction of the same item is refused;
+  - the correction history and the balances move exactly as reviewed;
+  - a single-leg job can't be split-checked;
+  - switching the module off refuses staff reads and alerts, and switching it back on restores them;
+  - the two new private tables can't be reached through the API.
+- **Not run:** any hosted staging check and any production check.
 
 ### Caveat for later migrations
 
@@ -129,7 +140,6 @@ Re-running one of those older migrations on its own would put back the old defin
 ## Still to do (unchanged from Batch 04 unless noted)
 
 - Owner sign-off of the 05d alert thresholds and of the one-correction-per-item limit.
-- HTTP harness run for the Batch 05 RPCs.
 - Dependency advisories: 3 critical, 1 high (Vite, Vitest, tinypool, react-router).
 - Financial-policy sign-off.
 - Staging rollout with hosted Storage/Vault/Edge checks, backup/restore, pilot and go-live. These remain owner decisions.
