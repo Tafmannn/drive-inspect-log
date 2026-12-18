@@ -6,12 +6,12 @@ import { ControlSection } from "@/features/control/components/shared/ControlShel
 import { useAction } from "../usePayAction";
 import { driverName, formatMinor, payRpc, readableState, type CorrectionReview, type Draft, type Driver, type LockReview, type LockedSettlement, type Money, type UrgentReview } from "../workspaceApi";
 import { moneyAmount, parseMoneyInput, settlementLabel } from "../financeFormat";
-import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, Notice, ReasonFields, selectClass, Status, Table } from "./PayShared";
+import { ActionButton, ActionFeedback, Confirm, Cell, DriverSelect, Empty, Field, LoadState, Notice, ReasonFields, selectClass, Status, Table } from "./PayShared";
+
+import { StatementDeliveryPanel } from "./StatementDeliveryPanel";
 
 type Props = { org:string; drivers:Driver[]; refresh:()=>void };
-export function Confirm({checked,change,children}:{checked:boolean;change:(value:boolean)=>void;children:React.ReactNode}) {
- return <label className="flex gap-2 items-start text-sm py-2"><input type="checkbox" className="h-5 w-5 shrink-0 accent-primary" checked={checked} onChange={e=>change(e.target.checked)}/><span>{children}</span></label>;
-}
+export { Confirm } from "./PayShared";
 export function CurrencyFields({currency,exponent,setCurrency,setExponent}:{currency:string;exponent:number;setCurrency:(v:string)=>void;setExponent:(v:number)=>void}) {
  return <div className="grid grid-cols-2 gap-3"><Field label="Currency code"><Input maxLength={3} value={currency} onChange={e=>setCurrency(e.target.value.toUpperCase())}/></Field><Field label="Decimal places"><select className={selectClass} value={exponent} onChange={e=>setExponent(Number(e.target.value))}>{[0,1,2,3,4].map(n=><option key={n}>{n}</option>)}</select></Field></div>;
 }
@@ -86,7 +86,7 @@ function StatementControl({org,settlement,refresh}:{org:string;settlement:Locked
  const issue=async(id:string)=>{const statement=await payRpc("driver_pay_issue_statement",{p_org_id:org,p_settlement_id:settlement.id,p_request_id:id});const {downloadStatement}=await import("../statementPdf");downloadStatement(statement);setIssueNo(n=>n+1);};
  return <div className="space-y-2 border rounded-md p-3">
  <ActionButton busy={action.busy} disabled={settlement.has_hold} onClick={()=>void action.run(settlement.id+":"+issueNo,issue,"Private statement generated for download.")}>Download statement PDF</ActionButton><ActionFeedback action={action}/>
- <p className="text-xs text-muted-foreground">Statements exclude mileage and internal review data. Direct email sending is not enabled.</p>
+ <p className="text-xs text-muted-foreground">Statements exclude mileage and internal review data. Manual delivery uses a separately verified private PDF archive.</p>
  <LoadState loading={history.isLoading} error={history.error}/>{history.data?.map(s=><div key={s.id} className="flex flex-wrap justify-between items-center gap-2 text-sm"><span>Issued {s.issued_at.slice(0,10)} · {s.id.slice(0,8)}</span><Button variant="outline" size="sm" disabled={download.busy} onClick={()=>void download.run(s.id,async()=>{const {downloadStatement}=await import("../statementPdf");downloadStatement(s);},"Stored statement downloaded.")}>Download revision</Button></div>)}<ActionFeedback action={download}/>
  </div>;
 }
@@ -96,7 +96,7 @@ function LockedDetail({org,s,refresh}:{org:string;s:LockedSettlement;refresh:()=
  <div className="grid sm:grid-cols-4 gap-3 text-sm">{[["Original gross",s.gross_minor],["Cash allocated",s.cash_minor],["Credits offset",s.credit_minor],["Outstanding",s.due_minor]].map(([label,amount])=><div key={label}><span className="text-muted-foreground">{label}</span><p className="text-lg font-semibold tabular-nums">{moneyAmount(s,amount)}</p></div>)}</div>
  <Table headers={["Service date","Item","Amount","Current state"]}>{s.lines.map(l=><tr key={l.id}><Cell>{l.source_date??"—"}</Cell><Cell>{readableState(l.event_kind??l.source_kind)}</Cell><Cell>{moneyAmount(s,l.gross_minor)}</Cell><Cell><Status value={l.state}/></Cell></tr>)}</Table>
  {!!s.corrections.length&&<Table headers={["Correction date","Amount","Applied reduction","Reason"]}>{s.corrections.map(c=><tr key={c.id}><Cell>{c.created_at.slice(0,10)}</Cell><Cell>{moneyAmount(s,c.gross_delta)}</Cell><Cell>{moneyAmount(s,c.reduction_minor)}</Cell><Cell>{c.reason}</Cell></tr>)}</Table>}
- <CorrectionForm key={s.id} org={org} settlement={s} refresh={refresh}/><StatementControl org={org} settlement={s} refresh={refresh}/>
+ <CorrectionForm key={s.id} org={org} settlement={s} refresh={refresh}/><StatementControl org={org} settlement={s} refresh={refresh}/><StatementDeliveryPanel org={org} settlement={s} refresh={refresh}/>
  </div>;
 }
 export function LockedSettlements({org,drivers,refresh}:Props) {

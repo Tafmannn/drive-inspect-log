@@ -61,7 +61,7 @@ async function identity(label, role, org, status = 'active') {
   assert.equal(session.user?.id, id);
   assert.equal(typeof session.access_token, 'string');
   checked(`${label} real Auth sign-in`);
-  return { id, token: session.access_token };
+  return { id, email, token: session.access_token };
 }
 function rpc(name, token, data) { return http(rest, `/rpc/${name}`, { token, data }); }
 const rules = { schema_version: 1, base_stack: 'single', rounding: 'half_up_per_component', partial_day: 'full_day', hourly_breaks: 'approved_net_hours', abort: { mode: 'full_agreed' }, expense_policy: { allowed_categories: ['fuel'], receipt_required: true }, components: [{ kind: 'per_mile', rate: '0.6000', unit: 'mile' }] };
@@ -217,6 +217,32 @@ denied(await rpc('driver_pay_issue_statement',driverUser.token,statementReq),'dr
 const statement=ok(await rpc('driver_pay_issue_statement',admin.token,statementReq),'private statement');
 assert.equal(statement.payload.summary.due_minor,'789');assert.ok(!/planned_miles|odometer|bank_reference|source_manifest/.test(JSON.stringify(statement.payload)));checked('statement whitelist and partial balance');
 assert.equal(statement.id,ok(await rpc('driver_pay_issue_statement',superAdmin.token,statementReq),'exact statement retry').id);checked('statement snapshot idempotent');
+// Batch 03: permission-checked review and private statement delivery endpoints.
+const statusScope={p_org_id:orgA,p_settlement_id:settlement.id};
+const finalScope={...read,p_last_service_date:dates.previous};
+for(const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
+ for(const [name,args] of [['driver_pay_review_inbox',{p_org_id:orgA}],['driver_pay_list_automation',{p_org_id:orgA}],['driver_pay_review_final_settlement',finalScope],['driver_pay_profitability',jobArgs],['driver_pay_statement_delivery_status',statusScope]]) {
+  denied(await rpc(name,user.token,args),label+' '+name+' denied',pattern);
+ }
+}
+const cfg={...read,p_enabled:true,p_cycle:'weekly',p_first_starts_on:dates.previous,p_overdue_days:7,p_reason:'Synthetic pilot',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_configure_automation',admin.token,cfg),'admin cannot configure automation',/PERMISSION_DENIED|SUPER_ADMIN_ONLY/);
+assert.equal(ok(await rpc('driver_pay_configure_automation',superAdmin.token,cfg),'opt-in synthetic pilot').enabled,true);
+assert.equal(ok(await rpc('driver_pay_list_automation',admin.token,{p_org_id:orgA}),'schedule list')[0].enabled,true);
+assert.equal(ok(await rpc('driver_pay_configure_automation',superAdmin.token,{...cfg,p_enabled:false,p_request_id:randomUUID()}),'pause synthetic pilot').enabled,false);
+checked('super admin controls opt-in and pause');
+assert.ok(Array.isArray(ok(await rpc('driver_pay_review_inbox',admin.token,{p_org_id:orgA}),'review inbox')));checked('staff inbox accessible');
+const report=ok(await rpc('driver_pay_profitability',admin.token,jobArgs),'job contribution');
+assert.equal(report.currency,'GBP');assert.equal(report.totals.jobs,1);assert.ok(report.lines.every(x=>x.job_id===job));checked('scoped operational contribution');
+const deliveryStatus=ok(await rpc('driver_pay_statement_delivery_status',admin.token,statusScope),'private delivery status');
+assert.equal(deliveryStatus.account_email,driverUser.email);assert.equal(deliveryStatus.verified_recipient,null);assert.equal(deliveryStatus.files[0].archived,false);checked('unarchived statement and unverified recipient');
+const verify={...read,p_email:driverUser.email,p_verified:true,p_reference:'Synthetic verification only',p_reason:'HTTP test',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_verify_statement_recipient',admin.token,{...verify,p_email:'wrong@example.com'}),'wrong statement recipient rejected',/DRIVER_PAY_RECIPIENT_DOES_NOT_MATCH_DRIVER_ACCOUNT/);
+const recipient=ok(await rpc('driver_pay_verify_statement_recipient',admin.token,verify),'verify synthetic recipient');
+assert.equal(recipient.email,driverUser.email);checked('verified matching recipient');
+denied(await rpc('driver_pay_request_statement_delivery',admin.token,{p_org_id:orgA,p_statement_id:statement.id,p_recipient_id:recipient.id,p_reason:'Synthetic only',p_request_id:randomUUID()}),'send without archived PDF denied',/DRIVER_PAY_STATEMENT_PDF_NOT_ARCHIVED/);
+denied(await rpc('driver_pay_archive_statement_pdf',admin.token,{p_org_id:orgA,p_statement_id:statement.id,p_actor:admin.id,p_payload_hash:'0'.repeat(64),p_pdf_base64:'AAAA'}),'direct archive denied to authenticated caller',/permission denied/i);
+assert.equal(ok(await rpc('driver_pay_verify_statement_recipient',admin.token,{...verify,p_email:null,p_verified:false,p_request_id:randomUUID()}),'revoke recipient').verified,false);checked('mailbox revocation recorded');
 sql(`UPDATE public.expenses SET amount=19.99 WHERE id=${uuid(expenseId)};`);
 const heldLock=await listLocked();assert.equal(heldLock.has_hold,true);checked('changed reimbursement holds original locked source');
 denied(await rpc('driver_pay_record_payment',admin.token,{...paymentReq,p_amount_minor:'789',p_allocations:[{settlement_id:settlement.id,amount_minor:'789'}],p_request_id:randomUUID(),p_bank_reference:'Held '+run}),'held settlement cannot receive payment allocation',/DRIVER_PAY_SETTLEMENT_SOURCE_HELD/);
@@ -230,7 +256,7 @@ const credit=ok(await rpc('driver_pay_list_credits',superAdmin.token,read),'cred
 const finance=ok(await rpc('driver_pay_finance_export',admin.token,{p_org_id:orgA,p_from:dates.today,p_to:dates.today}),'account totals');
 assert.ok(!JSON.stringify(finance).includes(driver));assert.equal(finance.rows.find(r=>r.basis==='cash_date').gross_minor,'1000');checked('export aggregates cash without driver identifier');
 const balances=ok(await rpc('driver_pay_reconcile_finance',admin.token,read),'reconciliation');assert.equal(balances[0].difference_minor,'0');assert.equal(balances[0].available_credit_minor,'1000');checked('obligation, external cash and remaining credit reconcile');
-for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals','locked_settlements','locked_settlement_lines','external_payments','payment_allocations','payment_reversals','settlement_corrections','driver_credits','credit_allocations','opening_balances','issued_statements','finance_closes']) {
+for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals','locked_settlements','locked_settlement_lines','external_payments','payment_allocations','payment_reversals','settlement_corrections','driver_credits','credit_allocations','opening_balances','issued_statements','finance_closes','automation_settings','scheduler_runs','final_reviews','assignment_captures','statement_files','statement_recipients','statement_deliveries']) {
   denied(await http(rest, `/${name}?select=*`, { token: driverUser.token, method: 'GET', headers: { 'accept-profile': 'driver_pay' } }), `private schema unavailable: ${name}`);
 }
 const publicProfile = ok(await http(rest, `/driver_profiles?id=eq.${driver}&select=*`, { token: driverUser.token, method: 'GET' }), 'driver own profile');

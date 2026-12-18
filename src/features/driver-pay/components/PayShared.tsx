@@ -48,3 +48,7 @@ export function ActionButton({ busy, disabled, children, onClick }: { busy:boole
 export function TextInput({ label,value,onChange,inputMode="text" }: { label:string;value:string;onChange:(v:string)=>void;inputMode?:"text"|"decimal"|"numeric" }) {
   return <div className="grid gap-1.5"><Label>{label}<Input aria-label={label} inputMode={inputMode} value={value} onChange={e=>onChange(e.target.value)} className="mt-1.5"/></Label></div>;
 }
+
+export function Confirm({checked,change,children}:{checked:boolean;change:(value:boolean)=>void;children:ReactNode}) {
+ return <label className="flex gap-2 items-start text-sm py-2"><input type="checkbox" className="h-5 w-5 shrink-0 accent-primary" checked={checked} onChange={e=>change(e.target.checked)}/><span>{children}</span></label>;
+}

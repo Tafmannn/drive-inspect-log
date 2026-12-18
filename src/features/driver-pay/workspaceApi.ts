@@ -46,6 +46,25 @@ export interface CloseReview { fingerprint: string; ends_before: string; unpaid_
 export interface Reconciliation { driver_profile_id: string; currency: string; currency_exponent: number; obligations_minor: string; cash_minor: string; outstanding_minor: string; available_credit_minor: string; difference_minor: string }
 export interface FinanceClose { id: string; ends_before: string; closed_at: string }
 
+export interface AutomationSetting {
+ id:string; driver_profile_id:string; enabled:boolean; cycle:string; first_starts_on:string; overdue_days:number;
+ health:{status:string;code:string|null;checked_at:string;period_start:string|null}|null
+}
+export interface ReviewTask {kind:string;source_id:string;driver_profile_id:string;service_date:string|null;code:string}
+export interface FinalReview {
+ fingerprint:string;last_service_date:string;items:DraftItem[];exceptions:DraftSnapshot["exceptions"];totals:Money[];credit:CreditPreview|null;prior_balances:Reconciliation[];
+}
+export interface FinalHistory {id:string;driver_profile_id:string;last_service_date:string;approved_at:string;settlement_id:string|null}
+export interface ContributionAmounts {revenue_minor:string;remuneration_minor:string;expenses_minor:string;contribution_minor:string}
+export interface ContributionLine extends ContributionAmounts {job_id:string;driver_profile_id:string|null;issues:string[]}
+export interface ContributionTotal extends ContributionAmounts {jobs:number;jobs_with_issues:number}
+export interface ContributionReport {from:string;to:string;currency:"GBP";currency_exponent:2;lines:ContributionLine[];rows:(ContributionTotal & {driver_profile_id:string|null})[];totals:ContributionTotal}
+export interface StatementDeliveryStatus {driver_profile_id:string;account_email:string|null;verified_recipient:{id:string;email:string}|null;files:{statement_id:string;archived:boolean;pdf_sha256:string|null;status:string|null;provider_id:string|null;error_code:string|null;current:boolean}[]}
+export async function driverStatementAction(body:{action:"archive"|"send";org_id:string;statement_id:string;recipient_id?:string;confirmed?:boolean;reason?:string;request_id?:string}):Promise<{pdf_base64?:string;status?:string}> {
+ const {data,error}=await supabase.functions.invoke("driver-statement",{body});
+ if(error)throw new Error(error.message);
+ return data;
+}
 type Scope = { p_org_id: string };
 type DriverScope = Scope & { p_driver_profile_id: string };
 type Requested = { p_request_id: string; p_reason: string };
@@ -53,6 +72,15 @@ type SegmentScope = Scope & { p_segment_id: string };
 type DraftScope = DriverScope & { p_cycle: string; p_starts_on: string };
 type ExpenseScope = SegmentScope & { p_expense_id: string };
 interface Contracts {
+  driver_pay_statement_delivery_status:[Scope & {p_settlement_id:string},StatementDeliveryStatus];
+  driver_pay_verify_statement_recipient:[DriverScope & Requested & {p_email:string|null;p_verified:boolean;p_reference:string},Json];
+  driver_pay_profitability:[Scope & {p_from:string;p_to:string},ContributionReport];
+  driver_pay_review_final_settlement:[DriverScope & {p_last_service_date:string},FinalReview];
+  driver_pay_approve_final_settlement:[DriverScope & Requested & {p_last_service_date:string;p_fingerprint:string;p_review_reference:string},Json];
+  driver_pay_list_final_reviews:[Scope,FinalHistory[]];
+  driver_pay_list_automation:[Scope,AutomationSetting[]];
+  driver_pay_review_inbox:[Scope,ReviewTask[]];
+  driver_pay_configure_automation:[DriverScope & Requested & {p_enabled:boolean;p_cycle:string;p_first_starts_on:string;p_overdue_days:number},Json];
   driver_pay_review_settlement_lock: [Scope & { p_draft_id: string }, LockReview];
   driver_pay_approve_settlement: [Scope & Requested & { p_draft_id: string; p_fingerprint: string; p_acknowledge_expenses: boolean }, Json];
   driver_pay_review_urgent_reimbursement: [Scope & { p_approval_id: string }, UrgentReview];

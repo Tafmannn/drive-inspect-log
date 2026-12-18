@@ -16,7 +16,13 @@ import { PaymentHistoryPanel } from "./components/PaymentHistoryPanel";
 import { FinanceReportsPanel } from "./components/FinanceReportsPanel";
 import { AgreementsPanel } from "./components/AgreementsPanel";
 
-const tabs=["Overview","Earnings","Expenses","Settlements","Payment History","Agreements","Reports"] as const;
+import { AutomationPanel } from "./components/AutomationPanel";
+
+import { FinalSettlementPanel } from "./components/FinalSettlementPanel";
+
+import { ProfitabilityPanel } from "./components/ProfitabilityPanel";
+
+const tabs=["Overview","Earnings","Expenses","Settlements","Payment History","Agreements","Reports","Review inbox","Final settlement","Profitability"] as const;
 type Tab=typeof tabs[number];
 function Workspace({org,isSuperAdmin}:{org:string;isSuperAdmin:boolean}) {
  const client=useQueryClient(),[tab,setTab]=useState<Tab>("Overview"),[from,setFrom]=useState(()=>monthStart(londonDate())),[to,setTo]=useState(londonDate);
@@ -34,6 +40,9 @@ function Workspace({org,isSuperAdmin}:{org:string;isSuperAdmin:boolean}) {
  {drivers.data&&tab==="Settlements"&&<SettlementsPanel org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin}/>}
  {drivers.data&&tab==="Agreements"&&<AgreementsPanel org={org} drivers={drivers.data} refresh={refresh}/>}
  {drivers.data&&tab==="Payment History"&&<PaymentHistoryPanel org={org} drivers={drivers.data} refresh={refresh}/>}
+ {drivers.data&&tab==="Profitability"&&<ProfitabilityPanel org={org} drivers={drivers.data}/>}
+ {drivers.data&&tab==="Final settlement"&&<FinalSettlementPanel org={org} drivers={drivers.data} refresh={refresh}/>}
+ {drivers.data&&tab==="Review inbox"&&<AutomationPanel org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin}/>}
  {drivers.data&&tab==="Reports"&&<FinanceReportsPanel org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin}/>}
  </div>;
 }

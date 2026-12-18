@@ -179,7 +179,7 @@ SELECT pg_temp.denied($q$SELECT public.driver_pay_record_payment(pg_temp.ledger_
 RESET ROLE;
 SELECT pg_temp.denied('UPDATE driver_pay.locked_settlements SET gross_minor=0','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 SELECT pg_temp.denied('DELETE FROM driver_pay.external_payments','DRIVER_PAY_AGREEMENT_IMMUTABLE');
-SELECT pg_temp.denied('TRUNCATE driver_pay.issued_statements','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+SELECT pg_temp.denied('TRUNCATE driver_pay.issued_statements CASCADE','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 CREATE TEMP TABLE locked_before AS SELECT jsonb_agg(to_jsonb(x) ORDER BY id) saved FROM driver_pay.locked_settlements x;
 \ir ../migrations/20261218101000_driver_pay_02_settlement_ledger.sql
 \ir ../migrations/20261218101100_driver_pay_02_finance_reporting.sql

@@ -364,4 +364,9 @@ DO $$ BEGIN ASSERT EXISTS(SELECT 1 FROM public.driver_pay_workspace_drivers('d03
 RESET ROLE;
 \echo PASS: DRIVER PAY PART 6 WORKSPACE ACCESS AND MONITORING MILEAGE
 \ir driver_pay_02_finance.sql
+\ir driver_pay_03_automation.sql
+\ir driver_pay_03_final_settlement.sql
+\ir driver_pay_03_profitability.sql
+\ir driver_pay_03_operational_gates.sql
+\ir driver_pay_03_statement_delivery.sql
 ROLLBACK;

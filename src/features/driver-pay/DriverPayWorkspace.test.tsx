@@ -5,10 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 
 const mock=vi.hoisted(()=>({
  rpc:vi.fn(),user:{id:"admin",roles:["ADMIN"]},isAdmin:true,isSuperAdmin:false,
- from:vi.fn(),
+ from:vi.fn(),invoke:vi.fn(),
 }));
 vi.mock("@/context/AuthContext",()=>({useAuth:()=>({user:mock.user,isAdmin:mock.isAdmin,isSuperAdmin:mock.isSuperAdmin})}));
-vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:mock.rpc,from:mock.from}}));
+vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:mock.rpc,from:mock.from,functions:{invoke:mock.invoke}}}));
 import { DriverPayWorkspace } from "./DriverPayWorkspace";
 import { formatMinor,londonDate,mileageVariance,readableState,payRpc } from "./workspaceApi";
 import { parseMoneyInput,financeCsv,moneyAmount,settlementLabel } from "./financeFormat";
@@ -30,7 +30,18 @@ const locked={id:"lock-123456789",driver_profile_id:driver.id,kind:"regular",app
 const payment={id:"payment-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,amount_minor:"1000",gross_minor:"1000",paid_on:"2026-12-15",bank_reference:"BANK-TEST",advance_minor:"0",allocations:[{settlement_id:locked.id,amount_minor:"1000"}],reversal:null};
 const statement={id:"statement-1",issued_at:"2026-12-15T12:00:00Z",payload:{settlement_id:locked.id,organisation:"Axentra Fixture",driver_name:driver.name,kind:"regular",approved_at:locked.approved_at,currency:"GBP",currency_exponent:2,gross_minor:"6015",net_minor:"6015",vat_minor:"0",period:draft.period,summary:{due_minor:"5015",cash_minor:"1000",credit_minor:"0",reduction_minor:"0",payment_status:"partially_paid"},items:[{description:"Driver earnings",service_date:"2026-12-10",gross_minor:"6015",net_minor:"6015",vat_minor:"0"}],corrections:[{date:"2026-12-15",gross_minor:"-5",applied_minor:"5"}],payments:[{date:"2026-12-15",amount_minor:"1000",reversed:false},{date:"2026-12-15",amount_minor:"12",reversed:true}]}};
 const financeRows=[{basis:"approval_date",account:"driver_remuneration",currency:"GBP",currency_exponent:2,net_minor:"6015",vat_minor:"0",gross_minor:"6015"},{basis:"cash_date",account:"external_driver_transfers",currency:"GBP",currency_exponent:2,net_minor:null,vat_minor:null,gross_minor:"1000"}];
+const contribution={revenue_minor:"10001",remuneration_minor:"6000",expenses_minor:"100",contribution_minor:"3901"};
+const contributionTotal={...contribution,jobs:1,jobs_with_issues:1};
 const responses:Record<string,unknown>={
+ driver_pay_statement_delivery_status:{driver_profile_id:driver.id,account_email:"driver@example.test",verified_recipient:{id:"recipient-1",email:"driver@example.test"},files:[{statement_id:"statement-1",archived:true,current:true,status:null,pdf_sha256:"test"}]},
+ driver_pay_verify_statement_recipient:{id:"recipient-1"},
+ driver_pay_profitability:{from:"2026-12-01",to:"2026-12-18",currency:"GBP",currency_exponent:2,totals:contributionTotal,rows:[{...contributionTotal,driver_profile_id:driver.id}],lines:[{...contribution,job_id:"job-1",driver_profile_id:driver.id,issues:["expense_review_required"]}]},
+ driver_pay_review_final_settlement:{fingerprint:"final-hash",last_service_date:"2026-12-16",items:snapshot.items,exceptions:[],totals:[earning],credit:{available_minor:"1000",offset_minor:"1000"},prior_balances:[{driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,outstanding_minor:"200",available_credit_minor:"1000",difference_minor:"0"}]},
+ driver_pay_approve_final_settlement:{id:"final-review"},
+ driver_pay_list_final_reviews:[{id:"final-review",driver_profile_id:driver.id,last_service_date:"2026-12-16",approved_at:"2026-12-18T12:00:00Z",settlement_id:"locked-final"}],
+ driver_pay_list_automation:[{id:"setting",driver_profile_id:driver.id,enabled:true,cycle:"weekly",first_starts_on:"2026-12-07",overdue_days:7,health:{status:"prepared",code:"draft_exceptions",checked_at:"2026-12-18T12:00:00Z"}}],
+ driver_pay_review_inbox:[{kind:"segment",source_id:"segment-1",driver_profile_id:driver.id,service_date:"2026-12-10",code:"evidence_review_required"}],
+ driver_pay_configure_automation:{id:"setting"},
  driver_pay_list_opening_balances:[{id:"opening-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,signed_minor:"0",cutoff:"2026-12-01",reference:"Verified opening"}],
  driver_pay_list_locked_settlements:[locked],driver_pay_review_settlement_lock:{fingerprint:"lock-hash",snapshot,total:earning,credit:{available_minor:"1000",offset_minor:"1000"}},driver_pay_approve_settlement:{id:locked.id},
  driver_pay_review_urgent_reimbursement:{fingerprint:"urgent-hash",item:{...earning,kind:"expense",source_id:"exp-approval",source_date:expense.date,event_kind:"reimbursement",gross_minor:"1234"},credit:{available_minor:"0",offset_minor:"0"}},driver_pay_approve_urgent_reimbursement:{id:"urgent"},
@@ -66,7 +77,7 @@ async function openTab(name:string){await screen.findByText("AX-123");fireEvent.
 function change(label:string,value:string){fireEvent.change(screen.getByLabelText(label,{exact:true}),{target:{value}});}
 function click(name:string){fireEvent.click(screen.getByRole("button",{name}));}
 async function called(name:string){await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith(name,expect.objectContaining({p_org_id:"org-1"})));}
-beforeEach(()=>{vi.clearAllMocks();mock.isAdmin=true;mock.isSuperAdmin=false;mock.user={id:"admin",roles:["ADMIN"]};setupClient();});
+beforeEach(()=>{vi.clearAllMocks();mock.isAdmin=true;mock.isSuperAdmin=false;mock.user={id:"admin",roles:["ADMIN"]};setupClient();mock.invoke.mockResolvedValue({data:{status:"accepted"},error:null});});
 
 describe("driver pay workspace",()=>{
  it("separates monitoring mileage, hides unknowns and supports filtering and pre-work plan",async()=>{
@@ -263,4 +274,99 @@ describe("money, time, retry contract",()=>{
   mock.rpc.mockResolvedValueOnce({data:null,error:{message:"denied"}});
   await expect(payRpc("driver_pay_workspace_drivers",{p_org_id:"org-1"})).rejects.toThrow("denied");
  });
+});
+
+describe("Batch 03 draft automation",()=>{
+ it("shows pending review tasks and scheduler health without an admin activation control",async()=>{
+  renderWorkspace();await openTab("Review inbox");
+  expect(await screen.findByText("evidence review required")).toBeInTheDocument();
+  expect(await screen.findByText("prepared")).toBeInTheDocument();
+  expect(screen.queryByText("Configure automatic drafts")).not.toBeInTheDocument();
+  change("Driver","driver-2");expect(screen.getByText("No review tasks returned.")).toBeInTheDocument();
+ });
+ it("requires explicit super-admin confirmation before saving a pilot schedule",async()=>{
+  mock.isSuperAdmin=true;renderWorkspace();await screen.findByRole("option",{name:"Axentra Fixture"});change("Organisation","org-1");
+  await openTab("Review inbox");await screen.findByText("Configure automatic drafts");
+  fireEvent.click(screen.getByText("Configure automatic drafts"));
+  const selects=screen.getAllByLabelText("Driver");fireEvent.change(selects[1],{target:{value:driver.id}});
+  change("Reason","Authorised test pilot");
+  expect(screen.getByRole("button",{name:"Save automation settings"})).toBeDisabled();
+  fireEvent.click(screen.getByLabelText("I independently verified this configuration. This does not approve or pay settlements."));
+  click("Save automation settings");await called("driver_pay_configure_automation");
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_configure_automation",expect.objectContaining({p_enabled:true,p_cycle:"weekly",p_first_starts_on:"2026-12-07",p_overdue_days:7}));
+ });
+});
+
+it("reviews and explicitly approves final leaver reconciliation",async()=>{
+ renderWorkspace();await openTab("Final settlement");await screen.findByText("2026-12-16");
+ change("Driver",driver.id);change("Verified last service date","2026-12-16");click("Review final settlement");
+ await screen.findByText("Final reconciliation reviewed.");
+ change("Evidence / agreement reference","Verified departure");change("Reason","Last service reconciled");
+ expect(screen.getByRole("button",{name:"Approve final reconciliation"})).toBeDisabled();
+ fireEvent.click(screen.getByLabelText("Verify the leaving date and current reconciliation. Existing unpaid balances and credits remain in the ledger. No payment is sent."));
+ click("Approve final reconciliation");await called("driver_pay_approve_final_settlement");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_final_settlement",expect.objectContaining({p_last_service_date:"2026-12-16",p_fingerprint:"final-hash"}));
+});
+
+it("shows known contribution, flags incomplete input and filters source allocations",async()=>{
+ renderWorkspace();await openTab("Profitability");click("Review job contribution");
+ await screen.findByText("Operational contribution retrieved.");
+ expect(screen.getByText("Company total · 1 jobs")).toBeInTheDocument();
+ expect(screen.getAllByText("£39.01")).toHaveLength(3);
+ expect(screen.getByText(/contribution is not final profit/)).toBeInTheDocument();
+ change("Driver","driver-2");expect(screen.getByText("No matching job allocations.")).toBeInTheDocument();
+ await called("driver_pay_profitability");
+});
+
+it("requires a verified current archive and explicit manual send confirmation",async()=>{
+ renderWorkspace();await openTab("Settlements");await screen.findByRole("button",{name:"Inspect locked settlement"});click("Inspect locked settlement");
+ await screen.findByLabelText("Current archived statement");
+ change("Current archived statement","statement-1");
+ const send=screen.getByRole("button",{name:"Send private statement"});
+ expect(send).toBeDisabled();
+ const form=send.parentElement!;
+ fireEvent.change(within(form).getByLabelText("Reason"),{target:{value:"Verified manual delivery"}});
+ fireEvent.click(within(form).getByLabelText("Send the current archived statement to this verified mailbox only."));
+ fireEvent.click(send);
+ await waitFor(()=>expect(mock.invoke).toHaveBeenCalledWith("driver-statement",{body:expect.objectContaining({action:"send",statement_id:"statement-1",recipient_id:"recipient-1",confirmed:true})}));
+ expect(await screen.findByText("Email provider accepted the request. Delivery is not yet confirmed.")).toBeInTheDocument();
+});
+
+function field(root:HTMLElement,label:string,value:string){fireEvent.change(within(root).getByLabelText(label,{exact:true}),{target:{value}});}
+
+it("verifies and revokes a recipient only after independently confirming a matching email",async()=>{
+ renderWorkspace();await openTab("Settlements");await screen.findByRole("button",{name:"Inspect locked settlement"});click("Inspect locked settlement");
+ const details=(await screen.findByText("Verify or revoke statement recipient")).closest("details")!;
+ fireEvent.click(within(details).getByText("Verify or revoke statement recipient"));
+ field(details,"Independently verified mailbox","wrong@example.test");
+ field(details,"Reason","Checked outside of the application");
+ field(details,"Evidence / agreement reference","Verified synthetic contact");
+ fireEvent.click(within(details).getByLabelText(/I independently confirmed the driver's mailbox/));
+ expect(within(details).getByRole("button",{name:"Verify mailbox"})).toBeDisabled();
+ field(details,"Independently verified mailbox","driver@example.test");
+ expect(within(details).getByRole("button",{name:"Verify mailbox"})).toBeDisabled();
+ fireEvent.click(within(details).getByLabelText(/I independently confirmed the driver's mailbox/));
+ fireEvent.click(within(details).getByRole("button",{name:"Verify mailbox"}));await called("driver_pay_verify_statement_recipient");
+ await screen.findByText("Recipient verification recorded.");
+ fireEvent.click(within(details).getByRole("button",{name:"Revoke verified mailbox"}));
+ await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_verify_statement_recipient",expect.objectContaining({p_email:null,p_verified:false})));
+});
+
+it("holds ambiguous manual send outcomes instead of asserting delivery",async()=>{
+ mock.invoke.mockResolvedValue({data:{status:"review_required"},error:null});
+ renderWorkspace();await openTab("Settlements");await screen.findByRole("button",{name:"Inspect locked settlement"});click("Inspect locked settlement");
+ await screen.findByLabelText("Current archived statement");change("Current archived statement","statement-1");
+ const form=screen.getByRole("button",{name:"Send private statement"}).parentElement!;
+ field(form,"Reason","Verified request");fireEvent.click(within(form).getByLabelText(/Send the current archived statement/));
+ click("Send private statement");expect(await screen.findByText(/Do not resend until reviewed/i)).toBeInTheDocument();
+ expect(screen.queryByText(/Email provider accepted/)).not.toBeInTheDocument();
+});
+
+it("refuses missing or invalid archived PDF responses",async()=>{
+ mock.invoke.mockResolvedValue({data:{},error:null});
+ renderWorkspace();await openTab("Settlements");await screen.findByRole("button",{name:"Inspect locked settlement"});click("Inspect locked settlement");
+ await screen.findByRole("button",{name:"Download archived PDF"});click("Download archived PDF");
+ expect(await screen.findByText(/PDF archive unavailable/i)).toBeInTheDocument();
+ mock.invoke.mockResolvedValue({data:{pdf_base64:btoa("not pdf")},error:null});click("Download archived PDF");
+ expect(await screen.findByText(/Invalid archived PDF/i)).toBeInTheDocument();
 });
