@@ -1,0 +1,41 @@
+name: Staging authenticated storage validation
+
+# Live fixture credentials are available only in an owner-controlled environment.
+# Never run this workflow on arbitrary pull-request branches.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-authenticated-storage
+  cancel-in-progress: false
+
+jobs:
+  storage-access:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging-validation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check staging fixture login and cross-tenant storage
+        env:
+          STAGING_SUPABASE_URL: https://mfedxybzajdgavzmajkl.supabase.co
+          STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
+          STAGING_FIXTURE_PASSWORD: ${{ secrets.STAGING_FIXTURE_PASSWORD }}
+        run: |
+          node --input-type=module <<'NODE'
+          import suite from './release-validation/suites/14-storage-idor.mjs';
+          if (!process.env.STAGING_FIXTURE_PASSWORD || !process.env.STAGING_ANON_KEY) {
+            console.error('BLOCKED: staging fixture password or anon key missing');
+            process.exit(1);
+          }
+          const result = await suite.run();
+          for (const check of result.checks) console.log(check.name + ': ' + check.status);
+          if (result.checks.length !== 3 || result.checks.some(check => check.status !== 'PASS')) process.exit(1);
+          NODE
