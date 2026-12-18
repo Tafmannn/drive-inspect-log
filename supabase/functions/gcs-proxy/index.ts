@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { authenticateCaller, callerCanAccessPath } from "../_shared/auth.ts";
 import { createIpRateLimiter } from "../_shared/rateLimit.ts";
+import { configuredEvidenceBucket } from "../_shared/evidenceBucket.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -51,6 +52,13 @@ serve(async (req) => {
       });
     }
 
+    const bucket = configuredEvidenceBucket();
+    if (!bucket) {
+      return new Response(JSON.stringify({ error: "EVIDENCE_BUCKET_NOT_CONFIGURED" }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // ─── Generate GCS V4 signed URL ───
     const serviceAccountJson = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON");
     if (!serviceAccountJson) {
@@ -61,7 +69,6 @@ serve(async (req) => {
     }
 
     const sa = JSON.parse(serviceAccountJson);
-    const bucket = "axentra_db";
     const signedUrl = await generateV4SignedUrl(sa, bucket, objectPath, 900);
 
     // ─── Stream content directly instead of 302 redirect ───
