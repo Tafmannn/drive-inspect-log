@@ -115,6 +115,7 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
         </h4>
         {hasMissing && onRetry && (
           <button
+            type="button"
             onClick={onRetry}
             className="text-[11px] text-primary font-medium hover:underline"
           >
@@ -133,6 +134,7 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
           const failed = failedKeys.has(k);
           return (
             <button
+              type="button"
               key={k}
               onClick={() => openPhoto(idx)}
               className="relative aspect-square rounded-md overflow-hidden border border-border bg-muted hover:opacity-80 transition-opacity focus:outline-none focus:ring-2 focus:ring-primary"
@@ -214,6 +216,7 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
             {photos.length > 1 && (
               <>
                 <button
+                  type="button"
                   onClick={prev}
                   aria-label="Previous photo"
                   className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 z-10"
@@ -221,6 +224,7 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
                   <ChevronLeft className="h-6 w-6" />
                 </button>
                 <button
+                  type="button"
                   onClick={next}
                   aria-label="Next photo"
                   className="absolute right-[max(0.5rem,env(safe-area-inset-right))] top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 z-10"
@@ -235,6 +239,7 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
               <div className="flex justify-center gap-1.5 py-3 bg-black/80 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
                 {photos.map((_, idx) => (
                   <button
+                    type="button"
                     key={idx}
                     onClick={() => { setSelectedIndex(idx); setZoom(1); }}
                     className={`w-2 h-2 rounded-full transition-colors ${
