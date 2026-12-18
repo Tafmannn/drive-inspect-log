@@ -31,7 +31,7 @@ export default function DamageDiagramGallery() {
               {VIEW_IDS.map((v: ViewId) => {
                 const key = `${bt}:${v}`;
                 return (
-                  <figure key={v} className="rounded-xl border bg-background p-2">
+                  <figure key={v} className="rounded-xl border bg-card p-2">
                     <VehicleDiagramSvg
                       diagram={getDiagram(bt, v)}
                       selectedPanelId={sel[key]}

@@ -278,7 +278,7 @@ export default function PortalJobs() {
                       aria-label="Date range"
                       value={range}
                       onChange={(e) => setParam("range", e.target.value === "all" ? null : e.target.value)}
-                      className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                      className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
                     >
                       {(Object.keys(RANGE_LABEL) as Range[]).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
                     </select>

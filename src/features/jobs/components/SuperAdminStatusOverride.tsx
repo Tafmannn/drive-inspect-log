@@ -78,7 +78,7 @@ export function SuperAdminStatusOverride({ jobId, jobStatus }: Props) {
       <div className="space-y-1.5">
         <Label htmlFor="override-status" className="text-xs">New status</Label>
         <Select value={target} onValueChange={setTarget}>
-          <SelectTrigger id="override-status" className="min-h-[44px] rounded-lg bg-background">
+          <SelectTrigger id="override-status" className="min-h-[44px] rounded-lg bg-card">
             <SelectValue placeholder="Choose a status…" />
           </SelectTrigger>
           <SelectContent>
@@ -102,7 +102,7 @@ export function SuperAdminStatusOverride({ jobId, jobStatus }: Props) {
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="e.g. Test invoice — return to Ready to invoice"
-          className="min-h-[72px] bg-background"
+          className="min-h-[72px] bg-card"
           maxLength={500}
         />
         {reason.length > 0 && problem && (

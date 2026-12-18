@@ -113,7 +113,7 @@ export function DamageEditor({
           <div className="relative">
             <select
               id={`${uid}-panel`}
-              className="h-11 w-full appearance-none rounded-xl border bg-background px-3 pr-9 text-base"
+              className="h-11 w-full appearance-none rounded-xl border bg-card px-3 pr-9 text-base"
               value={value.panelId ?? ""}
               onChange={(e) => set({ panelId: e.target.value || null })}
             >
@@ -158,7 +158,7 @@ export function DamageEditor({
                 onClick={() => toggleType(t)}
                 className={cn(
                   "min-h-[40px] rounded-full border px-3.5 text-sm font-medium transition-colors active:scale-[0.97] motion-reduce:transform-none",
-                  on ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted",
+                  on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted",
                 )}
               >
                 {t}
@@ -183,7 +183,7 @@ export function DamageEditor({
                 onClick={() => set({ severity: sv })}
                 className={cn(
                   "flex min-h-[44px] items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-colors",
-                  on ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary" : "bg-background hover:bg-muted",
+                  on ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary" : "bg-card hover:bg-muted",
                 )}
               >
                 <span className={cn("h-2.5 w-2.5 rounded-full", SEVERITY_DOT[sv])} aria-hidden />

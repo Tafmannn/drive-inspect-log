@@ -12,8 +12,8 @@ const OPTIONS = [
 
 /**
  * Three-way appearance switch (Light / Dark / Auto) shown on the Profile
- * screen. Auto switches by local time of day (see useThemeMode), not the
- * device's OS setting. Persisted under "axentra-theme-mode" in localStorage.
+ * screen. Auto is dark when the phone is in dark mode, otherwise it follows
+ * local time of day (see useThemeMode). Persisted under "axentra-theme-mode" in localStorage.
  */
 export function ThemeToggle() {
   const { mode, setMode } = useThemeMode();
@@ -43,7 +43,7 @@ export function ThemeToggle() {
                 className={cn(
                   "flex min-h-[40px] items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors",
                   active
-                    ? "bg-background text-foreground shadow-sm"
+                    ? "bg-card text-foreground shadow-sm"
                     : "text-muted-foreground active:bg-background/60",
                 )}
               >
@@ -55,8 +55,8 @@ export function ThemeToggle() {
         </div>
         {mode === "auto" && (
           <p className="text-xs text-muted-foreground">
-            Light during the day, dark in the evening — based on your
-            device's clock.
+            Dark when your phone is in dark mode; otherwise light during the
+            day and dark in the evening.
           </p>
         )}
       </CardContent>
