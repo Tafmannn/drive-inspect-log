@@ -7,7 +7,7 @@ INSERT INTO public.role_permission_templates (role,permission_key,is_allowed,cre
 SELECT roles.role,p.permission_key,roles.is_allowed,now() FROM (VALUES ('admin',true),('super_admin',true),('driver',false)) roles(role,is_allowed)
 CROSS JOIN (VALUES ('driver_pay.segments.view'),('driver_pay.segments.manage')) p(permission_key) ON CONFLICT DO NOTHING;
 
-CREATE TABLE driver_pay.job_segments (
+CREATE TABLE IF NOT EXISTS driver_pay.job_segments (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  org_id uuid NOT NULL REFERENCES public.organisations(id) ON DELETE RESTRICT,
  job_id uuid NOT NULL REFERENCES public.jobs(id) ON DELETE RESTRICT,
@@ -25,7 +25,7 @@ CREATE TABLE driver_pay.job_segments (
  CHECK((route_source='unavailable' AND planned_road_miles IS NULL AND route_reference IS NULL) OR (route_source<>'unavailable' AND planned_road_miles IS NOT NULL AND route_reference IS NOT NULL)),
  UNIQUE(job_id,run_id,segment_no), UNIQUE(id,org_id)
 );
-CREATE TABLE driver_pay.segment_assignments (
+CREATE TABLE IF NOT EXISTS driver_pay.segment_assignments (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  segment_id uuid NOT NULL,
  org_id uuid NOT NULL,
@@ -40,20 +40,24 @@ CREATE TABLE driver_pay.segment_assignments (
  FOREIGN KEY(agreement_version_id,org_id,driver_profile_id) REFERENCES driver_pay.agreement_versions(id,org_id,driver_profile_id) ON DELETE RESTRICT,
  UNIQUE(segment_id,assignment_no), UNIQUE(segment_id,request_id)
 );
-CREATE INDEX job_segments_org_run_idx ON driver_pay.job_segments(org_id,job_id,run_id);
-CREATE INDEX segment_assignments_driver_idx ON driver_pay.segment_assignments(org_id,driver_profile_id,locked_at);
+CREATE INDEX IF NOT EXISTS job_segments_org_run_idx ON driver_pay.job_segments(org_id,job_id,run_id);
+CREATE INDEX IF NOT EXISTS segment_assignments_driver_idx ON driver_pay.segment_assignments(org_id,driver_profile_id,locked_at);
 ALTER TABLE driver_pay.job_segments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE driver_pay.segment_assignments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON driver_pay.job_segments,driver_pay.segment_assignments FROM PUBLIC,anon,authenticated,service_role;
+DROP TRIGGER IF EXISTS job_segments_immutable ON driver_pay.job_segments;
 CREATE TRIGGER job_segments_immutable BEFORE UPDATE OR DELETE ON driver_pay.job_segments FOR EACH ROW EXECUTE FUNCTION driver_pay.reject_agreement_mutation();
+DROP TRIGGER IF EXISTS job_segments_no_truncate ON driver_pay.job_segments;
 CREATE TRIGGER job_segments_no_truncate BEFORE TRUNCATE ON driver_pay.job_segments FOR EACH STATEMENT EXECUTE FUNCTION driver_pay.reject_agreement_mutation();
+DROP TRIGGER IF EXISTS segment_assignments_immutable ON driver_pay.segment_assignments;
 CREATE TRIGGER segment_assignments_immutable BEFORE UPDATE OR DELETE ON driver_pay.segment_assignments FOR EACH ROW EXECUTE FUNCTION driver_pay.reject_agreement_mutation();
+DROP TRIGGER IF EXISTS segment_assignments_no_truncate ON driver_pay.segment_assignments;
 CREATE TRIGGER segment_assignments_no_truncate BEFORE TRUNCATE ON driver_pay.segment_assignments FOR EACH STATEMENT EXECUTE FUNCTION driver_pay.reject_agreement_mutation();
 
 -- Caller is responsible for row lock on job and prior permission/organisation check.
 -- A status reset alone does not permit repricing. Check run-scoped evidence and
 -- job activity since the last authoritative reopen, or creation for the first run.
-CREATE FUNCTION driver_pay.require_prework(p_job_id uuid,p_run_id uuid) RETURNS void LANGUAGE plpgsql STABLE SET search_path='' AS $$
+CREATE OR REPLACE FUNCTION driver_pay.require_prework(p_job_id uuid,p_run_id uuid) RETURNS void LANGUAGE plpgsql STABLE SET search_path='' AS $$
 DECLARE j public.jobs%ROWTYPE; run_start timestamptz;
 BEGIN
  SELECT * INTO j FROM public.jobs WHERE id=p_job_id;
@@ -69,7 +73,7 @@ BEGIN
  RAISE EXCEPTION 'DRIVER_PAY_WORK_ALREADY_STARTED' USING ERRCODE='22023'; END IF;
 END $$;
 
-CREATE FUNCTION driver_pay.add_segment_assignment(p_segment_id uuid,p_org_id uuid,p_driver_id uuid,p_actor uuid,p_role text,p_reason text,p_request_id uuid)
+CREATE OR REPLACE FUNCTION driver_pay.add_segment_assignment(p_segment_id uuid,p_org_id uuid,p_driver_id uuid,p_actor uuid,p_role text,p_reason text,p_request_id uuid)
 RETURNS driver_pay.segment_assignments LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE previous driver_pay.segment_assignments%ROWTYPE; next_row driver_pay.segment_assignments%ROWTYPE; locked timestamptz:=transaction_timestamp(); version_id uuid;
 BEGIN
@@ -90,7 +94,7 @@ END $$;
 -- repositioning mileage. A split plan explicitly supplies ordered handover
 -- addresses and per-leg verified road-route references/miles. This RPC does
 -- not rewrite jobs.driver_id or issue operational movements. No payable exists.
-CREATE FUNCTION public.driver_pay_plan_job_segments(p_org_id uuid,p_job_id uuid,p_expected_run_id uuid,p_reason text,p_request_id uuid,p_split jsonb DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.driver_pay_plan_job_segments(p_org_id uuid,p_job_id uuid,p_expected_run_id uuid,p_reason text,p_request_id uuid,p_split jsonb DEFAULT NULL)
 RETURNS SETOF jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE a record; j public.jobs%ROWTYPE; s driver_pay.job_segments%ROWTYPE; next_row driver_pay.segment_assignments%ROWTYPE; n integer; i integer; row_spec jsonb; from_addr text; to_addr text; final_addr text; driver uuid; miles numeric; source text; route_ref text;
 BEGIN
@@ -135,7 +139,7 @@ BEGIN
  INSERT INTO driver_pay.audit_events(actor_user_id,actor_role,org_id,entity_type,entity_id,action,reason,new_values) VALUES(a.user_id,a.role,p_org_id,'segment_plan',j.id,'created',btrim(p_reason),jsonb_build_object('run_id',p_expected_run_id,'request_id',p_request_id,'split',p_split,'reason',btrim(p_reason)));
 END $$;
 
-CREATE FUNCTION public.driver_pay_rebind_segment(p_org_id uuid,p_segment_id uuid,p_driver_id uuid,p_reason text,p_request_id uuid) RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.driver_pay_rebind_segment(p_org_id uuid,p_segment_id uuid,p_driver_id uuid,p_reason text,p_request_id uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE a record; s driver_pay.job_segments%ROWTYPE; j public.jobs%ROWTYPE; existing driver_pay.segment_assignments%ROWTYPE; next_row driver_pay.segment_assignments%ROWTYPE;
 BEGIN
@@ -153,7 +157,7 @@ BEGIN
  RETURN to_jsonb(next_row);
 END $$;
 
-CREATE FUNCTION public.driver_pay_list_job_segments(p_org_id uuid,p_job_id uuid) RETURNS SETOF jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+CREATE OR REPLACE FUNCTION public.driver_pay_list_job_segments(p_org_id uuid,p_job_id uuid) RETURNS SETOF jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.segments.view');
  RETURN QUERY SELECT to_jsonb(s)||jsonb_build_object('assignment',(SELECT to_jsonb(a) FROM driver_pay.segment_assignments a WHERE a.segment_id=s.id ORDER BY a.assignment_no DESC LIMIT 1)) FROM driver_pay.job_segments s WHERE s.org_id=p_org_id AND s.job_id=p_job_id ORDER BY s.created_at,s.segment_no;

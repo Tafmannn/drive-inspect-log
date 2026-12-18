@@ -9,31 +9,31 @@ INSERT INTO public.permissions_catalog(key,label,category,description,is_sensiti
 INSERT INTO public.role_permission_templates(role,permission_key,is_allowed,created_at) VALUES
  ('admin','driver_pay.calculation.preview',true,now()),('super_admin','driver_pay.calculation.preview',true,now()),('driver','driver_pay.calculation.preview',false,now()) ON CONFLICT DO NOTHING;
 
-CREATE FUNCTION driver_pay.calc_v1_quantity(ctx jsonb, name text) RETURNS numeric
+CREATE OR REPLACE FUNCTION driver_pay.calc_v1_quantity(ctx jsonb, name text) RETURNS numeric
 LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
 BEGIN
  IF NOT driver_pay.valid_rate(ctx->name) THEN RAISE EXCEPTION 'DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:%',name USING ERRCODE='22023'; END IF;
  RETURN (ctx->>name)::numeric;
 END $$;
-CREATE FUNCTION driver_pay.calc_v1_flag(ctx jsonb, name text) RETURNS boolean
+CREATE OR REPLACE FUNCTION driver_pay.calc_v1_flag(ctx jsonb, name text) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
 BEGIN
  IF jsonb_typeof(ctx->name) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'DRIVER_PAY_CALC_MISSING_OR_INVALID_FLAG:%',name USING ERRCODE='22023'; END IF;
  RETURN (ctx->>name)::boolean;
 END $$;
-CREATE FUNCTION driver_pay.calc_v1_minor(amount numeric, exponent integer) RETURNS numeric
+CREATE OR REPLACE FUNCTION driver_pay.calc_v1_minor(amount numeric, exponent integer) RETURNS numeric
 LANGUAGE sql IMMUTABLE SET search_path='' AS $$ SELECT round(amount * power(10::numeric,exponent),0) $$;
 -- Numeric division chooses a working scale before rounding. Use an exact
 -- quotient for ratios so even near-half values at the largest supported
 -- currency amounts cannot be double-rounded.
-CREATE FUNCTION driver_pay.calc_v1_round_ratio(numerator numeric,denominator numeric) RETURNS numeric
+CREATE OR REPLACE FUNCTION driver_pay.calc_v1_round_ratio(numerator numeric,denominator numeric) RETURNS numeric
 LANGUAGE sql IMMUTABLE SET search_path='' AS $$ SELECT sign(numerator)*div(abs(numerator)*2+denominator,denominator*2) $$;
-CREATE FUNCTION driver_pay.calc_v1_line(kind text, minor numeric) RETURNS jsonb
+CREATE OR REPLACE FUNCTION driver_pay.calc_v1_line(kind text, minor numeric) RETURNS jsonb
 LANGUAGE sql IMMUTABLE SET search_path='' AS $$ SELECT jsonb_build_object('kind',kind,'amount_minor',round(minor,0)::text) $$;
 
 -- Specific variants replace the default. Equal-specificity matches are an
 -- error (defence in depth against corrupted/version-incompatible rule data).
-CREATE FUNCTION driver_pay.calc_v1_component(rules jsonb, kind text, ctx jsonb) RETURNS jsonb
+CREATE OR REPLACE FUNCTION driver_pay.calc_v1_component(rules jsonb, kind text, ctx jsonb) RETURNS jsonb
 LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
 DECLARE c jsonb; selected jsonb; score int; best int:=-1; tie boolean:=false;
 BEGIN
@@ -48,7 +48,7 @@ BEGIN
  RETURN selected;
 END $$;
 
-CREATE FUNCTION driver_pay.calc_v1_mileage(component jsonb,miles numeric) RETURNS numeric
+CREATE OR REPLACE FUNCTION driver_pay.calc_v1_mileage(component jsonb,miles numeric) RETURNS numeric
 LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
 DECLARE band jsonb; prev numeric:=0; upper_bound numeric; result numeric:=0; last_open boolean:=false;
 BEGIN
@@ -65,7 +65,7 @@ BEGIN
  RETURN result;
 END $$;
 
-CREATE FUNCTION driver_pay.calculate_v1(rules jsonb,currency text,exponent integer,vat_mode text,vat_rate text,ctx jsonb)
+CREATE OR REPLACE FUNCTION driver_pay.calculate_v1(rules jsonb,currency text,exponent integer,vat_mode text,vat_rate text,ctx jsonb)
 RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
 DECLARE
  event text; c jsonb; k text; label text; n numeric; fee numeric; minimum numeric; scale_factor numeric;
@@ -181,7 +181,7 @@ END $$;
 -- Hypothetical preview only. Uses a verified immutable agreement version in
 -- the caller's explicitly selected org. Caller inputs MUST NOT become payable
 -- facts. The later evidence approval RPC will construct its own context.
-CREATE FUNCTION public.driver_pay_preview_agreement(p_org_id uuid,p_agreement_version_id uuid,p_context jsonb) RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.driver_pay_preview_agreement(p_org_id uuid,p_agreement_version_id uuid,p_context jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 DECLARE v driver_pay.agreement_versions%ROWTYPE;
 BEGIN

@@ -84,4 +84,30 @@ SET LOCAL ROLE authenticated;
 SELECT pg_temp.expect_error($q$SELECT public.driver_pay_rebind_segment('d0100000-0000-0000-0000-000000000a01',current_setting('test.segment_id')::uuid,'d0100000-0000-0000-0000-00000000dd02','late rebind','d0100000-0000-0000-0000-000000001123')$q$,'DRIVER_PAY_WORK_ALREADY_STARTED');
 RESET ROLE;
 SELECT pg_temp.expect_error('UPDATE driver_pay.segment_assignments SET reason=''tamper''','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+-- Re-apply the unreleased Batch 01 migrations on populated immutable history.
+-- Compare whole rows, not just counts; verify grants and immutability survive.
+CREATE TEMP TABLE pay_before_reapply AS
+SELECT
+ (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM driver_pay.agreements a) AS agreements,
+ (SELECT jsonb_agg(to_jsonb(v) ORDER BY id) FROM driver_pay.agreement_versions v) AS versions,
+ (SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM driver_pay.job_segments s) AS segments,
+ (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM driver_pay.segment_assignments a) AS assignments,
+ (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM driver_pay.audit_events a) AS audit;
+\ir ../migrations/20261218100300_driver_pay_01_agreements.sql
+\ir ../migrations/20261218100400_driver_pay_01_segments.sql
+\ir ../migrations/20261218100500_driver_pay_01_calculation_engine.sql
+DO $$ BEGIN
+ ASSERT (SELECT agreements IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM driver_pay.agreements a) FROM pay_before_reapply), 'agreement reapply changed history';
+ ASSERT (SELECT versions IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(v) ORDER BY id) FROM driver_pay.agreement_versions v) FROM pay_before_reapply), 'version reapply changed history';
+ ASSERT (SELECT segments IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM driver_pay.job_segments s) FROM pay_before_reapply), 'segment reapply changed history';
+ ASSERT (SELECT assignments IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM driver_pay.segment_assignments a) FROM pay_before_reapply), 'assignment reapply changed history';
+ ASSERT (SELECT audit IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM driver_pay.audit_events a) FROM pay_before_reapply), 'reapply changed audit history';
+ ASSERT NOT has_table_privilege('authenticated','driver_pay.segment_assignments','SELECT'), 'private table grant';
+ ASSERT NOT has_function_privilege('anon','public.driver_pay_preview_agreement(uuid,uuid,jsonb)','EXECUTE'), 'anonymous preview grant';
+ ASSERT has_function_privilege('authenticated','public.driver_pay_preview_agreement(uuid,uuid,jsonb)','EXECUTE'), 'authenticated preview grant absent';
+END $$;
+SELECT pg_temp.expect_error('UPDATE driver_pay.segment_assignments SET reason=''tamper''','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+SELECT pg_temp.expect_error('DELETE FROM driver_pay.agreement_versions','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+SELECT pg_temp.expect_error('TRUNCATE driver_pay.segment_assignments','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+\echo PASS: populated Batch 01 migration re-apply retains immutable data and permissions
 ROLLBACK;

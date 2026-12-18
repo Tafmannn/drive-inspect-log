@@ -12,7 +12,7 @@ FROM (VALUES ('admin',true), ('super_admin',true), ('driver',false)) roles(role,
 CROSS JOIN (VALUES ('driver_pay.agreements.view'),('driver_pay.agreements.manage')) p(permission_key)
 ON CONFLICT DO NOTHING;
 
-CREATE TABLE driver_pay.agreements (
+CREATE TABLE IF NOT EXISTS driver_pay.agreements (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  org_id uuid NOT NULL REFERENCES public.organisations(id) ON DELETE RESTRICT,
  driver_profile_id uuid NOT NULL REFERENCES public.driver_profiles(id) ON DELETE RESTRICT,
@@ -21,7 +21,7 @@ CREATE TABLE driver_pay.agreements (
  UNIQUE (org_id, driver_profile_id),
  UNIQUE (id, org_id, driver_profile_id)
 );
-CREATE TABLE driver_pay.agreement_versions (
+CREATE TABLE IF NOT EXISTS driver_pay.agreement_versions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  agreement_id uuid NOT NULL,
  org_id uuid NOT NULL,
@@ -46,24 +46,28 @@ CREATE TABLE driver_pay.agreement_versions (
  UNIQUE (org_id, request_id),
  UNIQUE (id,org_id,driver_profile_id)
 );
-CREATE INDEX agreement_versions_resolve_idx ON driver_pay.agreement_versions (org_id,driver_profile_id,effective_from DESC);
+CREATE INDEX IF NOT EXISTS agreement_versions_resolve_idx ON driver_pay.agreement_versions (org_id,driver_profile_id,effective_from DESC);
 ALTER TABLE driver_pay.agreements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE driver_pay.agreement_versions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON driver_pay.agreements, driver_pay.agreement_versions FROM PUBLIC, anon, authenticated, service_role;
 
-CREATE FUNCTION driver_pay.reject_agreement_mutation() RETURNS trigger
+CREATE OR REPLACE FUNCTION driver_pay.reject_agreement_mutation() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
  RAISE EXCEPTION 'DRIVER_PAY_AGREEMENT_IMMUTABLE' USING ERRCODE='42501', HINT='Activate a later agreement version instead';
 END $$;
+DROP TRIGGER IF EXISTS agreements_immutable ON driver_pay.agreements;
 CREATE TRIGGER agreements_immutable BEFORE UPDATE OR DELETE ON driver_pay.agreements FOR EACH ROW EXECUTE FUNCTION driver_pay.reject_agreement_mutation();
+DROP TRIGGER IF EXISTS agreements_no_truncate ON driver_pay.agreements;
 CREATE TRIGGER agreements_no_truncate BEFORE TRUNCATE ON driver_pay.agreements FOR EACH STATEMENT EXECUTE FUNCTION driver_pay.reject_agreement_mutation();
+DROP TRIGGER IF EXISTS agreement_versions_immutable ON driver_pay.agreement_versions;
 CREATE TRIGGER agreement_versions_immutable BEFORE UPDATE OR DELETE ON driver_pay.agreement_versions FOR EACH ROW EXECUTE FUNCTION driver_pay.reject_agreement_mutation();
+DROP TRIGGER IF EXISTS agreement_versions_no_truncate ON driver_pay.agreement_versions;
 CREATE TRIGGER agreement_versions_no_truncate BEFORE TRUNCATE ON driver_pay.agreement_versions FOR EACH STATEMENT EXECUTE FUNCTION driver_pay.reject_agreement_mutation();
 
 -- Decimal strings avoid precision loss in PostgREST/JavaScript. Reject NaN,
 -- Infinity, excessive precision, negative values, and implicit coercions.
-CREATE FUNCTION driver_pay.valid_rate(p_value jsonb) RETURNS boolean
+CREATE OR REPLACE FUNCTION driver_pay.valid_rate(p_value jsonb) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
  SELECT coalesce(jsonb_typeof(p_value) = 'string' AND (p_value #>> '{}') ~ '^(0|[1-9][0-9]{0,9})(\.[0-9]{1,4})?$', false)
 $$;
@@ -73,7 +77,7 @@ $$;
 -- it. Client+vehicle is more specific than either alone. Equal-specificity
 -- intersecting variants are refused. Distinct base component kinds stack
 -- only when the agreement explicitly selects additive/hybrid treatment.
-CREATE FUNCTION driver_pay.validate_agreement_rules(p_org_id uuid, p_rules jsonb) RETURNS void
+CREATE OR REPLACE FUNCTION driver_pay.validate_agreement_rules(p_org_id uuid, p_rules jsonb) RETURNS void
 LANGUAGE plpgsql STABLE SET search_path = '' AS $$
 DECLARE
  c jsonb; d jsonb; b jsonb; k text; idx integer; j integer; n integer;
@@ -172,7 +176,7 @@ BEGIN
 END $$;
 
 -- The caller must select an organisation explicitly, including super admin.
-CREATE FUNCTION driver_pay.require_agreement_org(p_org_id uuid, p_permission text)
+CREATE OR REPLACE FUNCTION driver_pay.require_agreement_org(p_org_id uuid, p_permission text)
 RETURNS TABLE(user_id uuid,role text,org_id uuid)
 LANGUAGE plpgsql STABLE SET search_path = '' AS $$
 DECLARE a record;
@@ -184,7 +188,7 @@ BEGIN
  RETURN QUERY SELECT a.user_id,a.role,p_org_id;
 END $$;
 
-CREATE FUNCTION public.driver_pay_activate_agreement_version(
+CREATE OR REPLACE FUNCTION public.driver_pay_activate_agreement_version(
  p_org_id uuid,p_driver_profile_id uuid,p_effective_from timestamptz,p_verified_reference text,
  p_currency text,p_currency_exponent smallint,p_vat_mode text,p_vat_rate numeric,p_settlement_cycle text,p_rules jsonb,p_reason text,p_request_id uuid
 ) RETURNS jsonb
@@ -220,7 +224,7 @@ BEGIN
  RETURN to_jsonb(v);
 END $$;
 
-CREATE FUNCTION public.driver_pay_list_agreement_versions(p_org_id uuid,p_driver_profile_id uuid)
+CREATE OR REPLACE FUNCTION public.driver_pay_list_agreement_versions(p_org_id uuid,p_driver_profile_id uuid)
 RETURNS SETOF jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
  PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.agreements.view');
@@ -230,7 +234,7 @@ END $$;
 
 -- Future part 1b uses this resolver inside an authorised assignment transaction.
 -- A missing version must remain missing/blocked; never use legacy rates.
-CREATE FUNCTION driver_pay.resolve_agreement_at(p_org_id uuid,p_driver_profile_id uuid,p_assignment_at timestamptz)
+CREATE OR REPLACE FUNCTION driver_pay.resolve_agreement_at(p_org_id uuid,p_driver_profile_id uuid,p_assignment_at timestamptz)
 RETURNS uuid LANGUAGE sql STABLE SET search_path = '' AS $$
  SELECT v.id FROM driver_pay.agreement_versions v WHERE v.org_id=p_org_id AND v.driver_profile_id=p_driver_profile_id AND v.effective_from<=p_assignment_at ORDER BY v.effective_from DESC LIMIT 1
 $$;
