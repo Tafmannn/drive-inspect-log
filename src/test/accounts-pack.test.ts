@@ -14,8 +14,8 @@ const h = vi.hoisted(() => ({
   invoiceError: null as { message: string } | null,
   expenseError: null as { message: string } | null,
   filters: [] as [string, string, unknown][],
-  getInvoicePdf: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
-  fetchReceiptBlob: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
+  getInvoicePdf: null as unknown as import("vitest").Mock,
+  fetchReceiptBlob: null as unknown as import("vitest").Mock,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({

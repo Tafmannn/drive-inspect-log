@@ -25,7 +25,7 @@ const state = vi.hoisted(() => ({
   poRequired: false,
   fuelPolicy: "recharged" as "recharged" | "included" | undefined,
   billingMethod: undefined as "we_invoice" | "self_billed" | undefined,
-  mutateAsync: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
+  mutateAsync: null as unknown as import("vitest").Mock,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));

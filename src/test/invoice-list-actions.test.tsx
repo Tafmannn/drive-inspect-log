@@ -21,7 +21,7 @@ Element.prototype.hasPointerCapture = Element.prototype.hasPointerCapture ?? (()
 Element.prototype.releasePointerCapture = Element.prototype.releasePointerCapture ?? (() => {});
 
 const h = vi.hoisted(() => {
-  const fn = () => null as unknown as ReturnType<typeof import("vitest").vi.fn>;
+  const fn = () => null as unknown as import("vitest").Mock;
   return {
     getInvoicePdf: fn(), markInvoiceSent: fn(), markInvoicePaid: fn(), markInvoiceUnpaid: fn(), cancelInvoice: fn(),
     buildInvoicePack: fn(), emailInvoice: fn(), fetchDelivery: fn(), buildInvoiceDocument: fn(), prepareInvoiceDelivery: fn(), markPreparedInvoiceSent: fn(),

@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
   expenses: [] as unknown[],
   error: null as Error | null,
   periods: [] as { from: string; to: string }[],
-  buildPack: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
+  buildPack: null as unknown as import("vitest").Mock,
   downloads: [] as { name: string; blob: Blob }[],
   toasts: [] as { title?: string; description?: string; variant?: string }[],
 }));

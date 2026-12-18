@@ -10,7 +10,7 @@ const EDIT = signatureEditingKey(KEY)!;
 const OLD: SignatureStrokeData = { ref: { w: 300, h: 120 }, strokes: [[[5, 5], [60, 50]]] };
 const NEW: SignatureStrokeData = { ref: { w: 350, h: 650 }, strokes: [[[20, 40], [220, 140]]] };
 let resize: ResizeObserverCallback;
-let ctx: { [key: string]: ReturnType<typeof vi.fn> };
+let ctx: { [key: string]: import("vitest").Mock };
 
 function Harness({ initial = null }: { initial?: SignatureStrokeData | null }) {
   const [value, setValue] = useState(initial);
