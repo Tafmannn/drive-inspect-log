@@ -47,16 +47,93 @@ The original Batch 00B brief prohibits enabling the driver pay feature in produc
 
 Any later migration that re-runs the Batch 01 agreements migration, or redefines `require_agreement_org`, `run_draft_scheduler` or `statement_actor_allowed`, must keep the `driver_pay.feature_enabled()` check. Several SQL tests re-include older migrations for re-apply checks; that is fine inside their rolled-back transactions.
 
+## 05b — Reviewed partial and replacement corrections
+
+Migration `20261218102000_driver_pay_05_partial_corrections.sql`.
+
+- `driver_pay_review_partial_correction` takes a locked item and its exact corrected net and VAT (minor units, signed). It returns the original and corrected amounts and the difference to post. It also returns how that difference lands: reduction of the unpaid balance, carried credit, additional payable, any new-lock credit offset, and the settlement's current unpaid balance. A fingerprint covers all of it.
+- `driver_pay_approve_partial_correction` needs that fingerprint, a corrected-evidence reference, a review reference and a reason. Exact retries and conflicts behave like Batch 02. It posts only the difference through the Batch 02 correction ledger, using the same rules: a reduction lowers what's unpaid first, and an already-paid excess becomes a credit; an increase is locked as a separate correction obligation.
+- New append-only `driver_pay.correction_details` records the type (partial or replacement), the original and corrected amounts, and the evidence. The locked item, any statement already issued and earlier corrections are not changed.
+- Refused cases:
+  - a 0/0 amount (use the full reversal);
+  - an unchanged amount;
+  - VAT added to an item that had none;
+  - VAT with the opposite sign to the amount;
+  - an item that is already corrected;
+  - an item that is itself a correction.
+- Profitability now uses the corrected amount for partially corrected sources; only full reversals are excluded.
+- UI, under Settlements → locked settlement:
+  - "Correct a locked item to a new amount" (review → confirm → approve);
+  - a correction history that shows each correction's type and original → corrected amount.
+
+**Limit carried over:** each locked item can still be corrected once, whether by full reversal or by a new amount. A second change to the same item needs a new design decision.
+
+## 05c — Independent split-leg check
+
+Migration `20261218102200_driver_pay_05_split_route_verification.sql`.
+
+- On a job with two or more legs, a leg's work record can't be approved for pay until it has passed an independent check. The check is recorded with `driver_pay_verify_split_leg` and needs:
+  - the current signed-handover proof;
+  - the road miles confirmed from the checker's own route evidence;
+  - a route evidence reference and a reason.
+- The checker must be an active admin or super admin. They must not be the person who planned the leg, and not the person who registered its handover proof.
+- A "verified" check must confirm exactly the planned miles. A mismatch has to be recorded as "disputed", and the leg stays held.
+- Checks are append-only (`driver_pay.split_leg_verifications`). A new handover proof means the leg needs a new check.
+- UI: Earnings → work review shows "Independent leg check" for split legs.
+- **Scope:** this gates new evidence approvals only, so work approved before this migration is not re-opened. The app does not look up routes; the checker supplies the evidence.
+
+## 05d — Unusual finance activity (super admins)
+
+Migration `20261218102100_driver_pay_05_finance_alerts.sql`. `driver_pay_finance_alerts(from, to)` covers at most 366 days and needs the new `driver_pay.alerts.view` permission, which is super admin only.
+
+It works the alerts out from the ledger on every call and stores nothing. It sends nothing and blocks nothing. The alerts are:
+
+- **High:**
+  - a bank transfer was reversed;
+  - a correction was made after cash was paid;
+  - pay increased after it was locked.
+- **Medium:**
+  - more than one transfer to a driver on the same day;
+  - a transfer over 3× the median of the driver's last three or more transfers;
+  - a reduction of half or more of an item;
+  - an advance or overpayment was recorded;
+  - the same person approved and paid.
+- **Low:** activity between 22:00 and 06:00 London time.
+
+UI: Review inbox → "Unusual finance activity", shown to super admins only.
+
+**These thresholds are untested defaults and need the owner's sign-off.**
+
+### Verification for 05b–05d (local, synthetic only, 18 December 2026)
+
+- **SQL:**
+  - fresh disposable Postgres 17 replay of all 152 migrations;
+  - all 68 local scenarios pass, including the 05 partial-corrections, finance-alerts and feature-switch tests;
+  - the extended earnings chain passes; it covers split-leg independence, mismatch, dispute, retry/conflict and immutability;
+  - the 00B rollback rehearsal passes; it now runs the 05b–05d down scripts and re-applies the migrations.
+- **App:**
+  - `npm test` passes: 267 files, 2,724 tests, including the new `Batch05Controls.test.tsx`;
+  - typecheck and the touched-file ESLint run are clean;
+  - `npm run release:validate` ends in WARNING only for the dependency-audit and lint-backlog items, which were there before this batch.
+- **Not run:** the loopback HTTP harness, any hosted staging check, and any production check.
+
+### Caveat for later migrations
+
+05a and 05b redefine functions first created in older migrations:
+
+- `require_agreement_org`, `run_draft_scheduler` and `statement_actor_allowed` (from 0300, 1200 and 1600);
+- `profitability_lines` (from 1400).
+
+Re-running one of those older migrations on its own would put back the old definitions. Re-apply the 05 migrations after any such re-run.
+
 ## Still to do (unchanged from Batch 04 unless noted)
 
-- Batch 05 proper:
-  - controlled partial/replacement source corrections;
-  - verified split-job handover and route capture;
-  - unusual finance-activity alerts for super admins.
+- Owner sign-off of the 05d alert thresholds and of the one-correction-per-item limit.
+- HTTP harness run for the Batch 05 RPCs.
 - Dependency advisories: 3 critical, 1 high (Vite, Vitest, tinypool, react-router).
 - Financial-policy sign-off.
 - Staging rollout with hosted Storage/Vault/Edge checks, backup/restore, pilot and go-live. These remain owner decisions.
 
 ## Rollback
 
-`supabase/rollback/20261218101900_driver_pay_05_feature_switch.down.sql` restores the three ungated definitions and drops `feature_enabled()`. It holds no data. Run it before the Batch 04 and earlier down scripts. To contain an incident without rolling back, turn the switch off: the database then refuses every staff Driver Pay request, and all financial records stay intact.
+`supabase/rollback/20261218101900_driver_pay_05_feature_switch.down.sql` restores the three ungated definitions and drops `feature_enabled()`. It holds no data. Run it before the Batch 04 and earlier down scripts. The 05b–05d down scripts (`20261218102200…`, `…102100…`, `…102000…`) run first, newest first. `102200` refuses once any leg check exists and `102000` once any correction detail exists (a forward fix is needed then); `102100` stores no data and only removes the alerts function and permission. To contain an incident without rolling back, turn the switch off: the database then refuses every staff Driver Pay request, and all financial records stay intact.

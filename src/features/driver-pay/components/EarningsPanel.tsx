@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import type { Json } from "@/integrations/supabase/types";
 import { formatMinor, payRpc, type Driver, type JobCost, type Evidence, type Work, type Earning } from "../workspaceApi";
 import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, ReasonFields, selectClass, Status, Table, TextInput } from "./PayShared";
+import { SplitLegCheck } from "./Batch05Controls";
 import { driverName } from "../workspaceApi";
 
 function LegEvidence({org,segment,refresh}:{org:string;segment:string;refresh:()=>void}) {
@@ -39,7 +40,7 @@ function WorkReview({org,jobs,refresh}:{org:string;jobs:JobCost[];refresh:()=>vo
  return <ControlSection title="Evidence review"><div className="grid sm:grid-cols-2 gap-3"><Field label="Job"><select className={selectClass} value={jobId} onChange={e=>{setJob(e.target.value);setSegment("");}}><option value="">Select planned job</option>{jobs.filter(j=>j.segments.length>0).map(j=><option key={j.id} value={j.id}>{j.reference} · {j.job_date}</option>)}</select></Field>
  <Field label="Segment"><select className={selectClass} value={segmentId} onChange={e=>setSegment(e.target.value)}><option value="">Select leg</option>{job?.segments.map(s=><option key={s.id} value={s.id}>Leg {s.segment_no} · {s.planned_miles??"?"} mi</option>)}</select></Field></div>
  {job&&<Link className="mt-3 inline-block text-sm text-primary hover:underline" to={`/jobs/${job.id}?from=/control/driver-pay`}>Open job evidence before approval</Link>}
- {job&&job.segments.some(s=>s.id===segmentId)&&<div className="space-y-3 mt-3" key={segmentId}>{job&&job.segment_count>1&&<LegEvidence org={org} segment={segmentId} refresh={refresh}/>}<RecordReview org={org} segment={segmentId} refresh={refresh}/></div>}
+ {job&&job.segments.some(s=>s.id===segmentId)&&<div className="space-y-3 mt-3" key={segmentId}>{job&&job.segment_count>1&&<><LegEvidence org={org} segment={segmentId} refresh={refresh}/><SplitLegCheck org={org} jobId={job.id} segmentId={segmentId} refresh={refresh}/></>}<RecordReview org={org} segment={segmentId} refresh={refresh}/></div>}
  </ControlSection>;
 }
 function ApproveWork({org,work,refresh}:{org:string;work:Work;refresh:()=>void}) {

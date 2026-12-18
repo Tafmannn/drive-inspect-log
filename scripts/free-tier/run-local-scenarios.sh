@@ -30,6 +30,10 @@ echo "Driver pay 01 evidence and earnings (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_01_earnings.sql)
 echo "Driver pay 05 feature switch (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_feature_switch.sql)
+echo "Driver pay 05 partial and replacement corrections (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_partial_corrections.sql)
+echo "Driver pay 05 finance activity alerts (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_finance_alerts.sql)
 echo "Driver pay 00B rollback + re-apply rehearsal (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_rollback.sql)
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f api_role_ddl_privileges.sql)

@@ -48,6 +48,7 @@ const responses:Record<string,unknown>={
  driver_pay_approve_final_settlement:{id:"final-review"},
  driver_pay_list_final_reviews:[{id:"final-review",driver_profile_id:driver.id,last_service_date:"2026-12-16",approved_at:"2026-12-18T12:00:00Z",settlement_id:"locked-final"}],
  driver_pay_list_automation:[{id:"setting",driver_profile_id:driver.id,enabled:true,cycle:"weekly",first_starts_on:"2026-12-07",overdue_days:7,health:{status:"prepared",code:"draft_exceptions",checked_at:"2026-12-18T12:00:00Z"}}],
+ driver_pay_finance_alerts:[],
  driver_pay_review_inbox:[{kind:"segment",source_id:"segment-1",driver_profile_id:driver.id,service_date:"2026-12-10",code:"evidence_review_required"}],
  driver_pay_configure_automation:{id:"setting"},
  driver_pay_list_opening_balances:[{id:"opening-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,signed_minor:"0",cutoff:"2026-12-01",reference:"Verified opening"}],
@@ -290,11 +291,14 @@ describe("Batch 03 draft automation",()=>{
   expect(await screen.findByText("evidence review required")).toBeInTheDocument();
   expect(await screen.findByText("prepared")).toBeInTheDocument();
   expect(screen.queryByText("Configure automatic drafts")).not.toBeInTheDocument();
+  expect(screen.queryByText("Unusual finance activity")).not.toBeInTheDocument();
+  expect(mock.rpc.mock.calls.some(c=>c[0]==="driver_pay_finance_alerts")).toBe(false);
   change("Driver","driver-2");expect(screen.getByText("No review tasks returned.")).toBeInTheDocument();
  });
  it("requires explicit super-admin confirmation before saving a pilot schedule",async()=>{
   mock.isSuperAdmin=true;renderWorkspace();await screen.findByRole("option",{name:"Axentra Fixture"});change("Organisation","org-1");
   await openTab("Review inbox");await screen.findByText("Configure automatic drafts");
+  expect(screen.getByText("Unusual finance activity")).toBeInTheDocument();
   fireEvent.click(screen.getByText("Configure automatic drafts"));
   const selects=screen.getAllByLabelText("Driver");fireEvent.change(selects[1],{target:{value:driver.id}});
   change("Reason","Authorised test pilot");

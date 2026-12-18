@@ -29,6 +29,13 @@ export interface LockedSettlement extends Money {
  corrections: { id: string; gross_delta: string; reduction_minor: string; created_at: string; reason: string }[];
 }
 export interface CorrectionReview extends Money { fingerprint: string; reduction_minor: string; credit_minor: string; additional_payable_minor: string; source_state: string }
+// Batch 05: reviewed partial/replacement corrections, split-leg checks and finance alerts.
+export interface MinorTriple { net_minor: string; vat_minor: string; gross_minor: string }
+export interface PartialCorrectionReview extends CorrectionReview { correction_kind: "partial"|"replacement"; original: MinorTriple; corrected: MinorTriple; net_minor: string; vat_minor: string; settlement_due_minor: string }
+export interface CorrectionDetail { id: string; created_at: string; reason: string; gross_delta: string; reduction_minor: string; correction_kind: "full_reversal"|"partial"|"replacement"; corrected_gross_minor: string|null; original_gross_minor: string; evidence_reference: string|null }
+export interface SplitLegStatus { segment_id: string; segment_no?: number; status: "not_split"|"proof_required"|"verification_required"|"disputed"|"verified"; planned_road_miles?: string; proof_id?: string; planned_by?: string; proof_recorded_by?: string;
+ verification?: { id: string; outcome: string; confirmed_road_miles: string; route_evidence_reference: string; verified_by: string; verified_at: string; current: boolean } | null }
+export interface FinanceAlert { code: string; severity: "high"|"medium"|"low"; occurred_at: string; driver_profile_id: string|null; entity_type: string; entity_id: string|null; currency: string; currency_exponent: number; amount_minor: string; detail: Record<string, unknown> }
 export interface Payment extends Money { id: string; driver_profile_id: string; amount_minor: string; paid_on: string; bank_reference: string; advance_minor: string; allocations: { settlement_id: string; amount_minor: string }[]; reversal: { reversed_on: string; bank_reference: string } | null }
 export interface DriverCredit extends Money { id: string; driver_profile_id: string; remaining_minor: string; source_kind: string; created_at: string }
 export interface OpeningBalance { id: string; driver_profile_id: string; currency: string; currency_exponent: number; signed_minor: string; cutoff: string; reference: string }
@@ -81,6 +88,12 @@ type SegmentScope = Scope & { p_segment_id: string };
 type DraftScope = DriverScope & { p_cycle: string; p_starts_on: string };
 type ExpenseScope = SegmentScope & { p_expense_id: string };
 interface Contracts {
+  driver_pay_review_partial_correction:[Scope & {p_line_id:string;p_corrected_net_minor:string;p_corrected_vat_minor:string},PartialCorrectionReview];
+  driver_pay_approve_partial_correction:[Scope & Requested & {p_line_id:string;p_corrected_net_minor:string;p_corrected_vat_minor:string;p_fingerprint:string;p_evidence_reference:string;p_review_reference:string},Json];
+  driver_pay_list_correction_details:[Scope & {p_settlement_id:string},CorrectionDetail[]];
+  driver_pay_list_split_legs:[Scope & {p_job_id:string},SplitLegStatus[]];
+  driver_pay_verify_split_leg:[SegmentScope & Requested & {p_proof_id:string;p_confirmed_road_miles:string;p_outcome:"verified"|"disputed";p_route_evidence_reference:string},SplitLegStatus];
+  driver_pay_finance_alerts:[Scope & {p_from:string;p_to:string},FinanceAlert[]];
   driver_pay_review_advance_reversal:[Scope & {p_payment_id:string;p_reversed_on:string},AdvanceReversalReview];
   driver_pay_approve_advance_reversal:[Scope & Requested & {p_payment_id:string;p_reversed_on:string;p_bank_reference:string;p_fingerprint:string},Json];
   driver_pay_current_accounting_map:[Scope,AccountingMap|null];

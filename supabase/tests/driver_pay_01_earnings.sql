@@ -18,14 +18,16 @@ INSERT INTO public.organisations(id,name) VALUES('d0300000-0000-0000-0000-000000
 INSERT INTO auth.users(id,email) VALUES
  ('d0300000-0000-0000-0000-0000000000a1','03-admin@example.test'),('d0300000-0000-0000-0000-0000000000b1','03-other@example.test'),
  ('d0300000-0000-0000-0000-0000000000f1','03-super@example.test'),('d0300000-0000-0000-0000-0000000000d1','03-driver@example.test'),
- ('d0300000-0000-0000-0000-0000000000a9','03-suspended@example.test');
+ ('d0300000-0000-0000-0000-0000000000a9','03-suspended@example.test'),('d0300000-0000-0000-0000-0000000000a2','03-checker@example.test');
 INSERT INTO public.user_profiles(auth_user_id,org_id,role,account_status,email)
 SELECT id,org,role,status,email FROM (VALUES
  ('d0300000-0000-0000-0000-0000000000a1'::uuid,'d0300000-0000-0000-0000-000000000a01'::uuid,'admin','active','03-admin@example.test'),
  ('d0300000-0000-0000-0000-0000000000b1','d0300000-0000-0000-0000-000000000b01','admin','active','03-other@example.test'),
  ('d0300000-0000-0000-0000-0000000000f1','d0300000-0000-0000-0000-000000000a01','super_admin','active','03-super@example.test'),
  ('d0300000-0000-0000-0000-0000000000d1','d0300000-0000-0000-0000-000000000a01','driver','active','03-driver@example.test'),
- ('d0300000-0000-0000-0000-0000000000a9','d0300000-0000-0000-0000-000000000a01','admin','suspended','03-suspended@example.test')) t(id,org,role,status,email)
+ ('d0300000-0000-0000-0000-0000000000a9','d0300000-0000-0000-0000-000000000a01','admin','suspended','03-suspended@example.test'),
+ -- Batch 05c: independent checker for split legs.
+ ('d0300000-0000-0000-0000-0000000000a2','d0300000-0000-0000-0000-000000000a01','admin','active','03-checker@example.test')) t(id,org,role,status,email)
 ON CONFLICT(auth_user_id) DO UPDATE SET role=excluded.role,org_id=excluded.org_id,account_status=excluded.account_status;
 CREATE TEMP TABLE fixture_driver(label text PRIMARY KEY,driver_id uuid,version_id uuid);
 CREATE TEMP TABLE fixture_job(label text PRIMARY KEY,job_id uuid,segment_id uuid,run_id uuid);
@@ -120,6 +122,12 @@ CREATE FUNCTION pg_temp.split_proof(leg text,docs text,p_req uuid DEFAULT gen_ra
  FROM fixture_job j CROSS JOIN fixture_split_docs d WHERE j.label=$1 AND d.label=$2
 $$;
 GRANT EXECUTE ON FUNCTION pg_temp.split_proof(text,text,uuid) TO PUBLIC;
+-- Batch 05c: second-person check of a split leg against its current proof.
+CREATE FUNCTION pg_temp.verify_leg(leg text,p_miles text,p_outcome text DEFAULT 'verified',p_req uuid DEFAULT gen_random_uuid()) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_verify_split_leg('d0300000-0000-0000-0000-000000000a01',j.segment_id,(x->>'proof_id')::uuid,p_miles,p_outcome,'Synthetic independent route check','Test check',p_req)
+ FROM fixture_job j CROSS JOIN LATERAL public.driver_pay_list_split_legs('d0300000-0000-0000-0000-000000000a01',j.job_id) x WHERE j.label=$1 AND x->>'segment_id'=j.segment_id::text
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.verify_leg(text,text,text,uuid) TO PUBLIC;
 
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000d1');
@@ -164,6 +172,30 @@ DO $$ DECLARE a jsonb; BEGIN
 END $$;
 SELECT pg_temp.denied($q$SELECT pg_temp.split_proof('split1','split1')$q$,'DRIVER_PAY_SPLIT_DOCUMENT_ALREADY_USED');
 SELECT pg_temp.split_proof('split2','split2');
+-- Batch 05c: no split approval until a different member of staff checks the leg.
+SELECT pg_temp.denied($q$SELECT pg_temp.approve(pg_temp.record('split1'))$q$,'DRIVER_PAY_SPLIT_LEG_VERIFICATION_REQUIRED: verification_required');
+SELECT pg_temp.denied($q$SELECT pg_temp.verify_leg('split1','60')$q$,'DRIVER_PAY_SPLIT_VERIFIER_MUST_BE_INDEPENDENT');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+SELECT pg_temp.denied($q$SELECT pg_temp.verify_leg('split1','60')$q$,'DRIVER_PAY_SPLIT_VERIFIER_MUST_BE_INDEPENDENT');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000d1');
+SELECT pg_temp.denied($q$SELECT pg_temp.verify_leg('split1','60')$q$,'DRIVER_PAY_ADMIN_ONLY');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a2');
+SELECT pg_temp.denied($q$SELECT pg_temp.verify_leg('split1','61')$q$,'DRIVER_PAY_SPLIT_MILES_MISMATCH');
+SELECT pg_temp.denied($q$SELECT pg_temp.verify_leg('split1','60.00001')$q$,'DRIVER_PAY_INVALID_ROAD_MILES');
+DO $$ DECLARE v jsonb; BEGIN
+ v:=pg_temp.verify_leg('split1','61','disputed','d0300000-0000-0000-0000-000000000551');
+ ASSERT v->>'status'='disputed' AND v->'verification'->>'confirmed_road_miles'='61',v::text;
+ ASSERT v->>'status'=pg_temp.verify_leg('split1','61','disputed','d0300000-0000-0000-0000-000000000551')->>'status','exact retry';
+END $$;
+SELECT pg_temp.denied($q$SELECT pg_temp.verify_leg('split1','60','verified','d0300000-0000-0000-0000-000000000551')$q$,'DRIVER_PAY_REQUEST_CONFLICT');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
+SELECT pg_temp.denied($q$SELECT pg_temp.approve(pg_temp.record('split1'))$q$,'DRIVER_PAY_SPLIT_LEG_VERIFICATION_REQUIRED: disputed');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a2');
+DO $$ BEGIN
+ ASSERT pg_temp.verify_leg('split1','60.0')->>'status'='verified','60.0 equals planned 60';
+ ASSERT pg_temp.verify_leg('split2','40')->>'status'='verified';
+END $$;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
 DO $$ BEGIN
  ASSERT pg_temp.approve(pg_temp.record('split1'))->'earning'->>'gross_minor'='3600','60mi at driver 1 rate';
  ASSERT pg_temp.approve(pg_temp.record('split2'))->'earning'->>'gross_minor'='3200','40mi at driver 2 rate';
@@ -210,6 +242,9 @@ DO $$ BEGIN
  ASSERT EXISTS(SELECT 1 FROM driver_pay.earning_events e WHERE e.event_kind='segment' AND e.gross_minor=3200 AND driver_pay.earning_state(e) LIKE 'held:%'),'changed signed handover holds leg';
 END $$;
 SELECT pg_temp.denied('DELETE FROM driver_pay.split_work_proofs','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+SELECT pg_temp.denied('DELETE FROM driver_pay.split_leg_verifications','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+SELECT pg_temp.denied('UPDATE driver_pay.split_leg_verifications SET outcome=''verified''','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+DO $$ BEGIN ASSERT NOT has_table_privilege('authenticated','driver_pay.split_leg_verifications','SELECT'); ASSERT (SELECT count(*) FROM driver_pay.split_leg_verifications)=3; END $$;
 SELECT pg_temp.denied('DELETE FROM driver_pay.earning_events','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 SELECT pg_temp.denied('UPDATE driver_pay.evidence_approvals SET reason=''tamper''','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 SELECT pg_temp.denied('TRUNCATE driver_pay.earning_events','DRIVER_PAY_AGREEMENT_IMMUTABLE');

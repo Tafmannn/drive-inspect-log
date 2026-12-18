@@ -21,6 +21,7 @@ import { AutomationPanel } from "./components/AutomationPanel";
 import { FinalSettlementPanel } from "./components/FinalSettlementPanel";
 
 import { ProfitabilityPanel } from "./components/ProfitabilityPanel";
+import { FinanceAlertsPanel } from "./components/Batch05Controls";
 
 const tabs=["Overview","Earnings","Expenses","Settlements","Payment History","Agreements","Reports","Review inbox","Final settlement","Profitability"] as const;
 type Tab=typeof tabs[number];
@@ -43,6 +44,7 @@ function Workspace({org,isSuperAdmin}:{org:string;isSuperAdmin:boolean}) {
  {drivers.data&&tab==="Profitability"&&<ProfitabilityPanel org={org} drivers={drivers.data}/>}
  {drivers.data&&tab==="Final settlement"&&<FinalSettlementPanel org={org} drivers={drivers.data} refresh={refresh}/>}
  {drivers.data&&tab==="Review inbox"&&<AutomationPanel org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin}/>}
+ {drivers.data&&tab==="Review inbox"&&isSuperAdmin&&<FinanceAlertsPanel org={org} drivers={drivers.data}/>}
  {drivers.data&&tab==="Reports"&&<FinanceReportsPanel org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin}/>}
  </div>;
 }
