@@ -1,7 +1,7 @@
 // Batch 00B — N-02 regression tests: mutation-capable workflows fail closed on
 // production or unrecognised Supabase projects.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { checkDevServerTarget, PRODUCTION_REF, STAGING_REF } from "@/lib/supabaseTarget";
 
@@ -107,5 +107,24 @@ describe("N-02 database mutation guard (scripts/env-guard/target-guard.mjs)", ()
       expect(readFileSync(f, "utf8"), f).toMatch(/target-guard\.mjs" --mutation/);
     }
     expect(readFileSync("scripts/staging/seed-staging.sql", "utf8")).toMatch(/axentra-local-disposable/);
+  });
+
+  it("every CI workflow that starts a local DB marks it disposable before guarded scripts run", () => {
+    const dir = ".github/workflows";
+    const flows = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+    let checked = 0;
+    for (const f of flows) {
+      const src = readFileSync(`${dir}/${f}`, "utf8");
+      const start = src.indexOf("supabase db start");
+      if (start < 0) continue;
+      checked++;
+      const mark = src.indexOf("mark-local-disposable.sh", start);
+      expect(mark, `${f} must run mark-local-disposable.sh after supabase db start`).toBeGreaterThan(start);
+      for (const guarded of ["restore-production-baseline.sh", "run-local-scenarios.sh"]) {
+        const use = src.indexOf(`bash scripts/free-tier/${guarded}`);
+        if (use >= 0) expect(use, `${f}: ${guarded} runs before the DB is marked`).toBeGreaterThan(mark);
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(3);
   });
 });

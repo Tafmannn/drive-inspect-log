@@ -77,6 +77,7 @@ jobs:
           mv supabase/migrations/*.sql "$RUNNER_TEMP/axentra-migrations/"
           supabase db start
           mv "$RUNNER_TEMP/axentra-migrations/"*.sql supabase/migrations/
+          bash scripts/env-guard/mark-local-disposable.sh
       - name: Restore production baseline and replay newer migrations
         run: bash scripts/free-tier/restore-production-baseline.sh
       # verify-local-db.mjs enforces the loopback target client-side; the older
