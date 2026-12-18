@@ -1,0 +1,50 @@
+import { useAction } from "../usePayAction";
+import { BulkDrafts } from "./BulkDrafts";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ControlSection } from "@/features/control/components/shared/ControlShell";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { formatMinor,londonDate,payRpc,type Driver,type DraftSnapshot } from "../workspaceApi";
+import { ActionButton,ActionFeedback,Cell,DriverSelect,Empty,Field,LoadState,ReasonFields,selectClass,Status,Table } from "./PayShared";
+import { driverName } from "../workspaceApi";
+
+function DraftPreview({snapshot}:{snapshot:DraftSnapshot}) {
+ return <div className="space-y-3">
+ <div className="grid sm:grid-cols-3 gap-2">{snapshot.totals.map(m=><div className="rounded-md bg-muted/60 border p-3" key={m.currency+":"+m.currency_exponent}><div className="text-xs text-muted-foreground">Draft gross · {m.currency}</div><div className="text-xl font-semibold tabular-nums">{formatMinor(m)}</div></div>)}</div>
+ {!snapshot.totals.length&&<Empty>No eligible monetary items; total is not inferred.</Empty>}
+ {snapshot.items.length>0&&<Table headers={["Source date","Type","Amount","Timing"]}>{snapshot.items.map(i=><tr key={i.kind+i.source_id}><Cell>{i.source_date}</Cell><Cell>{i.event_kind}</Cell><Cell>{formatMinor(i)}</Cell><Cell>{i.carried_forward?"Carried forward":"Current period"}</Cell></tr>)}</Table>}
+ {Boolean(snapshot.reconciliation?.length)&&<div className="rounded-md border p-3 space-y-2"><strong className="text-sm">Draft reconciliation (not posted)</strong>{snapshot.reconciliation?.map(r=><div key={r.kind+r.source_id} className="flex justify-between gap-2 text-sm"><span>{r.kind} {r.source_id.slice(0,8)}</span><span>{formatMinor(r)} · removed from draft</span></div>)}</div>}
+ {snapshot.exceptions.length>0&&<div className="rounded-md border border-amber-500/50 p-3 space-y-2"><strong className="text-sm">Review exceptions ({snapshot.exceptions.length})</strong>{snapshot.exceptions.map((x,i)=><div key={x.kind+x.source_id+i} className="flex gap-2 flex-wrap items-center text-sm"><Status value={x.exception}/><span className="font-mono text-xs">{x.source_id.slice(0,8)}</span></div>)}</div>}
+ </div>;
+}
+function CutoffForm({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
+ const [driver,setDriver]=useState(""),[date,setDate]=useState(londonDate()),[reason,setReason]=useState(""),[reference,setReference]=useState("");
+ const action=useAction(refresh);
+ return <details className="rounded-md border p-3 space-y-3"><summary className="cursor-pointer text-sm font-medium">Configure a future pilot cutoff (super admin)</summary>
+ <p className="text-xs text-muted-foreground">This excludes earlier service dates. Set only after opening balances and pilot dates have been verified. It cannot be overwritten.</p>
+ <div className="grid sm:grid-cols-2 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={setDriver}/><Field label="First eligible service date"><Input type="date" min={londonDate()} value={date} onChange={e=>setDate(e.target.value)}/></Field></div>
+ <ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/>
+ <ActionButton busy={action.busy} disabled={!driver||!date||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([driver,date,reference,reason]),id=>payRpc("driver_pay_set_pilot_cutoff",{p_org_id:org,p_driver_profile_id:driver,p_starts_on:date,p_verified_reference:reference,p_reason:reason,p_request_id:id}),"Driver cutoff configured; no settlement approved.")}>Set cutoff</ActionButton><ActionFeedback action={action}/></details>;
+}
+function DraftPrepare({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
+ const [driver,setDriver]=useState(""),[cycle,setCycle]=useState("weekly"),[start,setStart]=useState(""),[reason,setReason]=useState(""),[snapshot,setSnapshot]=useState<DraftSnapshot|null>(null);
+ const review=useAction(),action=useAction(refresh),args={p_org_id:org,p_driver_profile_id:driver,p_cycle:cycle,p_starts_on:start};
+ const reset=(setter:(v:string)=>void)=>(v:string)=>{setter(v);setSnapshot(null);};
+ return <ControlSection title="Prepare settlement draft" description="Weekly Monday–Sunday or calendar monthly. Dates use Europe/London; only closed periods can be prepared.">
+ <div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={reset(setDriver)}/><Field label="Cycle"><select className={selectClass} value={cycle} onChange={e=>reset(setCycle)(e.target.value)}><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></Field><Field label="Period start"><Input type="date" value={start} onChange={e=>reset(setStart)(e.target.value)}/></Field></div>
+ <div className="mt-3 space-y-3"><ActionButton busy={review.busy} disabled={!driver||!start} onClick={()=>void review.run(JSON.stringify(args),async()=>{setSnapshot(null);setSnapshot(await payRpc("driver_pay_review_settlement_draft",args));},"Draft source set reviewed.")}>Review draft</ActionButton><ActionFeedback action={review}/>
+ {snapshot&&<><DraftPreview snapshot={snapshot}/><ReasonFields reason={reason} setReason={setReason}/><ActionButton busy={action.busy} disabled={!reason.trim()} onClick={()=>void action.run(JSON.stringify([args,snapshot.fingerprint,reason]),id=>payRpc("driver_pay_prepare_settlement_draft",{...args,p_fingerprint:snapshot.fingerprint,p_reason:reason,p_request_id:id}),"Draft snapshot saved. Not approved, locked or paid.")}>Save draft revision</ActionButton><ActionFeedback action={action}/></>}</div>
+ </ControlSection>;
+}
+export function SettlementsPanel({org,drivers,refresh,isSuperAdmin}:{org:string;drivers:Driver[];refresh:()=>void;isSuperAdmin:boolean}) {
+ const [driver,setDriver]=useState(""),[selected,setSelected]=useState("");
+ const query=useQuery({queryKey:["driver-pay",org,"drafts",driver],queryFn:()=>payRpc("driver_pay_list_settlement_drafts",{p_org_id:org,p_driver_profile_id:driver||null})});
+ const cutoffs=useQuery({queryKey:["driver-pay",org,"cutoffs"],queryFn:()=>payRpc("driver_pay_workspace_cutoffs",{p_org_id:org})});
+ const chosen=query.data?.find(d=>d.id===selected);
+ return <div className="space-y-4"><ControlSection title="Pilot eligibility"><LoadState loading={cutoffs.isLoading} error={cutoffs.error}/>{cutoffs.data?.length?<div className="grid gap-2 mb-3">{cutoffs.data.map(c=><div key={c.driver_profile_id} className="flex flex-wrap justify-between border rounded-md p-2 text-sm"><span>{driverName(drivers,c.driver_profile_id)}</span><span>Cutoff: {c.starts_on}</span></div>)}</div>:!cutoffs.isLoading&&!cutoffs.error&&<Empty>No driver cutoff configured.</Empty>}{isSuperAdmin&&<CutoffForm org={org} drivers={drivers} refresh={refresh}/>}</ControlSection>
+ <DraftPrepare org={org} drivers={drivers} refresh={refresh}/><BulkDrafts org={org} drivers={drivers} refresh={refresh}/>
+ <ControlSection title="Draft history"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/><LoadState loading={query.isLoading} error={query.error}/>
+ <div className="mt-3">{query.data?.length?<Table headers={["Driver","Period","Version","Totals","State","Review"]}>{query.data.map(d=><tr key={d.id}><Cell>{driverName(drivers,d.period.driver_profile_id)}</Cell><Cell>{d.period.starts_on} – {d.period.ends_before} (exclusive)</Cell><Cell>{d.revision}</Cell><Cell>{d.snapshot.totals.map(m=><div key={m.currency+":"+m.currency_exponent}>{formatMinor(m)}</div>)}</Cell><Cell><Status value={d.latest?"draft":"historical_revision"}/></Cell><Cell><Button variant="outline" size="sm" onClick={()=>setSelected(d.id)}>Inspect snapshot</Button></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No drafts prepared.</Empty>}</div>
+ {chosen&&<div className="border rounded-md p-3 mt-3"><h3 className="font-medium text-sm mb-3">Saved revision {chosen.revision} (historical snapshot; refresh before review)</h3><DraftPreview snapshot={chosen.snapshot}/></div>}</ControlSection></div>;
+}

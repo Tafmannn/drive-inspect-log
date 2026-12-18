@@ -41,7 +41,7 @@ BEGIN
   ON CONFLICT(auth_user_id) DO UPDATE SET org_id=excluded.org_id,role='driver',account_status='active';
  END IF;
  INSERT INTO public.driver_profiles(id,user_id,org_id,full_name) VALUES(driver,uid,org,'Synthetic '||p_label);
- rules:=jsonb_build_object('schema_version',1,'base_stack',p_stack,'rounding','half_up_per_component','partial_day','full_day','hourly_breaks','approved_net_hours','abort',p_abort,'expense_policy',jsonb_build_object('allowed_categories',jsonb_build_array(),'receipt_required',true),'components',p_components);
+ rules:=jsonb_build_object('schema_version',1,'base_stack',p_stack,'rounding','half_up_per_component','partial_day','full_day','hourly_breaks','approved_net_hours','abort',p_abort,'expense_policy',jsonb_build_object('allowed_categories',CASE WHEN p_label='settle' THEN jsonb_build_array('Fuel') ELSE jsonb_build_array() END,'receipt_required',true),'components',p_components);
  PERFORM driver_pay.validate_agreement_rules(org,rules);
  INSERT INTO driver_pay.agreements(id,org_id,driver_profile_id,created_by) VALUES(agreement,org,driver,admin);
  INSERT INTO driver_pay.agreement_versions(id,agreement_id,org_id,driver_profile_id,version_no,effective_from,verified_reference,currency,currency_exponent,vat_mode,vat_rate,settlement_cycle,rules,reason,request_id,activated_by)
@@ -222,4 +222,145 @@ DO $$ BEGIN
  ASSERT NOT has_table_privilege('authenticated','driver_pay.earning_events','SELECT');
 END $$;
 \echo PASS: DRIVER PAY PART 3 EVIDENCE, EARNINGS, AGGREGATES AND IMMUTABILITY
+-- Part 4 follows the Part 3 fixture in this same disposable transaction.
+SELECT pg_temp.make_driver('settle','[{"kind":"per_mile","rate":"0.6","unit":"mile"}]','{"mode":"full_agreed"}');
+SELECT pg_temp.make_job('settlement','settle',date_trunc('week',now())::date-12);
+DO $$ DECLARE a jsonb; BEGIN
+ a:=driver_pay.period_bounds('weekly','2026-03-23');
+ ASSERT extract(epoch FROM (a->>'ends_at')::timestamptz-(a->>'starts_at')::timestamptz)=167*3600,'spring DST week';
+ a:=driver_pay.period_bounds('weekly','2026-10-19');
+ ASSERT extract(epoch FROM (a->>'ends_at')::timestamptz-(a->>'starts_at')::timestamptz)=169*3600,'autumn DST week';
+ a:=driver_pay.period_bounds('monthly','2026-02-01');
+ ASSERT (a->>'ends_before')::date='2026-03-01'::date,'calendar February';
+END $$;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+SELECT pg_temp.approve(pg_temp.record('settlement'));
+SELECT pg_temp.denied($q$SELECT public.driver_pay_review_settlement_draft('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),'weekly',date_trunc('week',now())::date-14)$q$,'DRIVER_PAY_CUTOFF_REQUIRED');
+SELECT pg_temp.denied($q$SELECT public.driver_pay_set_pilot_cutoff('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),current_date,'Ref','Reason',gen_random_uuid())$q$,'PERMISSION_DENIED|DRIVER_PAY_SUPER_ADMIN_ONLY');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
+SELECT pg_temp.denied($q$SELECT public.driver_pay_set_pilot_cutoff('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),current_date-30,'Ref','Reason',gen_random_uuid())$q$,'DRIVER_PAY_NO_HISTORICAL_CUTOFF');
+RESET ROLE;
+-- Trusted synthetic historical cutoff only; public RPC cannot backdate.
+INSERT INTO driver_pay.settlement_cutoffs(org_id,driver_profile_id,starts_on,verified_reference,reason,created_by,request_id)
+SELECT 'd0300000-0000-0000-0000-000000000a01',driver_id,date_trunc('week',now())::date-14,'Synthetic only','Synthetic cutoff','d0300000-0000-0000-0000-0000000000f1',gen_random_uuid() FROM fixture_driver WHERE label='settle';
+CREATE FUNCTION pg_temp.draft_review(p_cycle text,p_start date) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_review_settlement_draft('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),p_cycle,p_start)
+$$;
+CREATE FUNCTION pg_temp.draft_prepare(p_start date,p_req uuid DEFAULT gen_random_uuid()) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_prepare_settlement_draft('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),'weekly',p_start,pg_temp.draft_review('weekly',p_start)->>'fingerprint','Synthetic draft',p_req)
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.draft_review(text,date),pg_temp.draft_prepare(date,uuid) TO PUBLIC;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000d1');
+SELECT pg_temp.denied($q$SELECT pg_temp.draft_review('weekly',date_trunc('week',now())::date-14)$q$,'DRIVER_PAY_ADMIN_ONLY');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000b1');
+SELECT pg_temp.denied($q$SELECT pg_temp.draft_review('weekly',date_trunc('week',now())::date-14)$q$,'DRIVER_PAY_ORGANISATION_NOT_FOUND');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+SELECT pg_temp.denied($q$SELECT pg_temp.draft_review('weekly',date_trunc('week',now())::date)$q$,'DRIVER_PAY_PERIOD_NOT_CLOSED');
+DO $$ DECLARE st date:=date_trunc('week',now())::date-14; d jsonb; BEGIN
+ ASSERT pg_temp.draft_review('weekly',st)->'totals'->0->>'gross_minor'='6015';
+ d:=pg_temp.draft_prepare(st,'d0300000-0000-0000-0000-000000000666');
+ ASSERT d->>'id'=pg_temp.draft_prepare(st,'d0300000-0000-0000-0000-000000000666')->>'id','exact draft retry';
+ ASSERT jsonb_array_length(pg_temp.draft_review('weekly',st+7)->'items')=0,'no duplicate across drafts';
+END $$;
+SELECT pg_temp.denied($q$SELECT pg_temp.draft_prepare(date_trunc('week',now())::date-14)$q$,'DRIVER_PAY_DRAFT_UNCHANGED');
+RESET ROLE;
+UPDATE public.photos SET url='synthetic/changed-after-draft.jpg' WHERE job_id=(SELECT job_id FROM fixture_job WHERE label='settlement');
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+DO $$ DECLARE st date:=date_trunc('week',now())::date-14; d jsonb; BEGIN
+ ASSERT jsonb_array_length(pg_temp.draft_review('weekly',st)->'items')=0,'changed evidence excluded';
+ ASSERT jsonb_array_length(pg_temp.draft_review('weekly',st)->'exceptions')>0,'held source visible';
+ d:=pg_temp.draft_prepare(st);
+ ASSERT d->>'revision'='2','refresh adds revision';
+ ASSERT d->'snapshot'->'reconciliation'->0->>'gross_minor'='-6015','draft-only proposed balancing entry';
+ ASSERT d->>'fingerprint'=pg_temp.draft_review('weekly',st)->>'fingerprint','stable correction review after saving';
+END $$;
+RESET ROLE;
+SELECT pg_temp.denied('DELETE FROM driver_pay.settlement_drafts','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+CREATE TEMP TABLE draft_before AS SELECT jsonb_agg(to_jsonb(x) ORDER BY id) AS saved FROM driver_pay.settlement_drafts x;
+\ir ../migrations/20261218100700_driver_pay_01_settlement_drafts.sql
+DO $$ BEGIN
+ ASSERT (SELECT saved IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(x) ORDER BY id) FROM driver_pay.settlement_drafts x) FROM draft_before);
+ ASSERT NOT has_table_privilege('authenticated','driver_pay.settlement_drafts','SELECT');
+END $$;
+\echo PASS: DRIVER PAY PART 4 SETTLEMENT DRAFTS, DST, ACCESS AND REVISIONS
+-- Part 5 follows using existing synthetic jobs, claimant and draft.
+CREATE TEMP TABLE fixture_expense(label text PRIMARY KEY, expense_id uuid);
+GRANT SELECT ON fixture_expense TO PUBLIC;
+DO $$ DECLARE n text; eid uuid; j record; dr uuid;
+BEGIN
+ SELECT * INTO j FROM fixture_job WHERE label='settlement';
+ SELECT driver_id INTO dr FROM fixture_driver WHERE label='settle';
+ FOREACH n IN ARRAY ARRAY['personal','company','no_receipt','duplicate','policy_denied'] LOOP
+  eid:=gen_random_uuid();
+  INSERT INTO public.expenses(id,job_id,org_id,date,amount,currency,category,run_id,ownership_source,funded_by,claimant_driver_profile_id,incurred_by_driver_profile_id)
+  VALUES(eid,j.job_id,'d0300000-0000-0000-0000-000000000a01',date_trunc('week',now())::date-12,12.34,'GBP',CASE WHEN n='policy_denied' THEN 'Parking' ELSE 'Fuel' END,j.run_id,'admin_on_behalf',CASE WHEN n='company' THEN 'company_card' ELSE 'driver_personal' END,dr,dr);
+  IF n<>'no_receipt' THEN
+   INSERT INTO public.expense_receipts(expense_id,url,backend,backend_ref) VALUES(eid,'synthetic://receipt/'||n,'supabase',CASE WHEN n='duplicate' THEN 'personal' ELSE n END);
+  END IF;
+  INSERT INTO fixture_expense VALUES(n,eid);
+ END LOOP;
+END $$;
+CREATE FUNCTION pg_temp.expense_review(label text) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_review_expense('d0300000-0000-0000-0000-000000000a01',(SELECT expense_id FROM fixture_expense WHERE fixture_expense.label=$1),(SELECT segment_id FROM fixture_job WHERE fixture_job.label='settlement'))
+$$;
+CREATE FUNCTION pg_temp.expense_approve(label text,p_req uuid DEFAULT gen_random_uuid()) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_approve_expense('d0300000-0000-0000-0000-000000000a01',(SELECT expense_id FROM fixture_expense WHERE fixture_expense.label=$1),(SELECT segment_id FROM fixture_job WHERE fixture_job.label='settlement'),pg_temp.expense_review($1)->>'fingerprint','Synthetic reviewed receipt','Business expense reviewed',p_req)
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.expense_review(text),pg_temp.expense_approve(text,uuid) TO PUBLIC;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000d1');
+SELECT pg_temp.denied($q$SELECT pg_temp.expense_review('personal')$q$,'DRIVER_PAY_ADMIN_ONLY');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000b1');
+SELECT pg_temp.denied($q$SELECT pg_temp.expense_review('personal')$q$,'DRIVER_PAY_ORGANISATION_NOT_FOUND');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+SELECT pg_temp.denied($q$SELECT pg_temp.expense_review('company')$q$,'DRIVER_PAY_EXPENSE_NOT_ELIGIBLE');
+SELECT pg_temp.denied($q$SELECT pg_temp.expense_review('no_receipt')$q$,'DRIVER_PAY_EXPENSE_RECEIPT_REQUIRED');
+SELECT pg_temp.denied($q$SELECT pg_temp.expense_review('policy_denied')$q$,'DRIVER_PAY_EXPENSE_POLICY_NOT_ELIGIBLE');
+DO $$ DECLARE a jsonb; b jsonb; st date:=date_trunc('week',now())::date-14; BEGIN
+ ASSERT jsonb_array_length(pg_temp.draft_review('weekly',st)->'items')=0,'unapproved expense not payable';
+ ASSERT EXISTS(SELECT 1 FROM jsonb_array_elements(pg_temp.draft_review('weekly',st)->'exceptions') x WHERE x->>'exception'='expense_approval_required');
+ a:=pg_temp.expense_approve('personal','d0300000-0000-0000-0000-000000000777');
+ ASSERT a->>'gross_minor'='1234','full receipt amount reimbursed once';
+ ASSERT a->>'id'=pg_temp.expense_approve('personal','d0300000-0000-0000-0000-000000000777')->>'id','exact retry';
+ b:=pg_temp.draft_review('weekly',st+7);
+ ASSERT b->'totals'->0->>'gross_minor'='1234','late approved expense carried to next draft';
+ ASSERT b->'items'->0->>'carried_forward'='true';
+ PERFORM pg_temp.draft_prepare(st+7);
+ ASSERT jsonb_array_length(pg_temp.draft_review('weekly',st)->'items')=0,'cannot allocate reimbursement to two drafts';
+END $$;
+SELECT pg_temp.denied($q$SELECT pg_temp.expense_approve('personal')$q$,'DRIVER_PAY_EXPENSE_ALREADY_APPROVED');
+SELECT pg_temp.denied($q$SELECT pg_temp.expense_review('duplicate')$q$,'DRIVER_PAY_RECEIPT_ALREADY_REIMBURSED');
+RESET ROLE;
+UPDATE public.expenses SET amount=15 WHERE id=(SELECT expense_id FROM fixture_expense WHERE label='personal');
+DO $$ BEGIN ASSERT EXISTS(SELECT 1 FROM driver_pay.expense_approvals a WHERE a.gross_minor=1234 AND driver_pay.expense_eligibility(a) LIKE 'held:%'); END $$;
+SELECT pg_temp.denied('DELETE FROM driver_pay.expense_approvals','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+CREATE TEMP TABLE expense_before AS SELECT jsonb_agg(to_jsonb(x) ORDER BY id) AS saved FROM driver_pay.expense_approvals x;
+\ir ../migrations/20261218100800_driver_pay_01_expense_reimbursement.sql
+DO $$ BEGIN
+ ASSERT (SELECT saved IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(x) ORDER BY id) FROM driver_pay.expense_approvals x) FROM expense_before);
+ ASSERT NOT has_table_privilege('authenticated','driver_pay.expense_approvals','SELECT');
+END $$;
+\echo PASS: DRIVER PAY PART 5 REIMBURSEMENT, RECEIPTS, OWNERSHIP AND CARRYOVER
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000d1');
+SELECT pg_temp.denied($q$SELECT public.driver_pay_workspace_drivers('d0300000-0000-0000-0000-000000000a01')$q$,'DRIVER_PAY_ADMIN_ONLY');
+SELECT pg_temp.denied($q$SELECT public.driver_pay_workspace_jobs('d0300000-0000-0000-0000-000000000a01',current_date-30,current_date)$q$,'DRIVER_PAY_ADMIN_ONLY');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000b1');
+SELECT pg_temp.denied($q$SELECT public.driver_pay_workspace_drivers('d0300000-0000-0000-0000-000000000a01')$q$,'DRIVER_PAY_ORGANISATION_NOT_FOUND');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+DO $$ DECLARE j jsonb; BEGIN
+ SELECT x INTO j FROM public.driver_pay_workspace_jobs('d0300000-0000-0000-0000-000000000a01',current_date-30,current_date) x WHERE x->>'id'=(SELECT job_id::text FROM fixture_job WHERE label='mile');
+ ASSERT (j->>'planned_miles')::numeric=100.25;
+ ASSERT j->>'odometer_miles'='500';
+ ASSERT jsonb_array_length(j->'direct_earnings')=0,'held direct earnings not represented as paid costs';
+ SELECT x INTO j FROM public.driver_pay_workspace_jobs('d0300000-0000-0000-0000-000000000a01',current_date-30,current_date) x WHERE x->>'id'=(SELECT job_id::text FROM fixture_job WHERE label='split1');
+ ASSERT (j->>'planned_miles')::numeric=100 AND j->'odometer_miles'='null'::jsonb,'do not invent whole-job odometer for split handovers';
+END $$;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
+DO $$ BEGIN ASSERT EXISTS(SELECT 1 FROM public.driver_pay_workspace_drivers('d0300000-0000-0000-0000-000000000a01')); END $$;
+RESET ROLE;
+\echo PASS: DRIVER PAY PART 6 WORKSPACE ACCESS AND MONITORING MILEAGE
 ROLLBACK;

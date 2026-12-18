@@ -106,6 +106,7 @@ const ControlDrivers = lazyNamed(() => import("@/features/control/pages/ControlD
 const ControlCompliance = lazyNamed(() => import("@/features/control/pages/ControlCompliance"), "ControlCompliance");
 const ControlPodReview = lazyNamed(() => import("@/features/control/pages/ControlPodReview"), "ControlPodReview");
 const ControlFinance = lazyNamed(() => import("@/features/control/pages/ControlFinance"), "ControlFinance");
+const DriverPayWorkspace = lazyNamed(() => import("@/features/driver-pay/DriverPayWorkspace"), "DriverPayWorkspace");
 const ControlProfitability = lazyNamed(() => import("@/features/control/pages/ControlProfitability"), "ControlProfitability");
 const ControlClients = lazyNamed(() => import("@/features/control/pages/ControlClients"), "ControlClients");
 const InvoicePrepScreen = lazyNamed(() => import("@/features/invoicing/pages/InvoicePrepScreen"), "InvoicePrepScreen");
@@ -381,6 +382,7 @@ const App = () => {
                   <Route path="drivers" element={<ControlDrivers />} />
                   <Route path="compliance" element={<ControlCompliance />} />
                   <Route path="finance" element={<ControlFinance />} />
+                  <Route path="driver-pay" element={<DriverPayWorkspace />} />
                   <Route path="profitability" element={<ControlProfitability />} />
                   <Route path="clients" element={<ControlClients />} />
                   <Route path="clients/link-jobs" element={<LinkJobsToClients />} />

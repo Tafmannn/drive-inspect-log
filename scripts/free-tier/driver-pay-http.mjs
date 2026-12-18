@@ -109,7 +109,7 @@ assert.equal(listed.length, 1); assert.equal(listed[0].assignment.agreement_vers
 const evidenceArgs = {p_org_id:orgA,p_segment_id:segs[0].id};
 denied(await rpc('driver_pay_review_segment_evidence',admin.token,evidenceArgs),'unperformed status cannot generate evidence review',/DRIVER_PAY_WORK_NOT_PERFORMED/);
 const pickup= randomUUID(), delivery=randomUUID();
-sql(`UPDATE public.jobs SET status='delivery_complete' WHERE id=${uuid(job)};
+sql(`UPDATE public.jobs SET status='delivery_complete',job_date=current_date WHERE id=${uuid(job)};
 INSERT INTO public.inspections(id,job_id,org_id,run_id,type,inspected_at,odometer,driver_signature_url,customer_signature_url)
 VALUES(${uuid(pickup)},${uuid(job)},${uuid(orgA)},${uuid(jobRun)},'pickup',now(),1000,'synthetic/pickup-driver','synthetic/pickup-customer'),
 (${uuid(delivery)},${uuid(job)},${uuid(orgA)},${uuid(jobRun)},'delivery',now(),1500,'synthetic/delivery-driver','synthetic/delivery-customer');
@@ -145,7 +145,44 @@ assert.equal(earnings.length,1);assert.equal(earnings[0].eligibility,'payable');
 sql(`UPDATE public.photos SET url='synthetic/changed.jpg' WHERE job_id=${uuid(job)} AND inspection_id=${uuid(delivery)};`);
 const held=ok(await rpc('driver_pay_list_earnings',admin.token,earningsArgs),'held earning list');
 assert.equal(held.length,1);assert.equal(held[0].eligibility,'held:DRIVER_PAY_EVIDENCE_CHANGED');assert.equal(held[0].gross_minor,'6015');checked('late evidence holds original amount without rewriting');
-for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events']) {
+// Part 4–6: private workspace, cutoff, closed draft and claimant-funded approval.
+const dates=JSON.parse(sql(`select json_build_object('today',current_date,'previous',date_trunc('week',now())::date-7)::text;`));
+const draftArgs={...read,p_cycle:'weekly',p_starts_on:dates.previous};
+const expenseId=randomUUID(), receiptId=randomUUID();
+sql(`INSERT INTO public.expenses(id,job_id,org_id,date,amount,currency,category,run_id,ownership_source,funded_by,claimant_driver_profile_id,incurred_by_driver_profile_id)
+VALUES(${uuid(expenseId)},${uuid(job)},${uuid(orgA)},current_date,17.89,'GBP','fuel',${uuid(jobRun)},'admin_on_behalf','driver_personal',${uuid(driver)},${uuid(driver)});
+INSERT INTO public.expense_receipts(id,expense_id,url,backend,backend_ref) VALUES(${uuid(receiptId)},${uuid(expenseId)},'synthetic://receipt','supabase','synthetic-http-receipt');`);
+const expArgs={p_org_id:orgA,p_expense_id:expenseId,p_segment_id:segs[0].id};
+const jobArgs={p_org_id:orgA,p_from:dates.today,p_to:dates.today};
+for(const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
+ denied(await rpc('driver_pay_review_settlement_draft',user.token,draftArgs),label+' draft read denied',pattern);
+ denied(await rpc('driver_pay_review_expense',user.token,expArgs),label+' reimbursement review denied',pattern);
+ denied(await rpc('driver_pay_workspace_jobs',user.token,jobArgs),label+' job cost access denied',pattern);
+}
+denied(await rpc('driver_pay_review_settlement_draft',admin.token,draftArgs),'missing pilot cutoff denied',/DRIVER_PAY_CUTOFF_REQUIRED/);
+denied(await rpc('driver_pay_set_pilot_cutoff',admin.token,{...read,p_starts_on:dates.today,p_verified_reference:'Synthetic cutoff',p_reason:'Test',p_request_id:randomUUID()}),'admin cannot enable cutoff',/PERMISSION_DENIED|SUPER_ADMIN_ONLY/);
+denied(await rpc('driver_pay_set_pilot_cutoff',superAdmin.token,{...read,p_starts_on:dates.previous,p_verified_reference:'Synthetic cutoff',p_reason:'Test',p_request_id:randomUUID()}),'super admin cannot backdate cutoff',/DRIVER_PAY_NO_HISTORICAL_CUTOFF/);
+// Trusted synthetic earlier cutoff so the closed-period HTTP draft path can be exercised.
+sql(`INSERT INTO driver_pay.settlement_cutoffs(org_id,driver_profile_id,starts_on,verified_reference,reason,created_by,request_id)
+VALUES(${uuid(orgA)},${uuid(driver)},date_trunc('week',now())::date-7,'Synthetic only','Test',${uuid(superAdmin.id)},${uuid(randomUUID())});`);
+const draft=ok(await rpc('driver_pay_review_settlement_draft',admin.token,draftArgs),'closed draft review');
+const draftRequest={...draftArgs,p_fingerprint:draft.fingerprint,p_reason:'Synthetic draft',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_prepare_settlement_draft',admin.token,{...draftRequest,p_fingerprint:'0'.repeat(64)}),'forged draft fingerprint denied',/DRIVER_PAY_DRAFT_SOURCE_CHANGED/);
+const [draftA,draftB]=await Promise.all([rpc('driver_pay_prepare_settlement_draft',admin.token,draftRequest),rpc('driver_pay_prepare_settlement_draft',superAdmin.token,draftRequest)]);
+assert.equal(ok(draftA,'draft creation').id,ok(draftB,'draft retry').id); checked('concurrent draft preparation creates one revision');
+const exp=ok(await rpc('driver_pay_review_expense',admin.token,expArgs),'review expense');
+assert.equal(exp.gross_minor,'1789');
+const expenseRequest={...expArgs,p_fingerprint:exp.fingerprint,p_review_reference:'Synthetic receipt',p_reason:'Synthetic reimbursable expense',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_approve_expense',admin.token,{...expenseRequest,p_fingerprint:'0'.repeat(64)}),'forged expense fingerprint denied',/DRIVER_PAY_EXPENSE_EVIDENCE_CHANGED/);
+const [expenseA,expenseB]=await Promise.all([rpc('driver_pay_approve_expense',admin.token,expenseRequest),rpc('driver_pay_approve_expense',superAdmin.token,expenseRequest)]);
+assert.equal(ok(expenseA,'expense approval').id,ok(expenseB,'expense retry').id);checked('concurrent expense approval creates one reimbursement');
+denied(await rpc('driver_pay_approve_expense',admin.token,{...expenseRequest,p_request_id:randomUUID()}),'duplicate expense approval refused',/DRIVER_PAY_EXPENSE_ALREADY_APPROVED/);
+const jobCosts=ok(await rpc('driver_pay_workspace_jobs',superAdmin.token,jobArgs),'workspace costs');
+assert.equal(Number(jobCosts.find(j=>j.id===job).planned_miles),100.25);
+assert.equal(jobCosts.find(j=>j.id===job).odometer_miles,'500');checked('workspace separates planned and odometer miles');
+assert.equal(ok(await rpc('driver_pay_list_settlement_drafts',admin.token,read),'draft list').length,1);checked('one draft in authorised list');
+assert.equal(ok(await rpc('driver_pay_list_expense_reviews',admin.token,read),'expense list')[0].state,'payable');checked('approved expense in authorised review list');
+for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals']) {
   denied(await http(rest, `/${name}?select=*`, { token: driverUser.token, method: 'GET', headers: { 'accept-profile': 'driver_pay' } }), `private schema unavailable: ${name}`);
 }
 const publicProfile = ok(await http(rest, `/driver_profiles?id=eq.${driver}&select=*`, { token: driverUser.token, method: 'GET' }), 'driver own profile');

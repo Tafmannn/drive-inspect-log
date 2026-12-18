@@ -1,0 +1,85 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
+
+export interface Driver { id: string; name: string; active: boolean }
+export interface Segment { id: string; segment_no: number; planned_miles: string | null; pickup_address: string; delivery_address: string; driver_profile_id: string | null; agreement_version_id: string | null }
+export interface Money { currency: string; currency_exponent: number; gross_minor: string }
+export interface JobCost { id: string; run_id: string; reference: string; vehicle_reg: string; job_date: string | null; status: string; driver_profile_id: string | null; planned_miles: string | null; planned_source: string; odometer_miles: string | null; segment_count: number; segments: Segment[]; direct_earnings: Money[]; logged_expenses: { currency: string; amount: string }[] }
+export interface Earning extends Money { id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
+export interface Work { id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string }
+export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null }
+export interface Expense { id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string }
+export interface ExpenseReview extends Money { fingerprint: string; expense_id: string; expense_date: string; category: string; driver_profile_id: string; receipts: { id: string }[] }
+export interface DraftItem extends Money { kind: string; source_id: string; source_date: string; event_kind: string; carried_forward: boolean }
+export interface DraftSnapshot { fingerprint: string; cutoff: string; period: { starts_on: string; ends_before: string; cycle: string }; items: DraftItem[]; exceptions: { kind: string; source_id: string; exception: string }[]; reconciliation?: (Money & { kind: string; source_id: string; original_draft_id: string; state: string })[]; totals: Money[] }
+export interface Draft { id: string; revision: number; created_at: string; latest: boolean; period: { starts_on: string; ends_before: string; cycle: string; driver_profile_id: string }; snapshot: DraftSnapshot }
+export interface Cutoff { driver_profile_id: string; starts_on: string }
+export interface Agreement { id: string; version_no: number; effective_from: string; settlement_cycle: string; currency: string; verified_reference: string; rules: Json }
+export interface LegDocument { id: string; stage: string; captured_at: string; review_status: string }
+
+type Scope = { p_org_id: string };
+type DriverScope = Scope & { p_driver_profile_id: string };
+type Requested = { p_request_id: string; p_reason: string };
+type SegmentScope = Scope & { p_segment_id: string };
+type DraftScope = DriverScope & { p_cycle: string; p_starts_on: string };
+type ExpenseScope = SegmentScope & { p_expense_id: string };
+interface Contracts {
+  driver_pay_workspace_drivers: [Scope, Driver[]];
+  driver_pay_workspace_jobs: [Scope & { p_from: string; p_to: string }, JobCost[]];
+  driver_pay_workspace_leg_documents: [SegmentScope, LegDocument[]];
+  driver_pay_workspace_cutoffs: [Scope, Cutoff[]];
+  driver_pay_list_earnings: [Scope & { p_driver_profile_id: string | null }, Earning[]];
+  driver_pay_list_work_records: [Scope & { p_driver_profile_id: string | null }, Work[]];
+  driver_pay_list_expense_reviews: [Scope & { p_driver_profile_id: string | null }, Expense[]];
+  driver_pay_list_settlement_drafts: [Scope & { p_driver_profile_id: string | null }, Draft[]];
+  driver_pay_review_segment_evidence: [SegmentScope, Evidence];
+  driver_pay_record_segment_work: [SegmentScope & Requested & { p_evidence_fingerprint: string; p_approved_facts: Json; p_review_reference: string }, Work];
+  driver_pay_approve_segment_evidence: [Scope & Requested & { p_work_record_id: string; p_evidence_fingerprint: string }, Json];
+  driver_pay_register_split_evidence: [SegmentScope & Requested & { p_pickup_document_id: string; p_delivery_document_id: string; p_review_reference: string }, Json];
+  driver_pay_plan_job_segments: [Scope & Requested & { p_job_id: string; p_expected_run_id: string; p_split: Json }, Json];
+  driver_pay_rebind_segment: [SegmentScope & Requested & { p_driver_id: string }, Json];
+  driver_pay_review_aggregate: [DriverScope & { p_period_kind: string; p_period_start: string }, { fingerprint: string }];
+  driver_pay_approve_aggregate: [DriverScope & Requested & { p_period_kind: string; p_period_start: string; p_source_fingerprint: string; p_day_fraction: string | null; p_review_reference: string }, Json];
+  driver_pay_approve_adjustment: [Scope & Requested & { p_earning_id: string; p_amount: string; p_review_reference: string }, Json];
+  driver_pay_review_expense: [ExpenseScope, ExpenseReview];
+  driver_pay_approve_expense: [ExpenseScope & Requested & { p_fingerprint: string; p_review_reference: string }, Json];
+  driver_pay_review_settlement_draft: [DraftScope, DraftSnapshot];
+  driver_pay_prepare_settlement_draft: [DraftScope & Requested & { p_fingerprint: string }, Json];
+  driver_pay_set_pilot_cutoff: [DriverScope & Requested & { p_starts_on: string; p_verified_reference: string }, Json];
+  driver_pay_list_agreement_versions: [DriverScope, Agreement[]];
+  driver_pay_activate_agreement_version: [DriverScope & Requested & { p_effective_from: string | null; p_verified_reference: string; p_currency: string; p_currency_exponent: number; p_vat_mode: string; p_vat_rate: number; p_settlement_cycle: string; p_rules: Json }, Json];
+}
+
+// The checked-in generated types predate Batch 01. Keep the new isolated
+// contract explicit until a real release regenerates schema types.
+export async function payRpc<K extends keyof Contracts>(name: K, args: Contracts[K][0]): Promise<Contracts[K][1]> {
+  const { data, error } = await supabase.rpc(name as never, args as never);
+  if (error) throw new Error(error.message);
+  return data as Contracts[K][1];
+}
+export function londonDate(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const get = (type: string) => parts.find(p => p.type === type)?.value;
+  return [get("year"), get("month"), get("day")].join("-");
+}
+export function monthStart(date: string): string { return date.slice(0, 7) + "-01"; }
+export function formatMinor(value: Money): string {
+  if (!/^-?\d+$/.test(value.gross_minor) || !Number.isInteger(value.currency_exponent) || value.currency_exponent < 0 || value.currency_exponent > 4) return "—";
+  const n = BigInt(value.gross_minor), negative = n < 0n;
+  const digits = (negative ? -n : n).toString().padStart(value.currency_exponent + 1, "0");
+  const whole = value.currency_exponent ? digits.slice(0, -value.currency_exponent) : digits;
+  const fraction = value.currency_exponent ? "." + digits.slice(-value.currency_exponent) : "";
+  return (negative ? "−" : "") + (value.currency === "GBP" ? "£" : value.currency + " ") + BigInt(whole).toLocaleString("en-GB") + fraction;
+}
+export function mileageVariance(planned: string | null, actual: string | null): string {
+  if (planned === null || actual === null || planned.trim() === "" || actual.trim() === "") return "—";
+  const a=Number(actual), p=Number(planned);
+  if (!Number.isFinite(a) || !Number.isFinite(p)) return "—";
+  const difference = a-p;
+  return (difference>0?"+":"") + difference.toLocaleString("en-GB", { maximumFractionDigits: 2 }) + " mi";
+}
+export function readableState(state: string): string {
+  return state.replace(/^held:DRIVER_PAY_/, "Held: ").replace(/^DRIVER_PAY_/, "").replace(/_/g, " ").toLowerCase();
+}
+
+export const driverName = (drivers: Driver[], id: string | null) => drivers.find(d => d.id === id)?.name ?? "Unassigned";
