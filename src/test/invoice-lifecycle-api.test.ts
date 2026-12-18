@@ -7,10 +7,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const h = vi.hoisted(() => ({
   updates: [] as { values: Record<string, unknown>; filters: [string, unknown][] }[],
   updateResult: { data: [{ id: "inv-1" }], error: null } as { data: unknown; error: { message: string } | null },
-  upload: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
-  download: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
-  rpc: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
-  generate: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
+  upload: null as unknown as import("vitest").Mock,
+  download: null as unknown as import("vitest").Mock,
+  rpc: null as unknown as import("vitest").Mock,
+  generate: null as unknown as import("vitest").Mock,
   order: [] as string[],
 }));
 
