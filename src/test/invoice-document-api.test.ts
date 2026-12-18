@@ -12,9 +12,9 @@ type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({
   tables: {} as Record<string, Row[]>,
   errors: {} as Record<string, { message: string } | undefined>,
-  signed: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
-  resolveMedia: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
-  download: null as unknown as ReturnType<typeof import("vitest").vi.fn>,
+  signed: null as unknown as import("vitest").Mock,
+  resolveMedia: null as unknown as import("vitest").Mock,
+  download: null as unknown as import("vitest").Mock,
   info: vi.fn(),
   invoke: vi.fn(),
   getJob: vi.fn(),
