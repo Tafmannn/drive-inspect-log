@@ -97,6 +97,9 @@ export function checkDevServerTarget(input: DevServerInput): { ok: boolean; ref:
   const rawUrl = String(input.url ?? "");
   const ref = projectRefFromUrl(rawUrl);
   const loopback = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(rawUrl);
+  // Reserved, never-resolvable TLDs (RFC 2606 / 6761): used by fixture-only CI
+  // (retina-brand-qa) — nothing real can be reached, so no target to protect.
+  const fixture = /^https?:\/\/[a-z0-9.-]+\.(test|invalid|example|localhost)(:\d+)?\/?$/i.test(rawUrl);
   const ids = new Set<string>();
   if (ref) ids.add(ref);
   if (input.projectId) ids.add(String(input.projectId));
@@ -107,6 +110,7 @@ export function checkDevServerTarget(input: DevServerInput): { ok: boolean; ref:
     if (claims?.role === "service_role") errors.push("a service_role key must never be used by the dev server");
   }
   if (key.startsWith("sb_secret_")) errors.push("a secret key must never be used by the dev server");
+  if (fixture) return { ok: errors.length === 0, ref: null, kind: "fixture", errors };
   if (loopback && ids.size > 0) errors.push(`loopback URL but hosted project identity ${[...ids].join(", ")} also configured`);
   if (ids.size > 1) errors.push(`conflicting project identities: ${[...ids].join(", ")}`);
   let kind = "unknown";

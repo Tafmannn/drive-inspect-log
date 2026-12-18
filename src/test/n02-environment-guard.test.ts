@@ -49,6 +49,15 @@ describe("N-02 dev server target", () => {
     expect(checkDevServerTarget({ url: "https://abcdefghijabcdefghij.supabase.co", key: "k" }).ok).toBe(false);
     expect(checkDevServerTarget({ url: `https://${STAGING_REF}.supabase.co`, key: jwt({ ref: STAGING_REF, role: "service_role" }) }).ok).toBe(false);
   });
+
+  it("allows fixture-only CI on a reserved never-resolvable host (retina-brand-qa)", () => {
+    const r = checkDevServerTarget({ url: "http://fake-supabase.test", key: "fake-key", projectId: PRODUCTION_REF });
+    expect(r).toMatchObject({ ok: true, kind: "fixture" });
+    expect(checkDevServerTarget({ url: "http://fake-supabase.test", key: "sb_secret_x" }).ok).toBe(false);
+    // Look-alikes are not fixtures.
+    expect(checkDevServerTarget({ url: "https://fake.test.supabase.co", key: "k" }).ok).toBe(false);
+    expect(checkDevServerTarget({ url: "https://example.com", key: "k" }).ok).toBe(false);
+  });
 });
 
 describe("N-02 test network guard", () => {
