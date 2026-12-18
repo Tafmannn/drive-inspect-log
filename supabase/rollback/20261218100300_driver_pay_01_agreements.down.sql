@@ -1,3 +1,5 @@
+-- Reverse calculation migration before reversing agreement foundation.
+DO $$ BEGIN IF to_regprocedure('driver_pay.calculate_v1(jsonb,text,integer,text,text,jsonb)') IS NOT NULL THEN RAISE EXCEPTION 'DRIVER_PAY_CALCULATION_ROLLBACK_REQUIRED'; END IF; END $$;
 -- Only an unused foundation may be removed. Do not erase financial history.
 DO $$ BEGIN
  IF to_regclass('driver_pay.job_segments') IS NOT NULL THEN RAISE EXCEPTION 'DRIVER_PAY_SEGMENTS_DEPENDENCY: reverse unused segment foundation first'; END IF;

@@ -24,6 +24,8 @@ echo "Driver pay 01 agreement security SQL (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_01_agreements.sql)
 echo "Driver pay 01 segments and rate locking SQL (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_01_segments.sql)
+echo "Driver pay 01 calculation golden vectors"
+node scripts/free-tier/driver-pay-calculation-golden.mjs
 echo "Driver pay 00B rollback + re-apply rehearsal (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_rollback.sql)
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f api_role_ddl_privileges.sql)

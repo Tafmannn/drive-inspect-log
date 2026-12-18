@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+/** Real Auth + PostgREST checks; synthetic identities on a positively marked disposable DB.
+ * Works with direct loopback Auth/REST services, or local Supabase gateway when
+ * AXENTRA_LOCAL_AUTH_URL, AXENTRA_LOCAL_REST_URL and LOCAL_SUPABASE_ANON_KEY
+ * are set. No hosted URLs, no production credentials, no payment or email calls.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+const allowedUrl = (value, fallback) => {
+  const u = new URL(value || fallback);
+  assert.equal(u.protocol, 'http:', 'Only loopback HTTP is permitted');
+  assert.equal(u.hostname, '127.0.0.1', 'Refusing non-loopback API');
+  assert.ok(['54321', '54323', '54324'].includes(u.port), 'Refusing non-test port');
+  assert.ok(!u.username && !u.password && !u.search && !u.hash, 'Unsafe URL');
+  return u.toString().replace(/\/$/, '');
+};
+const auth = allowedUrl(process.env.AXENTRA_LOCAL_AUTH_URL, 'http://127.0.0.1:54323');
+const rest = allowedUrl(process.env.AXENTRA_LOCAL_REST_URL, 'http://127.0.0.1:54324');
+const apiKey = process.env.LOCAL_SUPABASE_ANON_KEY;
+assert.equal(process.env.AXENTRA_DISPOSABLE_DB, 'YES');
+assert.equal(process.env.PGHOST, '127.0.0.1');
+assert.equal(process.env.PGPORT, '54322');
+for (const name of ['AXENTRA_TARGET_DB_URL', 'DATABASE_URL', 'SUPABASE_DB_URL', 'STAGING_DB_URL']) {
+  assert.ok(!process.env[name], `Refusing hosted connection variable ${name}`);
+}
+for (const name of ['PGSERVICE', 'PGSERVICEFILE', 'PGHOSTADDR']) assert.ok(!process.env[name], 'Refusing connection override '+name);
+const env = { ...process.env, PGUSER: 'postgres', PGDATABASE: 'postgres', PGPASSWORD: 'postgres', PGSSLMODE: 'disable' };
+const sql = (statement) => execFileSync('psql', ['-X', '-Atq', '-v', 'ON_ERROR_STOP=1'], { env, input: statement, encoding: 'utf8', timeout: 30_000 }).trim();
+assert.equal(sql("select shobj_description(oid,'pg_database') from pg_database where datname=current_database();"), 'axentra-local-disposable', 'Refusing unmarked database');
+const uuid = (v) => { assert.match(v, /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i); return `'${v}'::uuid`; };
+const run = randomUUID();
+const orgA = randomUUID(), orgB = randomUUID(), driver = randomUUID(), job = randomUUID(), jobRun = randomUUID();
+const client = randomUUID();
+let checks = 0;
+async function http(base, path, { token, method = 'POST', data, headers = {} } = {}) {
+  const response = await fetch(`${base}${path}`, { method, redirect: 'error', signal: AbortSignal.timeout(20_000),
+    headers: { 'content-type': 'application/json', ...(apiKey ? { apikey: apiKey } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+    ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+  const body = await response.json();
+  return { status: response.status, body };
+}
+function checked(label) { checks += 1; console.log(`PASS ${label}`); }
+function ok(result, label) { assert.ok(result.status >= 200 && result.status < 300, `${label}: HTTP ${result.status}: ${result.body?.message || result.body?.error_description || 'unexpected response'}`); return result.body; }
+function denied(result, label, pattern) {
+  assert.ok([400, 401, 403, 404, 406].includes(result.status), `${label}: unexpected HTTP ${result.status}`);
+  if (pattern) assert.match(String(result.body?.message || result.body?.error_description || ''), pattern, label);
+  checked(label);
+}
+async function identity(label, role, org, status = 'active') {
+  const email = `axentra-pay-http-${label}-${run}@example.com`;
+  const password = `T3st!-${randomBytes(22).toString('hex')}`;
+  const signed = ok(await http(auth, '/signup', { data: { email, password } }), `${label} signup`);
+  const id = signed.user?.id || signed.id;
+  uuid(id);
+  const orgValue = org ? uuid(org) : 'NULL';
+  const clientValue = role === 'client' ? uuid(client) : 'NULL';
+  sql(`UPDATE public.user_profiles SET role='${role}',org_id=${orgValue},client_id=${clientValue},account_status='${status}' WHERE auth_user_id=${uuid(id)};`);
+  const session = ok(await http(auth, '/token?grant_type=password', { data: { email, password } }), `${label} real password sign-in`);
+  assert.equal(session.user?.id, id);
+  assert.equal(typeof session.access_token, 'string');
+  checked(`${label} real Auth sign-in`);
+  return { id, token: session.access_token };
+}
+function rpc(name, token, data) { return http(rest, `/rpc/${name}`, { token, data }); }
+const rules = { schema_version: 1, base_stack: 'single', rounding: 'half_up_per_component', partial_day: 'full_day', hourly_breaks: 'approved_net_hours', abort: { mode: 'full_agreed' }, expense_policy: { allowed_categories: ['fuel'], receipt_required: true }, components: [{ kind: 'per_mile', rate: '0.6000', unit: 'mile' }] };
+const read = { p_org_id: orgA, p_driver_profile_id: driver };
+const activate = { ...read, p_effective_from: null, p_verified_reference: 'Synthetic HTTP fixture', p_currency: 'GBP', p_currency_exponent: 2, p_vat_mode: 'none', p_vat_rate: 0, p_settlement_cycle: 'weekly', p_rules: rules, p_reason: 'Synthetic HTTP activation', p_request_id: randomUUID() };
+const plan = { p_org_id: orgA, p_job_id: job, p_expected_run_id: jobRun, p_reason: 'Synthetic HTTP assignment', p_request_id: randomUUID(), p_split: null };
+sql(`INSERT INTO public.organisations(id,name) VALUES(${uuid(orgA)},'Synthetic HTTP A ${run}'),(${uuid(orgB)},'Synthetic HTTP B ${run}'); INSERT INTO public.clients(id,org_id,name) VALUES(${uuid(client)},${uuid(orgA)},'Synthetic HTTP client');`);
+const admin = await identity('admin', 'admin', orgA);
+const superAdmin = await identity('super', 'super_admin', orgA);
+const driverUser = await identity('driver', 'driver', orgA);
+const otherAdmin = await identity('other', 'admin', orgB);
+const suspended = await identity('suspended', 'admin', orgA, 'suspended');
+const customer = await identity('customer', 'client', null);
+sql(`INSERT INTO public.driver_profiles(id,user_id,org_id,full_name) VALUES(${uuid(driver)},${uuid(driverUser.id)},${uuid(orgA)},'Synthetic driver');
+INSERT INTO public.jobs(id,org_id,driver_id,current_run_id,vehicle_reg,vehicle_make,vehicle_model,vehicle_colour,pickup_contact_name,pickup_contact_phone,pickup_address_line1,pickup_city,pickup_postcode,delivery_contact_name,delivery_contact_phone,delivery_address_line1,delivery_city,delivery_postcode,route_distance_miles,route_eta_minutes,maps_validated)
+VALUES(${uuid(job)},${uuid(orgA)},${uuid(driver)},${uuid(jobRun)},'TESTHTTP','Make','Model','Grey','P','070','1 Road','Leeds','LS1 1AA','D','071','2 Road','York','YO1 1AA',100.25,65,true);`);
+denied(await rpc('driver_pay_list_agreement_versions', undefined, read), 'anon cannot list pay agreements', /permission denied/i);
+for (const [label, user, pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
+  denied(await rpc('driver_pay_activate_agreement_version', user.token, activate), `${label} cannot activate`, pattern);
+  denied(await rpc('driver_pay_plan_job_segments', user.token, plan), `${label} cannot plan segments`, pattern);
+  denied(await rpc('driver_pay_list_agreement_versions', user.token, read), `${label} cannot read agreement`, pattern);
+}
+const first = ok(await rpc('driver_pay_activate_agreement_version', admin.token, activate), 'admin activates agreement');
+assert.equal(first.version_no, 1); assert.equal(first.rules.components[0].rate, '0.6000'); checked('admin activates exact decimal agreement');
+const again = ok(await rpc('driver_pay_activate_agreement_version', admin.token, activate), 'retry activation');
+assert.equal(first.id, again.id); checked('idempotent HTTP retry');
+const list = ok(await rpc('driver_pay_list_agreement_versions', superAdmin.token, read), 'super admin reads agreement');
+assert.equal(list.length, 1); assert.equal(list[0].id, first.id); checked('super admin inherits agreement read');
+const preview = { p_org_id: orgA, p_agreement_version_id: first.id, p_context: {event:'segment',planned_miles:'150'} };
+denied(await rpc('driver_pay_preview_agreement', undefined, preview), 'anonymous preview denied', /permission denied/i);
+for (const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
+  denied(await rpc('driver_pay_preview_agreement', user.token, preview), label+' preview denied',pattern);
+}
+for (const [label,user] of [['admin',admin],['super admin',superAdmin]]) {
+  const calculated=ok(await rpc('driver_pay_preview_agreement',user.token,preview),label+' preview');
+  assert.equal(calculated.gross_minor,'9000'); assert.equal(calculated.preview_only,true);
+  assert.equal(calculated.agreement_version_id,first.id); checked(label+' authoritative read-only preview');
+}
+denied(await rpc('driver_pay_preview_agreement', admin.token,{...preview,p_context:{event:'segment',odometer_miles:'150'}}), 'odometer input rejected', /DRIVER_PAY_CALC_UNKNOWN_INPUT/);
+denied(await rpc('driver_pay_preview_agreement', admin.token,{...preview,p_agreement_version_id:randomUUID()}), 'unknown agreement denied', /DRIVER_PAY_AGREEMENT_NOT_FOUND/);
+const segs = ok(await rpc('driver_pay_plan_job_segments', admin.token, plan), 'admin plans job');
+assert.equal(segs.length, 1); assert.equal(Number(segs[0].planned_road_miles), 100.25);
+const listed = ok(await rpc('driver_pay_list_job_segments', superAdmin.token, { p_org_id: orgA, p_job_id: job }), 'list segment');
+assert.equal(listed.length, 1); assert.equal(listed[0].assignment.agreement_version_id, first.id); checked('run-scoped HTTP rate lock');
+for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events']) {
+  denied(await http(rest, `/${name}?select=*`, { token: driverUser.token, method: 'GET', headers: { 'accept-profile': 'driver_pay' } }), `private schema unavailable: ${name}`);
+}
+const publicProfile = ok(await http(rest, `/driver_profiles?id=eq.${driver}&select=*`, { token: driverUser.token, method: 'GET' }), 'driver own profile');
+assert.equal(publicProfile.length, 1); assert.equal(publicProfile[0].pay_rate, null); assert.equal(publicProfile[0].pay_basis, null); assert.equal(publicProfile[0].payout_terms, null); checked('public driver profile does not leak legacy terms');
+sql(`UPDATE public.user_profiles SET account_status='suspended' WHERE auth_user_id=${uuid(admin.id)};`);
+denied(await rpc('driver_pay_list_agreement_versions', admin.token, read), 'already-issued token denied after suspension', /ACTOR_NOT_ACTIVE/);
+assert.equal(sql(`select count(*) from driver_pay.agreement_versions where org_id=${uuid(orgA)};`), '1');
+assert.equal(sql(`select count(*) from driver_pay.segment_assignments where org_id=${uuid(orgA)};`), '1');
+checked('no unauthorised or duplicate writes');
+console.log(`PASS: ${checks} real Auth/PostgREST checks against disposable database`);

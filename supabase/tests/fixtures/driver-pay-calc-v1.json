@@ -1,0 +1,2155 @@
+[
+  {
+    "id": "planned-mileage",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "150"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "9000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "9000",
+      "vat_minor": "0",
+      "gross_minor": "9000"
+    }
+  },
+  {
+    "id": "fractional-half-penny",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.005",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "1"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "1"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1",
+      "vat_minor": "0",
+      "gross_minor": "1"
+    }
+  },
+  {
+    "id": "graduated-bands",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "unit": "mile",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "1"
+            },
+            {
+              "up_to": null,
+              "rate": "0.4"
+            }
+          ]
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "60"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "5400"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "5400",
+      "vat_minor": "0",
+      "gross_minor": "5400"
+    }
+  },
+  {
+    "id": "specific-rate",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        },
+        {
+          "kind": "per_mile",
+          "rate": "0.7",
+          "unit": "mile",
+          "client_id": "aabbccdd-0000-0000-0000-000000000001",
+          "vehicle_type": "van"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "60",
+      "client_id": "AABBCCDD-0000-0000-0000-000000000001",
+      "vehicle_type": "van"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "4200"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "4200",
+      "vat_minor": "0",
+      "gross_minor": "4200"
+    }
+  },
+  {
+    "id": "fallback-rate",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        },
+        {
+          "kind": "per_mile",
+          "rate": "0.7",
+          "unit": "mile",
+          "client_id": "aabbccdd-0000-0000-0000-000000000001",
+          "vehicle_type": "van"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "60",
+      "client_id": "aabbccdd-0000-0000-0000-000000000001",
+      "vehicle_type": "car"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "3600"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "3600",
+      "vat_minor": "0",
+      "gross_minor": "3600"
+    }
+  },
+  {
+    "id": "hybrid-extras",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        },
+        {
+          "kind": "per_job",
+          "rate": "5",
+          "unit": "job"
+        },
+        {
+          "kind": "minimum_job",
+          "rate": "15",
+          "unit": "job"
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour"
+        },
+        {
+          "kind": "weekend_uplift",
+          "rate": "10",
+          "unit": "percent"
+        },
+        {
+          "kind": "overnight",
+          "rate": "20",
+          "unit": "night"
+        },
+        {
+          "kind": "urgent",
+          "rate": "5",
+          "unit": "job"
+        },
+        {
+          "kind": "repositioning",
+          "rate": "0.5",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "10",
+      "approved_wait_hours": "0.5",
+      "weekend": true,
+      "approved_overnights": "1",
+      "urgent": true,
+      "approved_reposition_miles": "2"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "600"
+        },
+        {
+          "kind": "per_job",
+          "amount_minor": "500"
+        },
+        {
+          "kind": "minimum_job",
+          "amount_minor": "400"
+        },
+        {
+          "kind": "waiting",
+          "amount_minor": "500"
+        },
+        {
+          "kind": "weekend_uplift",
+          "amount_minor": "150"
+        },
+        {
+          "kind": "overnight",
+          "amount_minor": "2000"
+        },
+        {
+          "kind": "urgent",
+          "amount_minor": "500"
+        },
+        {
+          "kind": "repositioning",
+          "amount_minor": "100"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "4750",
+      "vat_minor": "0",
+      "gross_minor": "4750"
+    }
+  },
+  {
+    "id": "daily-only-segment-defers",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "100",
+          "unit": "day"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [],
+      "deferred_components": [
+        "per_day"
+      ],
+      "net_minor": "0",
+      "vat_minor": "0",
+      "gross_minor": "0"
+    }
+  },
+  {
+    "id": "one-day",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "100",
+          "unit": "day"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "day",
+      "day_fraction": "1"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "day",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_day",
+          "amount_minor": "10000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "10000",
+      "vat_minor": "0",
+      "gross_minor": "10000"
+    }
+  },
+  {
+    "id": "guarantee",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "10",
+          "unit": "day"
+        },
+        {
+          "kind": "daily_guarantee",
+          "rate": "100",
+          "unit": "day"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "day",
+      "day_fraction": "1",
+      "day_other_base_minor": "8000"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "day",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_day",
+          "amount_minor": "1000"
+        },
+        {
+          "kind": "daily_guarantee",
+          "amount_minor": "1000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "2000",
+      "vat_minor": "0",
+      "gross_minor": "2000"
+    }
+  },
+  {
+    "id": "approved-partial-day",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "approved_fraction",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "100",
+          "unit": "day"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "day",
+      "day_fraction": "0.5"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "day",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_day",
+          "amount_minor": "5000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "5000",
+      "vat_minor": "0",
+      "gross_minor": "5000"
+    }
+  },
+  {
+    "id": "monthly-retainer",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "2500",
+          "unit": "month"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "month"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "retainer",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "retainer",
+          "amount_minor": "250000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "250000",
+      "vat_minor": "0",
+      "gross_minor": "250000"
+    }
+  },
+  {
+    "id": "full-abort",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        },
+        {
+          "kind": "minimum_job",
+          "rate": "25",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "abort",
+      "planned_miles": "30"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "abort",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "abort_per_mile",
+          "amount_minor": "1800"
+        },
+        {
+          "kind": "abort_minimum_job",
+          "amount_minor": "700"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "2500",
+      "vat_minor": "0",
+      "gross_minor": "2500"
+    }
+  },
+  {
+    "id": "zero-fixed-abort",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "0"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "100",
+          "unit": "day"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "abort"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "abort",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "abort_fixed",
+          "amount_minor": "0"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "0",
+      "vat_minor": "0",
+      "gross_minor": "0"
+    }
+  },
+  {
+    "id": "hourly",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "hourly",
+          "rate": "12.3456",
+          "unit": "hour"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "approved_hours": "2.5"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "hourly",
+          "amount_minor": "3086"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "3086",
+      "vat_minor": "0",
+      "gross_minor": "3086"
+    }
+  },
+  {
+    "id": "agreed-abort-hours",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "hourly",
+          "rate": "15",
+          "unit": "hour"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "abort",
+      "agreed_abort_hours": "2"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "abort",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "abort_hourly",
+          "amount_minor": "3000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "3000",
+      "vat_minor": "0",
+      "gross_minor": "3000"
+    }
+  },
+  {
+    "id": "negative-half-penny",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "adjustment",
+      "adjustment_amount": "-0.005",
+      "adjustment_reason": "approved correction"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "adjustment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "adjustment",
+          "amount_minor": "-1"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "-1",
+      "vat_minor": "0",
+      "gross_minor": "-1"
+    }
+  },
+  {
+    "id": "vat-exclusive",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "exclusive",
+      "vat_rate": "20"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "exclusive",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "1000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1000",
+      "vat_minor": "200",
+      "gross_minor": "1200"
+    }
+  },
+  {
+    "id": "vat-inclusive",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "12",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "inclusive",
+      "vat_rate": "20"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "inclusive",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "1200"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1000",
+      "vat_minor": "200",
+      "gross_minor": "1200"
+    }
+  },
+  {
+    "id": "signed-vat-credit",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "inclusive",
+      "vat_rate": "20"
+    },
+    "context": {
+      "event": "adjustment",
+      "adjustment_amount": "-12",
+      "adjustment_reason": "correction"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "adjustment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "inclusive",
+      "lines": [
+        {
+          "kind": "adjustment",
+          "amount_minor": "-1200"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "-1000",
+      "vat_minor": "-200",
+      "gross_minor": "-1200"
+    }
+  },
+  {
+    "id": "currency-zero-exponent",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "12.5",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "JPY",
+      "currency_exponent": 0,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "JPY",
+      "currency_exponent": 0,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "13"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "13",
+      "vat_minor": "0",
+      "gross_minor": "13"
+    }
+  },
+  {
+    "id": "currency-three-exponent",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "1.2345",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "KWD",
+      "currency_exponent": 3,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "KWD",
+      "currency_exponent": 3,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "1235"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1235",
+      "vat_minor": "0",
+      "gross_minor": "1235"
+    }
+  },
+  {
+    "id": "explicit-zero",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "0"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "0"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "0",
+      "vat_minor": "0",
+      "gross_minor": "0"
+    }
+  },
+  {
+    "id": "holiday-only",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        },
+        {
+          "kind": "weekend_uplift",
+          "rate": "10",
+          "unit": "percent"
+        },
+        {
+          "kind": "bank_holiday_uplift",
+          "rate": "25",
+          "unit": "percent"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "weekend": false,
+      "bank_holiday": true
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "1000"
+        },
+        {
+          "kind": "bank_holiday_uplift",
+          "amount_minor": "250"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1250",
+      "vat_minor": "0",
+      "gross_minor": "1250"
+    }
+  },
+  {
+    "id": "unconfirmed-aggregate-scope",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "100",
+          "unit": "day"
+        },
+        {
+          "kind": "per_day",
+          "rate": "150",
+          "unit": "day",
+          "client_id": "aabbccdd-0000-0000-0000-000000000001"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "day",
+      "day_fraction": "1",
+      "client_id": "aabbccdd-0000-0000-0000-000000000001"
+    },
+    "expectedError": "DRIVER_PAY_CALC_AGGREGATE_SCOPE_UNCONFIRMED"
+  },
+  {
+    "id": "confirmed-aggregate-scope",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "100",
+          "unit": "day"
+        },
+        {
+          "kind": "per_day",
+          "rate": "150",
+          "unit": "day",
+          "client_id": "aabbccdd-0000-0000-0000-000000000001"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "day",
+      "day_fraction": "1",
+      "client_id": "aabbccdd-0000-0000-0000-000000000001",
+      "scope_confirmed": true
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "day",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_day",
+          "amount_minor": "15000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "15000",
+      "vat_minor": "0",
+      "gross_minor": "15000"
+    }
+  },
+  {
+    "id": "reject-odometer",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "10",
+      "odometer_miles": "11"
+    },
+    "expectedError": "DRIVER_PAY_CALC_UNKNOWN_INPUT"
+  },
+  {
+    "id": "reject-missing-distance",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:planned_miles"
+  },
+  {
+    "id": "reject-number-distance",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": 12.5
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:planned_miles"
+  },
+  {
+    "id": "reject-negative-distance",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "-1"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:planned_miles"
+  },
+  {
+    "id": "reject-null-distance",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": null
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:planned_miles"
+  },
+  {
+    "id": "reject-currency-exponent",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 3,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_CURRENCY_OR_VAT"
+  },
+  {
+    "id": "reject-vat-none-nonzero",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "20"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_CURRENCY_OR_VAT"
+  },
+  {
+    "id": "reject-day-fraction",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "100",
+          "unit": "day"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "day",
+      "day_fraction": "0.5"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_DAY_FRACTION"
+  },
+  {
+    "id": "reject-overlap",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        },
+        {
+          "kind": "weekend_uplift",
+          "rate": "10",
+          "unit": "percent"
+        },
+        {
+          "kind": "bank_holiday_uplift",
+          "rate": "25",
+          "unit": "percent"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "weekend": true,
+      "bank_holiday": true
+    },
+    "expectedError": "DRIVER_PAY_CALC_UPLIFT_OVERLAP_UNRESOLVED"
+  },
+  {
+    "id": "reject-daily-full-abort",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_day",
+          "rate": "100",
+          "unit": "day"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "abort"
+    },
+    "expectedError": "DRIVER_PAY_CALC_ABORT_AGGREGATE_POLICY_REQUIRED"
+  },
+  {
+    "id": "reject-retainer-period",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "2500",
+          "unit": "month"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week"
+    },
+    "expectedError": "DRIVER_PAY_CALC_RETAINER_PERIOD_MISMATCH"
+  },
+  {
+    "id": "reject-missing-wait",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:approved_wait_hours"
+  },
+  {
+    "id": "reject-ambiguous-scope",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        },
+        {
+          "kind": "per_mile",
+          "rate": "0.7",
+          "unit": "mile",
+          "client_id": "aabbccdd-0000-0000-0000-000000000001"
+        },
+        {
+          "kind": "per_mile",
+          "rate": "0.8",
+          "unit": "mile",
+          "vehicle_type": "van"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "10",
+      "client_id": "aabbccdd-0000-0000-0000-000000000001",
+      "vehicle_type": "van"
+    },
+    "expectedError": "DRIVER_PAY_CALC_AMBIGUOUS_COMPONENT:per_mile"
+  },
+  {
+    "id": "reject-amount-limit",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "9999999999",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "10"
+    },
+    "expectedError": "DRIVER_PAY_CALC_AMOUNT_LIMIT"
+  },
+  {
+    "id": "reject-overnight-fraction",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        },
+        {
+          "kind": "overnight",
+          "rate": "20",
+          "unit": "night"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "approved_overnights": "0.5"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_OVERNIGHTS"
+  },
+  {
+    "id": "reject-missing-urgent-flag",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        },
+        {
+          "kind": "urgent",
+          "rate": "5",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_FLAG:urgent"
+  },
+  {
+    "id": "reject-adjustment-no-reason",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "adjustment",
+      "adjustment_amount": "5",
+      "adjustment_reason": ""
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_ADJUSTMENT"
+  },
+  {
+    "id": "reject-unapproved-hybrid",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        },
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "10"
+    },
+    "expectedError": "DRIVER_PAY_CALC_AMBIGUOUS_BASE_STACK"
+  },
+  {
+    "id": "large-inclusive-vat-near-half-no-double-round",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "9999999919.6801",
+          "unit": "job"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "XTS",
+      "currency_exponent": 4,
+      "vat_mode": "inclusive",
+      "vat_rate": "23.4567"
+    },
+    "context": {
+      "event": "segment"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "XTS",
+      "currency_exponent": 4,
+      "vat_mode": "inclusive",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "99999999196801"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "81000058479451",
+      "vat_minor": "18999940717350",
+      "gross_minor": "99999999196801"
+    }
+  },
+  {
+    "id": "reject-trailing-newline-distance",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_mile",
+          "rate": "0.6",
+          "unit": "mile"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "1\n"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:planned_miles"
+  }
+]
