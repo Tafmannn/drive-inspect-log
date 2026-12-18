@@ -366,7 +366,7 @@ All items below are VERIFIED unless marked otherwise.
 - The staging test omitted the `\ir` migration re-run block, which is psql-only. That block passes in the local rehearsal.
 
 ### Still open (approval given, but a choice or access is needed)
-- **Outbox (B1):** "approve everything" doesn't choose between landing `fix/invoice-email-outbox` through a PR (a) and reverting it on staging (b). It is left untouched on staging, which is harmless.
+- **Outbox (B1): RESOLVED, no action needed.** The outbox reached `main` in #218 (`89c0c519`, 18 Dec 2026, after the §6 analysis was taken from an older HEAD). The repo migration `20261216161000_invoice_email_outbox.sql` is byte-identical to the branch file fingerprinted against staging, and production's history now also records `20261216161000` (read-only check). The staging row is therefore legitimate. Draft PR #213 (`fix/invoice-email-outbox`) is superseded; the owner may close it. This branch merges cleanly with current `main`.
 - **Lovable dev preview (B2):** no setting was changed (no access to Lovable env). This matters only once this branch reaches `main`: set `AXENTRA_ALLOW_PRODUCTION_DEV=lynkvfduzqdyvlzgriyh` there, or accept that the dev server needs a local or staging target.
 - **B6 pre-existing items:** not executed. Each needs its own specific change: an Auth dashboard setting that may need a paid plan, a schema-wide grant migration, dependency upgrades, and edge-function auth (some may be intentionally public).
 - **Production rollout** of the three migrations was not requested in B1–B7 and was not done. It goes through `production-release.yml` after merge.
