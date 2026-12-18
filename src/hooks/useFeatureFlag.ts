@@ -22,7 +22,7 @@ export function useFeatureFlag(key: FeatureFlagKey): { enabled: boolean; loading
 
 /** Values of several switches (e.g. those a menu depends on). Missing or failed = off. */
 export function useFeatureFlags(keys: readonly FeatureFlagKey[]): Partial<Record<FeatureFlagKey, boolean>> {
-  const signature = [...new Set(keys)].sort().join(",");
+  const signature = [...new Set(keys)].sort((a, b) => a.localeCompare(b)).join(",");
   const [flags, setFlags] = useState<Partial<Record<FeatureFlagKey, boolean>>>(() =>
     Object.fromEntries(keys.map((k) => [k, isFeatureEnabledSync(k)])),
   );
