@@ -58,22 +58,26 @@ jobs:
           version: 3.7.0
       - name: Link production project
         run: supabase link --project-ref "$PROJECT_REF"
-      # --remote=<ref> names production explicitly. Without SUPABASE_DB_PASSWORD
-      # the CLI logs in with a temporary role via the scoped access token
-      # (needs Database write); with it, it uses the password.
+      # Bare --remote = the linked project, which uses the IPv4 pooler saved by
+      # `link` (--remote=<ref> connects directly over IPv6, which GitHub runners
+      # lack). The linked ref is asserted to be production first. Without
+      # SUPABASE_DB_PASSWORD the CLI logs in with a temporary role via the
+      # scoped access token (needs Database write).
       - name: Migrations — dry run
         id: dry_run
         run: |
           set -euo pipefail
           pw=(); [ -n "${SUPABASE_DB_PASSWORD:-}" ] && pw=(--password "$SUPABASE_DB_PASSWORD")
-          supabase db push --remote="$PROJECT_REF" --dry-run "${pw[@]}"
+          [ "$(cat supabase/.temp/project-ref)" = "$PROJECT_REF" ] || { echo "::error::linked project is not production"; exit 2; }
+          supabase db push --remote --dry-run "${pw[@]}"
       - name: Migrations — apply
         id: apply
         if: ${{ inputs.apply_migrations }}
         run: |
           set -euo pipefail
           pw=(); [ -n "${SUPABASE_DB_PASSWORD:-}" ] && pw=(--password "$SUPABASE_DB_PASSWORD")
-          supabase db push --remote="$PROJECT_REF" --yes "${pw[@]}"
+          [ "$(cat supabase/.temp/project-ref)" = "$PROJECT_REF" ] || { echo "::error::linked project is not production"; exit 2; }
+          supabase db push --remote --yes "${pw[@]}"
       - name: Edge Functions — deploy from main
         id: functions
         if: ${{ inputs.deploy_functions }}
