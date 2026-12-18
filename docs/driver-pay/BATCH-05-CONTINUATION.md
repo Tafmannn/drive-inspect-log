@@ -137,12 +137,47 @@ UI: Review inbox → "Unusual finance activity", shown to super admins only.
 
 Re-running one of those older migrations on its own would put back the old definitions. Re-apply the 05 migrations after any such re-run.
 
+## Staging apply (18 December 2026, owner-approved)
+
+The owner asked for the Driver Pay migrations to be applied to staging (`mfedxybzajdgavzmajkl`). This was done with the reworked `.github/workflows/sync-staging.yml`, dispatched from this branch.
+
+**Rehearsal run 50408218520**, with no writes:
+- the live staging identity marker was verified;
+- a fresh runner-local backup was taken (dump sha256 `d419fee0…` and `00ddab0a…`);
+- it was restored into a disposable local Supabase and all 55 tables matched staging by row count and content digest;
+- all 21 pending migrations rehearsed cleanly, in order, on that copy.
+
+**Apply run 50408649443:**
+- the backup, restore check and rehearsal were repeated;
+- `target-guard` confirmed the staging write approval and the identity marker;
+- all 21 migrations were applied: `20261218020000_invoice_email_worker_schedule` (already in production) and `20261218100300`–`20261218102200`.
+
+**Read-only checks after the apply:**
+- nothing is pending;
+- `DRIVER_PAY_ENABLED` is absent, so `driver_pay.feature_enabled()` is false;
+- there are 77 public Driver Pay RPCs, none executable by `anon`;
+- `authenticated` has no usage on the `driver_pay` schema;
+- the 38 private tables hold 0 rows;
+- the `invoice-email-outbox` cron job is still inactive;
+- 36 `driver_pay.*` permissions are seeded;
+- `driver-pay-draft-scheduler` is scheduled, but it does nothing while the module is off.
+
+**Supabase security advisor:**
+- **Expected by design:** the Driver Pay findings are "authenticated can execute SECURITY DEFINER" (the staff RPCs, guarded internally) and "RLS enabled, no policy" (the private tables, which deny direct access).
+- **No new anonymous exposure.**
+
+**Not yet done on staging:**
+- switching the module on;
+- a signed-in walkthrough;
+- hosted Storage, Vault and Edge checks for statement delivery;
+- the Supabase Storage bucket checks.
+
 ## Still to do (unchanged from Batch 04 unless noted)
 
 - Owner sign-off of the 05d alert thresholds and of the one-correction-per-item limit.
 - Dependency advisories: 3 critical, 1 high (Vite, Vitest, tinypool, react-router).
 - Financial-policy sign-off.
-- Staging rollout with hosted Storage/Vault/Edge checks, backup/restore, pilot and go-live. These remain owner decisions.
+- Staging: migrations applied (above). Still to do there: the switch-on and signed-in walkthrough, plus the hosted Storage/Vault/Edge checks. Then the pilot and go-live, which remain owner decisions.
 
 ## Rollback
 
