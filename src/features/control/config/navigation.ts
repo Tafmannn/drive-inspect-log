@@ -30,7 +30,7 @@ export const CONTROL_NAV: NavGroup[] = [
     label: "Finance",
     items: [
       { label: "Finance", path: "/control/finance", icon: "PoundSterling" },
-      { label: "Driver Pay", path: "/control/driver-pay", icon: "Users" },
+      { label: "Driver Pay", path: "/control/driver-pay", icon: "Users", featureFlag: "DRIVER_PAY_ENABLED" },
       { label: "Profitability", path: "/control/profitability", icon: "TrendingUp" },
       { label: "Clients", path: "/control/clients", icon: "Building2" },
       { label: "Invoice Prep", path: "/control/invoice-prep", icon: "FileText" },

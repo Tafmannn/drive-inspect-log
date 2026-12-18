@@ -68,6 +68,8 @@ const rules = { schema_version: 1, base_stack: 'single', rounding: 'half_up_per_
 const read = { p_org_id: orgA, p_driver_profile_id: driver };
 const activate = { ...read, p_effective_from: null, p_verified_reference: 'Synthetic HTTP fixture', p_currency: 'GBP', p_currency_exponent: 2, p_vat_mode: 'none', p_vat_rate: 0, p_settlement_cycle: 'weekly', p_rules: rules, p_reason: 'Synthetic HTTP activation', p_request_id: randomUUID() };
 const plan = { p_org_id: orgA, p_job_id: job, p_expected_run_id: jobRun, p_reason: 'Synthetic HTTP assignment', p_request_id: randomUUID(), p_split: null };
+// Batch 05a: Driver Pay is off unless switched on; this disposable stack switches it on.
+sql(`INSERT INTO public.app_settings(key,value) VALUES('DRIVER_PAY_ENABLED','true'::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value;`);
 sql(`INSERT INTO public.organisations(id,name) VALUES(${uuid(orgA)},'Synthetic HTTP A ${run}'),(${uuid(orgB)},'Synthetic HTTP B ${run}'); INSERT INTO public.clients(id,org_id,name) VALUES(${uuid(client)},${uuid(orgA)},'Synthetic HTTP client');`);
 const admin = await identity('admin', 'admin', orgA);
 const superAdmin = await identity('super', 'super_admin', orgA);

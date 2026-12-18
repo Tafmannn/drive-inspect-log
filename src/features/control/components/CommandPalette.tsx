@@ -15,7 +15,7 @@ import {
   CommandItem,
   CommandSeparator,
 } from "@/components/ui/command";
-import { CONTROL_NAV } from "../config/navigation";
+import { useControlNavigation } from "../hooks/useControlNavigation";
 import {
   LayoutDashboard, Truck, ClipboardCheck, Users, ShieldCheck,
   PoundSterling, Settings, Crown, Search,
@@ -54,8 +54,9 @@ export function CommandPalette({
   const [search, setSearch] = useState("");
   const { data: jobs } = useJobSearch(search);
 
-  // Collect flat nav items
-  const navItems = CONTROL_NAV.flatMap((group) =>
+  // Same items as the sidebar: role- and feature-switch-filtered.
+  const nav = useControlNavigation();
+  const navItems = nav.flatMap((group) =>
     group.items.map((item) => ({
       ...item,
       groupLabel: group.label,

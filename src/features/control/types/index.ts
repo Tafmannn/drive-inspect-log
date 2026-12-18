@@ -1,4 +1,5 @@
 import type { AppRole } from "@/context/AuthContext";
+import type { FeatureFlagKey } from "@/lib/featureFlags";
 
 /* ── Navigation ─────────────────────────────────────── */
 
@@ -8,6 +9,8 @@ export interface NavItem {
   icon: string; // lucide icon name
   /** Roles that may see this item. Empty = all authenticated. */
   requiredRoles?: AppRole[];
+  /** Shown only while this owner feature switch is on. */
+  featureFlag?: FeatureFlagKey;
 }
 
 export interface NavGroup {

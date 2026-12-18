@@ -34,6 +34,16 @@ export const FEATURE_FLAGS = [
     description: "Saves each photo at capture and uploads in the background. Experimental.",
     risky: true,
   },
+  // Driver Pay & Settlements (Control → Driver Pay). Default OFF; an absent
+  // row reads as false. The database refuses every Driver Pay request while
+  // off (migration 20261218101900), so this switch is the real control, not
+  // just a hidden menu item. Legacy pay terms on driver profiles are not affected.
+  {
+    key: "DRIVER_PAY_ENABLED",
+    label: "Driver Pay & Settlements",
+    description: "Driver pay agreements, earnings, settlements and payment records. Pilot only until signed off.",
+    risky: true,
+  },
 ] as const;
 
 const KNOWN_FLAGS = FEATURE_FLAGS.map((f) => f.key);
