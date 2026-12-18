@@ -72,7 +72,7 @@ DECLARE
  base_minor numeric:=0; subtotal numeric:=0; net_minor numeric; vat_minor numeric; gross_minor numeric;
  day_base numeric:=0; prior_minor numeric; fraction numeric; rate numeric; max_minor numeric;
  lines jsonb:='[]'::jsonb; deferred jsonb:='[]'::jsonb; base_count int:=0; weekend boolean:=false; holiday boolean:=false;
- c_weekend jsonb; c_holiday jsonb; abort_mode text; supplied text; has_day_scope boolean;
+ c_weekend jsonb; c_holiday jsonb; weekend_fee numeric; holiday_fee numeric; abort_mode text; supplied text; has_day_scope boolean;
 BEGIN
  IF jsonb_typeof(rules) IS DISTINCT FROM 'object' OR rules->'schema_version' IS DISTINCT FROM '1'::jsonb OR rules->>'rounding' IS DISTINCT FROM 'half_up_per_component' OR jsonb_typeof(rules->'components') IS DISTINCT FROM 'array' OR coalesce(rules->>'base_stack','') NOT IN ('single','additive') OR coalesce(rules->>'partial_day','') NOT IN ('full_day','approved_fraction') OR rules->>'hourly_breaks' IS DISTINCT FROM 'approved_net_hours' THEN RAISE EXCEPTION 'DRIVER_PAY_CALC_INVALID_RULES' USING ERRCODE='22023'; END IF;
  IF currency IS NULL OR currency !~ '^[A-Z]{3}$' OR exponent IS NULL OR exponent NOT BETWEEN 0 AND 4 OR (currency='GBP' AND exponent<>2) OR coalesce(vat_mode,'') NOT IN ('none','exclusive','inclusive') OR NOT driver_pay.valid_rate(to_jsonb(vat_rate)) THEN RAISE EXCEPTION 'DRIVER_PAY_CALC_INVALID_CURRENCY_OR_VAT' USING ERRCODE='22023'; END IF;
@@ -149,9 +149,14 @@ BEGIN
     c_weekend:=driver_pay.calc_v1_component(rules,'weekend_uplift',ctx); c_holiday:=driver_pay.calc_v1_component(rules,'bank_holiday_uplift',ctx);
     IF c_weekend IS NOT NULL THEN weekend:=driver_pay.calc_v1_flag(ctx,'weekend'); END IF;
     IF c_holiday IS NOT NULL THEN holiday:=driver_pay.calc_v1_flag(ctx,'bank_holiday'); END IF;
-    -- Overlap policy has not been owner-ratified: fail closed, no arbitrary
-    -- priority or double uplift. A later version can encode an explicit policy.
-    IF weekend AND holiday THEN RAISE EXCEPTION 'DRIVER_PAY_CALC_UPLIFT_OVERLAP_UNRESOLVED' USING ERRCODE='22023'; END IF;
+    -- Batch 01 policy: use the larger rounded uplift, not their sum.
+    -- A tie is labelled bank holiday, without changing the amount.
+    IF weekend AND holiday THEN
+     IF base_count=0 AND (c_weekend->>'unit'='percent' OR c_holiday->>'unit'='percent') THEN RAISE EXCEPTION 'DRIVER_PAY_CALC_UPLIFT_WITHOUT_SEGMENT_BASE' USING ERRCODE='22023'; END IF;
+     weekend_fee:=CASE WHEN c_weekend->>'unit'='percent' THEN driver_pay.calc_v1_round_ratio(base_minor*driver_pay.calc_v1_quantity(c_weekend,'rate'),100) ELSE driver_pay.calc_v1_minor(driver_pay.calc_v1_quantity(c_weekend,'rate'),exponent) END;
+     holiday_fee:=CASE WHEN c_holiday->>'unit'='percent' THEN driver_pay.calc_v1_round_ratio(base_minor*driver_pay.calc_v1_quantity(c_holiday,'rate'),100) ELSE driver_pay.calc_v1_minor(driver_pay.calc_v1_quantity(c_holiday,'rate'),exponent) END;
+     IF weekend_fee>holiday_fee THEN holiday:=false; ELSE weekend:=false; END IF;
+    END IF;
     FOREACH k IN ARRAY ARRAY['waiting','weekend_uplift','bank_holiday_uplift','overnight','urgent','repositioning'] LOOP
      c:=driver_pay.calc_v1_component(rules,k,ctx); IF c IS NULL THEN CONTINUE; END IF;
      IF k='weekend_uplift' AND NOT weekend THEN CONTINUE; END IF;

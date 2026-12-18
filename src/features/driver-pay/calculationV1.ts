@@ -232,10 +232,20 @@ function enabledSupplement(e: Engine, kind: string, weekend: boolean, holiday: b
     default: return true;
   }
 }
+function selectedUplifts(e: Engine, base: Base): [boolean, boolean] {
+  const w = e.pick('weekend_uplift'), h = e.pick('bank_holiday_uplift');
+  let weekend = w ? flag(e.ctx,'weekend') : false;
+  let holiday = h ? flag(e.ctx,'bank_holiday') : false;
+  if (w && h && weekend && holiday) {
+    // Compare the payable amounts, not nominal percentage versus fixed rates.
+    // Bank holiday is the deterministic label for ties.
+    if (supplementFee(e,w,'weekend_uplift',base) > supplementFee(e,h,'bank_holiday_uplift',base)) holiday = false;
+    else weekend = false;
+  }
+  return [weekend, holiday];
+}
 function supplements(e: Engine, base: Base): bigint {
-  const weekend = e.pick('weekend_uplift') ? flag(e.ctx,'weekend') : false;
-  const holiday = e.pick('bank_holiday_uplift') ? flag(e.ctx,'bank_holiday') : false;
-  if (weekend && holiday) return fail('UPLIFT_OVERLAP_UNRESOLVED');
+  const [weekend, holiday] = selectedUplifts(e,base);
   let subtotal = 0n;
   for (const kind of ['waiting','weekend_uplift','bank_holiday_uplift','overnight','urgent','repositioning']) {
     const c = e.pick(kind);

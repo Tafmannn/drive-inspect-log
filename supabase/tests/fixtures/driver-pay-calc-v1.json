@@ -1675,7 +1675,7 @@
     "expectedError": "DRIVER_PAY_CALC_INVALID_DAY_FRACTION"
   },
   {
-    "id": "reject-overlap",
+    "id": "overlap-higher-holiday",
     "rules": {
       "schema_version": 1,
       "base_stack": "single",
@@ -1718,7 +1718,27 @@
       "weekend": true,
       "bank_holiday": true
     },
-    "expectedError": "DRIVER_PAY_CALC_UPLIFT_OVERLAP_UNRESOLVED"
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "1000"
+        },
+        {
+          "kind": "bank_holiday_uplift",
+          "amount_minor": "250"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1250",
+      "vat_minor": "0",
+      "gross_minor": "1250"
+    }
   },
   {
     "id": "reject-daily-full-abort",
@@ -2151,5 +2171,137 @@
       "planned_miles": "1\n"
     },
     "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:planned_miles"
+  },
+  {
+    "id": "overlap-higher-weekend-fixed",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        },
+        {
+          "kind": "weekend_uplift",
+          "rate": "3",
+          "unit": "job"
+        },
+        {
+          "kind": "bank_holiday_uplift",
+          "rate": "25",
+          "unit": "percent"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "weekend": true,
+      "bank_holiday": true
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "1000"
+        },
+        {
+          "kind": "weekend_uplift",
+          "amount_minor": "300"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1300",
+      "vat_minor": "0",
+      "gross_minor": "1300"
+    }
+  },
+  {
+    "id": "overlap-tie-holiday-label",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "10",
+          "unit": "job"
+        },
+        {
+          "kind": "weekend_uplift",
+          "rate": "2.5",
+          "unit": "job"
+        },
+        {
+          "kind": "bank_holiday_uplift",
+          "rate": "25",
+          "unit": "percent"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "weekend": true,
+      "bank_holiday": true
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_job",
+          "amount_minor": "1000"
+        },
+        {
+          "kind": "bank_holiday_uplift",
+          "amount_minor": "250"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1250",
+      "vat_minor": "0",
+      "gross_minor": "1250"
+    }
   }
 ]

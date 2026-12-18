@@ -44,7 +44,7 @@ async function http(base, path, { token, method = 'POST', data, headers = {} } =
 function checked(label) { checks += 1; console.log(`PASS ${label}`); }
 function ok(result, label) { assert.ok(result.status >= 200 && result.status < 300, `${label}: HTTP ${result.status}: ${result.body?.message || result.body?.error_description || 'unexpected response'}`); return result.body; }
 function denied(result, label, pattern) {
-  assert.ok([400, 401, 403, 404, 406].includes(result.status), `${label}: unexpected HTTP ${result.status}`);
+  assert.ok([400, 401, 403, 404, 406, 409].includes(result.status), `${label}: unexpected HTTP ${result.status}`);
   if (pattern) assert.match(String(result.body?.message || result.body?.error_description || ''), pattern, label);
   checked(label);
 }
@@ -106,7 +106,46 @@ const segs = ok(await rpc('driver_pay_plan_job_segments', admin.token, plan), 'a
 assert.equal(segs.length, 1); assert.equal(Number(segs[0].planned_road_miles), 100.25);
 const listed = ok(await rpc('driver_pay_list_job_segments', superAdmin.token, { p_org_id: orgA, p_job_id: job }), 'list segment');
 assert.equal(listed.length, 1); assert.equal(listed[0].assignment.agreement_version_id, first.id); checked('run-scoped HTTP rate lock');
-for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events']) {
+const evidenceArgs = {p_org_id:orgA,p_segment_id:segs[0].id};
+denied(await rpc('driver_pay_review_segment_evidence',admin.token,evidenceArgs),'unperformed status cannot generate evidence review',/DRIVER_PAY_WORK_NOT_PERFORMED/);
+const pickup= randomUUID(), delivery=randomUUID();
+sql(`UPDATE public.jobs SET status='delivery_complete' WHERE id=${uuid(job)};
+INSERT INTO public.inspections(id,job_id,org_id,run_id,type,inspected_at,odometer,driver_signature_url,customer_signature_url)
+VALUES(${uuid(pickup)},${uuid(job)},${uuid(orgA)},${uuid(jobRun)},'pickup',now(),1000,'synthetic/pickup-driver','synthetic/pickup-customer'),
+(${uuid(delivery)},${uuid(job)},${uuid(orgA)},${uuid(jobRun)},'delivery',now(),1500,'synthetic/delivery-driver','synthetic/delivery-customer');
+INSERT INTO public.photos(job_id,org_id,run_id,inspection_id,type,url) VALUES
+(${uuid(job)},${uuid(orgA)},${uuid(jobRun)},${uuid(pickup)},'pickup_front','synthetic/pickup.jpg'),
+(${uuid(job)},${uuid(orgA)},${uuid(jobRun)},${uuid(delivery)},'delivery_front','synthetic/delivery.jpg');`);
+denied(await rpc('driver_pay_review_segment_evidence',undefined,evidenceArgs),'anonymous evidence review denied',/permission denied/i);
+for (const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
+  denied(await rpc('driver_pay_review_segment_evidence',user.token,evidenceArgs),label+' evidence review denied',pattern);
+  denied(await rpc('driver_pay_list_earnings',user.token,{p_org_id:orgA,p_driver_profile_id:driver}),label+' list earnings denied',pattern);
+}
+const evidence=ok(await rpc('driver_pay_review_segment_evidence',admin.token,evidenceArgs),'admin evidence review');
+assert.match(evidence.fingerprint,/^[a-f0-9]{64}$/); assert.equal(evidence.planned_miles,100.25); checked('current evidence bound to planned mileage');
+const workArgs={...evidenceArgs,p_evidence_fingerprint:evidence.fingerprint,p_approved_facts:{},p_review_reference:'Synthetic evidence verification',p_reason:'Synthetic work record',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_record_segment_work',admin.token,{...workArgs,p_approved_facts:{planned_miles:'500'}}),'forged payable mileage refused',/DRIVER_PAY_INVALID_WORK_FACTS/);
+denied(await rpc('driver_pay_record_segment_work',admin.token,{...workArgs,p_evidence_fingerprint:'0'.repeat(64)}),'forged fingerprint refused',/DRIVER_PAY_EVIDENCE_CHANGED/);
+const work=ok(await rpc('driver_pay_record_segment_work',admin.token,workArgs),'pending work recorded');
+const pending=ok(await rpc('driver_pay_list_work_records',admin.token,{p_org_id:orgA,p_driver_profile_id:driver}),'pending listing');
+assert.equal(pending.length,1); assert.equal(pending[0].review_state,'pending'); assert.equal(sql(`select count(*) from driver_pay.earning_events where org_id=${uuid(orgA)};`),'0');checked('pending work creates no payable');
+const approval={p_org_id:orgA,p_work_record_id:work.id,p_evidence_fingerprint:evidence.fingerprint,p_reason:'Verified synthetic approval',p_request_id:randomUUID()};
+for (const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
+  denied(await rpc('driver_pay_approve_segment_evidence',user.token,approval),label+' earning approval denied',pattern);
+}
+denied(await rpc('driver_pay_approve_segment_evidence',admin.token,{...approval,p_evidence_fingerprint:'0'.repeat(64)}),'approval with changed fingerprint denied',/DRIVER_PAY_EVIDENCE_NOT_CURRENT/);
+// Two simultaneous approval requests with the same id must be idempotent.
+const [approvedA,approvedB]=await Promise.all([rpc('driver_pay_approve_segment_evidence',admin.token,approval),rpc('driver_pay_approve_segment_evidence',superAdmin.token,approval)]);
+const accepted=ok(approvedA,'admin approval'); const acceptedRetry=ok(approvedB,'concurrent exact approval retry');
+assert.equal(accepted.earning.id,acceptedRetry.earning.id);assert.equal(accepted.earning.gross_minor,'6015');checked('concurrent approval posts exactly one server-calculated earning');
+denied(await rpc('driver_pay_approve_segment_evidence',admin.token,{...approval,p_request_id:randomUUID()}),'new request cannot duplicate earning',/DRIVER_PAY_ALREADY_APPROVED/);
+const earningsArgs={p_org_id:orgA,p_driver_profile_id:driver};
+const earnings=ok(await rpc('driver_pay_list_earnings',superAdmin.token,earningsArgs),'super admin pay list');
+assert.equal(earnings.length,1);assert.equal(earnings[0].eligibility,'payable');checked('approved earning is payable');
+sql(`UPDATE public.photos SET url='synthetic/changed.jpg' WHERE job_id=${uuid(job)} AND inspection_id=${uuid(delivery)};`);
+const held=ok(await rpc('driver_pay_list_earnings',admin.token,earningsArgs),'held earning list');
+assert.equal(held.length,1);assert.equal(held[0].eligibility,'held:DRIVER_PAY_EVIDENCE_CHANGED');assert.equal(held[0].gross_minor,'6015');checked('late evidence holds original amount without rewriting');
+for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events']) {
   denied(await http(rest, `/${name}?select=*`, { token: driverUser.token, method: 'GET', headers: { 'accept-profile': 'driver_pay' } }), `private schema unavailable: ${name}`);
 }
 const publicProfile = ok(await http(rest, `/driver_profiles?id=eq.${driver}&select=*`, { token: driverUser.token, method: 'GET' }), 'driver own profile');
@@ -115,5 +154,6 @@ sql(`UPDATE public.user_profiles SET account_status='suspended' WHERE auth_user_
 denied(await rpc('driver_pay_list_agreement_versions', admin.token, read), 'already-issued token denied after suspension', /ACTOR_NOT_ACTIVE/);
 assert.equal(sql(`select count(*) from driver_pay.agreement_versions where org_id=${uuid(orgA)};`), '1');
 assert.equal(sql(`select count(*) from driver_pay.segment_assignments where org_id=${uuid(orgA)};`), '1');
+assert.equal(sql(`select count(*) from driver_pay.earning_events where org_id=${uuid(orgA)};`),'1');
 checked('no unauthorised or duplicate writes');
 console.log(`PASS: ${checks} real Auth/PostgREST checks against disposable database`);

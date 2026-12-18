@@ -108,6 +108,6 @@ DO $$ BEGIN
 END $$;
 SELECT pg_temp.expect_error('UPDATE driver_pay.segment_assignments SET reason=''tamper''','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 SELECT pg_temp.expect_error('DELETE FROM driver_pay.agreement_versions','DRIVER_PAY_AGREEMENT_IMMUTABLE');
-SELECT pg_temp.expect_error('TRUNCATE driver_pay.segment_assignments','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+SELECT pg_temp.expect_error('TRUNCATE driver_pay.segment_assignments CASCADE','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 \echo PASS: populated Batch 01 migration re-apply retains immutable data and permissions
 ROLLBACK;
