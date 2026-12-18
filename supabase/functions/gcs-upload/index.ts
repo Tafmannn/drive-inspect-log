@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { authenticateCaller, callerCanAccessPath } from "../_shared/auth.ts";
 import { createIpRateLimiter } from "../_shared/rateLimit.ts";
+import { configuredEvidenceBucket } from "../_shared/evidenceBucket.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -43,18 +44,6 @@ serve(async (req) => {
       });
     }
 
-    // ─── Service account for GCS ───
-    const serviceAccountJson = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON");
-    if (!serviceAccountJson) {
-      return new Response(
-        JSON.stringify({ error: "GOOGLE_SERVICE_ACCOUNT_JSON not configured" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const sa = JSON.parse(serviceAccountJson);
-    const accessToken = await getAccessToken(sa);
-
     let body: UploadRequest;
     try {
       body = await req.json();
@@ -81,7 +70,6 @@ serve(async (req) => {
       );
     }
 
-    const bucket = "axentra_db";
     const fileBytes = Uint8Array.from(atob(fileBase64), (c) => c.charCodeAt(0));
 
     // Validate file size — reject empty (0-byte) payloads so corrupt/empty
@@ -126,6 +114,25 @@ serve(async (req) => {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    const bucket = configuredEvidenceBucket();
+    if (!bucket) {
+      return new Response(JSON.stringify({ error: "EVIDENCE_BUCKET_NOT_CONFIGURED" }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // ─── Service account for GCS ───
+    const serviceAccountJson = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON");
+    if (!serviceAccountJson) {
+      return new Response(
+        JSON.stringify({ error: "GOOGLE_SERVICE_ACCOUNT_JSON not configured" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const sa = JSON.parse(serviceAccountJson);
+    const accessToken = await getAccessToken(sa);
 
     const uploadUrl = `https://storage.googleapis.com/upload/storage/v1/b/${bucket}/o?uploadType=media&name=${encodeURIComponent(finalName)}`;
     const uploadRes = await fetch(uploadUrl, {

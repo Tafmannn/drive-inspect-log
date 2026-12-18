@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { authenticateCaller, callerCanAccessPath } from "../_shared/auth.ts";
+import { configuredEvidenceBucket, PRODUCTION_EVIDENCE_BUCKET } from "../_shared/evidenceBucket.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -7,7 +8,6 @@ const corsHeaders = {
 };
 
 const SIGNATURE_BUCKET = 'vehicle-signatures';
-const GCS_BUCKET = 'axentra_db';
 const SIGNED_URL_EXPIRY_SECONDS = 3600; // 1 hour
 
 interface ResolveResult {
@@ -161,7 +161,10 @@ serve(async (req) => {
     // The bucket for the supabase-sig:// form is caller-supplied. Restrict it to
     // the known signature/object buckets so a caller can't have us sign an
     // object in an arbitrary bucket (authz is otherwise path/jobId-scoped only).
-    const ALLOWED_BUCKETS = new Set([SIGNATURE_BUCKET, GCS_BUCKET]);
+    const gcsBucket = configuredEvidenceBucket();
+    const ALLOWED_BUCKETS = new Set([SIGNATURE_BUCKET]);
+    // Preserve legacy production references, never enable them on staging.
+    if (gcsBucket === PRODUCTION_EVIDENCE_BUCKET) ALLOWED_BUCKETS.add(PRODUCTION_EVIDENCE_BUCKET);
     if (!ALLOWED_BUCKETS.has(normalized.bucket)) {
       return jsonResponse({ success: false, finalUrl: null, normalized, error: "BUCKET_NOT_ALLOWED" }, 400);
     }
@@ -194,6 +197,9 @@ serve(async (req) => {
       error: errMsg,
     });
 
+    if (!gcsBucket) {
+      return jsonResponse({ success: false, finalUrl: null, normalized, error: 'EVIDENCE_BUCKET_NOT_CONFIGURED' }, 503);
+    }
     const serviceAccountJson = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_JSON');
     if (!serviceAccountJson) {
       console.error('[resolve-signature-url] No GOOGLE_SERVICE_ACCOUNT_JSON for GCS fallback');
@@ -207,7 +213,7 @@ serve(async (req) => {
 
     try {
       const sa = JSON.parse(serviceAccountJson);
-      const gcsSignedUrl = await generateV4SignedUrl(sa, GCS_BUCKET, normalized.path, SIGNED_URL_EXPIRY_SECONDS);
+      const gcsSignedUrl = await generateV4SignedUrl(sa, gcsBucket, normalized.path, SIGNED_URL_EXPIRY_SECONDS);
       const expiresAt = new Date(Date.now() + SIGNED_URL_EXPIRY_SECONDS * 1000).toISOString();
 
       console.info('[resolve-signature-url] GCS fallback succeeded', {

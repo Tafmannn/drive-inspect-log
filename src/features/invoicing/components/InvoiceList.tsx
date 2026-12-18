@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { InvoiceRecord } from "../hooks/useInvoices";
+import { activeInvoiceEmail, invoiceEmailQueueLabel } from "../api/invoiceEmailQueue";
 import type { InvoiceActionKind, InvoiceActions } from "../hooks/useInvoiceActions";
 import { displayStatus, fmtDmy, type InvoiceDisplayStatus } from "../lib/invoiceMath";
 
@@ -129,6 +130,8 @@ function RowActions({ inv, actions, isBusy, onReinvoice }: { inv: InvoiceRecord 
   const selfBilled = !!inv.self_billed;
   const status = displayStatus(inv);
   const working = isBusy(inv);
+  const request = actions.emailRequest?.(inv);
+  const pendingEmail = activeInvoiceEmail(request?.status);
   return (
     <div className="flex justify-end gap-1.5">
       <Button
@@ -168,24 +171,30 @@ function RowActions({ inv, actions, isBusy, onReinvoice }: { inv: InvoiceRecord 
             <DropdownMenuItem onSelect={() => onReinvoice(inv)}>Re-invoice these jobs</DropdownMenuItem>
           )}
           {status !== "cancelled" && !selfBilled && (
-            <DropdownMenuItem onSelect={() => actions.email(inv)}>Email to client</DropdownMenuItem>
+            <DropdownMenuItem disabled={pendingEmail} onSelect={() => actions.email(inv)}>Email to client</DropdownMenuItem>
           )}
-          {status !== "draft" && status !== "cancelled" && !selfBilled && (
+          {(status !== "draft" || request) && status !== "cancelled" && !selfBilled && (
             <DropdownMenuItem onSelect={() => actions.checkDelivery(inv)}>Check email delivery</DropdownMenuItem>
           )}
+          {request?.status === "awaiting_pack" && (
+            <DropdownMenuItem onSelect={() => actions.resumeEmailPack?.(inv)}>Resume email pack</DropdownMenuItem>
+          )}
+          {(request?.status === "awaiting_pack" || request?.status === "queued") && (
+            <DropdownMenuItem onSelect={() => actions.cancelEmailRequest?.(inv)}>Cancel queued email</DropdownMenuItem>
+          )}
           {!isCredit && status === "draft" && (
-            <DropdownMenuItem onSelect={() => actions.markSent(inv)}>Mark as sent</DropdownMenuItem>
+            <DropdownMenuItem disabled={pendingEmail} onSelect={() => actions.markSent(inv)}>Mark as sent</DropdownMenuItem>
           )}
           {!isCredit && (status === "sent" || status === "overdue") && (
-            <DropdownMenuItem onSelect={() => actions.recordPayment(inv)}>Record payment</DropdownMenuItem>
+            <DropdownMenuItem disabled={pendingEmail} onSelect={() => actions.recordPayment(inv)}>Record payment</DropdownMenuItem>
           )}
           {!isCredit && !selfBilled && status === "paid" && (
-            <DropdownMenuItem onSelect={() => actions.undoPayment(inv)}>Undo payment</DropdownMenuItem>
+            <DropdownMenuItem disabled={pendingEmail} onSelect={() => actions.undoPayment(inv)}>Undo payment</DropdownMenuItem>
           )}
           {!isCredit && status !== "cancelled" && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => actions.cancel(inv)}>
+              <DropdownMenuItem disabled={pendingEmail} className="text-destructive focus:text-destructive" onSelect={() => actions.cancel(inv)}>
                 {selfBilled ? "Cancel this record…" : "Cancel invoice…"}
               </DropdownMenuItem>
             </>
@@ -288,9 +297,10 @@ export function InvoiceList({ invoices, isLoading, actions, isBusy, onReinvoice 
         )}
       </div>
 
-      {shown.length === 0 ? (
+      {shown.length === 0 && (
         <div className="p-6 text-center text-sm text-muted-foreground">No invoices match these filters.</div>
-      ) : isMobile ? (
+      )}
+      {shown.length > 0 && isMobile && (
         <ul className="divide-y divide-border">
           {shown.map((inv) => (
             <li key={inv.id} className={cn("px-4 py-3", displayStatus(inv) === "cancelled" && "opacity-70")}>
@@ -299,6 +309,11 @@ export function InvoiceList({ invoices, isLoading, actions, isBusy, onReinvoice 
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-semibold text-foreground">{inv.invoice_number}</span>
                     <InvoiceStatusBadge invoice={inv} />
+                    {actions.emailRequest?.(inv) && (
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {invoiceEmailQueueLabel[actions.emailRequest(inv)!.status]}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 truncate text-xs text-foreground">{clientLabel(inv)}</p>
                   <p className="text-[11px] text-muted-foreground">{issuedDue(inv)}</p>
@@ -314,7 +329,8 @@ export function InvoiceList({ invoices, isLoading, actions, isBusy, onReinvoice 
             </li>
           ))}
         </ul>
-      ) : (
+      )}
+      {shown.length > 0 && !isMobile && (
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -333,6 +349,11 @@ export function InvoiceList({ invoices, isLoading, actions, isBusy, onReinvoice 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-medium text-foreground">{inv.invoice_number}</span>
                       <InvoiceStatusBadge invoice={inv} />
+                    {actions.emailRequest?.(inv) && (
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {invoiceEmailQueueLabel[actions.emailRequest(inv)!.status]}
+                      </span>
+                    )}
                     </div>
                     <InvoiceDetailLines inv={inv} />
                   </TableCell>

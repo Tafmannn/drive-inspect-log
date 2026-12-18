@@ -76,4 +76,16 @@ describe("ResetPassword recovery detection", () => {
     expect(verifyOtp).toHaveBeenCalledWith({ token_hash: "r3set", type: "recovery" });
     expect(getSession).not.toHaveBeenCalled();
   });
+  it("explains a same-password rejection instead of showing the raw API error", async () => {
+    verifyOtp.mockResolvedValue({ data: { session: { access_token: "x" } }, error: null });
+    updateUser.mockResolvedValue({
+      error: { code: "same_password", message: "New password should be different from the old password." },
+    });
+    renderReset("/reset-password?token_hash=r3set&type=recovery");
+    fireEvent.change(await screen.findByLabelText(/new password/i), { target: { value: "secret123" } });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "secret123" } });
+    fireEvent.click(screen.getByRole("button", { name: /update password/i }));
+    expect(await screen.findByText(/already your current password/i)).toBeTruthy();
+    expect(screen.queryByText(/should be different from the old/i)).toBeNull();
+  });
 });

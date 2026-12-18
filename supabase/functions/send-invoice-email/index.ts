@@ -5,6 +5,7 @@ import { resolveLogoUrl } from "../_shared/podEmail.ts";
 import { invoiceEmailSubject, renderInvoiceEmailHtml, renderInvoiceEmailText } from "../_shared/invoiceEmail.ts";
 import { emailDeliveryGate } from "../_shared/deliveryGuard.ts";
 import { resolveReplyTo, senderFor, SENDER_NOT_CONFIGURED } from "../_shared/emailSender.ts";
+import { queueDispatchEnabled } from "../_shared/invoiceEmailQueue.ts";
 import { fetchResendLastEvent } from "../_shared/resendStatus.ts";
 import { invoiceEmailIdempotencyKey, summariseDeliveries, type DeliveryRecord } from "../_shared/invoiceDelivery.ts";
 
@@ -171,7 +172,7 @@ serve(async (req) => {
     // the email. Org ownership is enforced the same way as send-pod-email.
     const { data: invoice } = await admin
       .from("invoices")
-      .select("org_id, invoice_number, client_name, total, issue_date, due_date, created_at, pdf_url, document_type")
+      .select("org_id, invoice_number, client_name, total, issue_date, due_date, created_at, pdf_url, document_type, status")
       .eq("id", invoiceId)
       .maybeSingle();
 
@@ -180,6 +181,27 @@ serve(async (req) => {
         JSON.stringify({ error: "FORBIDDEN" }),
         { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
+    }
+
+    // Once the queue is enabled, older clients must refresh rather than race
+    // a durable send with an independent provider request. Legacy documents
+    // and credit notes retain their original (synchronous) path.
+    if (queueDispatchEnabled(Deno.env.get("INVOICE_BACKGROUND_EMAIL_ENABLED"), Deno.env.get("INVOICE_EMAIL_WORKER_SECRET")) &&
+        invoice.document_type === "invoice" &&
+        (invoice.status === "draft" || invoice.pdf_url?.includes("/pack-v1-"))) {
+      return new Response(JSON.stringify({ error: "BACKGROUND_EMAIL_REQUIRED" }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    // The kill switch pauses processing; it must not permit a second send
+    // for an already-persisted intent (including uncertain provider outcomes).
+    if (invoice.document_type === "invoice") {
+      const { data: pending, error: lookupError } = await admin.from("invoice_email_outbox")
+        .select("id").eq("invoice_id", invoiceId)
+        .in("status", ["awaiting_pack", "queued", "sending", "retry_wait", "review_required"]).limit(1);
+      // The migration may not be installed yet during a staged rollout.
+      if (pending?.length || (lookupError && !["42P01","PGRST205"].includes(lookupError.code))) {
+        return new Response(JSON.stringify({ error: "EMAIL_QUEUE_PENDING_OR_UNAVAILABLE" }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
     }
 
     // Pack paths are bound to the database invoice. Never sign a client-supplied path.
