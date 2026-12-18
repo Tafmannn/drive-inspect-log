@@ -84,3 +84,6 @@ verify_jwt = false
 # gateway check back on (the CLI default), which would reject publishable keys.
 [functions.send-push]
 verify_jwt = false
+
+[functions.invoice-email-queue]
+verify_jwt = false

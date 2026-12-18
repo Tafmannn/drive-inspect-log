@@ -6,8 +6,8 @@
  * Returned as { actions, busy, dialogs } so one set of dialogs serves both
  * the "invoice created" card and every row of the invoice list.
  */
-import { useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +32,8 @@ import { PodEmailConfirmDialog, type EmailCopies } from "@/components/PodEmailCo
 import { toast } from "@/hooks/use-toast";
 import { invalidateForEvent } from "@/lib/mutationEvents";
 import { invoicePdfFileName } from "@/lib/invoicePdf";
-import type { InvoiceRecord } from "./useInvoices";
+import { INVOICE_LIST_COLUMNS, type InvoiceRecord } from "./useInvoices";
+import { supabase } from "@/integrations/supabase/client";
 import { buildInvoiceDocument, type OrgInvoiceSettings } from "../api/invoiceDocument";
 import { emailInvoice, fetchInvoiceEmailDelivery } from "../api/emailInvoice";
 import { newSendAttemptId } from "@/lib/sendAttemptId";
@@ -48,6 +49,11 @@ import {
 import { buildInvoicePack, downloadBlob } from "../api/receiptExport";
 import { buildCompleteInvoiceDelivery, markPreparedInvoiceSent } from "../api/invoiceDelivery";
 import { preparePackOnce, usePackState } from "../api/packPreparation";
+import {
+  activeInvoiceEmail, canQueueInvoice, cancelInvoiceEmail, enqueueInvoiceEmail,
+  invoiceEmailQueueAvailable, invoiceEmailQueueLabel, kickInvoiceEmail,
+  listInvoiceEmailRequests, type InvoiceEmailRequest,
+} from "../api/invoiceEmailQueue";
 
 export type InvoiceActionKind = "pdf" | "pack" | "email" | "delivery" | "sent" | "paid" | "unpaid" | "cancel";
 
@@ -57,6 +63,9 @@ export interface InvoiceActions {
   email: (inv: InvoiceRecord) => void;
   /** Read-only: show what the email provider reports for this invoice's sends. */
   checkDelivery: (inv: InvoiceRecord) => void;
+  emailRequest?: (inv: InvoiceRecord) => InvoiceEmailRequest | undefined;
+  resumeEmailPack?: (inv: InvoiceRecord) => void;
+  cancelEmailRequest?: (inv: InvoiceRecord) => void;
   markSent: (inv: InvoiceRecord) => void;
   recordPayment: (inv: InvoiceRecord) => void;
   undoPayment: (inv: InvoiceRecord) => void;
@@ -73,6 +82,32 @@ function message(err: unknown): string {
   return err instanceof Error && err.message ? err.message : "Something went wrong.";
 }
 
+function queueDeliveryHint(status: InvoiceEmailRequest["status"]): string {
+  switch (status) {
+    case "review_required":
+      return "Delivery could not be confirmed. Do not send again until the provider record is checked.";
+    case "awaiting_pack":
+      return "The saved request will send after the pack is uploaded. Resume preparation if needed.";
+    case "failed":
+      return "The request failed before confirmed acceptance. Review the error before retrying.";
+    default:
+      return "The server is handling the saved request. You can continue working.";
+  }
+}
+
+function queuedEmailHint(status: InvoiceEmailRequest["status"]): string {
+  if (status === "awaiting_pack") return "Request saved. You can keep working in the app; the email will send after the pack uploads.";
+  if (status === "accepted") return "Accepted by the email service; delivery is not yet confirmed.";
+  if (activeInvoiceEmail(status)) return "Request saved. Check email status for progress.";
+  return "Check email status before retrying.";
+}
+
+async function storedPathForEmail(inv: InvoiceRecord, settings: OrgInvoiceSettings & { orgId: string }) {
+  if (inv.status !== "draft") return inv.pdf_url;
+  if (inv.document_type === "credit_note") return null;
+  return preparePackOnce(inv, settings.orgId, settings);
+}
+
 export function useInvoiceActions(
   settings: (OrgInvoiceSettings & { orgId: string }) | null | undefined,
   opts: { onChanged?: (invoiceId: string) => void } = {},
@@ -84,6 +119,56 @@ export function useInvoiceActions(
   dialogs: ReactNode;
 } {
   const queryClient = useQueryClient();
+  const orgId = settings?.orgId;
+  const capability = useQuery({
+    queryKey: ["invoice-email-queue", "capability", orgId],
+    queryFn: invoiceEmailQueueAvailable,
+    enabled: !!orgId, staleTime: 60_000, retry: false,
+  });
+  const requestsKey = ["invoice-email-queue", "requests", orgId];
+  const requests = useQuery({
+    queryKey: requestsKey,
+    queryFn: () => listInvoiceEmailRequests(orgId!),
+    enabled: !!orgId && capability.data === true,
+    refetchInterval: query => query.state.data?.some(r => activeInvoiceEmail(r.status)) ? 5_000 : 30_000,
+    retry: false,
+  });
+  const latestRequest = (inv: InvoiceRecord) => requests.data?.find(r => r.invoice_id === inv.id);
+  const resumed = useRef(new Set<string>());
+  const previousStates = useRef(new Map<string, string>());
+  const prepareForRequest = (request: InvoiceEmailRequest, inv: InvoiceRecord) => {
+    if (!settings || request.status !== "awaiting_pack") return;
+    resumed.current.add(request.id);
+    void preparePackOnce(inv, settings.orgId, settings)
+      .then(() => kickInvoiceEmail(settings.orgId, request.id))
+      .catch(() => toast({
+        title: "Email pack still awaiting preparation",
+        description: "Your send request is saved. Open invoices and choose Resume email pack to try again.",
+        variant: "destructive",
+      }))
+      .finally(() => void queryClient.invalidateQueries({ queryKey: requestsKey }));
+  };
+  // A device may have been closed while the browser renderer was working.
+  // Resume an outstanding intent once when the invoice screen is reopened.
+  useEffect(() => {
+    if (!settings || !requests.data) return;
+    for (const request of requests.data) {
+      if (request.status === "accepted" && previousStates.current.get(request.id) &&
+          previousStates.current.get(request.id) !== "accepted") {
+        invalidateForEvent(queryClient, "invoice_created");
+      }
+      previousStates.current.set(request.id, request.status);
+      if (request.status !== "awaiting_pack" || resumed.current.has(request.id)) continue;
+      resumed.current.add(request.id);
+      void Promise.resolve(supabase.from("invoices").select(INVOICE_LIST_COLUMNS)
+        .eq("id", request.invoice_id).eq("org_id", settings.orgId).maybeSingle())
+        .then(({ data, error }) => {
+          if (!error && data) prepareForRequest(request, data as unknown as InvoiceRecord);
+        }).catch(() => undefined);
+    }
+    // One attempt per request per mount; explicit resume is available after failure.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requests.data, orgId, settings, queryClient]);
   const [busy, setBusy] = useState<string | null>(null);
   const [emailTarget, setEmailTarget] = useState<InvoiceRecord | null>(null);
   const [sendAttemptId, setSendAttemptId] = useState("");
@@ -145,7 +230,25 @@ export function useInvoiceActions(
       }, "Pack download failed");
     },
 
+    emailRequest: latestRequest,
+    resumeEmailPack: (inv) => {
+      const request = latestRequest(inv);
+      if (request) prepareForRequest(request, inv);
+    },
+    cancelEmailRequest: (inv) => {
+      const request = latestRequest(inv);
+      if (!orgId || !request) return;
+      void run(inv, "email", async () => {
+        await cancelInvoiceEmail(orgId, request.id);
+        await queryClient.invalidateQueries({ queryKey: requestsKey });
+        toast({ title: "Queued email cancelled", description: "The email had not started sending." });
+      }, "Could not cancel queued email");
+    },
     email: (inv) => {
+      if (activeInvoiceEmail(latestRequest(inv)?.status)) {
+        toast({ title: "Email already queued", description: "Check email status before sending again." });
+        return;
+      }
       // New attempt per dialog opening: retries inside it are de-duplicated,
       // a deliberate re-send later is not.
       setSendAttemptId(newSendAttemptId());
@@ -154,6 +257,14 @@ export function useInvoiceActions(
 
     checkDelivery: (inv) => {
       void run(inv, "delivery", async () => {
+        const queued = latestRequest(inv);
+        if (queued && queued.status !== "accepted" && queued.status !== "cancelled") {
+          toast({
+            title: invoiceEmailQueueLabel[queued.status],
+            description: queueDeliveryHint(queued.status),
+          });
+          return;
+        }
         const deliveries = await fetchInvoiceEmailDelivery(inv.id);
         const latest = deliveries[0];
         if (!latest) {
@@ -207,35 +318,71 @@ export function useInvoiceActions(
     },
   };
 
+  const submitQueuedEmail = async (
+    inv: InvoiceRecord, organisationId: string, to: string, copies?: EmailCopies,
+  ) => {
+    const request = await enqueueInvoiceEmail({
+      orgId: organisationId, invoiceId: inv.id, attemptId: sendAttemptId,
+      to, cc: copies?.cc, bcc: copies?.bcc,
+    }).catch(err => {
+      // The server may have committed even if the response was lost.
+      void queryClient.invalidateQueries({ queryKey: requestsKey });
+      throw err;
+    });
+    setEmailTarget(null);
+    queryClient.setQueryData<InvoiceEmailRequest[]>(requestsKey, old => [
+      request, ...(old ?? []).filter(row => row.id !== request.id),
+    ]);
+    void queryClient.invalidateQueries({ queryKey: requestsKey });
+    void queryClient.invalidateQueries({ queryKey: ["invoice-email-queue", "capability", orgId] });
+    if (request.status === "awaiting_pack") prepareForRequest(request, inv);
+    toast({
+      title: invoiceEmailQueueLabel[request.status],
+      description: queuedEmailHint(request.status),
+    });
+  };
+
+  const sendDirectEmail = async (
+    inv: InvoiceRecord, orgSettings: OrgInvoiceSettings & { orgId: string }, to: string, copies?: EmailCopies,
+  ) => {
+    // Once issued, the stored PDF is what gets emailed — never a re-render.
+    const storedPdfPath = await storedPathForEmail(inv, orgSettings);
+    setSendProgress("Sending the email…");
+    const pdfData = storedPdfPath ? undefined : await buildInvoiceDocument(inv, { settings: orgSettings, withReceipts: true });
+    const { recipient } = await emailInvoice({
+      invoiceId: inv.id,
+      invoiceNumber: inv.invoice_number,
+      orgId: orgSettings.orgId,
+      pdfData,
+      to,
+      cc: copies?.cc,
+      bcc: copies?.bcc,
+      storedPdfPath,
+      sendAttemptId,
+    });
+    setEmailTarget(null);
+    refresh(inv.id);
+    const copyCount = (copies?.cc.length ?? 0) + (copies?.bcc.length ?? 0);
+    const copySuffix = copyCount === 1 ? "copy" : "copies";
+    const copyNote = copyCount ? ` (+${copyCount} ${copySuffix})` : "";
+    toast({
+      title: "Invoice email accepted",
+      description: `${inv.invoice_number} accepted for delivery to ${recipient}${copyNote}. Use "Check email delivery" to confirm it arrived.`,
+    });
+  };
+
   const confirmEmail = async (to: string, copies?: EmailCopies) => {
     const inv = emailTarget;
     if (!inv) return;
     await run(inv, "email", async () => {
       if (!settings) throw new Error("Organisation settings are still loading. Try again in a moment.");
-      // Once issued, the stored PDF is what gets emailed — never a re-render.
-      const storedPdfPath = inv.status === "draft" && inv.document_type !== "credit_note"
-        ? await preparePackOnce(inv, settings.orgId, settings)
-        : inv.status !== "draft" ? inv.pdf_url : null;
-      setSendProgress("Sending the email…");
-      const pdfData = storedPdfPath ? undefined : await buildInvoiceDocument(inv, { settings, withReceipts: true });
-      const { recipient } = await emailInvoice({
-        invoiceId: inv.id,
-        invoiceNumber: inv.invoice_number,
-        orgId: settings.orgId,
-        pdfData,
-        to,
-        cc: copies?.cc,
-        bcc: copies?.bcc,
-        storedPdfPath,
-        sendAttemptId,
-      });
-      setEmailTarget(null);
-      refresh(inv.id);
-      const copyCount = (copies?.cc.length ?? 0) + (copies?.bcc.length ?? 0);
-      toast({
-        title: "Invoice email accepted",
-        description: `${inv.invoice_number} accepted for delivery to ${recipient}${copyCount ? ` (+${copyCount} cop${copyCount === 1 ? "y" : "ies"})` : ""}. Use "Check email delivery" to confirm it arrived.`,
-      });
+      // Always recheck on confirmation; a disabled capability is the only
+      // way to use the legacy path. No fallback after enqueue is attempted.
+      if (canQueueInvoice(inv) && await invoiceEmailQueueAvailable()) {
+        await submitQueuedEmail(inv, settings.orgId, to, copies);
+        return;
+      }
+      await sendDirectEmail(inv, settings, to, copies);
     }, "Invoice email failed");
     setSendProgress(null);
   };
