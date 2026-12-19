@@ -4,7 +4,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { Input } from "@/components/ui/input";
 import { useAction } from "../usePayAction";
 import { payRpc, readableState, type EarningCorrectionReview, type PartialCorrectionReview, type LockedSettlement } from "../workspaceApi";
-import { moneyAmount } from "../financeFormat";
+import { factText, moneyAmount } from "../financeFormat";
 import { ActionButton, ActionFeedback, Confirm, Field, Notice, selectClass, TextInput } from "./PayShared";
 
 const QUANTITIES = [
@@ -20,7 +20,7 @@ function FactComparison({ original, proposed }: { original: Record<string, Json>
   return <dl className="grid sm:grid-cols-2 gap-2 text-sm">
     {[...QUANTITIES, ...FLAGS].map(([key, label]) => <div key={key}>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd>{String(original[key] ?? "Not recorded")} → <strong>{String(proposed[key] ?? "Not recorded")}</strong></dd>
+      <dd>{factText(original[key], "Not recorded")} → <strong>{factText(proposed[key], "Not recorded")}</strong></dd>
     </div>)}
   </dl>;
 }
@@ -96,8 +96,8 @@ function ProposeFacts({ org, line, data, onSaved }: { org: string; line: string;
     </select></Field>
     {!data.documents.length && <Notice>Add a supporting document to the job before proposing a recalculation.</Notice>}
     <div className="grid sm:grid-cols-2 gap-3">
-      {QUANTITIES.map(([key, label]) => <TextInput key={key} label={label} inputMode="decimal" value={String(facts[key] ?? "")} onChange={v => setFact(key, v || undefined)} />)}
-      {FLAGS.map(([key, label]) => <Field key={key} label={label}><select className={selectClass} value={String(facts[key] ?? "")} onChange={e => setFact(key, e.target.value === "" ? undefined : e.target.value === "true")}>
+      {QUANTITIES.map(([key, label]) => <TextInput key={key} label={label} inputMode="decimal" value={factText(facts[key])} onChange={v => setFact(key, v || undefined)} />)}
+      {FLAGS.map(([key, label]) => <Field key={key} label={label}><select className={selectClass} value={factText(facts[key])} onChange={e => setFact(key, e.target.value === "" ? undefined : e.target.value === "true")}>
         <option value="">Not verified / not applicable</option><option value="true">Yes – verified</option><option value="false">No – verified</option>
       </select></Field>)}
     </div>

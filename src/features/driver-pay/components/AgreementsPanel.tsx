@@ -3,7 +3,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import type { Json } from "@/integrations/supabase/types";
