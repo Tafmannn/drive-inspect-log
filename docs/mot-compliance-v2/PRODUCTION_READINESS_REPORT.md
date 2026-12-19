@@ -1,0 +1,105 @@
+# MOT Compliance V2: production readiness report
+
+- Date: 19 December 2026
+- Rule version: `mot-v2.2026-12-19`
+- Branch: `claude/kind-hawking-clw8jj`. It does not deploy automatically.
+- **Status: ready for super admin review. Nothing has been released to production.**
+
+## 1. What this release does
+
+- **One MOT decision, in one place.** A pure engine (`supabase/functions/_shared/motComplianceEngine.ts`) decides whether a vehicle is valid, exempt, expired, needs review or is blocked. The `vehicle-lookup` Edge Function runs it at server time and stores the result. The browser only shows it.
+- **Evidence that cannot be rewritten.** Each check is appended to `vehicle_mot_evidence` (per organisation and registration). Rows cannot be updated or deleted.
+  - Evidence is relied on for at most 24 hours, and never past legal MOT cover.
+  - A failed refresh is logged separately and never resets the timestamp.
+  - Adverse evidence wins over positive evidence.
+  - DVLA-only evidence never overrides recent adverse DVSA evidence.
+- **Enforced in the database for every path.** A trigger on `jobs` gates driver assignment, dispatch, movement (`in_transit`, `delivery_in_progress`) and changes of vehicle or dates on a dispatched job. This covers the app, bulk updates, Sheets sync and direct API calls, for every role.
+  - Drafts always save.
+  - Collection and delivery are never blocked, so condition evidence is always captured. Instead they raise critical admin alerts.
+  - Jobs are never completed or aborted by this system.
+- **Admin review with evidence.** Admins and super admins resolve *review* reasons with a document type, a reference, a reason and an inclusive cover date. Drivers cannot.
+  - Expired, not valid, dangerous-defect, scrapped, first-MOT-deadline and stale-evidence states cannot be overridden.
+  - Resolutions and revocations are audited with server time, actor role and rule version.
+- **Role-filtered visibility.** Drivers get operational status only ("Do not drive — contact admin"), enforced by the backend. Admins see the full evidence.
+  - Drivers can only look up vehicles on their own active jobs.
+- **Alerts.** A daily `pg_cron` job raises deduplicated alerts in the Attention Center:
+  - cover ending at 30, 7 and 1 days;
+  - jobs blocked or needing review;
+  - gate would-block events;
+  - collection or delivery holds.
+  
+  Alerts are superseded automatically when the situation changes.
+- **Approved wording:** "Exempt — MOT not yet required".
+- **POD documents are unchanged.** No MOT administrative data was added.
+
+## 2. Release mode
+
+The gate ships in **shadow mode**: it records `gate_would_block` alerts and blocks nothing. Turning on enforcement means setting `app_settings.MOT_COMPLIANCE_V2_MODE = "enforce"`, which needs a **separate approval** after a shadow period.
+
+## 3. Validation evidence
+
+| Check | Result |
+|---|---|
+| Unit and UI tests (`npm test`) | 284 files, 2863 tests, all pass |
+| Typecheck / build | Clean / OK |
+| Lint on touched files | No new errors compared with `main` |
+| `deno check` (shared modules and `vehicle-lookup`) | Pass (remote std import stubbed; deno.land is blocked here) |
+| Local DB: full scenario suite (`scripts/free-tier/run-local-scenarios.sh`) | All pass, including `MOT COMPLIANCE V2: ALL CHECKS PASSED` |
+| Staging migrations | `20261219120000`, `20261219120100`, `20261219120200` applied, ledger matches the repo |
+| Staging smoke (rolled back) | Enforce mode blocked a driver assignment with `MOT_COMPLIANCE_BLOCKED`. Shadow mode allowed it and wrote one alert. Nothing persisted. |
+| Staging report access (rolled back) | A signed-in driver is refused `MOT_REPORT_ADMIN_ONLY` |
+| Staging reconciliation (read-only) | 18 active jobs, all `review_required / NO_LOOKUP`: no checks recorded yet, as expected |
+| Staging `vehicle-lookup` v19 | Boots; an unauthenticated call returns 401 `UNAUTHENTICATED` |
+| Staging security advisors | Only expected warnings: 6 SECURITY DEFINER RPCs callable by `authenticated`. Each checks role and org internally. |
+| Production compatibility (read-only) | Required helpers, `auth.role()` and `pg_cron` all present. Production migration tip `20261219110000` matches staging before this release. 3 active jobs. |
+
+### Independent review (Batch 08)
+An automated code review found 9 defects. All were confirmed, fixed and covered by tests:
+
+1. **(Security)** Any signed-in user could read every organisation's active jobs through the reconciliation report. Inside SECURITY DEFINER, `current_user` is always the owner, so the trusted-caller check always passed. Fixed in `20261219120200`, with a SQL test.
+2. A DVSA "not found" result was discarded for a missing timestamp, so older positive evidence could be used instead. Now it is recorded as evidence.
+3. UK cars whose origin could not be confirmed (DVLA down) could get an unresolvable block from the import manufacture clock. Now this is a resolvable admin review.
+4. DVLA-only evidence gave a plain "allowed" and could replace adverse DVSA evidence. Now it gives "allowed with warning" and cannot replace adverse DVSA evidence (engine and SQL).
+5. An alert, once resolved, could never be raised again. Dedupe now applies only to open alerts.
+6. In enforce mode, admins could not record a taxi, ambulance or 9+ seat category on an assigned job. The change is now always recorded, raises an alert and gates the next movement.
+7. Cached evidence kept stale "cover ending" warnings. It is now reassessed at server time.
+8. Imports with a known build date used 31 December instead of the exact date. The exact date is now used.
+9. The vehicle card no longer showed "Review required" while offline (a regression against `main`). Restored.
+
+## 4. Known limitations (accepted or for decision)
+
+- **Category default.** `jobs.mot_use_category` defaults to `standard`. DVLA and DVSA cannot see taxi, ambulance or 9+ seat use, so admins must set it. Any non-standard value forces a review of an automatic exemption.
+- **Jurisdiction.** The GB 3-year first-test rule is applied everywhere, because it is never more lenient than NI's rule.
+- **Scrapped marker.** DVLA VES has no `markedAsScrapped` field, so that check cannot fire today.
+- **Enforce mode workflow.** Assignment and dispatch will need evidence under 24 hours old. Admins must run "Check vehicle" on the job first, and this includes Sheets-synced jobs. Plan the shadow period around this.
+- **DVSA availability.**
+  - If DVSA credentials are missing or DVSA is down, lookups fall back to DVLA ("allowed with warning") or to review.
+  - Confirm that the DVSA secrets are set on the production `vehicle-lookup` before enforcing. Not checked here: secrets are not readable.
+- **No authenticated end-to-end lookup on staging.** No staging test credentials were available, and none were invented. Coverage comes from unit tests of the evidence and redaction layers, SQL role tests and the boot check.
+- **`checkStaff` refactor.** It now also records the verified caller, which affects every function that uses it. Its behaviour is unchanged and the existing gate tests pass.
+- **TypeScript and SQL can briefly disagree.** For a lookup that is not tied to a job, the response can show the live DVLA result while the database decision uses older adverse DVSA evidence. Job-bound views and every gate use the database decision.
+
+## 5. Production release plan (requires explicit super admin approval)
+
+1. **Approve** this report and the pull request.
+2. **Database.** Apply, in order, to production `lynkvfduzqdyvlzgriyh`, each with its ledger row:
+   - `20261219120000_mot_compliance_v2.sql`
+   - `20261219120100_mot_compliance_v2_search_path.sql`
+   - `20261219120200_mot_compliance_v2_review_fixes.sql`
+   
+   All three are additive. Mode stays shadow, because no setting row is written.
+3. **Edge Function.** Deploy `vehicle-lookup` (it bundles `_shared/motComplianceEngine.ts`, `motEvidence.ts`, `dvsaMot.ts`, `dvlaVes.ts`, `staffAuth.ts`, `staffGate.ts`, `rateLimit.ts`, `vehicleLookupCore.ts`) with `verify_jwt=false`, as today.
+4. **Front end.** Merge the PR into `main`, which deploys through the normal pipeline.
+5. **Verify.**
+   - Ledger rows exist; there are 2 triggers on `jobs`, 1 cron job and 4 admin read policies.
+   - `mot_compliance_mode()` returns `shadow`.
+   - `mot_compliance_reconciliation_report()` (operator SQL) lists the active jobs.
+   - An unauthenticated `vehicle-lookup` call returns 401.
+6. **Shadow period.** Watch `gate_would_block` alerts and run checks on active jobs.
+7. **Enforcement.** Separate approval, then `INSERT ... app_settings (MOT_COMPLIANCE_V2_MODE, '"enforce"')`.
+
+Rollback is in `ROLLBACK.md`: set mode to shadow, then drop the triggers and cron if needed. Evidence and audit tables are never dropped or deleted.
+
+## 6. Approval requested
+
+Production deployment, the production database migrations and production activation all need explicit approval from the Axentra super admin. **None of them has been done.**

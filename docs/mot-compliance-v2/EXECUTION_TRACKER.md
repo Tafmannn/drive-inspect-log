@@ -13,9 +13,9 @@
 | 04 | UI: shared view model, lookup card, admin panel + resolve dialog, driver banner, friendly gate errors | Done | `features/jobs/lib/motView.ts`, `JobMotCompliancePanel.tsx`, `DriverMotBanner.tsx`, `lib/motErrors.ts`, `src/test/mot-compliance-ui.test.tsx` |
 | 05 | Offline labelling, Attention Center alerts | Done | `deriveMotComplianceExceptions`, `src/test/mot-attention.test.ts` |
 | 06 | Reconciliation dry run | Done on staging | 18 active staging jobs, all `review_required` / `NO_LOOKUP` (no evidence recorded yet, as expected). Read-only. |
-| 07 | Validation | Done locally | vitest 284 files / 2857 tests green. Typecheck clean. Build OK. No new lint errors in touched files. `deno check` passes on shared modules and `vehicle-lookup` (remote std stubbed). |
-| Staging | Apply migration + deploy `vehicle-lookup` + enforce smoke + rollback check | Done | Ledger `20261219120000` + `20261219120100` (search_path fix for 2 immutable helpers, from the advisor). Mode shadow, 2 triggers, cron job, 4 policies present. Rolled-back smoke: enforce blocked a driver assignment with `MOT_COMPLIANCE_BLOCKED`; shadow allowed it and wrote 1 `gate_would_block` alert; nothing persisted afterwards. `vehicle-lookup` v18 deployed; an unauthenticated call returns 401 `UNAUTHENTICATED`. |
-| 08 | Review, PR, readiness report | In progress | |
+| 07 | Validation | Done locally | vitest 284 files / 2863 tests green. Typecheck clean. Build OK. No new lint errors in touched files. `deno check` passes on shared modules and `vehicle-lookup` (remote std stubbed). |
+| Staging | Apply migration + deploy `vehicle-lookup` + enforce smoke + rollback check | Done | Ledger `20261219120000`, `20261219120100` (search_path fix for 2 immutable helpers, from the advisor) and `20261219120200` (review fixes). Mode shadow, 2 triggers, cron job, 4 policies present. Rolled-back smoke: enforce blocked a driver assignment with `MOT_COMPLIANCE_BLOCKED`; shadow allowed it and wrote 1 `gate_would_block` alert; nothing persisted afterwards. `vehicle-lookup` v19 deployed (with the review fixes); an unauthenticated call returns 401 `UNAUTHENTICATED`. A signed-in driver is refused the reconciliation report (rolled back). |
+| 08 | Review, PR, readiness report | Done, awaiting approval | Code review: 9 findings, all fixed and tested (`20261219120200`). `PRODUCTION_READINESS_REPORT.md`. Production compatibility checked read-only. |
 
 ## Decisions recorded
 1. `jobs.mot_use_category` defaults to `standard`. DVLA and DVSA cannot see taxi, ambulance or 9+ seat use, so any other value forces admin review of an automatic exemption.
@@ -30,4 +30,4 @@
 ## Open items
 - No authenticated end-to-end lookup on staging: no staging test user credentials were available, and none were invented.
 - Fixed during staging: driver `jobCompliance` now carries `audience: "driver"`. Without it, drivers saw admin labels.
-- Independent review, PR, consolidated readiness report.
+- Production release (migrations, function, merge to `main`) and enforce activation: **awaiting super admin approval**. See `PRODUCTION_READINESS_REPORT.md`.
