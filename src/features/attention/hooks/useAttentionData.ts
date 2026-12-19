@@ -14,6 +14,8 @@ import {
   deriveComplianceExceptions,
   deriveBillingExceptions,
   deriveStaleUnpricedSummary,
+  deriveMotComplianceExceptions,
+  type MotAlertRow,
   isGenuineUploadFailure,
   sortExceptions,
   type BillingJobRow,
@@ -28,6 +30,23 @@ import { fetchStaleCompletedJobs } from "../api/staleUnpriced";
 import { withPricing } from "@/lib/jobPricingApi";
 
 type JobRow = Tables<"jobs">;
+
+
+// mot_compliance_alerts is newer than the generated types; this typed shim keeps the query checked.
+type MotAlertQuery = PromiseLike<{ data: unknown[] | null }> & {
+  is(column: string, value: null): MotAlertQuery;
+  order(column: string, options: { ascending: boolean }): MotAlertQuery;
+  limit(count: number): MotAlertQuery;
+};
+function openMotAlerts(): MotAlertQuery {
+  const client = supabase as unknown as { from(table: string): { select(columns: string): MotAlertQuery } };
+  return client.from("mot_compliance_alerts")
+    .select("id, org_id, job_id, registration, kind, severity, threshold_days, deadline, reason_codes, dedupe_key, created_at, acknowledged_at, resolved_at, jobs(external_job_number)")
+    .is("resolved_at", null)
+    .is("acknowledged_at", null)
+    .order("created_at", { ascending: false })
+    .limit(500);
+}
 
 export interface AcknowledgementRow {
   id: string;
@@ -189,6 +208,7 @@ export function useAttentionData({ scope, filters }: UseAttentionDataOpts) {
         docsRes,
         driversRes,
         billingJobsRes,
+        motAlertsRes,
       ] = await Promise.all([
         supabase.from("jobs").select("*")
           .eq("is_hidden", false)
@@ -247,6 +267,10 @@ export function useAttentionData({ scope, filters }: UseAttentionDataOpts) {
           .in("status", ["completed", "closed"])
           .gte("completed_at", new Date(Date.now() - ATTENTION_THRESHOLDS.billingLookbackDays * 86400_000).toISOString())
           .limit(1000),
+
+        // MOT Compliance V2 alerts (admin-readable by RLS). Missing table (before the migration)
+        // simply yields no rows.
+        openMotAlerts(),
       ]);
 
       const activeJobs = (activeJobsRes.data ?? []) as JobRow[];
@@ -257,6 +281,10 @@ export function useAttentionData({ scope, filters }: UseAttentionDataOpts) {
       const acknowledgements = (acksRes.data ?? []) as AcknowledgementRow[];
       const docs = (docsRes.data ?? []) as any[];
       const drivers = (driversRes.data ?? []) as any[];
+      const motAlerts: MotAlertRow[] = (motAlertsRes.data ?? []).map(a => {
+        const row = a as MotAlertRow & { jobs?: { external_job_number?: string | null } | null };
+        return { ...row, job_number: row.jobs?.external_job_number ?? null };
+      });
 
       const inspections = await loadInspections(completedJobs);
 
@@ -282,6 +310,7 @@ export function useAttentionData({ scope, filters }: UseAttentionDataOpts) {
         ),
         ...deriveBillingExceptions(billingJobs, invoicedJobIds, orgLookup, Date.now(), selfBilledClientIds),
         ...deriveStaleUnpricedSummary(staleBillingJobs, orgLookup),
+        ...deriveMotComplianceExceptions(motAlerts, orgLookup),
       ]);
 
       const { activeExceptions, acknowledgedExceptions, ackMap } = partitionAttentionExceptions(allExceptions, acknowledgements, now);

@@ -1,97 +1,80 @@
 import type { VehicleLookupResult } from "./vehicleLookupApi";
+import {
+  evaluateMotCompliance, normalizeRegistration, ukDate, todayInUk, dateOnly,
+  BLOCKING_REASONS, INFORMATIONAL_WARNINGS, REASON_TEXT, WARNING_TEXT,
+  type MotDecision, type MotUseCategory,
+} from "../../supabase/functions/_shared/motComplianceEngine";
 
-export const normalizeRegistration = (value: string) => value.replace(/\s+/g, "").toUpperCase();
-export const ukDate = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now).filter(p => ["year","month","day"].includes(p.type)).reduce<Record<string,string>>((a,p) => ({ ...a, [p.type]: p.value }), {});
-export function todayInUk(now = new Date()) {
-  const p = ukDate(now);
-  return `${p.year}-${p.month}-${p.day}`;
-}
-export function dateOnly(value?: string | null): string | null {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const d = new Date(value + "T00:00:00Z");
-  return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === value ? value : null;
-}
-export type ComplianceSeverity = "stop" | "review" | "info";
-export type ComplianceNotice = { severity: ComplianceSeverity; message: string; area?: "mot" | "tax" | "vehicle" };
+// MOT interpretation lives only in the shared engine. This module adapts it for the UI and keeps
+// the road tax notices, which are separate from MOT compliance (trade plate use is assessed
+// independently, brief §10).
+export { normalizeRegistration, ukDate, todayInUk, dateOnly };
+export type { MotDecision };
 
-function freshTimestamp(value: string | null | undefined, now: Date) {
-  const at = value ? Date.parse(value) : NaN;
-  return Number.isFinite(at) && at <= now.getTime() + 60000 && now.getTime() - at <= 86400000;
+export type ComplianceSeverity = "stop" | "review" | "warn" | "info";
+export type ComplianceNotice = { severity: ComplianceSeverity; message: string; area?: "mot" | "tax" | "vehicle"; code?: string };
+
+/** Display-side evaluation of a lookup. The backend's persisted decision is authoritative. */
+export function evaluateLookup(result: VehicleLookupResult | null, registration: string, options: { now?: Date; plannedMovementDate?: string | null; useCategory?: MotUseCategory } = {}): MotDecision {
+  return evaluateMotCompliance({ registration, lookup: result, now: options.now ?? new Date(), plannedMovementDate: options.plannedMovementDate, useCategory: options.useCategory });
 }
 
+const EVIDENCE_PROBLEMS = new Set(["EVIDENCE_STALE", "EVIDENCE_TIMESTAMP_INVALID", "REGISTRATION_MISMATCH", "NO_LOOKUP"]);
+
+/** Backward-compatible summary for older callers. */
 export function resolveMot(result: VehicleLookupResult | null, registration: string, now = new Date()): {
-  status: "valid" | "expired" | "not valid" | "unverified"; expiry: string | null; source: "DVSA" | "DVLA" | null;
-  checkedAt?: string | null; failedLatest?: boolean; dangerousLatest?: boolean;
+  status: "valid" | "exempt" | "expired" | "not valid" | "unverified"; expiry: string | null; source: "DVSA" | "DVLA" | null;
+  checkedAt?: string | null; failedLatest?: boolean; dangerousLatest?: boolean; decision: MotDecision;
 } {
-  const reg = normalizeRegistration(registration);
-  const same = !!reg && !!result?.registration && normalizeRegistration(result.registration) === reg;
-  const history = same && result?.motHistory?.status === "available" &&
-    normalizeRegistration(result.motHistory.registration ?? "") === reg ? result.motHistory : null;
-  if (history) {
-    const latest = history.tests?.[0];
-    const passed = history.tests?.find(t => t.result === "PASSED");
-    const expiry = dateOnly(passed?.expiryDate);
-    const passedDate = dateOnly(passed?.completedDate.slice(0, 10));
-    const latestDate = dateOnly(latest?.completedDate.slice(0, 10));
-    const today = todayInUk(now);
-    const failedLatest = latest?.result === "FAILED";
-    const dangerousLatest = failedLatest && !!latest?.defects?.some(d => d.dangerous || d.type === "DANGEROUS");
-    // A failed retest does not automatically cancel an existing MOT certificate,
-    // but requires a separate review of the failure and any dangerous defects.
-    const status = expiry && passedDate && latestDate && passedDate <= today && latestDate <= today &&
-      expiry >= passedDate && freshTimestamp(history.checkedAt, now) && (latest?.result === "PASSED" || failedLatest)
-      ? (expiry < today ? "expired" : "valid") : "unverified";
-    return { status, expiry, source: "DVSA", checkedAt: history.checkedAt, failedLatest, dangerousLatest };
-  }
-  const dvla = same && result?.success ? result : null;
-  const expiry = dateOnly(dvla?.motExpiryDate);
-  const raw = dvla?.motStatus?.trim().toLowerCase();
+  const decision = evaluateLookup(result, registration, { now });
+  const usable = !decision.reasons.some(r => EVIDENCE_PROBLEMS.has(r));
+  const status = decision.motStatus === "expired" ? "expired"
+    : decision.motStatus === "not_valid" ? "not valid"
+    : usable && (decision.motStatus === "valid" || decision.motStatus === "exempt") ? decision.motStatus
+    : "unverified";
   return {
-    status: raw === "not valid" ? "not valid" : raw === "valid" && expiry ? "valid" : "unverified",
-    expiry, source: dvla ? "DVLA" : null, checkedAt: dvla?.checkedAt,
+    status, expiry: decision.certificateExpiry, source: decision.source, checkedAt: decision.verifiedAt,
+    failedLatest: decision.reasons.includes("FAILED_LATEST_TEST") || decision.reasons.includes("DANGEROUS_DEFECT"),
+    dangerousLatest: decision.reasons.includes("DANGEROUS_DEFECT"), decision,
   };
 }
 
-export function complianceNotices(result: VehicleLookupResult | null, registration: string, earliestDelivery?: string | null, now = new Date()): ComplianceNotice[] {
+/** Notices derived from the engine's structured reason codes (no message parsing). */
+export function motDecisionNotices(decision: MotDecision): ComplianceNotice[] {
+  const notices: ComplianceNotice[] = [];
+  for (const code of decision.reasons) {
+    const area = code === "SCRAPPED_MARKER" || code === "EXPORT_MARKER" ? "vehicle" as const : "mot" as const;
+    if (BLOCKING_REASONS.has(code)) notices.push({ area, code, severity: "stop", message: `${REASON_TEXT[code]} Do not drive; contact admin.` });
+    else notices.push({ area, code, severity: "review", message: REASON_TEXT[code] });
+  }
+  for (const code of decision.warnings) {
+    if (INFORMATIONAL_WARNINGS.has(code)) continue;
+    notices.push({ area: "mot", code, severity: "warn", message: WARNING_TEXT[code] });
+  }
+  return notices;
+}
+
+/** `motNotices` lets a caller supply notices from an authoritative (server) decision. */
+export function complianceNotices(result: VehicleLookupResult | null, registration: string, earliestDelivery?: string | null, now = new Date(), motNotices?: ComplianceNotice[]): ComplianceNotice[] {
   const same = !!result?.registration && normalizeRegistration(result.registration) === normalizeRegistration(registration);
   const dvla = same && result?.success ? result : null;
-  const mot = resolveMot(result, registration, now);
-  const notices: ComplianceNotice[] = [];
+  const decision = evaluateLookup(result, registration, { now, plannedMovementDate: earliestDelivery });
+  const notices = motNotices ? [...motNotices] : motDecisionNotices(decision);
   const today = todayInUk(now);
   const earliest = dateOnly(earliestDelivery);
   const tax = dvla?.taxStatus?.trim().toLowerCase();
-  if (dvla?.markedAsScrapped === true) notices.push({ area: "vehicle", severity: "stop", message: "Scrapped marker reported. Do not drive; contact admin." });
-  if (dvla?.markedForExport === true) notices.push({ area: "vehicle", severity: "review", message: "Export marker reported. Confirm UK road-use eligibility with admin." });
-  notices.push(...motNotices(mot.status, mot.expiry, earliest, today).map(n => ({ ...n, area: "mot" as const })));
-  // DVSA must actually establish a current certificate before it supersedes a
-  // negative DVLA report. Missing or stale history is not a positive result.
-  if (mot.source === "DVSA" && mot.status === "unverified" && dvla &&
-    (dvla.motStatus?.trim().toLowerCase() === "not valid" || (dateOnly(dvla.motExpiryDate) && dateOnly(dvla.motExpiryDate)! < today)))
-    notices.push({ area: "mot", severity: "stop", message: "DVLA reports MOT not valid or expired and DVSA could not verify a current certificate. Do not drive; contact admin." });
-  if (mot.dangerousLatest) notices.push({ area: "mot", severity: "stop", message: "Latest DVSA test reports dangerous defects. Do not drive; contact admin." });
-  else if (mot.failedLatest) notices.push({ area: "mot", severity: "review", message: "Latest DVSA test failed. Confirm repairs and roadworthiness before movement." });
-  if (mot.source && !freshTimestamp(mot.checkedAt, now)) notices.push({ area: "mot", severity: "review", message: "MOT check timestamp missing or stale. Refresh before relying on these details." });
   notices.push(...taxNotices(tax, dvla?.taxDueDate, today).map(n => ({ ...n, area: "tax" as const })));
   if (earliest && tax === "taxed" && dateOnly(dvla?.taxDueDate) && dateOnly(dvla?.taxDueDate)! < earliest)
     notices.push({ area: "tax", severity: "info", message: "Tax is due before the earliest permitted delivery date. Use valid trade plates for the authorised journey if the vehicle is untaxed." });
-  if (dvla && !freshTimestamp(dvla.checkedAt, now) && mot.source !== "DVLA") notices.push({ area: "tax", severity: "review", message: "DVLA tax check timestamp missing or stale. Refresh before relying on these details." });
+  if (dvla && decision.source !== "DVLA") {
+    const at = dvla.checkedAt ? Date.parse(dvla.checkedAt) : NaN;
+    if (!Number.isFinite(at) || at > now.getTime() + 60_000 || now.getTime() - at > 86_400_000)
+      notices.push({ area: "tax", severity: "review", message: "DVLA tax check timestamp missing or stale. Refresh before relying on these details." });
+  }
   if (!notices.length) notices.push({ severity: "info", message: "No MOT or tax warning identified from this response. This is not roadworthiness, insurance or legal clearance." });
   return notices;
 }
 
-function motNotices(mot: string | undefined, expiry: string | null, earliest: string | null, today: string): ComplianceNotice[] {
-  const notices: ComplianceNotice[] = [];
-  if (mot === "not valid" || (expiry && expiry < today)) {
-    notices.push({ severity: "stop", message: "MOT not valid or expired. Do not begin normal road movement; contact admin to verify any lawful exemption." });
-  } else if (mot !== "valid" || !expiry) {
-    notices.push({ severity: "review", message: "MOT or expiry unverified. Confirm a valid MOT or lawful exemption before driving." });
-  } else if (earliest && expiry < earliest) {
-    notices.push({ severity: "stop", message: "MOT expires before the earliest permitted delivery date. Resolve before dispatch." });
-  } else if ((Date.parse(expiry) - Date.parse(today)) / 86400000 <= 7) {
-    notices.push({ severity: "review", message: "MOT expires within seven days. Verify it covers the full journey." });
-  }
-  return notices;
-}
 function taxNotices(tax: string | undefined, taxDueDate: string | null | undefined, today: string): ComplianceNotice[] {
   const notices: ComplianceNotice[] = [];
   if (tax === "untaxed" || tax === "not taxed for on road use") notices.push({ severity: "info", message: "Trade plate movement: use valid trade plates for the authorised journey." });

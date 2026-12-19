@@ -25,8 +25,11 @@ describe("DVLA compliance notices", () => {
   it("rejects an impossible expiry", () => expect(check({ motExpiryDate: "2027-02-30" })[0].severity).toBe("review"));
   it("rejects wrong registration", () => expect(check({ registration: "ZZ99ZZZ" })[0].message).toContain("unverified"));
   it("rejects missing response", () => expect(complianceNotices(null, "AB21CDE", null, now)[0].severity).toBe("review"));
-  it("warns before expiry", () => expect(check({ motExpiryDate: "2026-11-30" })[0].severity).toBe("review"));
-  it("flags expiry before earliest delivery", () => expect(check({}, "2027-01-02")[0].severity).toBe("stop"));
+  // Brief §10: approaching expiry is "allowed with warning", not a review or stop.
+  it("warns before expiry", () => expect(check({ motExpiryDate: "2026-11-30" })[0]).toMatchObject({ severity: "warn", code: "COVER_ENDS_WITHIN_7_DAYS" }));
+  // Brief §6.8: a planned delivery beyond cover must be flagged and resolved, and stay
+  // distinguishable from confirmed current non-compliance (review, never "allowed").
+  it("flags expiry before earliest delivery", () => expect(check({}, "2027-01-02")[0]).toMatchObject({ severity: "review", code: "PLANNED_MOVEMENT_BEYOND_COVER" }));
   it("flags scrapped and export markers", () => expect(check({ markedAsScrapped: true, markedForExport: true }).map(n => n.severity)).toEqual(["stop","review"]));
   it("warns when timestamp is stale", () => expect(check({ checkedAt: "2026-11-23T12:00:00Z" })[0].severity).toBe("review"));
   it("uses UK local date at summer midnight", () => expect(todayInUk(new Date("2026-07-01T23:30:00Z"))).toBe("2026-07-02"));
@@ -57,7 +60,7 @@ describe("DVSA-first MOT compliance", () => {
   it("stops when the DVSA expiry is past or before permitted delivery", () => {
     const expired = { ...dvsa, motHistory: { ...dvsa.motHistory!, tests: [{ ...passed, expiryDate: "2026-11-24" }] } };
     expect(complianceNotices(expired, "AB21CDE", null, now).some(n => n.severity === "stop")).toBe(true);
-    expect(complianceNotices(dvsa, "AB21CDE", "2027-11-02", now).some(n => n.severity === "stop")).toBe(true);
+    expect(complianceNotices(dvsa, "AB21CDE", "2027-11-02", now).some(n => n.severity === "review" && n.code === "PLANNED_MOVEMENT_BEYOND_COVER")).toBe(true);
   });
   it("does not hide a later failed test or dangerous defects", () => {
     const failed = { ...passed, completedDate: "2026-11-24", result: "FAILED", expiryDate: null, defects: [{ type: "DANGEROUS", text: "Brake defect", dangerous: true }] };

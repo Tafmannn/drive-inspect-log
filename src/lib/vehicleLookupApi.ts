@@ -22,8 +22,16 @@ export interface VehicleLookupResult {
   markedAsScrapped?: boolean | null;
   markedForExport?: boolean | null;
   monthOfFirstRegistration?: string | null;
+  monthOfFirstDvlaRegistration?: string | null;
+  typeApproval?: string | null;
+  revenueWeight?: number | null;
   checkedAt?: string | null;
   error?: string;
+  /** MOT Compliance V2: server-time decision (full for admins, operational for drivers). */
+  compliance?: unknown;
+  complianceSource?: "live" | "cached_evidence" | "none";
+  /** Authoritative job decision when the lookup was bound to a job. */
+  jobCompliance?: Record<string, unknown> | null;
 }
 
 /** User-facing text for the lookup function's error codes (unknown codes are shown as given). */
@@ -36,6 +44,7 @@ const LOOKUP_ERRORS: Record<string, string> = {
   "Vehicle not found": "DVLA has no record of this registration. Check it is typed correctly; MOT and tax remain unverified.",
   RATE_LIMITED: "Too many vehicle checks. Wait a minute and try again.",
   STAFF_ONLY: "Your account cannot use vehicle lookup. Contact your admin.",
+  NOT_ASSIGNED_VEHICLE: "You can only check vehicles on your own active jobs.",
   PROFILE_LOOKUP_FAILED: "Vehicle lookup could not confirm your account. Try again shortly.",
   DVLA_AUTH_FAILED: "DVLA lookup is not available (service authentication failed). Contact your admin.",
   DVLA_INVALID_RESPONSE: "DVLA returned an unreadable response. MOT and tax remain unverified.",
@@ -54,7 +63,7 @@ const recent = new Map<string, { at: number; result: VehicleLookupResult }>();
 const pending = new Map<string, Promise<VehicleLookupResult>>();
 let sessionToken: string | undefined;
 
-export async function lookupVehicle(registration: string, options: { reuseRecent?: boolean } = {}): Promise<VehicleLookupResult> {
+export async function lookupVehicle(registration: string, options: { reuseRecent?: boolean; jobId?: string } = {}): Promise<VehicleLookupResult> {
   const { data: sessionData } = await supabase.auth.getSession();
   const accessToken = sessionData.session?.access_token;
 
@@ -66,28 +75,31 @@ export async function lookupVehicle(registration: string, options: { reuseRecent
   }
 
   const reg = registration.replace(/\s+/g, "").toUpperCase();
-  const hit = recent.get(reg);
+  // The 15-minute reuse window only saves repeat calls; it is never compliance evidence (the server
+  // keeps evidence and its 24-hour reliance limit). Job-bound results are cached per job.
+  const key = options.jobId ? `${reg}|${options.jobId}` : reg;
+  const hit = recent.get(key);
   if (options.reuseRecent && hit && Date.now() - hit.at < RECENT_TTL_MS) return hit.result;
-  const existing = pending.get(reg);
+  const existing = pending.get(key);
   if (existing !== undefined) return existing;
-  recent.delete(reg);
-  const task = fetchVehicle(registration, accessToken).then(result => {
+  recent.delete(key);
+  const task = fetchVehicle(registration, accessToken, options.jobId).then(result => {
     const matched = result.registration?.replace(/\s+/g, "").toUpperCase() === reg;
     const history = result.motHistory;
     if (sessionToken === accessToken && matched &&
       (result.success || (history?.status === "available" && history.registration?.replace(/\s+/g, "").toUpperCase() === reg))) {
       if (recent.size >= 50) recent.delete(recent.keys().next().value!);
-      recent.set(reg, { at: Date.now(), result });
+      recent.set(key, { at: Date.now(), result });
     }
     return result;
-  }).finally(() => { if (pending.get(reg) === task) pending.delete(reg); });
-  pending.set(reg, task);
+  }).finally(() => { if (pending.get(key) === task) pending.delete(key); });
+  pending.set(key, task);
   return task;
 }
 
-async function fetchVehicle(registration: string, accessToken: string): Promise<VehicleLookupResult> {
+async function fetchVehicle(registration: string, accessToken: string, jobId?: string): Promise<VehicleLookupResult> {
   const { data, error } = await supabase.functions.invoke('vehicle-lookup', {
-    body: { registration: registration.trim() },
+    body: { registration: registration.trim(), ...(jobId ? { jobId } : {}) },
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
@@ -99,7 +111,10 @@ async function fetchVehicle(registration: string, accessToken: string): Promise<
     const status = context instanceof Response ? context.status : Number(error.message.match(/\b(401|403|429)\b/)?.[1]);
     console.warn('[vehicle-lookup] request failed:', status || error.name);
     if (status === 401) return { success: false, error: 'Please sign in again before using DVLA lookup.' };
-    if (status === 403) return { success: false, error: lookupErrorMessage('STAFF_ONLY') };
+    if (status === 403) {
+      const body = context instanceof Response ? await context.clone().json().catch(() => null) : null;
+      return { success: false, error: lookupErrorMessage(body?.error === 'NOT_ASSIGNED_VEHICLE' ? 'NOT_ASSIGNED_VEHICLE' : 'STAFF_ONLY') };
+    }
     if (status === 429) return { success: false, error: lookupErrorMessage('RATE_LIMITED') };
     return { success: false, error: 'DVLA lookup failed. Please try again.' };
   }
@@ -112,6 +127,8 @@ async function fetchVehicle(registration: string, accessToken: string): Promise<
       ...(typeof data.dvlaStatus === 'string' ? { dvlaStatus: data.dvlaStatus as DvlaStatus } : {}),
       ...(data.registration ? { registration: data.registration } : {}),
       ...(data.motHistory ? { motHistory: data.motHistory } : {}),
+      ...(data.compliance ? { compliance: data.compliance, complianceSource: data.complianceSource } : {}),
+      ...(data.jobCompliance !== undefined ? { jobCompliance: data.jobCompliance } : {}),
     };
   }
 

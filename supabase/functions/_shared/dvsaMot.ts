@@ -1,10 +1,15 @@
 // DVSA MOT History API v1. No database writes, browser credentials or raw upstream logs.
 export type MotDefect = { type: string; text: string; dangerous: boolean };
-export type MotTest = { completedDate: string; result: string | null; expiryDate: string | null; mileage: number | null; unit: "mi" | "km" | null; defects: MotDefect[] | null; testNumber?: string | null; dataSource?: string | null };
+/** `defectsIncomplete`: some defect entries were unreadable; never read as "no dangerous defect". */
+export type MotTest = { completedDate: string; result: string | null; expiryDate: string | null; mileage: number | null; unit: "mi" | "km" | null; defects: MotDefect[] | null; defectsIncomplete?: boolean; testNumber?: string | null; dataSource?: string | null };
 export type MotHistory = {
   status: "available" | "not_found" | "not_configured" | "unavailable" | "auth_failed" | "rate_limited" | "invalid_response";
   checkedAt?: string;
   registration?: string;
+  /** DVSA OpenAPI v1.10: `NewRegVehicleResponse` has no `motTests` and carries `motTestDueDate`
+   *  ("Date the first MOT test is due"); `VehicleWithMotResponse` always has `motTests`. */
+  responseKind?: "new_registration" | "with_tests";
+  manufactureYear?: string | null;
   make?: string | null;
   model?: string | null;
   firstMotDueDate?: string | null;
@@ -40,17 +45,22 @@ function parseTest(value: unknown): MotTest | null {
   const raw = typeof t.odometerValue === "number" ? t.odometerValue : string(t.odometerValue);
   const mileage = raw !== null && /^\d+$/.test(String(raw)) ? Number(raw) : NaN;
   const validMileage = (unit === "mi" || unit === "km") && (reading === "READ" || reading === "OK") && Number.isSafeInteger(mileage) && mileage >= 0;
-  const defects = Array.isArray(t.defects) ? t.defects.map(d => {
+  // Defect `text`, `type` and `dangerous` are all nullable upstream. A defect with missing text is
+  // still kept (a dangerous flag must never be dropped); unreadable entries mark the list incomplete.
+  const parsed = Array.isArray(t.defects) ? t.defects.map(d => {
     const o = object(d);
-    if (!o || !string(o.text) || !string(o.type)) return null;
-    return { text: string(o.text)!, type: string(o.type)!.toUpperCase(), dangerous: o.dangerous === true || string(o.type)?.toUpperCase() === "DANGEROUS" };
+    if (!o) return null;
+    const type = string(o.type)?.toUpperCase() ?? "UNKNOWN";
+    return { text: string(o.text) ?? "", type, dangerous: o.dangerous === true || type === "DANGEROUS" };
   }) : null;
+  const defects = parsed ? parsed.filter((d): d is MotDefect => d !== null) : null;
   return {
     completedDate, result: string(t.testResult)?.toUpperCase() ?? null, expiryDate: day(t.expiryDate),
     mileage: validMileage ? mileage : null, unit: validMileage ? unit as "mi" | "km" : null,
     testNumber: typeof t.motTestNumber === "number" && Number.isSafeInteger(t.motTestNumber) ? String(t.motTestNumber) : string(t.motTestNumber),
     dataSource: string(t.dataSource),
-    defects: defects && defects.every(d => d !== null) ? defects as MotDefect[] : null,
+    defects,
+    ...(parsed && parsed.some(d => d === null || !d.text) ? { defectsIncomplete: true } : {}),
   };
 }
 export function parseMotHistory(value: unknown, registration: string, checkedAt: string): MotHistory {
@@ -62,8 +72,12 @@ export function parseMotHistory(value: unknown, registration: string, checkedAt:
   const tests = Array.isArray(v.motTests) ? v.motTests.map(parseTest) : null;
   if (tests?.some(t => t === null)) return { status: "invalid_response" };
   const recall = string(v.hasOutstandingRecall)?.toLowerCase();
-  return { status: "available", checkedAt, registration, make: string(v.make), model: string(v.model),
-    firstMotDueDate: day(v.motTestDueDate) ?? day(v.firstMotDueDate),
+  const responseKind = v.motTests == null ? "new_registration" : "with_tests";
+  const manufactureYear = string(v.manufactureYear);
+  return { status: "available", checkedAt, registration, responseKind, make: string(v.make), model: string(v.model),
+    // Only the new-registration variant documents motTestDueDate as the first MOT due date.
+    firstMotDueDate: responseKind === "new_registration" ? day(v.motTestDueDate) ?? day(v.firstMotDueDate) : null,
+    manufactureYear: manufactureYear && /^\d{4}$/.test(manufactureYear) ? manufactureYear : null,
     firstUsedDate: day(v.firstUsedDate), registrationDate: day(v.registrationDate), manufactureDate: day(v.manufactureDate),
     colour: string(v.primaryColour), fuelType: string(v.fuelType), engineSize: typeof v.engineSize === "number" && Number.isFinite(v.engineSize) ? String(v.engineSize) : string(v.engineSize),
     outstandingRecall: recall === "yes" ? "yes" : recall === "no" ? "no" : "unknown",
