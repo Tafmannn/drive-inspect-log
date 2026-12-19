@@ -47,6 +47,7 @@ export class AppErrorBoundary extends Component<Props, State> {
               </p>
             )}
             <button
+              type="button"
               onClick={() => window.location.reload()}
               className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg"
             >

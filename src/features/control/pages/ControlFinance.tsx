@@ -179,6 +179,7 @@ export function ControlFinance() {
       render: (r) =>
         r.job_number || r.job_reg ? (
           <button
+            type="button"
             className="text-xs text-primary hover:underline truncate block max-w-[110px]"
             onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${r.job_id}?from=${FROM}`); }}
           >

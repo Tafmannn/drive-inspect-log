@@ -197,7 +197,7 @@ export function AssignDriverModal({
         .update({
           driver_id: driver.id,
           driver_name: displayName,
-        } as any)
+        })
         .eq("id", jobId);
       if (error) throw error;
       return displayName;
@@ -226,7 +226,7 @@ export function AssignDriverModal({
         .update({
           driver_id: null,
           driver_name: null,
-        } as any)
+        })
         .eq("id", jobId);
       if (error) throw error;
     },
@@ -314,22 +314,24 @@ export function AssignDriverModal({
         )}
 
         <div className="flex-1 overflow-y-auto min-h-0 space-y-0.5 -mx-1 px-1">
-          {driversLoading ? (
+          {driversLoading && (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
-          ) : filtered.length === 0 ? (
+          )}
+          {!driversLoading && filtered.length === 0 && (
             <p className="text-xs text-muted-foreground text-center py-8">
               No active drivers found.
             </p>
-          ) : (
-            filtered.map((driver) => {
+          )}
+          {!driversLoading && filtered.length > 0 && filtered.map((driver) => {
               const isCurrentDriver = driver.id === currentDriverId;
               const label = driver.display_name || driver.full_name;
               const eligibility = checkDriverEligibility(driver, onboardingMap);
               const rank = rankIndexByDriverId.get(driver.id);
               return (
                 <button
+                  type="button"
                   key={driver.id}
                   disabled={isMutating || (!isCurrentDriver && !eligibility.eligible)}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-left transition-colors
@@ -385,8 +387,7 @@ export function AssignDriverModal({
                   </div>
                 </button>
               );
-            })
-          )}
+            })}
         </div>
       </DialogContent>
     </Dialog>

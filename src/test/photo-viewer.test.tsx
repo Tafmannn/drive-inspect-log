@@ -31,6 +31,31 @@ const viewer = () => screen.getByRole("dialog");
 const bigImage = () => within(viewer()).getByRole("img") as HTMLImageElement;
 
 describe("PhotoViewer — thumbnails", () => {
+  it("does not submit a containing form when retrying, viewing or closing photos", async () => {
+    const submit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    const onRetry = vi.fn();
+    render(
+      <form onSubmit={submit}>
+        <PhotoViewer photos={PHOTOS} title="Pickup" totalExpected={4} onRetry={onRetry} />
+        <button type="submit">Save form</button>
+      </form>,
+    );
+    fireEvent.click(screen.getByText("Retry 1 missing"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    open(0);
+    expect(submit).not.toHaveBeenCalled();
+    for (const button of within(viewer()).getAllByRole("button")) {
+      expect(button).toHaveAttribute("type", "button");
+    }
+    fireEvent.click(within(viewer()).getByLabelText("Next photo"));
+    expect(bigImage()).toHaveAttribute("src", "https://x.test/2.jpg");
+    fireEvent.click(within(viewer()).getByLabelText("Close photo"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save form" }));
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
   it("shows nothing at all when there are no photos and none are missing", () => {
     const { container } = render(<PhotoViewer photos={[]} title="Pickup" />);
     expect(container).toBeEmptyDOMElement();

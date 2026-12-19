@@ -62,6 +62,7 @@ export function ControlProfitability() {
       className: "w-[110px]",
       render: (r) => (
         <button
+          type="button"
           className="text-xs text-primary hover:underline truncate block max-w-[110px]"
           onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${r.jobId}?from=/control/profitability`); }}
         >

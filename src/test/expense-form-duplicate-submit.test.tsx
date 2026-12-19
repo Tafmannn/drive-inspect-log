@@ -7,7 +7,7 @@
  * two real submit clicks to prove only one expense is ever created.
  */
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 // Radix Select needs these DOM APIs, which jsdom doesn't implement.
@@ -37,15 +37,22 @@ vi.mock("@/context/AuthContext", () => ({
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: () => ({
-      select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: null, error: null }) }) }),
+    from: (table: string) => ({
+      select: () => ({ eq: () => table === "expense_receipts"
+        ? Promise.resolve({ data: [
+            { id: "receipt-1", url: "https://example.test/receipt-1.jpg" },
+            { id: "receipt-2", url: "https://example.test/receipt-2.jpg" },
+          ], error: null })
+        : { single: () => Promise.resolve({ data: table === "expenses"
+            ? { id: "exp-1", job_id: "job-1", category: "Fuel", amount: 42.50, date: "2026-12-18", notes: "Original notes" }
+            : { id: "job-1", external_job_number: "AX0098", vehicle_reg: "AB12 CDE" }, error: null }) } }),
     }),
   },
 }));
 
 vi.mock("@/components/AppHeader", () => ({ AppHeader: ({ title }: { title: string }) => <header>{title}</header> }));
 vi.mock("@/components/BottomNav", () => ({ BottomNav: () => null }));
-vi.mock("@/components/PhotoViewer", () => ({ PhotoViewer: () => null }));
+vi.mock("@/lib/mediaResolver", () => ({ resolveMediaUrlAsync: async (url: string) => url }));
 
 // Radix Select's listbox portal doesn't drive reliably in jsdom; swap in a
 // plain native <select> for this test so category selection is a simple,
@@ -75,11 +82,12 @@ vi.mock("@/components/ui/select", async () => {
 
 import { ExpenseForm } from "@/pages/ExpenseForm";
 
-function renderForm() {
+function renderForm(path = "/expenses/new?jobId=job-1") {
   return render(
-    <MemoryRouter initialEntries={["/expenses/new?jobId=job-1"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/expenses/new" element={<ExpenseForm />} />
+        <Route path="/expenses/:expenseId/edit" element={<ExpenseForm />} />
         <Route path="/expenses" element={<div>Expenses list</div>} />
       </Routes>
     </MemoryRouter>,
@@ -97,6 +105,39 @@ beforeEach(() => {
   mockCreateExpense.mockReset();
   mockUpdateExpense.mockReset();
   mockUploadReceipt.mockReset();
+});
+
+describe("ExpenseForm — existing receipt viewer is read-only", () => {
+  it("opens, navigates, zooms and closes without saving or losing the edited expense", async () => {
+    mockUpdateExpense.mockResolvedValue(undefined);
+    renderForm("/expenses/exp-1/edit?jobId=job-1");
+    const thumbnails = await screen.findAllByAltText("Receipt");
+    expect(thumbnails).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Notes (optional)"), { target: { value: "Edited locally" } });
+
+    fireEvent.click(thumbnails[0]);
+    expect(mockUpdateExpense).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("img")).toHaveAttribute("src", "https://example.test/receipt-1.jpg");
+    fireEvent.click(within(dialog).getByLabelText("Next photo"));
+    expect(within(dialog).getByRole("img")).toHaveAttribute("src", "https://example.test/receipt-2.jpg");
+    const zoom = within(dialog).getAllByRole("button").find((button) => button.querySelector("svg.lucide-zoom-in"))!;
+    fireEvent.click(zoom);
+    expect(within(dialog).getByRole("img")).toHaveStyle({ transform: "scale(2)" });
+    fireEvent.click(within(dialog).getByLabelText("Close photo"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Notes (optional)")).toHaveValue("Edited locally");
+    expect(mockUpdateExpense).not.toHaveBeenCalled();
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" }));
+    expect(screen.queryByText("Expenses list")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await screen.findByText("Expenses list");
+    expect(mockUpdateExpense).toHaveBeenCalledTimes(1);
+    expect(mockUpdateExpense).toHaveBeenCalledWith(expect.objectContaining({ id: "exp-1", notes: "Edited locally" }));
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" }));
+  });
 });
 
 describe("ExpenseForm — no duplicate expense on retry after a partial failure (WORKFLOW-007)", () => {
