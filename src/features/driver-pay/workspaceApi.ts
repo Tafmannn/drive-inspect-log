@@ -31,7 +31,11 @@ export interface LockedSettlement extends Money {
 export interface CorrectionReview extends Money { fingerprint: string; reduction_minor: string; credit_minor: string; additional_payable_minor: string; source_state: string }
 // Batch 05: reviewed partial/replacement corrections, split-leg checks and finance alerts.
 export interface MinorTriple { net_minor: string; vat_minor: string; gross_minor: string }
-export interface PartialCorrectionReview extends CorrectionReview { correction_kind: "partial"|"replacement"; original: MinorTriple; corrected: MinorTriple; net_minor: string; vat_minor: string; settlement_due_minor: string }
+export interface PartialCorrectionReview extends CorrectionReview {
+  linked?: { original: MinorTriple; corrected: MinorTriple; gross_minor: string; reduction_minor: string; credit_minor: string; additional_payable_minor: string };
+  combined_minor?: string;
+  credit_offset_minor?: string;
+  correction_kind: "partial"|"replacement"; original: MinorTriple; corrected: MinorTriple; net_minor: string; vat_minor: string; settlement_due_minor: string }
 export interface EarningCorrectionReview {
   job_id: string; agreement_version_id: string; original_facts: Record<string, Json>;
   documents: { id: string; filename: string | null; stage: string; captured_at: string }[];

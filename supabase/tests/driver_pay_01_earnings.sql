@@ -413,5 +413,6 @@ RESET ROLE;
 \ir ../migrations/20261219033232_driver_pay_06_verified_corrections.sql
 \ir ../migrations/20261219042513_driver_pay_06_verified_earnings.sql
 \ir ../migrations/20261219094100_driver_pay_06_period_recalculation.sql
+\ir ../migrations/20261219095300_driver_pay_06_linked_guarantees.sql
 \ir driver_pay_06_verified_earnings.sql
 ROLLBACK;

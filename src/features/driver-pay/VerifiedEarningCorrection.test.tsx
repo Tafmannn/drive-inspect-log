@@ -74,3 +74,18 @@ describe("Verified earning corrections", () => {
     expect(screen.queryByRole("button", { name: "Approve recalculated difference" })).toBeNull();
   });
 });
+
+it("shows the combined change and explicitly acknowledges the linked guarantee", async () => {
+  const data = proposed(false);
+  const linked = { original: { gross_minor: "500" }, corrected: { gross_minor: "0" }, gross_minor: "-500", reduction_minor: "500", credit_minor: "0", additional_payable_minor: "0" };
+  mock.rpc.mockResolvedValue({ data: { ...data, preview: { ...data.preview, linked, combined_minor: "500", credit_offset_minor: "0" } }, error: null });
+  const refresh = open();
+  expect(await screen.findByText("Combined change to earnings £5.00")).toBeInTheDocument();
+  expect(screen.getByText("Top-up £5.00 → £0.00")).toBeInTheDocument();
+  change("Independent review reference", "Check");
+  change("Approval reason", "Verified");
+  fireEvent.click(screen.getByRole("checkbox", { name: /independently checked/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Approve recalculated difference" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  expect(mock.rpc.mock.calls[1][1].p_fingerprint).toBe("linked:review");
+});

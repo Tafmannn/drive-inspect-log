@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { Json } from "@/integrations/supabase/types";
 import { Input } from "@/components/ui/input";
 import { useAction } from "../usePayAction";
-import { payRpc, readableState, type EarningCorrectionReview, type LockedSettlement } from "../workspaceApi";
+import { payRpc, readableState, type EarningCorrectionReview, type PartialCorrectionReview, type LockedSettlement } from "../workspaceApi";
 import { moneyAmount } from "../financeFormat";
 import { ActionButton, ActionFeedback, Confirm, Field, Notice, selectClass, TextInput } from "./PayShared";
 
@@ -23,6 +23,19 @@ function FactComparison({ original, proposed }: { original: Record<string, Json>
       <dd>{String(original[key] ?? "Not recorded")} → <strong>{String(proposed[key] ?? "Not recorded")}</strong></dd>
     </div>)}
   </dl>;
+}
+
+function LinkedGuarantee({ review }: { review: PartialCorrectionReview }) {
+  const day = review.linked;
+  if (!day) return null;
+  return <section className="rounded-md border p-3 space-y-2 text-sm">
+    <h4 className="font-medium">Linked daily guarantee</h4>
+    <p>Top-up {moneyAmount(review, day.original.gross_minor)} → {moneyAmount(review, day.corrected.gross_minor)}</p>
+    <p>Reduction of unpaid balance {moneyAmount(review, day.reduction_minor)} · Credit created {moneyAmount(review, day.credit_minor)}</p>
+    <p>Additional obligation {moneyAmount(review, day.additional_payable_minor)} · Credits applied across both entries {moneyAmount(review, review.credit_offset_minor ?? "0")}</p>
+    <strong>Combined change to earnings {moneyAmount(review, review.combined_minor ?? "0")}</strong>
+    <p>Approval records both entries together. No bank transfer is made.</p>
+  </section>;
 }
 
 function ReviewProposal({ org, line, data, refresh }: { org: string; line: string; data: EarningCorrectionReview; refresh: () => void }) {
@@ -45,14 +58,15 @@ function ReviewProposal({ org, line, data, refresh }: { org: string; line: strin
         <div>Credit carried forward <strong className="block">{moneyAmount(preview, preview.credit_minor)}</strong></div>
         <div>Additional payable <strong className="block">{moneyAmount(preview, preview.additional_payable_minor)}</strong></div>
       </div>
+      <LinkedGuarantee review={preview} />
       {proposal.is_own ? <Notice>Waiting for a different administrator to independently check this document and calculation.</Notice> : <>
         <Field label="Independent review reference"><Input maxLength={500} value={reference} onChange={e => setReference(e.target.value)} /></Field>
         <Field label="Approval reason"><Input maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></Field>
-        <Confirm checked={confirmed} change={setConfirmed}>I independently checked the selected operational document, corrected facts and original agreement. This posts only the difference, not a bank payment.</Confirm>
+        <Confirm checked={confirmed} change={setConfirmed}>I independently checked the selected operational document, corrected facts and original agreement. I approve all displayed entries together.</Confirm>
         <ActionButton busy={action.busy} disabled={!confirmed || !reason.trim() || !reference.trim()} onClick={() => void action.run(
           JSON.stringify([preview.fingerprint, reference, reason]), request => payRpc("driver_pay_approve_partial_correction", {
             p_org_id: org, p_line_id: line, p_corrected_net_minor: preview.corrected.net_minor, p_corrected_vat_minor: preview.corrected.vat_minor,
-            p_fingerprint: preview.fingerprint, p_evidence_reference: proposal.document_id, p_review_reference: reference, p_reason: reason, p_request_id: request
+            p_fingerprint: preview.linked ? "linked:" + preview.fingerprint : preview.fingerprint, p_evidence_reference: proposal.document_id, p_review_reference: reference, p_reason: reason, p_request_id: request
           }), "Verified difference recorded; original history retained.")}>Approve recalculated difference</ActionButton>
         <ActionFeedback action={action} />
       </>}
@@ -105,7 +119,7 @@ export function VerifiedEarningCorrection({ org, settlement, refresh }: { org: s
   if (!lines.length) return null;
   return <details className="rounded-md border p-3 space-y-3">
     <summary className="cursor-pointer font-medium">Recalculate locked earnings</summary>
-    <p className="text-sm text-muted-foreground">Correct evidenced work facts only. Rates, planned mileage, driver and agreement stay locked. The server rechecks approved days and retainers. A change to a second entitlement requires a linked correction. Another administrator must approve the calculated difference.</p>
+    <p className="text-sm text-muted-foreground">Correct evidenced work facts only. Rates, planned mileage, driver and agreement stay locked. The server rechecks approved days and retainers. Any change to a locked daily guarantee is included in the same approval. Another administrator must approve the calculated difference.</p>
     <Field label="Locked earning"><select className={selectClass} value={line} disabled={reading.busy} onChange={e => { setLine(e.target.value); setLoaded(null); }}>
       <option value="">Select earning</option>{lines.map(l => <option key={l.id} value={l.id}>{l.source_date ?? "—"} · {l.event_kind} · {moneyAmount(settlement, l.gross_minor)}</option>)}
     </select></Field>
