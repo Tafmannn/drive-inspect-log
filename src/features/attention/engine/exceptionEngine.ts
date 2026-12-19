@@ -566,6 +566,66 @@ export function deriveBillingExceptions(
   return out;
 }
 
+/* ── MOT Compliance V2 alerts ──────────────────────────────────── */
+
+export interface MotAlertRow {
+  id: string;
+  org_id: string;
+  job_id: string;
+  registration: string;
+  kind: "cover_ending" | "decision" | "gate_would_block" | "collection_hold" | "delivery_during_hold";
+  severity: ExceptionSeverity;
+  threshold_days: number | null;
+  deadline: string | null;
+  reason_codes: string[] | null;
+  dedupe_key: string;
+  created_at: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+  job_number?: string | null;
+}
+
+const MOT_ALERT_TITLE: Record<MotAlertRow["kind"], string> = {
+  cover_ending: "MOT cover ending soon",
+  decision: "MOT compliance needs attention",
+  gate_would_block: "MOT check would block this job (monitoring mode)",
+  collection_hold: "Vehicle collected without MOT clearance",
+  delivery_during_hold: "Delivery recorded during an MOT hold",
+};
+
+function ukDay(value: string | null): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return null;
+  const [y, m, d] = value.slice(0, 10).split("-");
+  return `${d}/${m}/${y}`;
+}
+
+/**
+ * Open, unacknowledged MOT alerts become Attention Center exceptions. The database deduplicates
+ * and supersedes alerts; this only presents them. The ID is the alert's dedupe key, so an
+ * acknowledgement survives refetches, and a superseding alert (new threshold or reasons) is new.
+ */
+export function deriveMotComplianceExceptions(alerts: MotAlertRow[], orgLookup?: Map<string, string>): AttentionException[] {
+  return alerts
+    .filter(a => !a.resolved_at && !a.acknowledged_at)
+    .map(a => {
+      const reg = a.registration;
+      const deadline = ukDay(a.deadline);
+      const reasons = (a.reason_codes ?? []).join(", ");
+      const detail = a.kind === "cover_ending"
+        ? `${reg}: MOT or exemption cover ends ${deadline ?? "soon"}${a.threshold_days ? ` (within ${a.threshold_days} day${a.threshold_days === 1 ? "" : "s"})` : ""}. Plan the movement before then or arrange an MOT.`
+        : a.kind === "collection_hold"
+          ? `${reg} was collected while MOT compliance did not allow movement. Contact the driver: the vehicle must not be driven until resolved.${reasons ? ` Reasons: ${reasons}.` : ""}`
+          : a.kind === "delivery_during_hold"
+            ? `${reg} was delivered while an MOT hold was active. Evidence has been kept; review before closing the job.`
+            : `${reg}: ${reasons || "review required"}.`;
+      return exc({
+        severity: a.severity, category: "compliance", jobId: a.job_id, jobNumber: a.job_number ?? undefined,
+        orgId: a.org_id, orgName: orgLookup?.get(a.org_id), title: MOT_ALERT_TITLE[a.kind] ?? "MOT compliance alert",
+        detail, createdAt: a.created_at, actionLabel: "Open MOT details", actionRoute: `/jobs/${a.job_id}`,
+      }, `mot:${a.dedupe_key}`);
+    });
+}
+
 export function sortExceptions(exceptions: AttentionException[]): AttentionException[] {
   return [...exceptions].sort((a, b) =>
     SEV_ORDER[a.severity] - SEV_ORDER[b.severity] ||

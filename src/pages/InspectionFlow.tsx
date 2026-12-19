@@ -1,4 +1,5 @@
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
+import { DriverMotBanner } from "@/features/jobs/components/DriverMotBanner";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
@@ -229,6 +230,7 @@ const STEP_NAMES: Record<InspectionType, string[]> = {
 export const InspectionFlow = () => {
   const navigate = useNavigate();
   const { canUseGallery, user } = useAuth();
+  const [motRefresh, setMotRefresh] = useState(0);
   const { jobId, inspectionType } = useParams<{
     jobId: string;
     inspectionType: string;
@@ -1568,7 +1570,8 @@ export const InspectionFlow = () => {
           </div>
         </div>
       </StepSection>
-      {type === "pickup" && job && <VehicleComplianceCard autoCheck key={job.id + ":" + job.vehicle_reg} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} collectionMiles={formState.odometer} />}
+      {type === "pickup" && job && <DriverMotBanner jobId={job.id} refreshKey={motRefresh} />}
+      {type === "pickup" && job && <VehicleComplianceCard autoCheck key={job.id + ":" + job.vehicle_reg} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} collectionMiles={formState.odometer} />}
       <StepSection title="Fuel / charge level">
         <ChoiceChips
           label="Fuel level"

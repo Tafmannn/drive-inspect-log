@@ -54,6 +54,7 @@ import { JobPriceEditor } from "@/components/JobPriceEditor";
 import { RoleScope, EvidenceHealthBanner, JobHeaderCard } from "@/components/ui-kit";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
+import { JobMotCompliancePanel } from "@/features/jobs/components/JobMotCompliancePanel";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { evidenceStageLabel, jobWorkspaceEvidenceRequirements } from "@/lib/jobWorkspaceEvidence";
@@ -122,6 +123,9 @@ function isStepComplete(step: WorkflowStep, status: string): boolean {
   return threshold !== undefined && order[step] <= threshold;
 }
 
+// Jobs whose vehicle may still be dispatched or moved; MOT compliance is shown to admins for these.
+const MOT_ACTIVE_STATUSES = new Set(["draft", "pending", "incomplete", "new", "ready_for_pickup", "assigned", "pickup_in_progress", "pickup_complete", "in_transit", "delivery_in_progress"]);
+
 // ── Component ────────────────────────────────────────────────────────
 
 export const JobDetail = () => {
@@ -136,6 +140,7 @@ export const JobDetail = () => {
   const deleteJob = useDeleteJob();
   const changeStatus = useAdminChangeStatus();
   const canAdmin = isAdmin || isSuperAdmin;
+  const [motRefresh, setMotRefresh] = useState(0);
   const canViewPod = useCanViewPod();
 
   const [pricingRevision, setPricingRevision] = useState(0);
@@ -425,7 +430,10 @@ export const JobDetail = () => {
           </TabsList>
           <TabsContent value="overview" className="space-y-3">
         {(["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status)) && (
-          <VehicleComplianceCard compact autoCheck key={`${job.id}:${job.vehicle_reg}`} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
+          <VehicleComplianceCard compact autoCheck key={`${job.id}:${job.vehicle_reg}`} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
+        )}
+        {canAdmin && MOT_ACTIVE_STATUSES.has(job.status) && (
+          <JobMotCompliancePanel key={`mot:${job.id}:${job.vehicle_reg}`} jobId={job.id} refreshKey={motRefresh} />
         )}
 
         {/* ── 2. ALERT STRIP ── */}
