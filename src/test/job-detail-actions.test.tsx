@@ -27,7 +27,7 @@ vi.mock("@/hooks/useEvidenceOverrides", () => ({
 }));
 vi.mock("@/components/EvidenceStatusBadges", () => ({ EvidenceStatusBadges: () => null }));
 // Abort request (driver): the data layer is stubbed; the button's own states are tested below.
-const abortState: { pending: null | { requested_at: string }; requestAbort: ReturnType<typeof vi.fn> } = {
+const abortState: { pending: null | { requested_at: string }; requestAbort: import("vitest").Mock } = {
   pending: null,
   requestAbort: vi.fn(),
 };

@@ -163,7 +163,7 @@ describe("PhotoViewer — the full-screen viewer", () => {
 });
 
 describe("PhotoViewer — download", () => {
-  let click: ReturnType<typeof vi.fn>;
+  let click: import("vitest").Mock;
   beforeEach(() => {
     click = vi.fn();
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(click);
