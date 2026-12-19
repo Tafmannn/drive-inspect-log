@@ -6,7 +6,7 @@ import { driverStatementAction,payRpc,type LockedSettlement,type StatementDelive
 import { ActionButton,ActionFeedback,Confirm,Empty,Field,LoadState,Notice,ReasonFields,Status } from "./PayShared";
 
 type Props={org:string;settlement:LockedSettlement;refresh:()=>void};
-async function saveArchivedPdf(id:string,base64:string) {
+function saveArchivedPdf(id:string,base64:string) {
  const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
  if(new TextDecoder().decode(bytes.slice(0,5))!=="%PDF-")throw new Error("Invalid archived PDF");
  const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),link=document.createElement("a");

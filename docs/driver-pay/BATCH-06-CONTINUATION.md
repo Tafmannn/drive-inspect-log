@@ -170,3 +170,25 @@ rejected evidence).
 The rollback refuses if a zero, unlinked correction detail exists. The same
 caution as 06e applies: no rollback on a populated ledger without a separate
 recovery review.
+
+## SonarQube triage of PR #225 (116 open issues, none high or blocker)
+
+CI now lists the PR's open issues on every scan (Build › SonarQube ›
+"List open SonarQube issues for this PR").
+
+Fixed:
+- S6551 (6): pay facts are shown through `factText`, so a non-scalar value
+  appears as JSON, never `[object Object]`, in the before/after comparison.
+- S1128 (2): unused imports removed.
+- S7503 (1): `saveArchivedPdf` is no longer needlessly async.
+
+Checked and left as is:
+- S2681 (4): one-line `if (error) throw …; return data;`. The second
+  statement is meant to run unconditionally. False positive.
+- S7758 (1): `charCodeAt` is correct when decoding base64 to bytes.
+- S6767 (1): `refresh` belongs to a props type shared by three components.
+
+Style only, deferred: S6759 read-only props (84), S3358 nested ternaries
+(5), S6819/S6845 role and tabIndex markup (4), S6353 regex shorthand (4),
+S6754 useState naming (2), S6582 optional chain (1), S5906 test matcher (1).
+None affects money handling.

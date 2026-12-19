@@ -1,4 +1,11 @@
+import type { Json } from "@/integrations/supabase/types";
 import { formatMinor, readableState, type LockedSettlement, type Money } from "./workspaceApi";
+
+/** Show a verified pay fact as text. Facts are scalars; anything else is shown as JSON, never "[object Object]". */
+export function factText(value: Json | undefined, missing = ""): string {
+  if (value === null || value === undefined) return missing;
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
 
 /** Convert entered major units to exact integer minor units. No Number arithmetic. */
 export function parseMoneyInput(value: string, exponent: number, signed = false): string | null {

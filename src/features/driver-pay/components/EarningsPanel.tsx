@@ -4,11 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import type { Json } from "@/integrations/supabase/types";
 import { formatMinor, payRpc, type Driver, type JobCost, type Evidence, type Work, type Earning } from "../workspaceApi";
 import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, ReasonFields, selectClass, Status, Table, TextInput } from "./PayShared";
 import { SplitLegCheck } from "./Batch05Controls";
+import { factText } from "../financeFormat";
 import { driverName } from "../workspaceApi";
 
 function LegEvidence({org,segment,refresh}:{org:string;segment:string;refresh:()=>void}) {
@@ -29,7 +29,7 @@ function RecordReview({org,segment,refresh}:{org:string;segment:string;refresh:(
  async function read(){setReview(null);await reading.run("review",async()=>setReview(await payRpc("driver_pay_review_segment_evidence",{p_org_id:org,p_segment_id:segment})),"Current evidence retrieved.");}
  return <div className="space-y-3"><ActionButton busy={reading.busy} onClick={()=>void read()}>Review current evidence</ActionButton><ActionFeedback action={reading}/>
  {review&&<div className="rounded-md bg-muted/40 p-3 space-y-3"><div className="grid grid-cols-2 sm:grid-cols-3 text-sm gap-3"><div>Work date<br/><strong>{review.work_date}</strong></div><div>Planned miles<br/><strong>{review.planned_miles??"Unknown"}</strong></div><div>Event<br/><strong>{review.event}</strong></div></div>
- <details className="rounded-md border bg-background p-3"><summary className="cursor-pointer font-medium text-sm">Additional verified pay facts (if agreed)</summary><div className="grid gap-3 sm:grid-cols-2 mt-3">{FACTS.map(([key,label])=><TextInput key={key} label={label} inputMode="decimal" value={String(facts[key]??"")} onChange={v=>setFact(key,v===""?undefined:v)}/>)}{(["bank_holiday","urgent"] as const).map(key=><Field key={key} label={key==="bank_holiday"?"Bank holiday":"Urgent job"}><select className={selectClass} value={facts[key]===undefined?"":String(facts[key])} onChange={e=>setFact(key,e.target.value===""?undefined:e.target.value==="true")}><option value="">Not verified / not applicable</option><option value="true">Yes – verified</option><option value="false">No – verified</option></select></Field>)}</div></details>
+ <details className="rounded-md border bg-background p-3"><summary className="cursor-pointer font-medium text-sm">Additional verified pay facts (if agreed)</summary><div className="grid gap-3 sm:grid-cols-2 mt-3">{FACTS.map(([key,label])=><TextInput key={key} label={label} inputMode="decimal" value={factText(facts[key])} onChange={v=>setFact(key,v===""?undefined:v)}/>)}{(["bank_holiday","urgent"] as const).map(key=><Field key={key} label={key==="bank_holiday"?"Bank holiday":"Urgent job"}><select className={selectClass} value={facts[key]===undefined?"":String(facts[key])} onChange={e=>setFact(key,e.target.value===""?undefined:e.target.value==="true")}><option value="">Not verified / not applicable</option><option value="true">Yes – verified</option><option value="false">No – verified</option></select></Field>)}</div></details>
  <ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/>
  <ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([review.fingerprint,facts,reference,reason]),id=>payRpc("driver_pay_record_segment_work",{p_org_id:org,p_segment_id:segment,p_evidence_fingerprint:review.fingerprint,p_approved_facts:facts,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Work recorded as pending; no earning posted.")}>Record reviewed work</ActionButton><ActionFeedback action={action}/></div>}
  </div>;
