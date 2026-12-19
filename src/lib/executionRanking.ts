@@ -26,6 +26,12 @@ export type ExecutableState = "executable" | "review_only" | "blocked";
 export interface ExecutableEvaluation {
   state: ExecutableState;
   reason: string;
+  /**
+   * Set only when the block is the one-job-at-a-time lock: the reference of
+   * the driver's other in-progress job. Admins may override this lock; every
+   * other block (aborted, not actionable) stays absolute.
+   */
+  activeJobRef?: string;
 }
 
 /**
@@ -76,6 +82,7 @@ export function evaluateExecutableState(
         return {
           state: "blocked",
           reason: `Complete Job ${blockRef} first`,
+          activeJobRef: blockRef,
         };
       }
     }

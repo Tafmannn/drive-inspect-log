@@ -332,7 +332,11 @@ export const JobDetail = () => {
     (j) => j.driver_id !== null && j.driver_id === job.driver_id
   );
   const execEval = evaluateExecutableState(job, driverSiblings);
-  const isBlocked = execEval.state === "blocked";
+  // Admins and super admins can work a job while the driver has another one
+  // in progress (e.g. an owner-driver or office correction); they see a
+  // warning instead. Drivers stay on one job at a time.
+  const adminOverridesActiveLock = canAdmin && execEval.state === "blocked" && !!execEval.activeJobRef;
+  const isBlocked = execEval.state === "blocked" && !adminOverridesActiveLock;
   const isReviewOnly = execEval.state === "review_only";
   // Hide any CTA that would open the POD when "View PODs" is off.
   const primaryCtaOpensPod = isReviewOnly || primaryCta.route(job.id).endsWith("/pod");
@@ -469,6 +473,11 @@ export const JobDetail = () => {
                   : `Next: ${primaryCta.label}`}
             </span>
           </div>
+          {adminOverridesActiveLock && (
+            <p data-testid="admin-active-lock-warning" className="text-[13px] text-warning">
+              This driver still has Job {execEval.activeJobRef} in progress. You can continue as an admin.
+            </p>
+          )}
           {showPrimaryCta && (
             <div data-testid="job-primary-action-dock" className="fixed z-40 inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom,0px))] border-t border-border bg-card/95 p-2 backdrop-blur-sm">
             <div className="max-w-lg lg:max-w-3xl mx-auto pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
