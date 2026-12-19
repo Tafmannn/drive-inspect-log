@@ -35,7 +35,7 @@ function DraftCard({ item, showJob, onDiscarded }: Readonly<{
   const amount = Number(draft.amount);
   const receipts = draft.receipts?.length ?? 0;
   const saved = savedLabel(draft.savedAt);
-  const jobRef = job?.external_job_number || (jobId ? jobId.slice(0, 8) : null);
+  const jobRef = job?.external_job_number?.trim() || job?.vehicle_reg || null;
   const rowSaved = Boolean(draft.createdExpenseId);
 
   const resume = () => navigate(routeJobId ? `/expenses/new?jobId=${routeJobId}` : "/expenses/new");

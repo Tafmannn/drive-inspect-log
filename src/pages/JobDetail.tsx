@@ -19,7 +19,7 @@ import { useJobActionChoices } from "@/components/JobActionChoices";
  *   Blocked → no progression. Review-only → view allowed.
  */
 
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { withFrom } from "@/lib/navigationUtils";
 import { useSafeBack } from "@/hooks/useSafeBack";
 import { AppHeader } from "@/components/AppHeader";
@@ -56,7 +56,7 @@ import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
 import { JobMotCompliancePanel } from "@/features/jobs/components/JobMotCompliancePanel";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { evidenceStageLabel, jobWorkspaceEvidenceRequirements } from "@/lib/jobWorkspaceEvidence";
 import { canOverrideFrom } from "@/lib/jobStatusOverride";
 import { evaluateEvidenceHealth } from "@/lib/evidenceHealth";
@@ -145,6 +145,15 @@ export const JobDetail = () => {
 
   const [pricingRevision, setPricingRevision] = useState(0);
   const [tab, setTab] = useState("overview");
+  const location = useLocation();
+  const [expenseCheck, setExpenseCheck] = useState<string | null>(null);
+  useEffect(() => {
+    if (!jobId || location.state?.checkExpensesFor !== jobId) return;
+    setExpenseCheck(jobId);
+    const state = { ...location.state };
+    delete state.checkExpensesFor;
+    navigate(location.pathname + location.search, { replace: true, state });
+  }, [jobId, location, navigate]);
   const [actionsOpen, setActionsOpen] = useState(false);
   useEffect(() => { setTab("overview"); setActionsOpen(false); }, [jobId]);
   const [qrConfirmations, setQrConfirmations] = useState<QrConfirmation[]>([]);
@@ -310,7 +319,7 @@ export const JobDetail = () => {
     return <DriverJobLocked title="Job Detail" heading={lockedJobHeading(job.status)} />;
   }
 
-  const jobRef = job.external_job_number || job.id.slice(0, 8);
+  const jobRef = job.external_job_number?.trim() || "ref pending";
   const statusStyle = getStatusStyle(job.status);
   const currentTab = tab === "finance" && !canAdmin ? "overview" : tab;
   const pickupInspection = job.inspections.find((i) => i.type === "pickup");
@@ -361,6 +370,10 @@ export const JobDetail = () => {
   return (
     <div className="min-h-screen bg-background pb-20">
       <AppHeader title={`Job ${jobRef}`} showBack onBack={goBack}>
+        {!canAdmin && abortEligible && (
+          <Button type="button" variant="outline" size="icon" className="h-11 w-11"
+            aria-label="Job options" onClick={() => setActionsOpen(true)}><MoreVertical className="h-5 w-5" /></Button>
+        )}
         {canAdmin && <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Job actions" onClick={() => setActionsOpen(true)}><MoreVertical className="h-5 w-5" /></Button>}
       </AppHeader>
 
@@ -473,8 +486,8 @@ export const JobDetail = () => {
             </Button>
             </div></div>
           )}
-          {/* Driver: one-tap Abort request on an eligible job (the office confirms it). */}
-          {!canAdmin && abortEligible && <RequestAbortButton jobId={job.id} />}
+          {!canAdmin && abortEligible && <RequestAbortButton key={job.id} jobId={job.id}
+            jobRef={jobRef} registration={job.vehicle_reg} open={actionsOpen} onOpenChange={setActionsOpen} />}
         </div>
         )}
 
@@ -677,6 +690,26 @@ export const JobDetail = () => {
         </Tabs>
       </div>
 
+      {!canAdmin && expenseCheck === job.id && (
+        <Dialog open onOpenChange={open => { if (!open) setExpenseCheck(null); }}>
+          <DialogContent className="max-w-sm rounded-2xl">
+            <DialogHeader>
+              <DialogTitle>All expenses logged?</DialogTitle>
+            </DialogHeader>
+            <DialogDescription>
+              Delivery submitted · {job.vehicle_reg}
+              {jobExpenses && ` · ${jobExpenses.length} logged`}
+            </DialogDescription>
+            <Button className="min-h-11" onClick={() => setExpenseCheck(null)}>
+              {jobExpenses?.length === 0 ? "No expenses incurred" : "All expenses logged"}
+            </Button>
+            <Button className="min-h-11" variant="outline" onClick={() => {
+              setExpenseCheck(null);
+              navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams));
+            }}>Add missing expenses</Button>
+          </DialogContent>
+        </Dialog>
+      )}
       {canAdmin && <Dialog open={actionsOpen} onOpenChange={setActionsOpen}>
         <DialogContent className="max-w-sm max-h-[85dvh] overflow-y-auto">
           <DialogHeader><DialogTitle>Job actions</DialogTitle></DialogHeader>
@@ -823,9 +856,9 @@ function LegCard({
           size="sm"
           className="flex-1 min-h-[44px] rounded-lg"
           disabled={!phone}
-          onClick={() => choices.contact(phone)}
+          onClick={() => choices.contact(phone, title === "Collect From" ? "Collection contact" : "Delivery contact")}
         >
-          <Phone className="h-4 w-4 mr-1.5" /> Call
+          <Phone className="h-4 w-4 mr-1.5" /> Contact
         </Button>
         <Button
           variant="outline"

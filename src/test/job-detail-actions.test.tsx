@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useSearchParams } from "react-router-dom";
 
 // ── Mocks: keep the test on JobDetail's own layout logic, not data plumbing.
 let mockJob: any;
@@ -88,9 +88,9 @@ describe("JobDetail — driver action layout", () => {
     expect(cta.compareDocumentPosition(collect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("gives each leg its own Call and Navigate buttons", () => {
+  it("gives each leg its own Contact and Navigate buttons", () => {
     renderDetail();
-    expect(screen.getAllByRole("button", { name: /call/i })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^contact$/i })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: /navigate/i })).toHaveLength(2);
   });
 
@@ -183,12 +183,20 @@ describe("JobDetail — driver action layout", () => {
     expect(screen.queryByTestId("super-admin-status-override")).toBeNull();
   });
 
-  it("offers a one-tap Request Abort to the driver on an eligible job", async () => {
+  it("keeps the request behind job options and requires deliberate confirmation", async () => {
     abortState.pending = null;
     abortState.requestAbort = vi.fn().mockResolvedValue({ requestId: "r1", duplicate: false });
     renderDetail();
-    const btn = screen.getByRole("button", { name: /request abort/i });
-    btn.click();
+    expect(screen.queryByRole("button", { name: /request abort/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Job options" }));
+    fireEvent.click(screen.getByRole("button", { name: /request abort/i }));
+    expect(abortState.requestAbort).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(abortState.requestAbort).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Job options" }));
+    fireEvent.click(screen.getByRole("button", { name: /request abort/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Send abort request" }));
+    await screen.findByRole("button", { name: /start pickup/i });
     expect(abortState.requestAbort).toHaveBeenCalledTimes(1);
     // The job is unchanged: the normal next step is still there.
     expect(screen.getByRole("button", { name: /start pickup/i })).toBeTruthy();
@@ -221,3 +229,22 @@ describe("JobDetail — driver action layout", () => {
     expect(screen.queryByRole("button", { name: /request abort/i })).toBeNull();
   });
 });
+
+it("opens the correct expenses after delivery and hides internal job codes", async () => {
+  mockJob = makeJob({ external_job_number: null, has_pickup_inspection: true, has_delivery_inspection: true, status: "pod_ready" });
+  render(<MemoryRouter initialEntries={[{ pathname: "/jobs/job-1", state: { checkExpensesFor: "job-1" } }]}>
+    <Routes>
+      <Route path="/jobs/:jobId" element={<JobDetail />} />
+      <Route path="/expenses" element={<ExpenseDestination />} />
+    </Routes>
+  </MemoryRouter>);
+  expect(await screen.findByText("All expenses logged?")).toBeTruthy();
+  expect(screen.queryByText(/Job job-1/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add missing expenses" }));
+  expect(await screen.findByText("Expenses for job-1")).toBeTruthy();
+});
+
+function ExpenseDestination() {
+  const [params] = useSearchParams();
+  return <p>Expenses for {params.get("jobId")}</p>;
+}

@@ -17,7 +17,7 @@ import { hapticSuccess, hapticError } from "@/lib/haptics";
 import { useCreateExpense, useUpdateExpense, useUploadReceipt } from "@/hooks/useExpenses";
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
+import { Fuel, Car, CircleParking, TrainFront, Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
 import type { Job } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
 import { loadDraft, clearDraft, draftKey } from "@/lib/autosave";
@@ -51,7 +51,7 @@ function ExpenseFormPage() {
   const legacyDraftKey = draftKey("expense", initialJobId);
   const DRAFT_KEY = draftKey("expense", (user?.id ?? "local") + ":" + initialJobId);
 
-  const [job, setJob] = useState<Job | null>(null);
+  const [job, setJob] = useState<Pick<Job, "vehicle_reg" | "external_job_number" | "pickup_city" | "delivery_city"> | null>(null);
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -66,6 +66,8 @@ function ExpenseFormPage() {
   const [hadExtras, setHadExtras] = useState(false);
   const [receiptFiles, setReceiptFiles] = useState<PendingReceipt[]>([]);
   const [existingReceipts, setExistingReceipts] = useState<ExistingReceipt[]>([]);
+  const [saveError, setSaveError] = useState("");
+  const [requestId, setRequestId] = useState(() => String(crypto.randomUUID()));
   const [saving, setSaving] = useState(false);
   const [loadingExpense, setLoadingExpense] = useState(isEdit);
   const [loadError, setLoadError] = useState(false);
@@ -97,7 +99,7 @@ function ExpenseFormPage() {
 
   // ─── Autosave ─────────────────────────────────────────
 
-  const draftData = useMemo<ExpenseDraft>(() => ({ jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId }), [jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId]);
+  const draftData = useMemo<ExpenseDraft>(() => ({ requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId }), [requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId]);
   const saveDraftNow = useCallback((data: ExpenseDraft, files: PendingReceipt[]) => {
     const pending = draftQueue.current.catch(() => {}).then(() => writeExpenseDraft(DRAFT_KEY, data, files));
     draftQueue.current = pending;
@@ -125,6 +127,7 @@ function ExpenseFormPage() {
         const draft = await readExpenseDraft(DRAFT_KEY) ??
           (initialJobId ? loadDraft<ExpenseDraft>(legacyDraftKey)?.data : undefined);
         if (cancelled || !draft || (initialJobId && draft.jobId !== initialJobId)) return;
+        if (draft.requestId) setRequestId(draft.requestId);
         setJobId(draft.jobId);
         setCategory(draft.category);
         setAmount(draft.amount);
@@ -226,10 +229,10 @@ function ExpenseFormPage() {
       if (initialJobId) {
         const { data } = await supabase
           .from("jobs")
-          .select("*")
+          .select("external_job_number, vehicle_reg, pickup_city, delivery_city")
           .eq("id", initialJobId)
           .single();
-        setJob(data as Job | null);
+        setJob(data);
       }
 
       if (!expenseId) return;
@@ -270,10 +273,10 @@ function ExpenseFormPage() {
           if (initialJobId !== expense.job_id) {
             const { data: jobData } = await supabase
               .from("jobs")
-              .select("*")
+              .select("external_job_number, vehicle_reg, pickup_city, delivery_city")
               .eq("id", expense.job_id)
               .single();
-            setJob(jobData as Job | null);
+            setJob(jobData);
           }
         }
       }
@@ -324,10 +327,10 @@ function ExpenseFormPage() {
     try {
       const result = await ocrReceipt(file);
       if (result) {
-        if (result.amount && !amount) setAmount(String(result.amount));
-        if (result.date && date === new Date().toISOString().slice(0, 10)) setDate(result.date);
-        if (result.vendor && !label) setLabel(result.vendor);
-        if (result.vendor && !supplier) setSupplier(result.vendor);
+        if (result.amount) setAmount(current => current || String(result.amount));
+        if (result.date) setDate(current => current === new Date().toISOString().slice(0, 10) ? result.date || current : current);
+        if (result.vendor) setLabel(current => current || result.vendor || "");
+        if (result.vendor) setSupplier(current => current || result.vendor || "");
       }
     } catch (err) {
       console.error("OCR failed", err);
@@ -362,6 +365,7 @@ function ExpenseFormPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting.current || loadError || !draftReady) return;
+    setSaveError("");
     if (!jobId) {
       toast({ title: "Job is required", description: "You must select a job before saving an expense.", variant: "destructive" });
       return;
@@ -412,7 +416,8 @@ function ExpenseFormPage() {
       if (expenseIdToUse) {
         await updateExpense.mutateAsync({ id: expenseIdToUse, ...details });
       } else {
-        const created = await createExpense.mutateAsync({ job_id: jobId, ...details });
+        await checkpoint();
+        const created = await createExpense.mutateAsync({ requestId, job_id: jobId, ...details });
         expenseIdToUse = created.id;
         setCreatedExpenseId(created.id);
       }
@@ -432,16 +437,17 @@ function ExpenseFormPage() {
       hapticSuccess();
       await clearDraftAndNavigateBack();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Unknown error";
-      console.error("Failed to save expense", msg, err);
       if (!isEdit && rowSaved) await checkpoint();
-      toast({
-        title: "Save failed",
-        description: rowSaved
-          ? "Your expense was saved, but a receipt failed to upload. Tap Save again to retry."
-          : (msg || "We couldn't save this expense. Please try again."),
-        variant: "destructive",
-      });
+      const failure = err as { code?: string; message?: string } | null;
+      if (rowSaved) {
+        setSaveError("Expense saved. Some receipts are still pending. Retry to finish uploading.");
+      } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
+        setSaveError("This draft was already saved with different details. Open the existing expense to edit it.");
+      } else if (failure?.code === "42501") {
+        setSaveError("Save blocked. Ask the office to check your job assignment and expense permissions.");
+      } else {
+        setSaveError("Couldn’t confirm the save. Check your connection and retry from this form.");
+      }
       hapticError();
 
     } finally {
@@ -491,9 +497,9 @@ function ExpenseFormPage() {
               <Label htmlFor="expense-job">Job (required)</Label>
               <select id="expense-job" className="w-full min-h-11 rounded-md border border-input bg-background px-3 text-base" value={jobId} disabled={jobsLoading || !!createdExpenseId || saving} onChange={e => { setSelectedJob(jobs.find(j => j.id === e.target.value) ?? null); setJobId(e.target.value); }}>
                 <option value="">Select job</option>
-                {selectedJob?.id === jobId && !jobs.some(j => j.id === jobId) && <option value={jobId}>{selectedJob.external_job_number ?? jobId.slice(0, 8)} · {selectedJob.vehicle_reg}</option>}
+                {selectedJob?.id === jobId && !jobs.some(j => j.id === jobId) && <option value={jobId}>{selectedJob.external_job_number?.trim() || "Unnumbered job"} · {selectedJob.vehicle_reg}</option>}
                 {jobs.map(j =>
-                  <option key={j.id} value={j.id}>{j.external_job_number || j.id.slice(0, 8)} · {j.vehicle_reg || "No registration"}</option>
+                  <option key={j.id} value={j.id}>{j.external_job_number?.trim() || "Unnumbered job"} · {j.vehicle_reg || "No registration"}</option>
                 )}
               </select>
               {jobsLoading && <output className="block">Loading jobs…</output>}
@@ -502,22 +508,34 @@ function ExpenseFormPage() {
             </Card>
           )}
           {job && (
-            <Card className="p-3 text-sm">
-              <UKPlate reg={job.vehicle_reg} size="compact" />
-              <p className="text-muted-foreground">
-                {job.pickup_city} → {job.delivery_city}
-              </p>
-              {job.external_job_number && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Job ref: {job.external_job_number}
+            <Card className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">Job {job.external_job_number?.trim() || "ref pending"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {[job.pickup_city, job.delivery_city].filter(Boolean).join(" → ")}
                 </p>
-              )}
+              </div>
+              <UKPlate reg={job.vehicle_reg} size="compact" />
             </Card>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <fieldset disabled={saving || loadError} className="space-y-4 min-w-0">
             <Card className="p-4 space-y-4">
+              <div className="min-w-0 space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="amount">Amount (£)</Label>
+                  <Input className="h-14 text-2xl font-semibold tabular-nums md:text-2xl" placeholder="0.00" id="amount" type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                </div>
+                <div role="group" aria-label="Quick categories" className="grid grid-cols-4 gap-1.5">
+                  {([["Fuel", Fuel], ["Parking", CircleParking], ["Public Transport", TrainFront], ["Tolls", Car]] as const).map(([name, Icon]) => (
+                    <Button key={name} type="button" variant={category === name ? "default" : "outline"}
+                      className="h-16 min-w-0 flex-col gap-1 px-0 text-xs" aria-pressed={category === name}
+                      onClick={() => setCategory(name)}>
+                      <Icon className="h-4 w-4" />{name === "Public Transport" ? "Travel" : name}
+                    </Button>
+                  ))}
+                </div>
               <div className="space-y-2">
                 <Label htmlFor="category">Category</Label>
                 <Select value={category} onValueChange={setCategory}>
@@ -532,21 +550,68 @@ function ExpenseFormPage() {
                 </Select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-2">
-                  <Label htmlFor="amount">Amount (£)</Label>
-                  <Input id="amount" type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
-                </div>
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   <Label htmlFor="date">Date</Label>
-                  <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                  <Input required className="block min-w-0 max-w-full appearance-none" id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+            </Card>
+
+            <Card className="p-4 space-y-4">
+              <div className="space-y-3">
+                <p className="font-medium">Receipts</p>
+                <div className="flex gap-2">
+                  <Button type="button" className="min-h-11 flex-1 gap-2 px-2" variant="outline" aria-label="Take a photo of a receipt" onClick={() => cameraInputRef.current?.click()}>
+                    <Camera className="w-4 h-4" /> Take photo
+                  </Button>
+                  {canUseGallery && (
+                    <Button type="button" className="min-h-11 flex-1 gap-2 px-2" variant="outline" aria-label="Add a receipt from your photos" onClick={() => fileInputRef.current?.click()}>
+                      <ImagePlus className="w-4 h-4" /> Upload
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { handleFileSelect(e.target.files); e.target.value = ""; }} />
+              <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { handleFileSelect(e.target.files); e.target.value = ""; }} />
+
+              {existingReceipts.length > 0 && (
+                <PhotoViewer
+                  title="Existing receipts"
+                  photos={existingReceipts.map((r) => ({ url: r.url, label: "Receipt" }))}
+                />
+              )}
+
+              {receiptFiles.length > 0 && (
+                <div className="space-y-2">
+                  <PhotoViewer title="Ready to upload" photos={receiptFiles.map((r, i) => ({
+                    id: r.id, url: r.preview, label: `Receipt ${i + 1}`,
+                  }))} />
+                  {receiptFiles.map((r, i) => (
+                    <button key={r.id} type="button" onClick={() => handleRemoveNewReceipt(i)}
+                      className="flex min-h-11 items-center gap-2 text-sm text-destructive">
+                      <X className="h-4 w-4" /> Remove receipt {i + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {scanning && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <ScanLine className="w-4 h-4 animate-pulse" />
+                  <span>Scanning receipt…</span>
+                </div>
+              )}
+            </Card>
+
+            <details className="rounded-xl border bg-card px-4">
+              <summary className="cursor-pointer py-3 text-sm font-medium text-primary">Optional details</summary>
+              <div className="space-y-3 pb-4">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="time">Time (optional)</Label>
-                  <Input id="time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+                  <Input className="block min-w-0 max-w-full appearance-none" id="time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="label">Label (optional)</Label>
@@ -554,7 +619,7 @@ function ExpenseFormPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="supplier">Supplier (optional)</Label>
                   <Input id="supplier" placeholder="e.g. Shell M1 J28" value={supplier} onChange={(e) => setSupplier(e.target.value)} maxLength={80} />
@@ -569,62 +634,14 @@ function ExpenseFormPage() {
                 <Label htmlFor="notes">Notes (optional)</Label>
                 <Textarea id="notes" rows={3} placeholder="Anything helpful for accounts…" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
-            </Card>
-
-            <Card className="p-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <p className="font-medium">Receipts</p>
-                  <p className="text-xs text-muted-foreground">Add clear photos of your receipts for this expense.</p>
-                </div>
-                <div className="flex gap-2">
-                  <Button type="button" size="icon" variant="outline" aria-label="Take a photo of a receipt" onClick={() => cameraInputRef.current?.click()}>
-                    <Camera className="w-4 h-4" />
-                  </Button>
-                  {canUseGallery && (
-                    <Button type="button" size="icon" variant="outline" aria-label="Add a receipt from your photos" onClick={() => fileInputRef.current?.click()}>
-                      <ImagePlus className="w-4 h-4" />
-                    </Button>
-                  )}
-                </div>
               </div>
-
-              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => handleFileSelect(e.target.files)} />
-              <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => handleFileSelect(e.target.files)} />
-
-              {existingReceipts.length > 0 && (
-                <PhotoViewer
-                  title="Existing receipts"
-                  photos={existingReceipts.map((r) => ({ url: r.url, label: "Receipt" }))}
-                />
-              )}
-
-              {receiptFiles.length > 0 && (
-                <div className="grid grid-cols-3 gap-2">
-                  {receiptFiles.map((r, i) => (
-                    <div key={r.id} className="relative">
-                      <img src={r.preview} alt={`Receipt ${i + 1}`} className="rounded-lg w-full aspect-square object-cover border border-border" />
-                      <button type="button" onClick={() => handleRemoveNewReceipt(i)} className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-0.5">
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {scanning && (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <ScanLine className="w-4 h-4 animate-pulse" />
-                  <span>Scanning receipt…</span>
-                </div>
-              )}
-            </Card>
-
+            </details>
+            {saveError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{saveError}</p>}
             <div className="flex gap-3">
               <Button type="button" variant="outline" className="flex-1 min-h-[44px]" onClick={handleBack}>Cancel</Button>
               <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError))}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                {isEdit ? "Update" : "Save"}
+                {saving ? "Saving…" : saveError ? "Retry" : isEdit ? "Update" : "Save"}
               </Button>
             </div>
             </fieldset>

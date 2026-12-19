@@ -55,9 +55,9 @@ describe("DriverJobCard (compact)", () => {
     const onPrimaryAction = vi.fn();
     const onCardClick = vi.fn();
     render(<DriverJobCard summary={summary()} onPrimaryAction={onPrimaryAction} onCardClick={onCardClick} />);
-    fireEvent.click(screen.getByRole("button", { name: "Call Pat Pickup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Contact" }));
     expect(screen.getByRole("link", { name: "Call" })).toHaveAttribute("href", "tel:07700900001");
-    expect(screen.getByRole("link", { name: "SMS / text message" })).toHaveAttribute("href", "sms:07700900001");
+    expect(screen.getByRole("link", { name: "Text message" })).toHaveAttribute("href", "sms:07700900001");
     expect(screen.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", "https://wa.me/447700900001");
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Navigate" }));

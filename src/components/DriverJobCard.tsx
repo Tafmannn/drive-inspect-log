@@ -171,8 +171,8 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
         <div className="flex items-center gap-2 pt-0.5">
           {summary.current_contact_phone ? (
             <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl"
-              onClick={e => { e.stopPropagation(); choices.contact(summary.current_contact_phone); }}
-              aria-label={`Call ${summary.current_contact_name || "contact"}`}>
+              onClick={e => { e.stopPropagation(); choices.contact(summary.current_contact_phone, job.has_pickup_inspection ? "Delivery contact" : "Collection contact"); }}
+              aria-label="Contact">
               <Phone className="h-[18px] w-[18px]" aria-hidden />
             </Button>
           ) : (
