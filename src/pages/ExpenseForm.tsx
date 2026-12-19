@@ -166,7 +166,7 @@ function ExpenseFormPage() {
     try {
       await saveDraftNow(draftData, receiptFiles);
       clearDraft(legacyDraftKey);
-      toast({ title: "Draft kept on this device" });
+      toast({ title: "Draft kept on this phone", description: "Find it at the top of Expenses to resume." });
       navigateBack();
     } catch {
       draftRetired.current = false;

@@ -13,6 +13,7 @@ import { useAuth } from "@/context/AuthContext";
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import { DashboardSkeleton } from "@/components/DashboardSkeleton";
 import { ListLoadError } from "@/components/ListLoadError";
+import { ExpenseDraftCards } from "@/components/ExpenseDraftCards";
 import { UKPlate } from "@/components/UKPlate";
 import { formatGbp } from "@/lib/formatDisplay";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -38,7 +39,7 @@ export const Expenses = () => {
   const [searchParams] = useSearchParams();
   const scopedJobId = searchParams.get("jobId") || "";
   const isScoped = Boolean(scopedJobId);
-  const { isAdmin, isSuperAdmin } = useAuth();
+  const { isAdmin, isSuperAdmin, user } = useAuth();
   const gate = useDriverGate();
 
   const [dateRange, setDateRange] = useState("30");
@@ -194,6 +195,9 @@ export const Expenses = () => {
             )}
           </>
         )}
+
+        {/* Drafts kept on this phone ("Keep Draft"), resumable */}
+        <ExpenseDraftCards userId={user?.id} jobId={scopedJobId || undefined} />
 
         {/* List — scoped job, admin global, or a driver's own expenses */}
         {(
