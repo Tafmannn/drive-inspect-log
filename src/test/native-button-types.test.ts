@@ -48,5 +48,7 @@ describe("native button submission safety", () => {
       }
     }
     expect(problems).toEqual([]);
-  });
+  // Parses every .tsx file in src: about a second alone, but several times
+  // that on a loaded CI runner, so the 5s default is too tight for this scan.
+  }, 30_000);
 });
