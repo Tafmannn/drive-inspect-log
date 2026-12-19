@@ -192,3 +192,38 @@ Style only, deferred: S6759 read-only props (84), S3358 nested ternaries
 (5), S6819/S6845 role and tabIndex markup (4), S6353 regex shorthand (4),
 S6754 useState naming (2), S6582 optional chain (1), S5906 test matcher (1).
 None affects money handling.
+
+## Owner decisions, 19 Dec 2026
+
+Batches 01–06 and 06f went to production in #225. Production is on
+migration `20261219110000`, and Driver Pay is **off** (no
+`DRIVER_PAY_ENABLED` row).
+
+### 1. Finance alert thresholds: approved for the pilot
+
+The 05d thresholds are approved as they are:
+
+| Alert | Rule | Severity |
+|---|---|---|
+| Unusually large transfer | more than 3× the driver's median earlier transfer (needs 3 or more) | medium |
+| Large correction | a reduction of half or more of the original item | medium |
+| Out-of-hours activity | approval or transfer recorded 22:00–06:00 Europe/London | low |
+
+They only prompt a super admin to review; they block, send and change
+nothing. **Review after the first two monthly finance closes**, using the
+alerts actually raised.
+
+### 2. Driver Pay in production: stays off until a parallel pilot matches
+
+Not switched on yet, because:
+- production has no verified agreements or cutoffs, so every driver would
+  be blocked (legacy rates are never used automatically);
+- testing so far used synthetic data and staging only.
+
+Switch-on criteria:
+1. Record verified agreements and a pilot cutoff for 1–2 drivers.
+2. Run one weekly cycle in parallel with the current manual pay.
+3. Switch on (super admin: Super Admin › Settings › Feature switches,
+   `/super-admin/settings`, `DRIVER_PAY_ENABLED`)
+   only when the Driver Pay settlement matches the manual pay to the penny.
+   Any difference is investigated first.
