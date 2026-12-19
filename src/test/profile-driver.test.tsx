@@ -42,6 +42,8 @@ describe("Profile — driver view", () => {
     // Driver stat pills (KpiPill labels). "Uploads" also appears in the
     // bottom nav, so allow more than one.
     expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.queryByText("t@example.com")).toBeNull();
+    expect(screen.getByText("Show Digital ID")).toBeTruthy();
     expect(screen.getAllByText("Uploads").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Done 14d")).toBeTruthy();
     // Quick link the driver previously never saw.

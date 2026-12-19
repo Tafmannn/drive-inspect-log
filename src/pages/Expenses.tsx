@@ -17,7 +17,7 @@ import { ExpenseDraftCards } from "@/components/ExpenseDraftCards";
 import { UKPlate } from "@/components/UKPlate";
 import { formatGbp } from "@/lib/formatDisplay";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { Plus, ReceiptPoundSterling as Receipt, Filter, ArrowLeft, ExternalLink, Paperclip } from "lucide-react";
+import { ChevronRight, Plus, ReceiptPoundSterling as Receipt, Filter, ArrowLeft, ExternalLink, Paperclip } from "lucide-react";
 
 const DATE_RANGES = [
   { label: "Today", value: "today" },
@@ -78,8 +78,8 @@ export const Expenses = () => {
 
   const fmt = formatGbp;
 
-  const jobRef = scopedJob?.external_job_number || scopedJobId.slice(0, 8);
-  const pageTitle = isScoped ? `Expenses for Job ${jobRef}` : "Expenses";
+  const jobRef = scopedJob?.external_job_number?.trim() || "Ref pending";
+  const pageTitle = isScoped ? "Job expenses" : "Expenses";
 
   const handleBack = () => {
     const fromParam = resolveBackTarget(searchParams, "");
@@ -93,20 +93,20 @@ export const Expenses = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen bg-background pb-[calc(6rem+env(safe-area-inset-bottom))]">
       <AppHeader title={pageTitle} showBack onBack={handleBack} />
 
       <div className="p-4 space-y-4 max-w-lg lg:max-w-3xl mx-auto page-enter">
         {/* Scoped mode banner */}
         {isScoped && scopedJob && (
-          <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-[13px] font-mono">{jobRef}</Badge>
+          <div className="p-4 rounded-2xl bg-card border space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="text-sm font-medium">{jobRef}</Badge>
                 <UKPlate reg={scopedJob.vehicle_reg} size="compact" />
               </div>
-              <span className="text-[11px] text-muted-foreground">
-                {scopedJob.pickup_city} → {scopedJob.delivery_city}
+              <span className="text-xs text-muted-foreground">
+                {[scopedJob.pickup_city, scopedJob.delivery_city].filter(Boolean).join(" → ")}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -130,6 +130,21 @@ export const Expenses = () => {
               </Button>
             </div>
           </div>
+        )}
+
+        {isScoped && !isError && scopedExpenses && (
+          <section className="rounded-2xl border bg-card p-4" aria-label="Expense summary">
+            <p className="text-sm text-muted-foreground">Total logged</p>
+            <p className="text-3xl font-semibold tabular-nums tracking-tight">
+              {fmt(scopedExpenses.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0) / 100)}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{scopedExpenses.length} logged · {scopedExpenses.filter(item => item.receipts.length === 0).length} without a receipt</p>
+          </section>
+        )}
+        {isScoped && (
+          <Button className="min-h-12 w-full gap-2" onClick={() => navigate(`/expenses/new?jobId=${scopedJobId}`)}>
+            <Plus className="h-5 w-5" />Add expense
+          </Button>
         )}
 
         {/* Totals — global mode, admin only (org-wide) */}
@@ -233,26 +248,23 @@ export const Expenses = () => {
                     }
                   }}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-base font-semibold text-foreground tabular-nums">{fmt(Number(e.amount))}</span>
-                    <div className="flex items-center gap-1.5">
-                      {hasReceipts ? (
-                        <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
-                          <Paperclip className="h-3 w-3" /> {e.receipts.length}
-                        </span>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px] text-warning border-warning/30 px-1.5 py-0">
-                          No receipt
-                        </Badge>
-                      )}
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{e.category}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>{new Date(e.date).toLocaleDateString("en-GB")}</span>
+                        {hasReceipts ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Paperclip className="h-3 w-3" />{e.receipts.length} {e.receipts.length === 1 ? "receipt" : "receipts"}
+                          </span>
+                        ) : <span>No receipt</span>}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Badge variant="secondary" className="text-[11px]">{e.category}</Badge>
-                    <span className="text-xs text-muted-foreground">{new Date(e.date).toLocaleDateString("en-GB")}</span>
+                    <span className="text-base font-semibold tabular-nums">{fmt(Number(e.amount))}</span>
+                    <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </div>
                   {e.label && (
-                    <p className="text-[11px] text-muted-foreground truncate">{e.label}</p>
+                    <p className="text-xs text-muted-foreground truncate">{e.label}</p>
                   )}
                 </div>
               );
@@ -263,19 +275,6 @@ export const Expenses = () => {
               <p className="text-xs text-muted-foreground text-center pt-1">
                 To add an expense, open the relevant job and tap “Expenses”.
               </p>
-            )}
-
-            {/* FAB */}
-            {isScoped && (
-              <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40">
-                <Button
-                  size="lg"
-                  className="rounded-full shadow-lg h-14 w-14 p-0 min-h-[44px] min-w-[44px]"
-                  onClick={() => navigate(`/expenses/new?jobId=${scopedJobId}`)}
-                >
-                  <Plus className="w-6 h-6 stroke-[2]" />
-                </Button>
-              </div>
             )}
 
             {/* Admin FAB for global mode */}

@@ -42,7 +42,7 @@ export const PendingJobs = () => {
         {filteredJobs?.map((job) => (
           <JobCard
             key={job.id}
-            jobRef={job.external_job_number || job.id.slice(0, 8)}
+            jobRef={job.external_job_number?.trim() || "ref pending"}
             reg={job.vehicle_reg}
             status={job.status ?? "pod_ready"}
             route={{

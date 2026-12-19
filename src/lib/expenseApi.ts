@@ -124,7 +124,7 @@ export async function listExpenses(filters?: {
   }
 
   const jobIds = [...new Set(expenses.map(e => e.job_id))];
-  let jobMap: Record<string, { reg: string; num: string }> = {};
+  const jobMap: Record<string, { reg: string; num: string }> = {};
   if (jobIds.length > 0) {
     const { data: jobs, error: jErr } = await supabase
       .from('jobs')
@@ -174,6 +174,7 @@ export async function getExpensesForJob(jobId: string): Promise<ExpenseWithRecei
 // ─── Create / Update ─────────────────────────────────────────────────
 
 export async function createExpense(input: {
+  requestId?: string;
   job_id: string;
   date: string;
   time?: string | null;
@@ -187,9 +188,13 @@ export async function createExpense(input: {
   vat_amount?: number | null;
 }): Promise<Expense> {
   const orgId = await getOrgId();
-  const { data, error } = await supabase
+  // The driver's read policy looks up the saved row. INSERT ... RETURNING
+  // runs too early for that lookup. Read separately under the same RLS.
+  const id = input.requestId ?? crypto.randomUUID();
+  const { error: insertError } = await supabase
     .from('expenses')
     .insert({
+      id,
       job_id: input.job_id,
       date: input.date,
       time: input.time ?? null,
@@ -201,10 +206,23 @@ export async function createExpense(input: {
       driver_id: input.driver_id ?? null,
       org_id: orgId,
       ...expenseExtras(input),
-    } as any)
+    });
+  // A lost acknowledgement can cause a repeat of the same draft ID.
+  if (insertError && insertError.code !== '23505') throw insertError;
+  const { data, error } = await supabase.from('expenses')
     .select()
+    .eq('id', id)
+    .eq('job_id', input.job_id)
+    .eq('org_id', orgId)
     .single();
   if (error) throw error;
+  if (insertError && (data.currency !== (input.currency ?? "GBP") || Number(data.amount) !== input.amount || data.category !== input.category ||
+      data.date !== input.date || (data.time ?? '').slice(0, 5) !== (input.time ?? '').slice(0, 5) ||
+      (data.label ?? null) !== (input.label ?? null) || (data.notes ?? null) !== (input.notes ?? null) ||
+      (data.supplier ?? null) !== (input.supplier ?? null) ||
+      (data.vat_amount ?? null) !== (input.vat_amount ?? null))) {
+    throw new Error('EXPENSE_DRAFT_CONFLICT');
+  }
   return data as Expense;
 }
 

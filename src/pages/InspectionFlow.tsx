@@ -1203,7 +1203,7 @@ export const InspectionFlow = () => {
           return;
         }
 
-        const jobRef = job?.external_job_number || jobId!.slice(0, 8);
+        const jobRef = job?.external_job_number?.trim() || "ref pending";
         toast({
           title: `Submission failed for job ${jobRef}.`,
           description:
@@ -1840,7 +1840,7 @@ export const InspectionFlow = () => {
       Boolean
     ).length;
     const additionalCount = formState.additionalPhotos.length;
-    const jobRef = job?.external_job_number || jobId?.slice(0, 8);
+    const jobRef = job?.external_job_number?.trim() || "ref pending";
 
     // Determine "Collected" status – pickup inspection is complete if job already has one,
     // or if we're currently submitting a pickup with all mandatory fields filled
@@ -1879,7 +1879,7 @@ export const InspectionFlow = () => {
             )}
             {type === "delivery" && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/20 text-primary">
-                ✓ Delivering
+                Delivery review
               </span>
             )}
           </div>
@@ -1940,7 +1940,6 @@ export const InspectionFlow = () => {
             <div className="flex justify-between">
               <span className="text-muted-foreground">Driver:</span>
               <span>
-                {formState.driverName || "—"} ·{" "}
                 <span className={driverSigned ? "font-medium text-success" : "font-medium text-destructive"}>
                   {driverSigned ? "Signed" : "Not signed"}
                 </span>
@@ -1949,7 +1948,6 @@ export const InspectionFlow = () => {
             <div className="flex justify-between">
               <span className="text-muted-foreground">Customer:</span>
               <span>
-                {formState.customerName || "—"} ·{" "}
                 <span className={customerSigned ? "font-medium text-success" : "font-medium text-destructive"}>
                   {customerSigned ? "Signed" : "Not signed"}
                 </span>
@@ -1985,8 +1983,8 @@ export const InspectionFlow = () => {
 
         {/* Saved pickup checklist (shown on delivery review) */}
         {type === "delivery" && savedPickup && (
-          <Card className="space-y-3 rounded-2xl p-4">
-            <h3 className="font-medium">Pickup Checklist (from collection)</h3>
+          <details className="space-y-3 rounded-2xl border bg-card p-4">
+            <summary className="cursor-pointer font-medium">Collection checklist</summary>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
               {[
                 { key: "vehicle_condition" as const, label: "Vehicle Condition" },
@@ -2027,13 +2025,12 @@ export const InspectionFlow = () => {
                 <span className="text-muted-foreground">{savedPickup.notes}</span>
               </div>
             )}
-          </Card>
+          </details>
         )}
 
-        <div className="bg-warning/10 border border-warning/30 rounded-lg p-4">
+        <div className="rounded-lg bg-muted p-3">
           <p className="text-sm text-foreground">
-            Please ensure all information is correct. You will not be
-            able to make changes after submission.
+            Check the report before submitting. You can’t edit it afterwards.
           </p>
         </div>
 
@@ -2286,7 +2283,11 @@ export const InspectionFlow = () => {
       {successMoment && (
         <SuccessMoment
           variant={successMoment.variant}
-          onDone={() => navigate(successMoment.dest, { replace: true })}
+          onDone={() => navigate(successMoment.dest, {
+            replace: true,
+            state: successMoment.variant === "delivery-completed" && driverGate.isDriverOnly
+              ? { checkExpensesFor: jobId } : null,
+          })}
         />
       )}
       <AppHeader

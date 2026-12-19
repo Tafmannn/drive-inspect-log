@@ -110,7 +110,7 @@ describe("ExpenseForm job picker (global add route)", () => {
     renderForm();
     const select = await screen.findByLabelText("Job (required)");
     await screen.findByText("AX0100 · AB12 CDE");
-    expect(screen.getByText("job-b · No registration")).toBeInTheDocument();
+    expect(screen.getByText("Unnumbered job · No registration")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Find a job"), { target: { value: "AB12),x.eq.1" } });
     // PostgREST filter syntax characters are stripped before interpolation.
