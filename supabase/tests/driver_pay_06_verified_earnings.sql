@@ -1,6 +1,6 @@
 -- Invoked by driver_pay_01_earnings.sql inside its disposable transaction.
 RESET ROLE;
-SELECT pg_temp.make_driver('recalc','[{"kind":"hourly","rate":"10","unit":"hour"}]','{"mode":"fixed","rate":"20"}');
+SELECT pg_temp.make_driver('recalc','[{"kind":"hourly","rate":"10","unit":"hour"},{"kind":"daily_guarantee","rate":"15","unit":"day"}]','{"mode":"fixed","rate":"20"}');
 SELECT pg_temp.make_job('recalc','recalc',current_date-2);
 INSERT INTO public.evidence_items(id,job_id,org_id,run_id,stage,category,storage_path,captured_at)
  SELECT 'd0300000-0000-0000-0000-00000000e601',job_id,'d0300000-0000-0000-0000-000000000a01',run_id,'delivery','document','synthetic/hours.pdf',now()
@@ -10,6 +10,7 @@ SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
 DO $$ DECLARE e jsonb; BEGIN
  e:=pg_temp.approve(pg_temp.record('recalc',gen_random_uuid(),'{"approved_hours":"2"}'));
  ASSERT e->'earning'->>'gross_minor'='2000',e::text;
+ ASSERT pg_temp.agg('recalc','day',current_date-2)->>'gross_minor'='0';
 END $$;
 RESET ROLE;
 INSERT INTO driver_pay.settlement_cutoffs(org_id,driver_profile_id,starts_on,verified_reference,reason,created_by,request_id)
@@ -21,10 +22,10 @@ INSERT INTO driver_pay.opening_balances(org_id,driver_profile_id,currency,curren
 INSERT INTO driver_pay.locked_settlements(id,org_id,driver_profile_id,kind,currency,currency_exponent,net_minor,vat_minor,gross_minor,snapshot,review_fingerprint,reason,request_id,approved_by)
  SELECT 'd0300000-0000-0000-0000-00000000e602',e.org_id,e.driver_profile_id,'urgent_reimbursement',e.currency,e.currency_exponent,e.net_minor,e.vat_minor,e.gross_minor,
  '{}','fixture','Synthetic locked earning',gen_random_uuid(),'d0300000-0000-0000-0000-0000000000a1'
- FROM driver_pay.earning_events e JOIN fixture_driver d ON d.driver_id=e.driver_profile_id WHERE d.label='recalc';
+ FROM driver_pay.earning_events e JOIN fixture_driver d ON d.driver_id=e.driver_profile_id WHERE d.label='recalc' AND e.event_kind='segment';
 INSERT INTO driver_pay.locked_settlement_lines(id,org_id,settlement_id,source_kind,source_id,snapshot,net_minor,vat_minor,gross_minor)
  SELECT 'd0300000-0000-0000-0000-00000000e603',e.org_id,'d0300000-0000-0000-0000-00000000e602','earning',e.id,'{}',e.net_minor,e.vat_minor,e.gross_minor
- FROM driver_pay.earning_events e JOIN fixture_driver d ON d.driver_id=e.driver_profile_id WHERE d.label='recalc';
+ FROM driver_pay.earning_events e JOIN fixture_driver d ON d.driver_id=e.driver_profile_id WHERE d.label='recalc' AND e.event_kind='segment';
 CREATE FUNCTION pg_temp.recalc_get() RETURNS jsonb LANGUAGE sql AS $$
  SELECT public.driver_pay_get_earning_correction('d0300000-0000-0000-0000-000000000a01','d0300000-0000-0000-0000-00000000e603')
 $$;
@@ -41,6 +42,7 @@ SELECT pg_temp.denied('SELECT pg_temp.recalc_get()','DRIVER_PAY_ADMIN_ONLY');
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000b1');
 SELECT pg_temp.denied('SELECT pg_temp.recalc_get()','DRIVER_PAY_ORGANISATION_NOT_FOUND');
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_propose('{"approved_hours":"1"}') $q$,'DRIVER_PAY_LINKED_PERIOD_CORRECTION_REQUIRED');
 SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_propose('{"approved_hours":"2"}') $q$,'DRIVER_PAY_CORRECTION_UNCHANGED');
 SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_propose('{"approved_hours":"3","rate":"100"}') $q$,'DRIVER_PAY_INVALID_WORK_FACTS');
 SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_propose('{"approved_hours":"3"}',gen_random_uuid()) $q$,'DRIVER_PAY_CORRECTION_DOCUMENT_REQUIRED');
@@ -77,3 +79,12 @@ DO $$ DECLARE org uuid:='d0300000-0000-0000-0000-000000000a01'; c uuid; e uuid; 
 END $$;
 SELECT pg_temp.denied('DELETE FROM driver_pay.earning_correction_proposals','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 \echo PASS: DRIVER PAY VERIFIED EARNING RECALCULATION, INDEPENDENT APPROVAL AND STALE EVIDENCE HOLD
+
+DO $$ DECLARE w driver_pay.work_records%ROWTYPE; result jsonb; BEGIN
+ SELECT x.* INTO STRICT w FROM driver_pay.work_records x JOIN fixture_job j ON j.segment_id=x.segment_id WHERE j.label='week1';
+ SELECT driver_pay.correction_periods(w,e.calculation_result) INTO result FROM driver_pay.earning_events e
+ JOIN driver_pay.evidence_approvals a ON e.approval_id=a.id WHERE a.work_record_id=w.id;
+ ASSERT result->0->>'period_kind'='week' AND result->0->'result'->>'gross_minor'='30000',result::text;
+ ASSERT EXISTS(SELECT 1 FROM driver_pay.earning_correction_proposals WHERE source_snapshot->'period_reviews'->0->'context'->>'day_other_base_minor'='3000');
+END $$;
+\echo PASS: DAY GUARANTEE AND WEEKLY RETAINER RECOMPUTATION

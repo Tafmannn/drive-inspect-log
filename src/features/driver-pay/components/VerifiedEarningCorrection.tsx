@@ -105,7 +105,7 @@ export function VerifiedEarningCorrection({ org, settlement, refresh }: { org: s
   if (!lines.length) return null;
   return <details className="rounded-md border p-3 space-y-3">
     <summary className="cursor-pointer font-medium">Recalculate locked earnings</summary>
-    <p className="text-sm text-muted-foreground">Correct evidenced work facts only. Rates, planned mileage, driver and agreement stay locked. Daily, retainer and adjustment dependencies require separate reconciliation. Another administrator must approve the calculated difference.</p>
+    <p className="text-sm text-muted-foreground">Correct evidenced work facts only. Rates, planned mileage, driver and agreement stay locked. The server rechecks approved days and retainers. A change to a second entitlement requires a linked correction. Another administrator must approve the calculated difference.</p>
     <Field label="Locked earning"><select className={selectClass} value={line} disabled={reading.busy} onChange={e => { setLine(e.target.value); setLoaded(null); }}>
       <option value="">Select earning</option>{lines.map(l => <option key={l.id} value={l.id}>{l.source_date ?? "—"} · {l.event_kind} · {moneyAmount(settlement, l.gross_minor)}</option>)}
     </select></Field>
