@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import type { JobWithRelations } from "@/lib/types";
 
 // jsdom has no canvas/Image/fetch pipeline — every image load inside the
@@ -110,6 +110,13 @@ function makeJob(): JobWithRelations {
 }
 
 describe("generatePodPdf (smoke)", () => {
+  // The generator falls back to the original photo URL when resolution fails.
+  // Node fetch exists under jsdom, so a synthetic example.com URL otherwise
+  // makes this layout smoke test depend on real DNS/HTTP and retry timeouts.
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Synthetic offline image")));
+  });
+  afterEach(() => vi.unstubAllGlobals());
   it("renders the full card-based POD without throwing and returns a PDF blob", async () => {
     const job = Object.assign(makeJob(), {
       expenses: [{ id: "e1", category: "fuel", label: "PRIVATE_BILLABLE_EXPENSE", amount: 20, billable_on_pod: true }],

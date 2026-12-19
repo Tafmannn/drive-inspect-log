@@ -48,5 +48,7 @@ describe("native button submission safety", () => {
       }
     }
     expect(problems).toEqual([]);
-  });
+    // Parsing every TSX file is CPU-bound; keep the full gate without relying
+    // on a five-second unit-test budget on shared CI runners.
+  }, 30_000);
 });
