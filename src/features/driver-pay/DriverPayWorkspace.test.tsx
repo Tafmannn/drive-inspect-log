@@ -55,7 +55,7 @@ const responses:Record<string,unknown>={
  driver_pay_list_locked_settlements:[locked],driver_pay_review_settlement_lock:{fingerprint:"lock-hash",snapshot,total:earning,credit:{available_minor:"1000",offset_minor:"1000"}},driver_pay_approve_settlement:{id:locked.id},
  driver_pay_review_urgent_reimbursement:{fingerprint:"urgent-hash",item:{...earning,kind:"expense",source_id:"exp-approval",source_date:expense.date,event_kind:"reimbursement",gross_minor:"1234"},credit:{available_minor:"0",offset_minor:"0"}},driver_pay_approve_urgent_reimbursement:{id:"urgent"},
  driver_pay_review_correction:{fingerprint:"cor-hash",currency:"GBP",currency_exponent:2,gross_minor:"-6015",reduction_minor:"5015",credit_minor:"1000",additional_payable_minor:"0",source_state:"payable"},driver_pay_approve_correction:{id:"correction"},
- driver_pay_list_payments:[payment],driver_pay_list_credits:[{id:"credit-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,gross_minor:"1000",remaining_minor:"500",source_kind:"payment",created_at:"2026-12-15"}],driver_pay_record_payment:{id:payment.id},driver_pay_reverse_payment:{id:payment.id},
+ driver_pay_list_payments:[payment],driver_pay_list_credits:[{id:"credit-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,gross_minor:"1000",remaining_minor:"500",source_kind:"payment",created_at:"2026-12-15"}],driver_pay_record_payment:{id:payment.id},driver_pay_apply_available_credits:{request_id:"r",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,applied_minor:"1500"},driver_pay_reverse_payment:{id:payment.id},
  driver_pay_issue_statement:statement,driver_pay_list_statements:[statement],driver_pay_verify_opening_balance:{id:"opening-1"},
  driver_pay_reconcile_finance:[{driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,obligations_minor:"6015",cash_minor:"1000",outstanding_minor:"5015",available_credit_minor:"0",difference_minor:"0"}],driver_pay_finance_export:{from:"2026-12-01",to:"2026-12-18",rows:financeRows},driver_pay_list_finance_closes:[{id:"close-1",ends_before:"2026-11-01",closed_at:"2026-11-04"}],driver_pay_review_finance_close:{fingerprint:"close-hash",ends_before:"2026-12-01",unpaid_count:0,held_count:0,imbalance_count:0,rows:financeRows},driver_pay_close_finance_period:{id:"close"},
 
@@ -229,6 +229,22 @@ describe("Batch 02 financial controls",()=>{
   fireEvent.click(within(root).getByLabelText(/Record the unallocated amount/));
   click("Record payment");await called("driver_pay_record_payment");
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_record_payment",expect.objectContaining({p_amount_minor:"6015",p_confirm_credit:true,p_allocations:[{settlement_id:locked.id,amount_minor:"5015"}]}));
+ });
+ it("applies available credit before cash and explains a payment refused for unused credit",async()=>{
+  renderWorkspace();await openTab("Payment History");const root=section("Record an external bank transfer");
+  field(root,"Driver",driver.id);await screen.findByText("Outstanding £50.15");
+  expect(screen.getByRole("button",{name:"Apply available credit"})).toBeDisabled();
+  field(root,"Reason","Net correction credit");click("Apply available credit");await called("driver_pay_apply_available_credits");
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_apply_available_credits",expect.objectContaining({p_driver_profile_id:driver.id,p_currency:"GBP",p_currency_exponent:2,p_reason:"Net correction credit"}));
+  await screen.findByText("£15.00");
+  mock.rpc.mockImplementation(async(name:string)=>name==="driver_pay_record_payment"?{data:null,error:{message:"DRIVER_PAY_UNUSED_CREDIT_AVAILABLE"}}:{data:responses[name]??{},error:null});
+  field(root,"Bank transfer total (major units)","50.15");field(root,"Allocation · lock-123","50.15");field(root,"Unique bank transaction reference","BANK-CREDIT");
+  fireEvent.click(within(root).getByLabelText(/I verified the actual bank movement/));click("Record payment");
+  await screen.findByText(/unused correction credit that can pay this settlement/);
+ });
+ it("explains final zero entitlements in plain language",()=>{
+  expect(readableState("DRIVER_PAY_ENTITLEMENT_REVERSED")).toMatch(/zero entitlement is final/);
+  expect(readableState("DRIVER_PAY_INVALID_PAYMENT")).toBe("invalid payment");
  });
  it("records a verified reversal and preserves existing payment history",async()=>{
   renderWorkspace();await openTab("Payment History");const root=section("Payment history");field(root,"Payment date from","2026-12-01");field(root,"Payment date to","2026-12-31");

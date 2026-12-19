@@ -95,6 +95,7 @@ export async function driverStatementAction(body:{action:"archive"|"send";org_id
 type Scope = { p_org_id: string };
 type DriverScope = Scope & { p_driver_profile_id: string };
 type Requested = { p_request_id: string; p_reason: string };
+export type CreditNetting = { request_id: string; driver_profile_id: string; currency: string; currency_exponent: number; applied_minor: string };
 type SegmentScope = Scope & { p_segment_id: string };
 type DraftScope = DriverScope & { p_cycle: string; p_starts_on: string };
 type ExpenseScope = SegmentScope & { p_expense_id: string };
@@ -134,6 +135,7 @@ interface Contracts {
   driver_pay_list_payments: [Scope & { p_driver_profile_id: string | null }, Payment[]];
   driver_pay_list_credits: [Scope & { p_driver_profile_id: string | null }, DriverCredit[]];
   driver_pay_record_payment: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number; p_amount_minor: string; p_paid_on: string; p_bank_reference: string; p_allocations: Json; p_confirm_credit: boolean; p_confirm_similar: boolean }, Json];
+  driver_pay_apply_available_credits: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number }, CreditNetting];
   driver_pay_reverse_payment: [Scope & Requested & { p_payment_id: string; p_reversed_on: string; p_bank_reference: string }, Json];
   driver_pay_verify_opening_balance: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number; p_signed_minor: string; p_reference: string }, Json];
   driver_pay_list_opening_balances: [Scope & { p_driver_profile_id: string | null }, OpeningBalance[]];
@@ -198,7 +200,13 @@ export function mileageVariance(planned: string | null, actual: string | null): 
   const difference = a-p;
   return (difference>0?"+":"") + difference.toLocaleString("en-GB", { maximumFractionDigits: 2 }) + " mi";
 }
+// Codes whose fix is an action, not just a label, get a full sentence.
+const explainedStates: Record<string, string> = {
+  DRIVER_PAY_UNUSED_CREDIT_AVAILABLE: "This driver has unused correction credit that can pay this settlement. Apply available credit first, then record only the remaining cash.",
+  DRIVER_PAY_ENTITLEMENT_REVERSED: "This line was corrected to zero after verified review. A zero entitlement is final and cannot be revised again.",
+};
 export function readableState(state: string): string {
+  if (explainedStates[state]) return explainedStates[state];
   return state.replace(/^held:DRIVER_PAY_/, "Held: ").replace(/^DRIVER_PAY_/, "").replace(/_/g, " ").toLowerCase();
 }
 

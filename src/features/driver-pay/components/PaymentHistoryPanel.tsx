@@ -25,6 +25,17 @@ function AllocationFields({settlements,amounts,update}:{settlements:LockedSettle
  if(!settlements.length)return <Empty>No eligible outstanding settlements for this driver and currency. An explicitly confirmed advance can still be recorded.</Empty>;
  return <div className="grid gap-2">{settlements.map(s=><div key={s.id} className="grid sm:grid-cols-2 gap-2 items-center border rounded-md p-3"><div className="text-sm"><span className="font-medium">{settlementLabel(s)}</span><span className="block text-muted-foreground">Outstanding {moneyAmount(s,s.due_minor)}</span></div><Field label={"Allocation · "+s.id.slice(0,8)}><Input inputMode="decimal" placeholder="Leave blank if not allocated" value={amounts[s.id]??""} onChange={e=>update(s.id,e.target.value)}/></Field></div>)}</div>;
 }
+function ApplyCredits({org,driver,currency,exponent,reason,done}:{org:string;driver:string;currency:string;exponent:number;reason:string;done:()=>void}) {
+ const action=useAction(done),[applied,setApplied]=useState<string|null>(null);
+ const args={p_org_id:org,p_driver_profile_id:driver,p_currency:currency,p_currency_exponent:exponent,p_reason:reason};
+ const invalid=!/^[A-Z]{3}$/.test(currency)||!reason.trim();
+ return <div className="rounded-md border p-3 space-y-2 text-sm">
+ <p>Unused correction credit must be applied before cash is recorded against a settlement. Advances normally offset later settlements; apply them now only if that is what was agreed. Uses the reason entered below.</p>
+ <ActionButton busy={action.busy} disabled={invalid} onClick={()=>void action.run(JSON.stringify(args),async id=>{setApplied(null);const r=await payRpc("driver_pay_apply_available_credits",{...args,p_request_id:id});setApplied(r.applied_minor);},"Available credit applied. No money sent.")}>Apply available credit</ActionButton>
+ {applied!==null&&<p>Credit applied: <strong>{moneyAmount({currency,currency_exponent:exponent},applied)}</strong></p>}
+ <ActionFeedback action={action}/>
+ </div>;
+}
 function RecordPayment({org,drivers,refresh}:Props) {
  const [driver,setDriver]=useState(""),[currency,setCurrency]=useState("GBP"),[exponent,setExponent]=useState(2),[amount,setAmount]=useState(""),[paid,setPaid]=useState(londonDate),[reference,setReference]=useState(""),[reason,setReason]=useState("");
  const [values,setValues]=useState<Record<string,string>>({}),[confirmCredit,setConfirmCredit]=useState(false),[confirmSimilar,setConfirmSimilar]=useState(false),[confirmed,setConfirmed]=useState(false);
@@ -44,6 +55,7 @@ function RecordPayment({org,drivers,refresh}:Props) {
  <div className="grid sm:grid-cols-2 gap-3"><Field label="Payment date"><Input type="date" max={londonDate()} value={paid} onChange={e=>{setPaid(e.target.value);setConfirmed(false);}}/></Field><Field label="Bank transfer total (major units)"><Input inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setConfirmed(false);setConfirmCredit(false);}}/></Field></div>
  <Field label="Unique bank transaction reference"><Input maxLength={200} value={reference} onChange={e=>{setReference(e.target.value);setConfirmed(false);}}/></Field>
  <LoadState loading={!!driver&&query.isLoading} error={query.error}/>
+ {driver&&<ApplyCredits org={org} driver={driver} currency={currency} exponent={exponent} reason={reason} done={()=>{setValues({});setConfirmed(false);void query.refetch();refresh();}}/>}
  {driver&&<AllocationFields settlements={settlements} amounts={values} update={(id,value)=>{setValues(old=>({...old,[id]:value}));setConfirmCredit(false);setConfirmed(false);}}/>}
  {minor&&allocations&&<div className="rounded-md border bg-muted/30 p-3 text-sm"><p>Allocated: <strong>{moneyAmount({currency,currency_exponent:exponent},allocated.toString())}</strong></p><p>Unallocated advance / excess: <strong>{moneyAmount({currency,currency_exponent:exponent},credit.toString())}</strong></p></div>}
  {credit>0n&&<Confirm checked={confirmCredit} change={setConfirmCredit}>Record the unallocated amount as an advance to offset later approved settlements.</Confirm>}

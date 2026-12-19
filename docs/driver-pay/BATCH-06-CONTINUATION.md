@@ -129,3 +129,44 @@ no unique draft is found, prepare or reconcile the correct period first.
 Run the disposable SQL suite and driver-pay HTTP checks before release.
 Rollback refuses to discard earnings proposal history. Do not apply a
 rollback to a populated ledger without a separate recovery review.
+
+## 06f — correction credit netting, payment guard and verified zero
+
+Independent end-to-end testing of 06e found two gaps. Migration
+`20261219110000_driver_pay_06_payment_credit_guard.sql` closes them.
+
+1. **Cash beside an unused correction credit.** A paid line revised up and
+   then down left the +delta obligation unpaid beside a larger correction
+   credit. The obligation could then be paid in cash, paying the driver for
+   work the ledger already showed as overpaid. The ledger still reconciled, so
+   nothing flagged it. Now:
+   - a new correction credit is applied straight away to the driver's
+     outstanding unheld settlements, oldest first;
+   - a payment allocation is refused with `DRIVER_PAY_UNUSED_CREDIT_AVAILABLE`
+     while an unused correction credit could pay that settlement;
+   - `driver_pay_apply_available_credits` lets an admin apply all available
+     credit, advances included, now. It is idempotent by request id and
+     audited as `credit_netting`. The Payment History tab has an
+     "Apply available credit" action.
+
+   Advance and opening credits keep their existing behaviour: they offset
+   later locks and do not block cash against an existing settlement. A held
+   (stale) correction credit is never spent; netting waits until it is
+   reviewed.
+2. **A revised line could not be taken to zero.** Full reversal refuses a
+   line that already has a revision (`LINE_ALREADY_CORRECTED`), and a zero
+   revision was refused (`USE_FULL_REVERSAL`), so a job later found not done
+   could not be removed. A zero revision of an earning that already has a
+   correction is now allowed through the same verified, independently
+   approved recalculation. The ledger constraint accepts a zero corrected
+   amount only with a source evidence fingerprint or a linked parent. Zero is
+   final: a later revision is refused with `DRIVER_PAY_ENTITLEMENT_REVERSED`.
+
+Tests: `supabase/tests/driver_pay_06_payment_credit_guard.sql`, the rollback
+rehearsal, and scenarios S1–S6 in `scripts/free-tier/driver-pay-http.mjs`
+(revisions, payment after revision, racing approvals, zeroing, independence,
+rejected evidence).
+
+The rollback refuses if a zero, unlinked correction detail exists. The same
+caution as 06e applies: no rollback on a populated ledger without a separate
+recovery review.

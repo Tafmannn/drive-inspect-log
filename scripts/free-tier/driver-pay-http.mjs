@@ -433,6 +433,142 @@ sql(`UPDATE public.evidence_items SET review_status='rejected' WHERE id=${uuid(r
 const recalcLocks=ok(await rpc('driver_pay_list_locked_settlements',admin.token,{p_org_id:orgA,p_driver_profile_id:recalcDriver}),'revised evidence lock states');
 assert.equal(recalcLocks.length,2);assert.ok(recalcLocks.every(s=>s.has_hold));checked('stale evidence holds both original and additional obligations');
 
+// ===== End-to-end revision scenarios (synthetic, org B) =====
+// Proposer: org B admin. Independent approver: super admin. Fresh driver per scenario.
+const E = { proposer: otherAdmin, approver: superAdmin, org: orgB };
+async function hourlyLocked(label, hours) {
+  const user = await identity('e2e-' + label, 'driver', E.org);
+  const drv = randomUUID(), jb = randomUUID(), rn = randomUUID(), pu = randomUUID(), dl = randomUUID(), doc = randomUUID(), st = randomUUID(), ln = randomUUID();
+  sql(`INSERT INTO public.driver_profiles(id,user_id,org_id,full_name) VALUES(${uuid(drv)},${uuid(user.id)},${uuid(E.org)},'E2E ${label}');
+INSERT INTO public.jobs(id,org_id,driver_id,current_run_id,vehicle_reg,vehicle_make,vehicle_model,vehicle_colour,pickup_contact_name,pickup_contact_phone,pickup_address_line1,pickup_city,pickup_postcode,delivery_contact_name,delivery_contact_phone,delivery_address_line1,delivery_city,delivery_postcode,route_distance_miles,route_eta_minutes,maps_validated)
+VALUES(${uuid(jb)},${uuid(E.org)},${uuid(drv)},${uuid(rn)},'E2E${label.slice(0, 4).toUpperCase()}','Make','Model','Grey','P','070','1 Road','Leeds','LS1 1AA','D','071','2 Road','York','YO1 1AA',25,40,true);`);
+  ok(await rpc('driver_pay_activate_agreement_version', E.proposer.token, { ...activate, p_org_id: E.org, p_driver_profile_id: drv,
+    p_rules: { ...rules, components: [{ kind: 'hourly', rate: '10', unit: 'hour' }] }, p_request_id: randomUUID() }), label + ' agreement');
+  const seg = ok(await rpc('driver_pay_plan_job_segments', E.proposer.token, { ...plan, p_org_id: E.org, p_job_id: jb, p_expected_run_id: rn, p_request_id: randomUUID() }), label + ' plan')[0].id;
+  sql(`UPDATE public.jobs SET status='delivery_complete',job_date=current_date WHERE id=${uuid(jb)};
+INSERT INTO public.inspections(id,job_id,org_id,run_id,type,inspected_at,odometer,driver_signature_url,customer_signature_url)
+VALUES(${uuid(pu)},${uuid(jb)},${uuid(E.org)},${uuid(rn)},'pickup',now(),1000,'s/pd','s/pc'),(${uuid(dl)},${uuid(jb)},${uuid(E.org)},${uuid(rn)},'delivery',now(),1025,'s/dd','s/dc');
+INSERT INTO public.photos(job_id,org_id,run_id,inspection_id,type,url) VALUES(${uuid(jb)},${uuid(E.org)},${uuid(rn)},${uuid(pu)},'pickup_front','s/p.jpg'),(${uuid(jb)},${uuid(E.org)},${uuid(rn)},${uuid(dl)},'delivery_front','s/d.jpg');
+INSERT INTO public.evidence_items(id,job_id,org_id,run_id,stage,category,storage_path,captured_at) VALUES(${uuid(doc)},${uuid(jb)},${uuid(E.org)},${uuid(rn)},'delivery','document','s/timesheet.pdf',now());`);
+  const ev = ok(await rpc('driver_pay_review_segment_evidence', E.proposer.token, { p_org_id: E.org, p_segment_id: seg }), label + ' evidence');
+  const wk = ok(await rpc('driver_pay_record_segment_work', E.proposer.token, { ...workArgs, p_org_id: E.org, p_segment_id: seg, p_evidence_fingerprint: ev.fingerprint,
+    p_approved_facts: { approved_hours: String(hours) }, p_request_id: randomUUID() }), label + ' work');
+  const earn = ok(await rpc('driver_pay_approve_segment_evidence', E.proposer.token, { ...approval, p_org_id: E.org, p_work_record_id: wk.id, p_evidence_fingerprint: ev.fingerprint, p_request_id: randomUUID() }), label + ' approve').earning;
+  const g = String(hours * 1000);
+  assert.equal(earn.gross_minor, g);
+  sql(`INSERT INTO driver_pay.settlement_cutoffs(org_id,driver_profile_id,starts_on,verified_reference,reason,created_by,request_id) VALUES(${uuid(E.org)},${uuid(drv)},current_date,'E2E cutoff','Test',${uuid(E.proposer.id)},gen_random_uuid());
+INSERT INTO driver_pay.opening_balances(org_id,driver_profile_id,currency,currency_exponent,signed_minor,cutoff,reference,reason,request_id,created_by) VALUES(${uuid(E.org)},${uuid(drv)},'GBP',2,0,current_date,'E2E opening','Test',gen_random_uuid(),${uuid(E.proposer.id)});
+INSERT INTO driver_pay.locked_settlements(id,org_id,driver_profile_id,kind,currency,currency_exponent,net_minor,vat_minor,gross_minor,snapshot,review_fingerprint,reason,request_id,approved_by) VALUES(${uuid(st)},${uuid(E.org)},${uuid(drv)},'urgent_reimbursement','GBP',2,${g},0,${g},'{}','fixture','E2E lock',gen_random_uuid(),${uuid(E.proposer.id)});
+INSERT INTO driver_pay.locked_settlement_lines(id,org_id,settlement_id,source_kind,source_id,snapshot,net_minor,vat_minor,gross_minor) VALUES(${uuid(ln)},${uuid(E.org)},${uuid(st)},'earning',${uuid(earn.id)},'{}',${g},0,${g});`);
+  return { drv, doc, st, ln, scope: { p_org_id: E.org, p_line_id: ln } };
+}
+async function revise(f, hours, label) {
+  const prop = ok(await rpc('driver_pay_propose_earning_correction', E.proposer.token, { ...f.scope, p_approved_facts: { approved_hours: String(hours) }, p_document_id: f.doc, p_reason: 'E2E ' + label, p_request_id: randomUUID() }), label + ' propose');
+  const rev = ok(await rpc('driver_pay_get_earning_correction', E.approver.token, f.scope), label + ' independent review');
+  assert.equal(rev.preview.fingerprint, prop.preview.fingerprint);
+  return { ...f.scope, p_corrected_net_minor: rev.preview.corrected.net_minor, p_corrected_vat_minor: rev.preview.corrected.vat_minor, p_fingerprint: rev.preview.fingerprint,
+    p_evidence_reference: f.doc, p_review_reference: 'E2E checked', p_reason: 'E2E ' + label, p_request_id: randomUUID(), _preview: rev.preview };
+}
+const strip = ({ _preview, ...r }) => r;
+async function recon(f, label) {
+  const r = ok(await rpc('driver_pay_reconcile_finance', E.approver.token, { p_org_id: E.org, p_driver_profile_id: f.drv }), label + ' reconcile');
+  assert.equal(r.length, 1); assert.equal(r[0].difference_minor, '0', label + ' ledger equation');
+  return r[0];
+}
+const locks = async (f) => ok(await rpc('driver_pay_list_locked_settlements', E.approver.token, { p_org_id: E.org, p_driver_profile_id: f.drv }), 'locks');
+const credits = async (f) => ok(await rpc('driver_pay_list_credits', E.approver.token, { p_org_id: E.org, p_driver_profile_id: f.drv }), 'credits');
+
+// S1 — up/down/up revisions on an UNPAID line: final position equals final entitlement, ledger reconciles each step.
+{
+  const f = await hourlyLocked('s1', 2);
+  let r = await recon(f, 'S1 start'); assert.equal(r.outstanding_minor, '2000');
+  for (const [h, want] of [[3, '3000'], [2.5, '2500'], [4, '4000'], [1, '1000']]) {
+    const a = await revise(f, h, 'S1 ' + h + 'h');
+    ok(await rpc('driver_pay_approve_partial_correction', E.approver.token, strip(a)), 'S1 approve ' + h);
+    r = await recon(f, 'S1 after ' + h);
+    const net = BigInt(r.outstanding_minor) - BigInt(r.available_credit_minor);
+    assert.equal(net.toString(), want, `S1 net payable after revising to ${h}h`);
+    assert.equal(r.cash_minor, '0');
+  }
+  const hist = ok(await rpc('driver_pay_list_correction_details', E.approver.token, { p_org_id: E.org, p_settlement_id: f.st }), 'S1 history');
+  assert.deepEqual(hist.map(x => [x.original_gross_minor, x.corrected_gross_minor]), [['2000', '3000'], ['3000', '2500'], ['2500', '4000'], ['4000', '1000']]);
+  checked('S1 four successive revisions: net payable tracks final entitlement, full history kept, ledger reconciles each step');
+}
+// S2 — revision AFTER the line was paid in full: overpayment becomes a credit, not a negative due.
+{
+  const f = await hourlyLocked('s2', 2);
+  ok(await rpc('driver_pay_record_payment', E.approver.token, { p_org_id: E.org, p_driver_profile_id: f.drv, p_currency: 'GBP', p_currency_exponent: 2, p_amount_minor: '2000', p_paid_on: dates.today,
+    p_bank_reference: 'E2E S2 ' + run, p_allocations: [{ settlement_id: f.st, amount_minor: '2000' }], p_confirm_credit: false, p_confirm_similar: false, p_reason: 'E2E paid', p_request_id: randomUUID() }), 'S2 pay');
+  let a = await revise(f, 3, 'S2 up');
+  ok(await rpc('driver_pay_approve_partial_correction', E.approver.token, strip(a)), 'S2 +1h');
+  let r = await recon(f, 'S2 after up'); assert.equal(r.outstanding_minor, '1000'); assert.equal(r.available_credit_minor, '0');
+  a = await revise(f, 1, 'S2 down');
+  ok(await rpc('driver_pay_approve_partial_correction', E.approver.token, strip(a)), 'S2 to 1h');
+  r = await recon(f, 'S2 after down');
+  const net = BigInt(r.outstanding_minor) - BigInt(r.available_credit_minor);
+  assert.equal(net.toString(), '-1000', 'S2 driver owes £10 net after being paid £20 for 1h');
+  assert.equal(r.outstanding_minor, '0', 'S2 06f: the +1h obligation is netted by the later credit');
+  assert.equal(r.available_credit_minor, '1000', 'S2 06f: only the true overpayment remains as credit');
+  const open = (await locks(f)).filter(s => BigInt(s.due_minor) !== 0n);
+  assert.equal(open.length, 0, 'S2 06f: nothing left to pay in cash');
+  const obligation = (await locks(f)).find(s => s.id !== f.st);
+  if (obligation) denied(await rpc('driver_pay_record_payment', E.approver.token, { p_org_id: E.org, p_driver_profile_id: f.drv, p_currency: 'GBP', p_currency_exponent: 2, p_amount_minor: '1000', p_paid_on: dates.today,
+    p_bank_reference: 'E2E S2 probe ' + run, p_allocations: [{ settlement_id: obligation.id, amount_minor: '1000' }], p_confirm_credit: false, p_confirm_similar: false, p_reason: 'E2E probe', p_request_id: randomUUID() }), 'S2 06f: cash against a credit-settled obligation refused');
+  assert.equal((await recon(f, 'S2 after probe')).cash_minor, '2000');
+  checked('S2 paid line revised up then down: credit nets the obligation, no cash overpayment possible, ledger reconciles');
+}
+// S3 — two DIFFERENT approval requests racing on one reviewed revision: exactly one posts.
+{
+  const f = await hourlyLocked('s3', 2);
+  const a = await revise(f, 3, 'S3');
+  const [x, y] = await Promise.all([1, 2].map(() => rpc('driver_pay_approve_partial_correction', E.approver.token, { ...strip(a), p_request_id: randomUUID() })));
+  const okCount = [x, y].filter(z => z.status >= 200 && z.status < 300).length;
+  assert.equal(okCount, 1, 'S3 exactly one racing approval succeeds: got ' + JSON.stringify([x.status, x.body?.message, y.status, y.body?.message]));
+  assert.equal(sql(`select count(*) from driver_pay.settlement_corrections where line_id=${uuid(f.ln)};`), '1');
+  await recon(f, 'S3');
+  checked('S3 racing approvals with different request ids: one correction posted, other refused');
+}
+// S4 — 06f: a revised line can be taken to zero through the verified, independent path; zero is final.
+{
+  const f = await hourlyLocked('s4', 2);
+  const a = await revise(f, 3, 'S4');
+  ok(await rpc('driver_pay_approve_partial_correction', E.approver.token, strip(a)), 'S4 +1h');
+  denied(await rpc('driver_pay_review_correction', E.approver.token, f.scope), 'S4 full reversal of a revised line refused', /LINE_ALREADY_CORRECTED/);
+  const z = await revise(f, 0, 'S4 zero');
+  assert.equal(z.p_corrected_net_minor, '0');
+  denied(await rpc('driver_pay_approve_partial_correction', E.proposer.token, strip(z)), 'S4 zero still needs independent approval', /INDEPENDENT_CORRECTION_CHECK_REQUIRED/);
+  ok(await rpc('driver_pay_approve_partial_correction', E.approver.token, strip(z)), 'S4 zero approved');
+  const r = await recon(f, 'S4 zero');
+  assert.equal(r.outstanding_minor, '0'); assert.equal(r.available_credit_minor, '0'); assert.equal(r.cash_minor, '0');
+  denied(await rpc('driver_pay_propose_earning_correction', E.proposer.token, { ...f.scope, p_approved_facts: { approved_hours: '2' }, p_document_id: f.doc, p_reason: 'E2E reinstate', p_request_id: randomUUID() }),
+    'S4 zeroed entitlement cannot be reinstated', /ENTITLEMENT_REVERSED/);
+  const hist = ok(await rpc('driver_pay_list_correction_details', E.approver.token, { p_org_id: E.org, p_settlement_id: f.st }), 'S4 history');
+  assert.deepEqual(hist.map(x => x.corrected_gross_minor), ['3000', '0']);
+  checked('S4 revised line zeroed via verified independent approval; zero is final; history kept; reconciles');
+}
+// S5 — same admin cannot both propose and approve a later revision; cross-org admin cannot touch it.
+{
+  const f = await hourlyLocked('s5', 2);
+  const a = await revise(f, 3, 'S5');
+  denied(await rpc('driver_pay_approve_partial_correction', E.proposer.token, strip(a)), 'S5 proposer self-approval refused', /INDEPENDENT_CORRECTION_CHECK_REQUIRED/);
+  denied(await rpc('driver_pay_approve_partial_correction', admin.token, strip(a)), 'S5 other-org admin refused', /ORGANISATION_NOT_FOUND/);
+  denied(await rpc('driver_pay_get_earning_correction', admin.token, f.scope), 'S5 other-org read refused', /ORGANISATION_NOT_FOUND/);
+  assert.equal(sql(`select count(*) from driver_pay.settlement_corrections where line_id=${uuid(f.ln)};`), '0');
+}
+// S6 — approval with stale review after evidence document is replaced/rejected.
+{
+  const f = await hourlyLocked('s6', 2);
+  const a = await revise(f, 3, 'S6');
+  sql(`UPDATE public.evidence_items SET review_status='rejected' WHERE id=${uuid(f.doc)};`);
+  denied(await rpc('driver_pay_approve_partial_correction', E.approver.token, strip(a)), 'S6 rejected evidence blocks approval');
+  assert.equal(sql(`select count(*) from driver_pay.settlement_corrections where line_id=${uuid(f.ln)};`), '0');
+  await recon(f, 'S6');
+}
+// Global: every org B driver reconciles.
+for (const r of ok(await rpc('driver_pay_reconcile_finance', E.approver.token, { p_org_id: E.org }), 'org B reconcile')) assert.equal(r.difference_minor, '0');
+checked('all org B drivers reconcile after scenarios');
+// ===== end revision scenarios =====
+
 for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals','locked_settlements','locked_settlement_lines','external_payments','payment_allocations','payment_reversals','settlement_corrections','driver_credits','credit_allocations','opening_balances','issued_statements','finance_closes','automation_settings','automation_health','final_reviews','assignment_captures','statement_files','statement_recipients','statement_deliveries','accounting_mappings','accounting_packages','accounting_handoffs','correction_details','split_leg_verifications','earning_correction_proposals']) {
   denied(await http(rest, `/${name}?select=*`, { token: driverUser.token, method: 'GET', headers: { 'accept-profile': 'driver_pay' } }), `private schema unavailable: ${name}`);
 }
