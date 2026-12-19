@@ -73,6 +73,7 @@ describe("FeatureFlagsCard", () => {
     expect(screen.getByRole("switch", { name: "Photo reading (OCR)" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("switch", { name: "Google Cloud photo storage" }).getAttribute("aria-checked")).toBe("false");
     expect(screen.getByRole("switch", { name: "Evidence v2 capture" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("switch", { name: "Driver Pay & Settlements" }).getAttribute("aria-checked")).toBe("false");
   });
 
   it("saves a routine flag straight away as a boolean and says when it takes effect", async () => {

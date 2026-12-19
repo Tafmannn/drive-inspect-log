@@ -8,14 +8,13 @@
  */
 import type { ReactNode } from "react";
 import { ShieldAlert, AlertTriangle, CheckCircle2, ShieldCheck, Undo2 } from "lucide-react";
-import {
-  SectionCard,
-  SectionHeader,
-  StatusPill,
-  WarningCallout,
-  RoleScope,
-  type StatusPillTone,
-} from "@/components/ui-kit";
+// Import siblings directly, not via the ui-kit barrel: the barrel re-exports
+// this file, and the cycle splits them into chunks with a broken load order.
+import { SectionCard } from "./SectionCard";
+import { SectionHeader } from "./SectionHeader";
+import { StatusPill, type StatusPillTone } from "./StatusPill";
+import { WarningCallout } from "./WarningCallout";
+import { RoleScope } from "./RoleScope";
 import { Button } from "@/components/ui/button";
 
 export type EvidenceLevel = "green" | "amber" | "red" | "critical";

@@ -87,3 +87,6 @@ verify_jwt = false
 
 [functions.invoice-email-queue]
 verify_jwt = false
+
+[functions.driver-statement]
+verify_jwt = false

@@ -1,15 +1,27 @@
-# Manually bring the staging database's migrations up to date with this repo.
-# Dry run by default; tick "apply" to actually apply. Never touches production
-# (the script refuses a URL containing the production project ref).
+# STAGING ONLY. Bring the staging database's migrations up to date with the
+# dispatched branch, behind four gates:
+#   1. take a fresh staging backup (runner-local, never uploaded);
+#   2. restore it into a disposable local Supabase and prove every table is
+#      identical (row counts + content digests);
+#   3. rehearse every pending migration, in order, on that restored copy;
+#   4. only then, and only with apply ticked AND the staging project ref typed
+#      as the approval, apply to staging through scripts/sync-staging-migrations.sh
+#      (which also verifies the live staging identity marker).
+# Afterwards it runs read-only checks on staging. Nothing here can reach
+# production: every step refuses a URL that is not the staging project.
 name: Sync staging migrations
 
 on:
   workflow_dispatch:
     inputs:
       apply:
-        description: "Apply the missing migrations (leave unticked for a dry run)"
+        description: "Apply the missing migrations (leave unticked for backup + rehearsal only)"
         type: boolean
         default: false
+      approval:
+        description: "To apply, type the staging project ref (mfedxybzajdgavzmajkl) to confirm owner approval"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -20,17 +32,124 @@ concurrency:
 
 jobs:
   sync:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      APPLY: ${{ inputs.apply }}
+      APPROVAL: ${{ inputs.approval }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install psql
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-      - name: Sync
-        env:
-          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      - name: Refuse anything but staging
         run: |
-          if [ "${{ inputs.apply }}" = "true" ]; then
+          [ -n "$STAGING_DB_URL" ] || { echo "::error::STAGING_DB_URL missing"; exit 2; }
+          case "$STAGING_DB_URL" in *lynkvfduzqdyvlzgriyh*) echo "::error::production URL refused"; exit 2;; esac
+          case "$STAGING_DB_URL" in *mfedxybzajdgavzmajkl*) echo "staging target confirmed";; *) echo "::error::not staging"; exit 2;; esac
+          if [ "$APPLY" = "true" ] && [ "$APPROVAL" != "mfedxybzajdgavzmajkl" ]; then
+            echo "::error::apply requested without the staging approval token"; exit 2
+          fi
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Confirm live staging identity (read-only)
+        run: |
+          m=$(psql "$STAGING_DB_URL" -Atc "select shobj_description(oid,'pg_database') from pg_database where datname=current_database()")
+          [ "$m" = "axentra-staging:mfedxybzajdgavzmajkl" ] || { echo "::error::staging identity marker missing or wrong"; exit 2; }
+          echo "identity marker verified"
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Fresh staging backup (runner-local, never uploaded)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bk" && chmod 700 "$RUNNER_TEMP/bk"
+          pg_dump "$STAGING_DB_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=axentra_private --schema=driver_pay -f "$RUNNER_TEMP/bk/public.dump"
+          pg_dump "$STAGING_DB_URL" --format=custom --no-owner --no-privileges --data-only \
+            --table=auth.users --table=auth.identities --table=storage.buckets --table=storage.objects \
+            --table=supabase_migrations.schema_migrations -f "$RUNNER_TEMP/bk/platform.dump"
+          sha256sum "$RUNNER_TEMP"/bk/*.dump | sed "s#$RUNNER_TEMP/bk/##"
+      - name: Independent restore into a disposable local Supabase
+        run: |
+          mkdir -p "$RUNNER_TEMP/m" && mv supabase/migrations/*.sql "$RUNNER_TEMP/m/"
+          supabase db start
+          env -u STAGING_DB_URL AXENTRA_DISPOSABLE_DB=YES PGHOST=127.0.0.1 PGPORT=54322 PGUSER=postgres PGPASSWORD=postgres PGDATABASE=postgres \
+            bash scripts/env-guard/mark-local-disposable.sh
+          mv "$RUNNER_TEMP/m/"*.sql supabase/migrations/
+          export L=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          psql "$L" -q -c "create schema if not exists invoice_worker_private"
+          for e in $(psql "$STAGING_DB_URL" -Atc "select extname||':'||extnamespace::regnamespace from pg_extension where extname<>'plpgsql'"); do
+            psql "$L" -q -c "create extension if not exists \"${e%%:*}\" with schema ${e#*:}" 2>/dev/null || echo "extension ${e%%:*} not installable locally"
+          done
+          psql "$L" -q -c "drop schema public cascade; drop schema if exists axentra_private cascade; drop schema if exists driver_pay cascade; create schema public;" 2>/dev/null
+          pg_restore -l "$RUNNER_TEMP/bk/public.dump" | grep -v ' SCHEMA - public ' > "$RUNNER_TEMP/bk/public.list"
+          pg_restore -d "$L" --no-owner --exit-on-error -L "$RUNNER_TEMP/bk/public.list" "$RUNNER_TEMP/bk/public.dump"
+          psql "$L" -q -c "create schema if not exists supabase_migrations; drop table if exists supabase_migrations.schema_migrations;"
+          pg_dump "$STAGING_DB_URL" --schema-only --no-owner --no-privileges --table=supabase_migrations.schema_migrations \
+            | grep -vE '^(CREATE SCHEMA|ALTER SCHEMA)' | psql "$L" -q -v ON_ERROR_STOP=1
+          pg_restore -d "$L" --no-owner --data-only --disable-triggers "$RUNNER_TEMP/bk/platform.dump" || echo "platform restore reported errors; digests decide"
+      - name: Verify restore matches staging (row counts + content digests)
+        run: |
+          export L=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          Q="select string_agg(format('%s.%s', n.nspname, c.relname), ' ' order by 1) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='r' and (n.nspname in ('public','axentra_private','driver_pay') or (n.nspname,c.relname) in (('auth','users'),('auth','identities'),('storage','buckets'),('storage','objects'),('supabase_migrations','schema_migrations')))"
+          TABLES=$(psql "$STAGING_DB_URL" -Atc "$Q")
+          fail=0; n=0
+          for t in $TABLES; do
+            d="select count(*)||':'||coalesce(md5(string_agg(x::text, E'\n' order by x::text)),'-') from $t x"
+            a=$(psql "$STAGING_DB_URL" -Atc "$d"); b=$(psql "$L" -Atc "$d"); n=$((n+1))
+            if [ "$a" != "$b" ]; then echo "MISMATCH $t"; fail=1; fi
+          done
+          echo "tables compared: $n"
+          psql "$STAGING_DB_URL" -Atc "select 'storage objects (metadata): '||count(*) from storage.objects"
+          [ $fail = 0 ] && echo "RESTORE VERIFIED: every table identical" || { echo "::error::restore mismatch"; exit 1; }
+      - name: Rehearse pending migrations on the restored copy
+        run: |
+          export L=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          STAGING_DB_URL="$L" scripts/sync-staging-migrations.sh | tee "$RUNNER_TEMP/pending.txt"
+          for base in $(grep -oE '^  [0-9]{14}_[a-z0-9_]+\.sql$' "$RUNNER_TEMP/pending.txt"); do
+            v="${base:0:14}"; name="${base:15}"; name="${name%.sql}"
+            echo "→ rehearsing $base"
+            { echo "BEGIN;"; cat "supabase/migrations/$base"; echo ";";
+              echo "INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('$v', '$name');"; echo "COMMIT;"; } \
+              | psql "$L" -X -v ON_ERROR_STOP=1 -q
+          done
+          left=$(STAGING_DB_URL="$L" scripts/sync-staging-migrations.sh | head -1)
+          echo "after rehearsal: $left"
+          case "$left" in "Staging is missing 0 migration(s):") echo "REHEARSAL PASS";; *) echo "::error::rehearsal left migrations pending"; exit 1;; esac
+      - name: Sync staging (dry run / apply)
+        env:
+          STAGING_BACKUP_VERIFIED: ${{ inputs.apply && 'YES' || '' }}
+          AXENTRA_STAGING_WRITE_APPROVAL: ${{ inputs.apply && inputs.approval || '' }}
+        run: |
+          if [ "$APPLY" = "true" ]; then
             scripts/sync-staging-migrations.sh --apply
           else
             scripts/sync-staging-migrations.sh
           fi
+      - name: Post-apply read-only checks on staging
+        if: ${{ inputs.apply }}
+        run: |
+          left=$(scripts/sync-staging-migrations.sh | head -1)
+          echo "$left"
+          case "$left" in "Staging is missing 0 migration(s):") ;; *) echo "::error::migrations still pending"; exit 1;; esac
+          psql "$STAGING_DB_URL" -X -v ON_ERROR_STOP=1 -At <<'SQL'
+          select 'driver pay switch: '||coalesce((select value::text from public.app_settings where key='DRIVER_PAY_ENABLED'),'absent (off)');
+          select 'feature_enabled(): '||driver_pay.feature_enabled();
+          select 'public driver_pay RPCs: '||count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'driver\_pay\_%';
+          select 'anon can execute any: '||bool_or(has_function_privilege('anon',p.oid,'execute')) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'driver\_pay\_%';
+          select 'authenticated can use driver_pay schema: '||has_schema_privilege('authenticated','driver_pay','usage');
+          select 'driver_pay rows: '||coalesce(sum(n_live_tup),0) from pg_stat_user_tables where schemaname='driver_pay';
+          select 'invoice-email-outbox cron active: '||coalesce((select active::text from cron.job where jobname='invoice-email-outbox'),'absent');
+          SQL
+          # The switch is an owner decision (it is deliberately on in staging);
+          # report it, never change it. Migrations must not flip it.
+          on=$(psql "$STAGING_DB_URL" -Atc "select driver_pay.feature_enabled()")
+          echo "::notice::Driver Pay switch on staging after apply: $on (unchanged by this workflow)"
+          anon=$(psql "$STAGING_DB_URL" -Atc "select coalesce(bool_or(has_function_privilege('anon',p.oid,'execute')),false) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'driver\_pay\_%'")
+          [ "$anon" = "f" ] || { echo "::error::anon can execute a Driver Pay RPC"; exit 1; }
+          echo "POST-APPLY CHECKS PASS"
+      - name: Stop local containers
+        if: always()
+        run: supabase stop --no-backup || true
