@@ -82,7 +82,8 @@ describe("MOT evidence recording", () => {
     const { db } = fakeDb({ jobs: { j1: { orgId: ORG, registration: REG, driverUserId: "driver-1" } }, driverRegs: [REG] });
     const out = await recordLookup(db, driver, okLookup(), REG, "j1", NOW);
     expect(out.compliance).toEqual({ motStatus: "exempt", movementDecision: "allowed", verifiedAt: NOW.toISOString(), needsRefresh: false });
-    expect(out.jobCompliance).toEqual({ movement_decision: "allowed", mot_status: "exempt" });
+    expect(out.jobCompliance).toEqual({ audience: "driver", movement_decision: "allowed", mot_status: "exempt" });
+    expect(out.jobCompliance).not.toHaveProperty("first_mot_due_date");
     const redacted = redactForDriver({ ...okLookup(), monthOfFirstRegistration: "2026-12", typeApproval: "M1", compliance: out.compliance });
     expect(redacted.motHistory).not.toHaveProperty("firstMotDueDate");
     expect(redacted.motHistory).not.toHaveProperty("registrationDate");

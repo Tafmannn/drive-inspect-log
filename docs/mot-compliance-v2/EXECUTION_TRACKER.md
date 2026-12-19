@@ -12,10 +12,10 @@
 | 03 | Backend enforcement (gate trigger, decision, resolution, audit, alerts, cron) | Done locally | `supabase/migrations/20261219120000_mot_compliance_v2.sql`, `supabase/tests/mot_compliance_v2.sql` (ALL CHECKS PASSED on the full local CI path) |
 | 04 | UI: shared view model, lookup card, admin panel + resolve dialog, driver banner, friendly gate errors | Done | `features/jobs/lib/motView.ts`, `JobMotCompliancePanel.tsx`, `DriverMotBanner.tsx`, `lib/motErrors.ts`, `src/test/mot-compliance-ui.test.tsx` |
 | 05 | Offline labelling, Attention Center alerts | Done | `deriveMotComplianceExceptions`, `src/test/mot-attention.test.ts` |
-| 06 | Reconciliation dry run | Function ready (`mot_compliance_reconciliation_report`, read-only) | Run on staging after apply |
-| 07 | Validation | Done locally | vitest 284 files / 2856 tests green. Typecheck clean. Build OK. No new lint errors in touched files. `deno check` passes on shared modules and `vehicle-lookup` (remote std stubbed). |
-| Staging | Apply migration + deploy `vehicle-lookup` + enforce smoke + rollback check | **Blocked**: Supabase MCP confirmation prompt unanswered | See Open items |
-| 08 | Review, PR, readiness report | Pending staging | |
+| 06 | Reconciliation dry run | Done on staging | 18 active staging jobs, all `review_required` / `NO_LOOKUP` (no evidence recorded yet, as expected). Read-only. |
+| 07 | Validation | Done locally | vitest 284 files / 2857 tests green. Typecheck clean. Build OK. No new lint errors in touched files. `deno check` passes on shared modules and `vehicle-lookup` (remote std stubbed). |
+| Staging | Apply migration + deploy `vehicle-lookup` + enforce smoke + rollback check | Done | Ledger `20261219120000` + `20261219120100` (search_path fix for 2 immutable helpers, from the advisor). Mode shadow, 2 triggers, cron job, 4 policies present. Rolled-back smoke: enforce blocked a driver assignment with `MOT_COMPLIANCE_BLOCKED`; shadow allowed it and wrote 1 `gate_would_block` alert; nothing persisted afterwards. `vehicle-lookup` v18 deployed; an unauthenticated call returns 401 `UNAUTHENTICATED`. |
+| 08 | Review, PR, readiness report | In progress | |
 
 ## Decisions recorded
 1. `jobs.mot_use_category` defaults to `standard`. DVLA and DVSA cannot see taxi, ambulance or 9+ seat use, so any other value forces admin review of an automatic exemption.
@@ -28,6 +28,6 @@
 8. MOT administrative data is not added to POD documents.
 
 ## Open items
-- Staging apply is waiting on the Supabase confirmation prompt. The statement is ready: the migration plus a ledger row at version `20261219120000`, in one transaction.
-- Deploy `vehicle-lookup` to staging, smoke test enforce mode, then switch back to shadow.
+- No authenticated end-to-end lookup on staging: no staging test user credentials were available, and none were invented.
+- Fixed during staging: driver `jobCompliance` now carries `audience: "driver"`. Without it, drivers saw admin labels.
 - Independent review, PR, consolidated readiness report.

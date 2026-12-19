@@ -135,6 +135,14 @@ describe("lookup view and redaction", () => {
     const r = { ...valid, jobCompliance: expired } as VehicleLookupResult;
     expect(lookupMotView(r, "AB21CDE").motStatus).toBe("expired");
   });
+  it("keeps a driver's job decision in the driver audience", () => {
+    const r = { ...valid, jobCompliance: { audience: "driver", movement_decision: "review_required", mot_status: "unverified", mode: "enforce" } } as VehicleLookupResult;
+    const view = lookupMotView(r, "AB21CDE");
+    expect(view.audience).toBe("driver");
+    render(<VehicleComplianceSummary registration="AB21CDE" result={r} />);
+    expect(screen.queryByText("Do not dispatch")).toBeNull();
+    expect(screen.getByText("Do not drive — contact admin.")).toBeVisible();
+  });
   it("ignores server decisions for a different registration", () => {
     const r = { ...valid, registration: "ZZ99ZZZ", jobCompliance: exempt } as VehicleLookupResult;
     expect(lookupMotView(r, "AB21CDE").reasons).toContain("REGISTRATION_MISMATCH");

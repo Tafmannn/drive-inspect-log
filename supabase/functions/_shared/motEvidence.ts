@@ -135,7 +135,7 @@ export async function recordLookup(db: EvidenceDb, caller: Caller, lookup: Looku
   const jobCompliance = jobId ? await db.jobDecision(jobId) : undefined;
   if (caller.role === "driver") {
     return { compliance: driverCompliance(decision), complianceSource: source,
-      ...(jobCompliance !== undefined ? { jobCompliance: jobCompliance ? { movement_decision: jobCompliance.movement_decision, mot_status: jobCompliance.mot_status } : null } : {}) };
+      ...(jobCompliance !== undefined ? { jobCompliance: jobCompliance ? { audience: "driver", movement_decision: jobCompliance.movement_decision, mot_status: jobCompliance.mot_status, mode: jobCompliance.mode } : null } : {}) };
   }
   return { compliance: decision, complianceSource: source, ...(jobCompliance !== undefined ? { jobCompliance } : {}) };
 }
