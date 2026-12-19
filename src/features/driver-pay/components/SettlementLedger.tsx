@@ -9,6 +9,7 @@ import { moneyAmount, parseMoneyInput, settlementLabel } from "../financeFormat"
 import { ActionButton, ActionFeedback, Confirm, Cell, DriverSelect, Empty, Field, LoadState, Notice, ReasonFields, selectClass, Status, Table } from "./PayShared";
 
 import { StatementDeliveryPanel } from "./StatementDeliveryPanel";
+import { VerifiedEarningCorrection } from "./VerifiedEarningCorrection";
 import { CorrectionHistory, PartialCorrectionForm } from "./Batch05Controls";
 
 type Props = { org:string; drivers:Driver[]; refresh:()=>void };
@@ -97,7 +98,7 @@ function LockedDetail({org,s,refresh}:{org:string;s:LockedSettlement;refresh:()=
  <div className="grid sm:grid-cols-4 gap-3 text-sm">{[["Original gross",s.gross_minor],["Cash allocated",s.cash_minor],["Credits offset",s.credit_minor],["Outstanding",s.due_minor]].map(([label,amount])=><div key={label}><span className="text-muted-foreground">{label}</span><p className="text-lg font-semibold tabular-nums">{moneyAmount(s,amount)}</p></div>)}</div>
  <Table headers={["Service date","Item","Amount","Current state"]}>{s.lines.map(l=><tr key={l.id}><Cell>{l.source_date??"—"}</Cell><Cell>{readableState(l.event_kind??l.source_kind)}</Cell><Cell>{moneyAmount(s,l.gross_minor)}</Cell><Cell><Status value={l.state}/></Cell></tr>)}</Table>
  <CorrectionHistory org={org} settlement={s}/>
- <CorrectionForm key={s.id} org={org} settlement={s} refresh={refresh}/><PartialCorrectionForm key={"partial:"+s.id} org={org} settlement={s} refresh={refresh}/><StatementControl org={org} settlement={s} refresh={refresh}/><StatementDeliveryPanel org={org} settlement={s} refresh={refresh}/>
+ <CorrectionForm key={s.id} org={org} settlement={s} refresh={refresh}/><PartialCorrectionForm key={"partial:"+s.id} org={org} settlement={s} refresh={refresh}/><VerifiedEarningCorrection key={"earning:"+s.id} org={org} settlement={s} refresh={refresh}/><StatementControl org={org} settlement={s} refresh={refresh}/><StatementDeliveryPanel org={org} settlement={s} refresh={refresh}/>
  </div>;
 }
 export function LockedSettlements({org,drivers,refresh}:Props) {

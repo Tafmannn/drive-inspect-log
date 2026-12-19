@@ -32,6 +32,12 @@ export interface CorrectionReview extends Money { fingerprint: string; reduction
 // Batch 05: reviewed partial/replacement corrections, split-leg checks and finance alerts.
 export interface MinorTriple { net_minor: string; vat_minor: string; gross_minor: string }
 export interface PartialCorrectionReview extends CorrectionReview { correction_kind: "partial"|"replacement"; original: MinorTriple; corrected: MinorTriple; net_minor: string; vat_minor: string; settlement_due_minor: string }
+export interface EarningCorrectionReview {
+  job_id: string; agreement_version_id: string; original_facts: Record<string, Json>;
+  documents: { id: string; filename: string | null; stage: string; captured_at: string }[];
+  proposal: { id: string; document_id: string; approved_facts: Record<string, Json>; reason: string; recorded_by: string; recorded_at: string; is_own: boolean } | null;
+  preview: PartialCorrectionReview | null; issue: string | null;
+}
 export interface CorrectionDetail { id: string; created_at: string; reason: string; gross_delta: string; reduction_minor: string; correction_kind: "full_reversal"|"partial"|"replacement"; corrected_gross_minor: string|null; original_gross_minor: string; evidence_reference: string|null }
 export interface SplitLegStatus { segment_id: string; segment_no?: number; status: "not_split"|"proof_required"|"verification_required"|"disputed"|"verified"; planned_road_miles?: string; proof_id?: string; planned_by?: string; proof_recorded_by?: string;
  verification?: { id: string; outcome: string; confirmed_road_miles: string; route_evidence_reference: string; verified_by: string; verified_at: string; current: boolean } | null }
@@ -88,6 +94,8 @@ type SegmentScope = Scope & { p_segment_id: string };
 type DraftScope = DriverScope & { p_cycle: string; p_starts_on: string };
 type ExpenseScope = SegmentScope & { p_expense_id: string };
 interface Contracts {
+  driver_pay_get_earning_correction:[Scope & {p_line_id:string},EarningCorrectionReview];
+  driver_pay_propose_earning_correction:[Scope & Requested & {p_line_id:string;p_approved_facts:Record<string,Json>;p_document_id:string},EarningCorrectionReview];
   driver_pay_review_partial_correction:[Scope & {p_line_id:string;p_corrected_net_minor:string;p_corrected_vat_minor:string},PartialCorrectionReview];
   driver_pay_approve_partial_correction:[Scope & Requested & {p_line_id:string;p_corrected_net_minor:string;p_corrected_vat_minor:string;p_fingerprint:string;p_evidence_reference:string;p_review_reference:string},Json];
   driver_pay_list_correction_details:[Scope & {p_settlement_id:string},CorrectionDetail[]];

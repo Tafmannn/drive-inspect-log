@@ -360,15 +360,72 @@ denied(await rpc('driver_pay_list_locked_settlements',superAdmin.token,read),'sw
 denied(await rpc('driver_pay_finance_alerts',superAdmin.token,alertRange),'switched-off module refuses alerts',/DRIVER_PAY_FEATURE_DISABLED/);
 sql(`UPDATE public.app_settings SET value='true'::jsonb WHERE key='DRIVER_PAY_ENABLED';`);
 ok(await rpc('driver_pay_list_locked_settlements',superAdmin.token,read),'switched back on');checked('switching back on restores access with records intact');
-for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals','locked_settlements','locked_settlement_lines','external_payments','payment_allocations','payment_reversals','settlement_corrections','driver_credits','credit_allocations','opening_balances','issued_statements','finance_closes','automation_settings','automation_health','final_reviews','assignment_captures','statement_files','statement_recipients','statement_deliveries','accounting_mappings','accounting_packages','accounting_handoffs','correction_details','split_leg_verifications']) {
+// Batch 06b: a separate driver with an hourly agreement and a real reviewed
+// earning. The trusted disposable fixture creates the original lock only;
+// both correction requests use real authenticated public RPCs.
+const recalcUser=await identity('recalc-driver','driver',orgA);
+const recalcDriver=randomUUID(), recalcJob=randomUUID(), recalcRun=randomUUID();
+const recalcPickup=randomUUID(), recalcDelivery=randomUUID(), recalcDoc=randomUUID();
+const recalcSettlement=randomUUID(), recalcLine=randomUUID();
+sql(`INSERT INTO public.driver_profiles(id,user_id,org_id,full_name) VALUES(${uuid(recalcDriver)},${uuid(recalcUser.id)},${uuid(orgA)},'Synthetic correction driver');
+INSERT INTO public.jobs(id,org_id,driver_id,current_run_id,vehicle_reg,vehicle_make,vehicle_model,vehicle_colour,pickup_contact_name,pickup_contact_phone,pickup_address_line1,pickup_city,pickup_postcode,delivery_contact_name,delivery_contact_phone,delivery_address_line1,delivery_city,delivery_postcode,route_distance_miles,route_eta_minutes,maps_validated)
+VALUES(${uuid(recalcJob)},${uuid(orgA)},${uuid(recalcDriver)},${uuid(recalcRun)},'RECALC','Make','Model','Grey','P','070','1 Road','Leeds','LS1 1AA','D','071','2 Road','York','YO1 1AA',25,40,true);`);
+ok(await rpc('driver_pay_activate_agreement_version',admin.token,{...activate,p_driver_profile_id:recalcDriver,
+ p_rules:{...rules,components:[{kind:'hourly',rate:'10',unit:'hour'}]},p_request_id:randomUUID()}),'hourly correction agreement');
+const recalcSeg=ok(await rpc('driver_pay_plan_job_segments',admin.token,{...plan,p_job_id:recalcJob,p_expected_run_id:recalcRun,p_request_id:randomUUID()}),'plan correction job')[0].id;
+sql(`UPDATE public.jobs SET status='delivery_complete',job_date=current_date WHERE id=${uuid(recalcJob)};
+INSERT INTO public.inspections(id,job_id,org_id,run_id,type,inspected_at,odometer,driver_signature_url,customer_signature_url)
+VALUES(${uuid(recalcPickup)},${uuid(recalcJob)},${uuid(orgA)},${uuid(recalcRun)},'pickup',now(),1000,'synthetic/pickup-driver','synthetic/pickup-customer'),
+(${uuid(recalcDelivery)},${uuid(recalcJob)},${uuid(orgA)},${uuid(recalcRun)},'delivery',now(),1025,'synthetic/delivery-driver','synthetic/delivery-customer');
+INSERT INTO public.photos(job_id,org_id,run_id,inspection_id,type,url) VALUES
+(${uuid(recalcJob)},${uuid(orgA)},${uuid(recalcRun)},${uuid(recalcPickup)},'pickup_front','synthetic/pickup.jpg'),
+(${uuid(recalcJob)},${uuid(orgA)},${uuid(recalcRun)},${uuid(recalcDelivery)},'delivery_front','synthetic/delivery.jpg');
+INSERT INTO public.evidence_items(id,job_id,org_id,run_id,stage,category,storage_path,captured_at)
+VALUES(${uuid(recalcDoc)},${uuid(recalcJob)},${uuid(orgA)},${uuid(recalcRun)},'delivery','document','synthetic/timesheet.pdf',now());`);
+const recalcEvidence=ok(await rpc('driver_pay_review_segment_evidence',admin.token,{p_org_id:orgA,p_segment_id:recalcSeg}),'hourly evidence');
+const recalcWork=ok(await rpc('driver_pay_record_segment_work',admin.token,{...workArgs,p_segment_id:recalcSeg,p_evidence_fingerprint:recalcEvidence.fingerprint,
+ p_approved_facts:{approved_hours:'2'},p_request_id:randomUUID()}),'record original hours');
+const recalcEarning=ok(await rpc('driver_pay_approve_segment_evidence',admin.token,{...approval,p_work_record_id:recalcWork.id,p_evidence_fingerprint:recalcEvidence.fingerprint,p_request_id:randomUUID()}),'approve original hours').earning;
+assert.equal(recalcEarning.gross_minor,'2000');
+sql(`INSERT INTO driver_pay.settlement_cutoffs(org_id,driver_profile_id,starts_on,verified_reference,reason,created_by,request_id)
+VALUES(${uuid(orgA)},${uuid(recalcDriver)},current_date,'Synthetic cutoff','Test',${uuid(admin.id)},gen_random_uuid());
+INSERT INTO driver_pay.opening_balances(org_id,driver_profile_id,currency,currency_exponent,signed_minor,cutoff,reference,reason,request_id,created_by)
+VALUES(${uuid(orgA)},${uuid(recalcDriver)},'GBP',2,0,current_date,'Synthetic opening','Test',gen_random_uuid(),${uuid(admin.id)});
+INSERT INTO driver_pay.locked_settlements(id,org_id,driver_profile_id,kind,currency,currency_exponent,net_minor,vat_minor,gross_minor,snapshot,review_fingerprint,reason,request_id,approved_by)
+VALUES(${uuid(recalcSettlement)},${uuid(orgA)},${uuid(recalcDriver)},'urgent_reimbursement','GBP',2,2000,0,2000,'{}','fixture','Test lock',gen_random_uuid(),${uuid(admin.id)});
+INSERT INTO driver_pay.locked_settlement_lines(id,org_id,settlement_id,source_kind,source_id,snapshot,net_minor,vat_minor,gross_minor)
+VALUES(${uuid(recalcLine)},${uuid(orgA)},${uuid(recalcSettlement)},'earning',${uuid(recalcEarning.id)},'{}',2000,0,2000);`);
+const recalcScope={p_org_id:orgA,p_line_id:recalcLine};
+const proposalReq={...recalcScope,p_approved_facts:{approved_hours:'3'},p_document_id:recalcDoc,p_reason:'Timesheet correction',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_get_earning_correction',undefined,recalcScope),'anon recalculation review denied',/permission denied/i);
+for(const [label,user,pattern] of [['driver',recalcUser,/DRIVER_PAY_ADMIN_ONLY/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/],['suspended',suspended,/ACTOR_NOT_ACTIVE/]]) {
+ denied(await rpc('driver_pay_get_earning_correction',user.token,recalcScope),label+' recalculation review denied',pattern);
+ denied(await rpc('driver_pay_propose_earning_correction',user.token,proposalReq),label+' recalculation proposal denied',pattern);
+}
+const proposal=ok(await rpc('driver_pay_propose_earning_correction',admin.token,proposalReq),'propose verified hours over HTTP');
+assert.equal(proposal.proposal.is_own,true);assert.equal(proposal.preview.corrected.gross_minor,'3000');checked('server recalculates under original agreement');
+const checkerReview=ok(await rpc('driver_pay_get_earning_correction',superAdmin.token,recalcScope),'independent HTTP review');
+assert.equal(checkerReview.proposal.is_own,false);assert.equal(checkerReview.preview.fingerprint,proposal.preview.fingerprint);checked('independent admin sees exact saved review');
+const recalcApprove={...recalcScope,p_corrected_net_minor:'3000',p_corrected_vat_minor:'0',p_fingerprint:checkerReview.preview.fingerprint,
+ p_evidence_reference:recalcDoc,p_review_reference:'Timesheet checked',p_reason:'Verified hours',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_approve_partial_correction',admin.token,recalcApprove),'proposer cannot approve exact amount',/DRIVER_PAY_INDEPENDENT_CORRECTION_CHECK_REQUIRED/);
+denied(await rpc('driver_pay_approve_partial_correction',superAdmin.token,{...recalcApprove,p_corrected_net_minor:'4000'}),'invented amount denied',/DRIVER_PAY_CORRECTION_AMOUNT_NOT_VERIFIED/);
+const posted=ok(await rpc('driver_pay_approve_partial_correction',superAdmin.token,recalcApprove),'independent recalculation approval');
+const retry=ok(await rpc('driver_pay_approve_partial_correction',superAdmin.token,recalcApprove),'independent exact retry');
+assert.equal(posted.id,retry.id);assert.equal(posted.gross_delta,'1000');checked('verified HTTP correction posts only exact difference once');
+sql(`UPDATE public.evidence_items SET review_status='rejected' WHERE id=${uuid(recalcDoc)};`);
+const recalcLocks=ok(await rpc('driver_pay_list_locked_settlements',admin.token,{p_org_id:orgA,p_driver_profile_id:recalcDriver}),'revised evidence lock states');
+assert.equal(recalcLocks.length,2);assert.ok(recalcLocks.every(s=>s.has_hold));checked('stale evidence holds both original and additional obligations');
+
+for (const name of ['agreements','agreement_versions','job_segments','segment_assignments','audit_events','work_records','evidence_approvals','earning_events','settlement_cutoffs','settlement_periods','settlement_drafts','expense_approvals','locked_settlements','locked_settlement_lines','external_payments','payment_allocations','payment_reversals','settlement_corrections','driver_credits','credit_allocations','opening_balances','issued_statements','finance_closes','automation_settings','automation_health','final_reviews','assignment_captures','statement_files','statement_recipients','statement_deliveries','accounting_mappings','accounting_packages','accounting_handoffs','correction_details','split_leg_verifications','earning_correction_proposals']) {
   denied(await http(rest, `/${name}?select=*`, { token: driverUser.token, method: 'GET', headers: { 'accept-profile': 'driver_pay' } }), `private schema unavailable: ${name}`);
 }
 const publicProfile = ok(await http(rest, `/driver_profiles?id=eq.${driver}&select=*`, { token: driverUser.token, method: 'GET' }), 'driver own profile');
 assert.equal(publicProfile.length, 1); assert.equal(publicProfile[0].pay_rate, null); assert.equal(publicProfile[0].pay_basis, null); assert.equal(publicProfile[0].payout_terms, null); checked('public driver profile does not leak legacy terms');
 sql(`UPDATE public.user_profiles SET account_status='suspended' WHERE auth_user_id=${uuid(admin.id)};`);
 denied(await rpc('driver_pay_list_agreement_versions', admin.token, read), 'already-issued token denied after suspension', /ACTOR_NOT_ACTIVE/);
-assert.equal(sql(`select count(*) from driver_pay.agreement_versions where org_id=${uuid(orgA)};`), '1');
-assert.equal(sql(`select count(*) from driver_pay.segment_assignments where org_id=${uuid(orgA)};`), '1');
-assert.equal(sql(`select count(*) from driver_pay.earning_events where org_id=${uuid(orgA)};`),'1');
+assert.equal(sql(`select count(*) from driver_pay.agreement_versions where org_id=${uuid(orgA)};`), '2');
+assert.equal(sql(`select count(*) from driver_pay.segment_assignments where org_id=${uuid(orgA)};`), '2');
+assert.equal(sql(`select count(*) from driver_pay.earning_events where org_id=${uuid(orgA)};`),'2');
 checked('no unauthorised or duplicate writes');
 console.log(`PASS: ${checks} real Auth/PostgREST checks against disposable database`);

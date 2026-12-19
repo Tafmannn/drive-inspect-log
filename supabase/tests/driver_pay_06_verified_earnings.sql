@@ -1,0 +1,79 @@
+-- Invoked by driver_pay_01_earnings.sql inside its disposable transaction.
+RESET ROLE;
+SELECT pg_temp.make_driver('recalc','[{"kind":"hourly","rate":"10","unit":"hour"}]','{"mode":"fixed","rate":"20"}');
+SELECT pg_temp.make_job('recalc','recalc',current_date-2);
+INSERT INTO public.evidence_items(id,job_id,org_id,run_id,stage,category,storage_path,captured_at)
+ SELECT 'd0300000-0000-0000-0000-00000000e601',job_id,'d0300000-0000-0000-0000-000000000a01',run_id,'delivery','document','synthetic/hours.pdf',now()
+ FROM fixture_job WHERE label='recalc';
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+DO $$ DECLARE e jsonb; BEGIN
+ e:=pg_temp.approve(pg_temp.record('recalc',gen_random_uuid(),'{"approved_hours":"2"}'));
+ ASSERT e->'earning'->>'gross_minor'='2000',e::text;
+END $$;
+RESET ROLE;
+INSERT INTO driver_pay.settlement_cutoffs(org_id,driver_profile_id,starts_on,verified_reference,reason,created_by,request_id)
+ SELECT 'd0300000-0000-0000-0000-000000000a01',driver_id,current_date-10,'Synthetic cutoff','Test','d0300000-0000-0000-0000-0000000000a1',gen_random_uuid()
+ FROM fixture_driver WHERE label='recalc';
+INSERT INTO driver_pay.opening_balances(org_id,driver_profile_id,currency,currency_exponent,signed_minor,cutoff,reference,reason,request_id,created_by)
+ SELECT 'd0300000-0000-0000-0000-000000000a01',driver_id,'GBP',2,0,current_date-10,'Synthetic opening','Test',gen_random_uuid(),'d0300000-0000-0000-0000-0000000000a1'
+ FROM fixture_driver WHERE label='recalc';
+INSERT INTO driver_pay.locked_settlements(id,org_id,driver_profile_id,kind,currency,currency_exponent,net_minor,vat_minor,gross_minor,snapshot,review_fingerprint,reason,request_id,approved_by)
+ SELECT 'd0300000-0000-0000-0000-00000000e602',e.org_id,e.driver_profile_id,'urgent_reimbursement',e.currency,e.currency_exponent,e.net_minor,e.vat_minor,e.gross_minor,
+ '{}','fixture','Synthetic locked earning',gen_random_uuid(),'d0300000-0000-0000-0000-0000000000a1'
+ FROM driver_pay.earning_events e JOIN fixture_driver d ON d.driver_id=e.driver_profile_id WHERE d.label='recalc';
+INSERT INTO driver_pay.locked_settlement_lines(id,org_id,settlement_id,source_kind,source_id,snapshot,net_minor,vat_minor,gross_minor)
+ SELECT 'd0300000-0000-0000-0000-00000000e603',e.org_id,'d0300000-0000-0000-0000-00000000e602','earning',e.id,'{}',e.net_minor,e.vat_minor,e.gross_minor
+ FROM driver_pay.earning_events e JOIN fixture_driver d ON d.driver_id=e.driver_profile_id WHERE d.label='recalc';
+CREATE FUNCTION pg_temp.recalc_get() RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_get_earning_correction('d0300000-0000-0000-0000-000000000a01','d0300000-0000-0000-0000-00000000e603')
+$$;
+CREATE FUNCTION pg_temp.recalc_propose(facts jsonb,doc uuid DEFAULT 'd0300000-0000-0000-0000-00000000e601',req uuid DEFAULT gen_random_uuid()) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_propose_earning_correction('d0300000-0000-0000-0000-000000000a01','d0300000-0000-0000-0000-00000000e603',facts,doc,'Verified time sheet',req)
+$$;
+CREATE FUNCTION pg_temp.recalc_approve(p jsonb,req uuid DEFAULT 'd0300000-0000-0000-0000-00000000e605') RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_approve_partial_correction('d0300000-0000-0000-0000-000000000a01','d0300000-0000-0000-0000-00000000e603',
+ p->'corrected'->>'net_minor',p->'corrected'->>'vat_minor',p->>'fingerprint','d0300000-0000-0000-0000-00000000e601','Independent time sheet check','Verified correction',req)
+$$;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000d1');
+SELECT pg_temp.denied('SELECT pg_temp.recalc_get()','DRIVER_PAY_ADMIN_ONLY');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000b1');
+SELECT pg_temp.denied('SELECT pg_temp.recalc_get()','DRIVER_PAY_ORGANISATION_NOT_FOUND');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_propose('{"approved_hours":"2"}') $q$,'DRIVER_PAY_CORRECTION_UNCHANGED');
+SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_propose('{"approved_hours":"3","rate":"100"}') $q$,'DRIVER_PAY_INVALID_WORK_FACTS');
+SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_propose('{"approved_hours":"3"}',gen_random_uuid()) $q$,'DRIVER_PAY_CORRECTION_DOCUMENT_REQUIRED');
+DO $$ DECLARE p jsonb; q jsonb; BEGIN
+ p:=pg_temp.recalc_propose('{"approved_hours":"3"}','d0300000-0000-0000-0000-00000000e601','d0300000-0000-0000-0000-00000000e604');
+ ASSERT p->'original_facts'->>'approved_hours'='2' AND p->'proposal'->>'is_own'='true',p::text;
+ ASSERT p->'preview'->'corrected'->>'gross_minor'='3000' AND p->'preview'->>'additional_payable_minor'='1000',p::text;
+ q:=pg_temp.recalc_propose('{"approved_hours":"3"}','d0300000-0000-0000-0000-00000000e601','d0300000-0000-0000-0000-00000000e604');
+ ASSERT q->'proposal'->>'id'=p->'proposal'->>'id';
+END $$;
+SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_approve(pg_temp.recalc_get()->'preview') $q$,'DRIVER_PAY_INDEPENDENT_CORRECTION_CHECK_REQUIRED');
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a2');
+SELECT pg_temp.denied($q$ SELECT public.driver_pay_review_partial_correction('d0300000-0000-0000-0000-000000000a01','d0300000-0000-0000-0000-00000000e603','4000','0') $q$,'DRIVER_PAY_CORRECTION_AMOUNT_NOT_VERIFIED');
+DO $$ DECLARE p jsonb; c jsonb; BEGIN
+ p:=pg_temp.recalc_get();
+ ASSERT p->'proposal'->>'is_own'='false' AND p->'preview'->>'gross_minor'='1000',p::text;
+ c:=pg_temp.recalc_approve(p->'preview');
+ ASSERT c->>'corrected_gross_minor'='3000' AND c->>'gross_delta'='1000',c::text;
+ ASSERT pg_temp.recalc_approve(p->'preview')->>'id'=c->>'id','exact retry';
+END $$;
+RESET ROLE;
+DO $$ DECLARE org uuid:='d0300000-0000-0000-0000-000000000a01'; c uuid; e uuid; BEGIN
+ SELECT id INTO c FROM driver_pay.settlement_corrections WHERE line_id='d0300000-0000-0000-0000-00000000e603';
+ SELECT source_id INTO e FROM driver_pay.locked_settlement_lines WHERE id='d0300000-0000-0000-0000-00000000e603';
+ ASSERT driver_pay.source_current(org,'earning',e)='payable';
+ ASSERT driver_pay.source_current(org,'correction',c)='payable';
+ ASSERT (SELECT gross_minor FROM driver_pay.earning_events WHERE id=e)=2000;
+ ASSERT (SELECT count(*) FROM driver_pay.earning_correction_proposals WHERE line_id='d0300000-0000-0000-0000-00000000e603')=1;
+ ASSERT NOT has_table_privilege('authenticated','driver_pay.earning_correction_proposals','SELECT');
+ ASSERT NOT has_function_privilege('authenticated','driver_pay.verified_source_correction(uuid,uuid,numeric,numeric)','EXECUTE');
+ UPDATE public.evidence_items SET review_status='rejected' WHERE id='d0300000-0000-0000-0000-00000000e601';
+ ASSERT driver_pay.source_current(org,'earning',e)='held:DRIVER_PAY_CORRECTION_EVIDENCE_CHANGED',coalesce(driver_pay.source_current(org,'earning',e),'NULL')||'; doc='||(SELECT to_jsonb(x)::text FROM public.evidence_items x WHERE id='d0300000-0000-0000-0000-00000000e601');
+ ASSERT driver_pay.source_current(org,'correction',c)='held:DRIVER_PAY_CORRECTION_EVIDENCE_CHANGED',coalesce(driver_pay.source_current(org,'correction',c),'NULL');
+END $$;
+SELECT pg_temp.denied('DELETE FROM driver_pay.earning_correction_proposals','DRIVER_PAY_AGREEMENT_IMMUTABLE');
+\echo PASS: DRIVER PAY VERIFIED EARNING RECALCULATION, INDEPENDENT APPROVAL AND STALE EVIDENCE HOLD

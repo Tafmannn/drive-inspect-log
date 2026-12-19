@@ -55,13 +55,24 @@ hosted database writes are authorised by this checkpoint.
   offline responses; its original fixture otherwise attempted real HTTP
   requests when the resolver returned null. No production POD code changed.
 
+## 06b — verified direct earnings
+
+Migration 20261219042513 adds an append-only proposal for individual segment
+and abort facts. An administrator checks an operational job document. A second
+administrator approves the server-calculated difference using the locked
+agreement. The existing split mileage verification still applies. The system
+checks document metadata and relies on human review for the contents.
+A changed source holds the affected obligations. Rollback refuses to remove
+proposal history. The earlier 06a earnings hold still applies to unsupported
+cases. The disposable PostgreSQL and Auth/PostgREST tests use synthetic
+original locks and real correction RPCs. No hosted writes.
+
 ## Remaining release gates
 
 1. Draft PR CI on this exact head; require all database, API, release and
    build/SonarQube checks. Retest combined branch after any main movement.
-2. Implement verified revised earning evidence/recalculation, including
-   aggregate periods, original locked rates, and independent split evidence.
-   Until that exists, the earnings correction hold is intentional. Multiple
+2. Extend recalculation to aggregate periods and related adjustments.
+   Keep those cases held until the whole period can be verified. Multiple
    corrections and downstream reversals remain design decisions, not silent
    mutations. A previously corrected source that becomes stale needs an
    authorised reconciliation workflow before any release.
