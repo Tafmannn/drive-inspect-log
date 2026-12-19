@@ -1,3 +1,5 @@
+import { ListLoadError } from "@/components/ListLoadError";
+import { formatGbp } from "@/lib/formatDisplay";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
 import { DashboardSkeleton } from "@/components/DashboardSkeleton";
@@ -25,21 +27,23 @@ function useTimesheetData(days: number) {
       since.setDate(since.getDate() - days);
       const sinceStr = since.toISOString();
 
-      const { data: logs } = await supabase
+      const { data: logs, error: logsError } = await supabase
         .from("job_activity_log")
         .select("job_id, created_at")
         .gte("created_at", sinceStr)
         .order("created_at", { ascending: true });
 
-      const { data: inspections } = await supabase
+      const { data: inspections, error: inspectionsError } = await supabase
         .from("inspections")
         .select("job_id, type, odometer, inspected_at")
         .gte("created_at", sinceStr);
 
-      const { data: expenses } = await supabase
+      const { data: expenses, error: expensesError } = await supabase
         .from("expenses")
         .select("date, amount")
         .gte("date", since.toISOString().slice(0, 10));
+
+      if (logsError || inspectionsError || expensesError) throw logsError ?? inspectionsError ?? expensesError;
 
       const dayMap: Record<string, TimesheetDay> = {};
 
@@ -107,7 +111,7 @@ function formatDate(dateStr: string): string {
 export const Timesheets = () => {
   const navigate = useNavigate();
   const [range, setRange] = useState(7);
-  const { data: rows, isLoading } = useTimesheetData(range);
+  const { data: rows, isLoading, isError, refetch } = useTimesheetData(range);
 
   const totalMileage = rows?.reduce((s, r) => s + r.totalMileage, 0) ?? 0;
   const totalJobs = rows?.reduce((s, r) => s + r.totalJobs, 0) ?? 0;
@@ -134,7 +138,7 @@ export const Timesheets = () => {
   return (
     <div className="min-h-screen bg-background pb-20">
       <AppHeader title="Timesheets" showBack onBack={() => navigate("/admin")}>
-        <Button size="sm" variant="ghost" onClick={exportCsv} className="min-h-[44px] min-w-[44px]">
+        <Button size="sm" variant="ghost" onClick={exportCsv} disabled={!rows || isError} className="min-h-[44px] min-w-[44px]">
           <FileDown className="w-5 h-5 stroke-[2] mr-1" /> CSV
         </Button>
       </AppHeader>
@@ -152,21 +156,21 @@ export const Timesheets = () => {
         <div className="p-4 rounded-xl bg-card border border-border shadow-sm">
           <div className="grid grid-cols-3 gap-4 text-center">
             <div>
-              <p className="text-xl font-semibold text-foreground tabular-nums">{totalJobs}</p>
+              <p className="text-xl font-semibold text-foreground tabular-nums">{rows ? totalJobs : "—"}</p>
               <p className="text-[13px] text-muted-foreground">Total Jobs</p>
             </div>
             <div>
-              <p className="text-xl font-semibold text-foreground tabular-nums">{totalMileage.toLocaleString("en-GB")}</p>
+              <p className="text-xl font-semibold text-foreground tabular-nums">{rows ? totalMileage.toLocaleString("en-GB") : "—"}</p>
               <p className="text-[13px] text-muted-foreground">Miles</p>
             </div>
             <div>
-              <p className="text-xl font-semibold text-foreground tabular-nums">£{totalExpenses.toFixed(2)}</p>
+              <p className="text-xl font-semibold text-foreground tabular-nums">{rows ? formatGbp(totalExpenses) : "—"}</p>
               <p className="text-[13px] text-muted-foreground">Expenses</p>
             </div>
           </div>
         </div>
 
-        {isLoading ? (
+        {isError && !rows ? <ListLoadError noun="timesheets" onRetry={refetch} /> : isLoading ? (
           <DashboardSkeleton />
         ) : rows && rows.length > 0 ? (
           <div className="space-y-3">

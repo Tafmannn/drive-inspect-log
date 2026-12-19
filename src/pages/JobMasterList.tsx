@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { withPricing } from "@/lib/jobPricingApi";
+import { ListLoadError } from "@/components/ListLoadError";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
 import { DashboardSkeleton } from "@/components/DashboardSkeleton";
@@ -68,7 +69,7 @@ export function JobMasterList() {
   const [showArchived, setShowArchived] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState<Job | null>(null);
 
-  const { data: jobs, isLoading } = useQuery({
+  const { data: jobs, isLoading, isError, refetch } = useQuery({
     queryKey: ["jobs-master", showArchived],
     queryFn: async () => {
       let query = supabase.from("jobs").select("*");
@@ -118,12 +119,21 @@ export function JobMasterList() {
     const aOrder = (a as any).sort_order ?? 0;
     const bOrder = (b as any).sort_order ?? 0;
 
-    await Promise.all([
-      supabase.from("jobs").update({ sort_order: bOrder } as any).eq("id", a.id),
-      supabase.from("jobs").update({ sort_order: aOrder } as any).eq("id", b.id),
-    ]);
-
-    queryClient.invalidateQueries({ queryKey: ["jobs-master"] });
+    try {
+      const results = await Promise.all([
+        supabase.from("jobs").update({ sort_order: bOrder } as any).eq("id", a.id),
+        supabase.from("jobs").update({ sort_order: aOrder } as any).eq("id", b.id),
+      ]);
+      const failed = results.find(r => r.error)?.error;
+      if (failed) throw failed;
+    } catch (e) {
+      // Supabase reports failures in `error` rather than throwing; never let a
+      // failed reorder look like it succeeded.
+      toast({ title: "Could not reorder jobs", description: (e as { message?: string } | null)?.message ?? String(e), variant: "destructive" });
+    } finally {
+      // Refetch either way so the list shows what the database actually holds.
+      void queryClient.invalidateQueries({ queryKey: ["jobs-master"] });
+    }
   }, [jobs, queryClient]);
 
   const filtered = useMemo(() => {
@@ -185,7 +195,7 @@ export function JobMasterList() {
 
         <p className="text-[13px] text-muted-foreground">{filtered.length} job{filtered.length !== 1 ? "s" : ""}</p>
 
-        {isLoading ? <DashboardSkeleton /> : filtered.length === 0 ? (
+        {isLoading ? <DashboardSkeleton /> : isError && !jobs ? <ListLoadError noun="jobs" onRetry={refetch} /> : filtered.length === 0 ? (
           <p className="text-center py-12 text-sm text-muted-foreground">No jobs found.</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border">
@@ -209,10 +219,10 @@ export function JobMasterList() {
                   <TableRow key={job.id} className="cursor-pointer hover:bg-muted/50">
                     <TableCell>
                       <div className="flex gap-0.5">
-                        <Button size="icon" variant="ghost" className="h-7 w-7" disabled={idx === 0} aria-label="Move job up" onClick={(e) => { e.stopPropagation(); moveJob(job.id, "up"); }}>
+                        <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" disabled={idx === 0} aria-label="Move job up" onClick={(e) => { e.stopPropagation(); void moveJob(job.id, "up"); }}>
                           <ArrowUp className="w-3 h-3" />
                         </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" disabled={idx === filtered.length - 1} aria-label="Move job down" onClick={(e) => { e.stopPropagation(); moveJob(job.id, "down"); }}>
+                        <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" disabled={idx === filtered.length - 1} aria-label="Move job down" onClick={(e) => { e.stopPropagation(); void moveJob(job.id, "down"); }}>
                           <ArrowDown className="w-3 h-3" />
                         </Button>
                       </div>

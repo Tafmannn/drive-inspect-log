@@ -80,7 +80,7 @@ export const Dashboard = () => {
 
   if (isOps) {
     // Admins / super-admins → the operational dashboard, in the Admin Home
-    // presentation (own header + greeting, floating dock).
+    // presentation (own greeting, shared navigation).
     return (
       <div className="ah-root min-h-screen pb-28">
         <HomeHeader />
@@ -102,7 +102,7 @@ export const Dashboard = () => {
         >
           <AdminDashboardBody />
         </Suspense>
-        <BottomNav variant="floating" />
+        <BottomNav />
       </div>
     );
   }
@@ -122,14 +122,14 @@ export const Dashboard = () => {
             <div className="grid grid-cols-3 gap-2">
               <KpiPill
                 label="Active"
-                value={counts?.myJobs ?? 0}
+                value={counts?.myJobs ?? null}
                 icon={Truck}
                 loading={isLoading}
                 onClick={() => navigate("/jobs")}
               />
               <KpiPill
                 label="Uploads"
-                value={counts?.pendingUploads ?? 0}
+                value={counts?.pendingUploads ?? null}
                 icon={AlertTriangle}
                 variant={(counts?.pendingUploads ?? 0) > 0 ? "warning" : "default"}
                 loading={isLoading}
@@ -137,7 +137,7 @@ export const Dashboard = () => {
               />
               <KpiPill
                 label="Completed"
-                value={counts?.completedLast14Days ?? 0}
+                value={counts?.completedLast14Days ?? null}
                 icon={Clock}
                 loading={isLoading}
                 onClick={() => navigate("/jobs/completed")}

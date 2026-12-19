@@ -107,6 +107,17 @@ export const INITIAL_INSPECTION_FORM: InspectionFormState = {
 export const PICKUP_STEP_COUNT = 6;
 export const DELIVERY_STEP_COUNT = 5;
 
+/** Old drafts used numeric damage-before-photos positions. Resume the
+ * photo step for either legacy middle step, keeping all data intact and
+ * requiring photo validation before returning to damage. */
+export const INSPECTION_STEP_ORDER_VERSION = 2;
+export function restoreInspectionStep(type: InspectionType, step: unknown, version: unknown): number | null {
+  if (typeof step !== "number" || !Number.isInteger(step) || step < 1 || step > getTotalSteps(type)) return null;
+  const photos = type === "pickup" ? 3 : 2;
+  if (version !== INSPECTION_STEP_ORDER_VERSION && (step === photos || step === photos + 1)) return photos;
+  return step;
+}
+
 export function getTotalSteps(type: InspectionType): number {
   return type === "pickup" ? PICKUP_STEP_COUNT : DELIVERY_STEP_COUNT;
 }
@@ -206,8 +217,8 @@ export interface ValidationContext {
  * Empty array means the step is valid.
  *
  * Step numbering (1-indexed):
- *   pickup:   1=odometer/fuel, 2=checklist, 3=damage, 4=photos, 5=signatures, 6=review
- *   delivery: 1=odometer/fuel, 2=damage, 3=photos, 4=signatures, 5=review
+ *   pickup:   1=odometer/fuel, 2=checklist, 3=photos, 4=damage, 5=signatures, 6=review
+ *   delivery: 1=odometer/fuel, 2=photos, 3=damage, 4=signatures, 5=review
  */
 export function validateInspectionStep(
   type: InspectionType,
@@ -228,10 +239,10 @@ export function validateInspectionStep(
         if (!formState.lightCondition) missing.push("Light condition");
         if (!formState.numberOfKeys) missing.push("Number of keys");
         break;
-      case 3: // Damage – record damage OR explicitly confirm none found
+      case 4: // Damage – record damage OR explicitly confirm none found
         if (!hasDamageAnswer(formState)) missing.push("Record damage or confirm no damage found");
         break;
-      case 4: {
+      case 3: {
         const hasPhotos =
           Object.values(formState.standardPhotos).filter(Boolean).length > 0;
         if (!hasPhotos) missing.push("At least one pickup photo");
@@ -250,10 +261,10 @@ export function validateInspectionStep(
         if (!formState.odometer) missing.push("Odometer reading");
         if (!formState.fuelLevel) missing.push("Fuel level");
         break;
-      case 2: // Damage – record damage OR explicitly confirm none found
+      case 3: // Damage – record damage OR explicitly confirm none found
         if (!hasDamageAnswer(formState)) missing.push("Record damage or confirm no damage found");
         break;
-      case 3: {
+      case 2: {
         const hasPhotos =
           Object.values(formState.standardPhotos).filter(Boolean).length > 0 ||
           formState.additionalPhotos.length > 0;

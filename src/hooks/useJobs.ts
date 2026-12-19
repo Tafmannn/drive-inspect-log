@@ -55,6 +55,7 @@ export function useDashboardCounts(driverProfileId?: string | null) {
         getPendingJobCount(),
       ]);
 
+      if (activeRes.error || completedRes.error) throw activeRes.error ?? completedRes.error;
       return {
         myJobs: activeRes.count ?? 0,
         completedLast14Days: completedRes.count ?? 0,

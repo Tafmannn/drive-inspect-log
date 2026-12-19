@@ -9,6 +9,7 @@ import { UKPlate } from "@/components/UKPlate";
 import { getStatusStyle } from "@/lib/statusConfig";
 import { Phone, Navigation, ChevronRight, AlertTriangle, Sparkles, Lock } from "lucide-react";
 import type { RankedJob } from "@/lib/executionRanking";
+import { useJobActionChoices } from "@/components/JobActionChoices";
 
 interface LauncherCardProps {
   job: RankedJob;
@@ -18,15 +19,13 @@ interface LauncherCardProps {
   onCardClick: () => void;
 }
 
-function mapsNavUrl(address: string): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
-}
 
 export function LauncherCard({ job, ctaLabel, ctaVariant = "default", onPrimaryAction, onCardClick }: LauncherCardProps) {
   const statusStyle = getStatusStyle(job.status);
 
   const isDeliveryPhase = ["pickup_complete", "in_transit", "delivery_in_progress"].includes(job.status);
   const activePhone = isDeliveryPhase ? job.delivery_contact_phone : job.pickup_contact_phone;
+  const choices = useJobActionChoices();
   const navAddress = isDeliveryPhase
     ? [job.delivery_address_line1, job.delivery_city, job.delivery_postcode].filter(Boolean).join(", ")
     : [job.pickup_address_line1, job.pickup_city, job.pickup_postcode].filter(Boolean).join(", ");
@@ -93,7 +92,7 @@ export function LauncherCard({ job, ctaLabel, ctaVariant = "default", onPrimaryA
       <div className="px-3 pb-2.5 flex items-center gap-2">
         <Button
           onClick={(e) => { e.stopPropagation(); onPrimaryAction(); }}
-          className="flex-1 min-h-[40px] text-xs"
+          className="flex-1 min-h-11 text-xs"
           variant={ctaVariant}
           size="sm"
         >
@@ -105,8 +104,8 @@ export function LauncherCard({ job, ctaLabel, ctaVariant = "default", onPrimaryA
           <Button
             variant="outline"
             size="icon"
-            className="h-[40px] w-[40px] shrink-0"
-            onClick={(e) => { e.stopPropagation(); window.open(`tel:${activePhone}`); }}
+            className="h-11 w-11 shrink-0"
+            onClick={(e) => { e.stopPropagation(); choices.contact(activePhone); }}
             aria-label="Call contact"
           >
             <Phone className="h-3.5 w-3.5" />
@@ -117,14 +116,15 @@ export function LauncherCard({ job, ctaLabel, ctaVariant = "default", onPrimaryA
           <Button
             variant="outline"
             size="icon"
-            className="h-[40px] w-[40px] shrink-0"
-            onClick={(e) => { e.stopPropagation(); window.open(mapsNavUrl(navAddress), "_blank"); }}
+            className="h-11 w-11 shrink-0"
+            onClick={(e) => { e.stopPropagation(); choices.navigate(navAddress); }}
             aria-label="Navigate"
           >
             <Navigation className="h-3.5 w-3.5" />
           </Button>
         )}
       </div>
+      {choices.dialog}
     </Card>
   );
 }

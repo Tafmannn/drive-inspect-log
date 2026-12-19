@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { resolveBackTarget } from "@/lib/navigationUtils";
 import { useAuth } from "@/context/AuthContext";
@@ -146,6 +146,10 @@ export function InvoiceGenerator() {
   const [job, setJob] = useState<Job | null>(null);
 
   const [invoiceNumber, setInvoiceNumber] = useState("");
+  const reservedNumber = useRef<string | null>(null);
+  const saveInFlight = useRef(false);
+  const [savedInvoice, setSavedInvoice] = useState<InvoiceData | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [issueDate, setIssueDate] = useState(formatDate(new Date()));
   const [dueDate, setDueDate] = useState(formatDate(addDays(new Date(), 30)));
   const [paymentTerms, setPaymentTerms] = useState("Net 30");
@@ -165,15 +169,12 @@ export function InvoiceGenerator() {
   ]);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       setLoading(true);
       try {
-        const orgId = await getOrgId();
-        const num = await getNextInvoiceNumber(orgId);
-        setInvoiceNumber(num);
-
         if (jobId) {
-          const { data: jobData } = await supabase.from("jobs").select("*").eq("id", jobId).single();
+          const { data: jobData, error: jobError } = await supabase.from("jobs").select("*").eq("id", jobId).single();
+          if (jobError || !jobData) throw jobError ?? new Error("Job not found");
           if (jobData) {
             const j = await withPricingOne(jobData as Job);
             setJob(j);
@@ -200,13 +201,14 @@ export function InvoiceGenerator() {
             }
             setLineItems([{ id: crypto.randomUUID(), description: desc, quantity: 1, unitPrice: price }]);
 
-            const { data: expenses } = await supabase
+            const { data: expenses, error: expensesError } = await supabase
               .from("expenses")
               .select("*")
               .eq("job_id", jobId)
               .eq("is_hidden", false)
               .eq("billable_on_pod", true);
 
+            if (expensesError) throw expensesError;
             if (expenses?.length) {
               const expItems = expenses.map(e => ({
                 id: crypto.randomUUID(),
@@ -219,6 +221,7 @@ export function InvoiceGenerator() {
           }
         }
       } catch (e) {
+        setLoadError(true);
         toast({ title: "Failed to load", description: String(e), variant: "destructive" });
       } finally {
         setLoading(false);
@@ -258,9 +261,10 @@ export function InvoiceGenerator() {
       toast({ title: "Client name is required", variant: "destructive" });
       return;
     }
+    if (!savedInvoice) return;
     setGenerating(true);
     try {
-      await downloadInvoicePdf(buildInvoiceData());
+      await downloadInvoicePdf(savedInvoice);
       toast({ title: "Invoice downloaded ✓" });
     } catch (e) {
       toast({ title: "Failed to generate PDF", description: String(e), variant: "destructive" });
@@ -270,10 +274,12 @@ export function InvoiceGenerator() {
   };
 
   const handleSave = async () => {
+    if (saveInFlight.current || savedInvoice || loading || loadError) return;
     if (!clientName.trim()) {
       toast({ title: "Client name is required", variant: "destructive" });
       return;
     }
+    saveInFlight.current = true;
     setSaving(true);
     try {
       // WORKFLOW-008: this single-job flow writes invoices.job_id directly
@@ -294,7 +300,10 @@ export function InvoiceGenerator() {
       }
 
       const orgId = await getOrgId();
-      const inv = buildInvoiceData();
+      const number = reservedNumber.current ?? await getNextInvoiceNumber(orgId);
+      reservedNumber.current = number;
+      setInvoiceNumber(number);
+      const inv = { ...buildInvoiceData(), invoiceNumber: number };
       const subtotal = inv.lineItems.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
       const vat = subtotal * (vatRate / 100);
       const total = subtotal + vat;
@@ -330,10 +339,12 @@ export function InvoiceGenerator() {
         return;
       }
       if (error) throw error;
+      setSavedInvoice(inv);
       toast({ title: "Invoice saved ✓", description: `${inv.invoiceNumber} saved as draft` });
     } catch (e) {
       toast({ title: "Save failed", description: String(e), variant: "destructive" });
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   };
@@ -354,10 +365,10 @@ export function InvoiceGenerator() {
     <div className="min-h-screen bg-muted pb-24">
       <AppHeader title="Invoice Generator" showBack onBack={() => navigate(backTarget)}>
         <div className="flex gap-1">
-          <Button size="sm" variant="outline" onClick={handleSave} disabled={saving || generating}>
+          <Button size="sm" className="min-h-11" variant="outline" onClick={handleSave} disabled={saving || generating || loading || loadError || !!savedInvoice}>
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Draft"}
           </Button>
-          <Button size="sm" onClick={handleGeneratePdf} disabled={generating || saving}>
+          <Button size="sm" className="min-h-11" onClick={handleGeneratePdf} disabled={generating || saving || !savedInvoice}>
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <><FileDown className="w-4 h-4 mr-1" />PDF</>}
           </Button>
         </div>
@@ -380,6 +391,9 @@ export function InvoiceGenerator() {
             </Card>
           )}
 
+          {loadError && <p role="alert" className="text-destructive">Invoice data could not be loaded. Go back and retry before saving.</p>}
+          {savedInvoice && <output className="block text-sm text-muted-foreground">Draft saved. Download the saved PDF below.</output>}
+          <fieldset disabled={!!savedInvoice || saving || loadError} className="space-y-4 min-w-0">
           <Card>
             <CardHeader className="pb-2 pt-4 px-4">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -389,7 +403,7 @@ export function InvoiceGenerator() {
             <CardContent className="px-4 pb-4 grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs text-muted-foreground">Invoice Number</Label>
-                <Input value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} className="mt-1 min-h-[40px] font-mono text-sm" />
+                <Input value={invoiceNumber} readOnly placeholder="Assigned on save" className="mt-1 min-h-[40px] font-mono text-sm" />
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground">VAT Rate</Label>
@@ -504,12 +518,13 @@ export function InvoiceGenerator() {
             </CardContent>
           </Card>
 
+          </fieldset>
           <div className="flex gap-3">
-            <Button variant="outline" className="flex-1 min-h-[48px]" onClick={handleSave} disabled={saving || generating}>
+            <Button variant="outline" className="flex-1 min-h-[48px]" onClick={handleSave} disabled={saving || generating || loading || loadError || !!savedInvoice}>
               {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
               Save Draft
             </Button>
-            <Button className="flex-1 min-h-[48px]" onClick={handleGeneratePdf} disabled={generating || saving}>
+            <Button className="flex-1 min-h-[48px]" onClick={handleGeneratePdf} disabled={generating || saving || !savedInvoice}>
               {generating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <FileDown className="w-4 h-4 mr-2" />}
               Download PDF
             </Button>

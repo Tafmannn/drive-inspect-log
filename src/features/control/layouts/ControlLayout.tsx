@@ -44,7 +44,7 @@ export function ControlLayout() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-9 w-9 lg:hidden -ml-2"
+              className="h-11 w-11 lg:hidden -ml-2"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open menu"
             >

@@ -90,7 +90,7 @@ export function NotificationsPopover() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 relative"
+          className="h-11 w-11 sm:h-8 sm:w-8 relative"
           aria-label={
             unseenCount > 0
               ? `Notifications (${unseenCount} unread)`

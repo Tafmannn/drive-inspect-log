@@ -76,7 +76,7 @@ export function WizardShell({
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
             Step {current} of {steps.length}
           </p>
-          <h1 className="text-lg font-semibold mt-0.5">{stepDef?.title}</h1>
+          <h2 className="text-lg font-semibold mt-0.5">{stepDef?.title}</h2>
           {stepDef?.desc && (
             <p className="text-sm text-muted-foreground mt-0.5">{stepDef.desc}</p>
           )}

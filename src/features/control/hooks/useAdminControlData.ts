@@ -54,6 +54,8 @@ export function useAdminKpis() {
           .lt("updated_at", staleThreshold),
       ]);
 
+      const failure = [readyRes, transitRes, podRes, completedRes, unassignedRes, staleRes].find(r => r.error);
+      if (failure?.error) throw failure.error;
       return {
         readyToDispatch: readyRes.count ?? 0,
         inTransit: transitRes.count ?? 0,

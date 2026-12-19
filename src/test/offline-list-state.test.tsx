@@ -55,11 +55,13 @@ describe("list screens are truthful when offline", () => {
     expect(screen.queryByText("You're offline")).toBeNull();
   });
 
-  it("an error while ONLINE keeps the normal empty state (not an offline claim)", () => {
+  it("an error while ONLINE shows an explicit retry instead of a false empty state", () => {
     jobsResult.isError = true;
     online.value = true;
     renderList();
-    expect(screen.getByText("No jobs assigned")).toBeTruthy();
+    expect(screen.getByText("Unable to load jobs")).toBeTruthy();
+    expect(screen.queryByText("No jobs assigned")).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByText("You're offline")).toBeNull();
   });
 });

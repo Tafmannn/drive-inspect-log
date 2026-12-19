@@ -32,7 +32,9 @@ export const BottomNav = ({ variant = "bar" }: { variant?: "bar" | "floating" })
 
   const isActive = (path: string) => {
     if (path === "/") return location.pathname === "/";
-    return location.pathname.startsWith(path);
+    if (path === "/control" && (/^\/(admin|super-admin)(?:\/|$)/.test(location.pathname))) return true;
+    if (path === "/jobs" && location.pathname.startsWith("/inspection/")) return true;
+    return location.pathname === path || location.pathname.startsWith(path + "/");
   };
 
   if (variant === "floating") {

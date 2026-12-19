@@ -1,9 +1,12 @@
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useEffect } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { BottomNav } from "@/components/BottomNav";
 
 const NotFound = () => {
   const location = useLocation();
+  const { user } = useAuth();
+  const isClient = user?.roles.includes("CLIENT");
 
   useEffect(() => {
     console.error(
@@ -17,11 +20,11 @@ const NotFound = () => {
       <div className="text-center space-y-4">
         <h1 className="text-5xl font-semibold text-foreground">404</h1>
         <p className="text-base text-muted-foreground">Oops! Page not found</p>
-        <a href="/" className="text-sm text-primary hover:underline">
+        <Link to={isClient ? "/portal" : user ? "/" : "/login"} className="text-sm text-primary hover:underline">
           Return to Home
-        </a>
+        </Link>
       </div>
-      <BottomNav />
+      {user && !isClient && <BottomNav />}
     </div>
   );
 };

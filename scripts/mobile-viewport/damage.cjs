@@ -7,8 +7,8 @@ const J = "00000000-0000-4000-8000-000000000017";
 (async () => {
   const { browser, page } = await open("iPhone 13");
   await page.goto(BASE + "/profile"); await page.waitForTimeout(300);
-  // Step 3 = damage; the fixture vehicle is a "car" (no single body type), so pin the diagram.
-  await page.evaluate((id) => { sessionStorage.clear(); localStorage.setItem("axentra.draft.pickup:" + id, JSON.stringify({ savedAt: new Date().toISOString(), data: { odometer: "1", fuelLevel: "Full", vehicleCondition: "Clean", lightCondition: "Good", numberOfKeys: "2", bodyTypeOverride: "saloon", _currentStep: 3 } })); }, J);
+  // Step 4 = damage; the fixture vehicle is a "car" (no single body type), so pin the diagram.
+  await page.evaluate((id) => { sessionStorage.clear(); localStorage.setItem("axentra.draft.pickup:" + id, JSON.stringify({ savedAt: new Date().toISOString(), data: { odometer: "1", fuelLevel: "Full", vehicleCondition: "Clean", lightCondition: "Good", numberOfKeys: "2", bodyTypeOverride: "saloon", _currentStep: 4, _stepOrderVersion: 2 } })); }, J);
   await page.goto(BASE + "/inspection/" + J + "/pickup");
   const door = page.locator('[data-panel-id="front_left_door"]');
   await door.waitFor();

@@ -330,6 +330,7 @@ export function AssignDriverModal({
               const rank = rankIndexByDriverId.get(driver.id);
               return (
                 <button
+                  type="button"
                   key={driver.id}
                   disabled={isMutating || (!isCurrentDriver && !eligibility.eligible)}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-left transition-colors

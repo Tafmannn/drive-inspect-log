@@ -2,13 +2,9 @@ import { useState, useEffect } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandHeader } from "@/components/BrandHeader";
-import { useNavigate } from "react-router-dom";
-import { useControlAccess } from "../hooks/useControlAccess";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CommandPalette } from "./CommandPalette";
 import { NotificationsPopover } from "./NotificationsPopover";
-import { UserAvatar } from "@/components/UserAvatar";
-import { useOwnProfilePhotoPath } from "@/hooks/useProfilePhoto";
 
 export function ControlTopbar({
   title,
@@ -19,9 +15,6 @@ export function ControlTopbar({
   actions?: React.ReactNode;
   leading?: React.ReactNode;
 }) {
-  const { userName } = useControlAccess();
-  const navigate = useNavigate();
-  const { data: ownPhotoPath } = useOwnProfilePhotoPath();
   const [cmdOpen, setCmdOpen] = useState(false);
 
   // ⌘K / Ctrl+K keyboard shortcut
@@ -38,12 +31,7 @@ export function ControlTopbar({
 
   return (
     <>
-      <BrandHeader rowClassName="max-w-none" profile={
-        <button type="button" onClick={() => navigate("/profile")} aria-label="Profile"
-          className="-mr-1 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-          <UserAvatar photoPath={ownPhotoPath} name={userName} className="h-9 w-9 border border-white/30 bg-[#173E80] text-white shadow-sm [&>span]:bg-[#173E80] [&>span]:text-white" />
-        </button>
-      } />
+      <BrandHeader rowClassName="max-w-none" />
       <header className="min-h-14 shrink-0 border-b bg-card flex items-center justify-between px-4 lg:px-6 gap-2 lg:gap-4">
         {/* Left: leading slot (mobile menu) + breadcrumb / title */}
         <div className="flex items-center gap-2 min-w-0 flex-1">

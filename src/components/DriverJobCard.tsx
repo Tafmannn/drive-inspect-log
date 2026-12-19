@@ -1,3 +1,4 @@
+import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * DriverJobCard — one job in the driver's list, compact enough that several
  * fit on a phone screen.
@@ -92,7 +93,7 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
     summary.route_metrics_reliable && summary.route_distance_miles != null ? `${Math.round(summary.route_distance_miles)} mi` : null,
   ].filter(Boolean);
 
-  const stop = (e: React.MouseEvent) => e.stopPropagation();
+  const choices = useJobActionChoices();
 
   return (
     <Card
@@ -169,29 +170,19 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
         {/* Actions: the current leg's contact and destination, then the next step */}
         <div className="flex items-center gap-2 pt-0.5">
           {summary.current_contact_phone ? (
-            <Button
-              asChild
-              variant="outline"
-              size="icon"
-              className="h-11 w-11 shrink-0 rounded-xl"
-            >
-              <a
-                href={`tel:${summary.current_contact_phone}`}
-                onClick={stop}
-                aria-label={`Call ${summary.current_contact_name || "contact"}`}
-              >
-                <Phone className="h-[18px] w-[18px]" aria-hidden />
-              </a>
+            <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl"
+              onClick={e => { e.stopPropagation(); choices.contact(summary.current_contact_phone); }}
+              aria-label={`Call ${summary.current_contact_name || "contact"}`}>
+              <Phone className="h-[18px] w-[18px]" aria-hidden />
             </Button>
           ) : (
             <Button variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled aria-label="No phone number">
               <Phone className="h-[18px] w-[18px]" aria-hidden />
             </Button>
           )}
-          <Button asChild variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl">
-            <a href={mapsUrl(summary.nav_address)} target="_blank" rel="noopener noreferrer" onClick={stop} aria-label="Navigate">
-              <Navigation className="h-[18px] w-[18px]" aria-hidden />
-            </a>
+          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl"
+            disabled={!summary.nav_address} onClick={e => { e.stopPropagation(); choices.navigate(summary.nav_address); }} aria-label="Navigate">
+            <Navigation className="h-[18px] w-[18px]" aria-hidden />
           </Button>
           <Button
             onClick={(e) => { e.stopPropagation(); onPrimaryAction(); }}
@@ -202,6 +193,7 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
           </Button>
         </div>
       </div>
+      {choices.dialog}
     </Card>
   );
 }

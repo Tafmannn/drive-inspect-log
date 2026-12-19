@@ -60,7 +60,7 @@ export const AppHeader = ({
               {(title || subtitle) && (
                 <div className="min-w-0">
                   {title && (
-                    <h1 className="truncate text-[19px] font-semibold leading-tight tracking-[-0.01em] text-foreground lg:text-2xl">
+                    <h1 className="truncate text-xl font-semibold leading-tight tracking-[-0.01em] text-foreground lg:text-2xl">
                       {title}
                     </h1>
                   )}

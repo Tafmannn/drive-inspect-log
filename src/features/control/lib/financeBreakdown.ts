@@ -22,9 +22,7 @@ export const OTHER_COLOR = "#898781";
 export const OTHER_LABEL = "Other";
 const MAX_NAMED_SLICES = 5;
 
-export function formatGbp(amount: number): string {
-  return `£${amount.toFixed(2)}`;
-}
+export { formatGbp } from "@/lib/formatDisplay";
 
 export interface CategorySlice {
   category: string;

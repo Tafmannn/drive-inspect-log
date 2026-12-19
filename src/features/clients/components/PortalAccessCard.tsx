@@ -82,7 +82,11 @@ export function PortalAccessCard({
 
   const { data, isLoading, error } = useQuery({
     queryKey,
-    queryFn: () => portalAccess<ListResponse>({ action: "list", client_id: clientId }),
+    queryFn: async () => {
+      const response = await portalAccess<ListResponse>({ action: "list", client_id: clientId });
+      if (!Array.isArray(response?.users)) throw new Error("Could not load portal users.");
+      return response;
+    },
     staleTime: 30_000,
   });
 
