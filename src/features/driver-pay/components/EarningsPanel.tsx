@@ -1,0 +1,71 @@
+import { useAction } from "../usePayAction";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { ControlSection } from "@/features/control/components/shared/ControlShell";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import type { Json } from "@/integrations/supabase/types";
+import { formatMinor, payRpc, type Driver, type JobCost, type Evidence, type Work, type Earning } from "../workspaceApi";
+import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, ReasonFields, selectClass, Status, Table, TextInput } from "./PayShared";
+import { SplitLegCheck } from "./Batch05Controls";
+import { driverName } from "../workspaceApi";
+
+function LegEvidence({org,segment,refresh}:{org:string;segment:string;refresh:()=>void}) {
+ const docs=useQuery({queryKey:["driver-pay",org,"leg-docs",segment],queryFn:()=>payRpc("driver_pay_workspace_leg_documents",{p_org_id:org,p_segment_id:segment})});
+ const [pickup,setPickup]=useState(""),[delivery,setDelivery]=useState(""),[reference,setReference]=useState(""),[reason,setReason]=useState("");
+ const action=useAction(refresh);
+ return <div className="rounded-md border p-3 space-y-3"><h3 className="text-sm font-medium">Register signed leg handovers</h3><p className="text-xs text-muted-foreground">Open the operational proof first. Only separate documents captured by this driver can be used.</p>
+ <LoadState loading={docs.isLoading} error={docs.error}/>
+ <div className="grid sm:grid-cols-2 gap-3">{(["pickup","delivery"] as const).map(stage=><Field key={stage} label={stage==="pickup"?"Pickup document":"Delivery document"}><select className={selectClass} value={stage==="pickup"?pickup:delivery} onChange={e=>(stage==="pickup"?setPickup:setDelivery)(e.target.value)}><option value="">Select document</option>{docs.data?.filter(d=>d.stage===stage&&d.review_status!=="rejected").map(d=><option key={d.id} value={d.id}>{new Date(d.captured_at).toLocaleString("en-GB")} · {d.id.slice(0,8)}</option>)}</select></Field>)}</div>
+ <ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/>
+ <ActionButton busy={action.busy} disabled={!pickup||!delivery||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([pickup,delivery,reference,reason]),id=>payRpc("driver_pay_register_split_evidence",{p_org_id:org,p_segment_id:segment,p_pickup_document_id:pickup,p_delivery_document_id:delivery,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Handover evidence registered.")}>Register handovers</ActionButton><ActionFeedback action={action}/></div>;
+}
+const FACTS=[["approved_hours","Approved working hours"],["approved_wait_hours","Waiting hours"],["approved_overnights","Overnight count"],["approved_reposition_miles","Approved repositioning miles"],["agreed_abort_hours","Agreed abort hours"]] as const;
+function RecordReview({org,segment,refresh}:{org:string;segment:string;refresh:()=>void}) {
+ const [review,setReview]=useState<Evidence|null>(null),[facts,setFacts]=useState<Record<string,Json>>({}),[reference,setReference]=useState(""),[reason,setReason]=useState("");
+ const action=useAction(refresh), reading=useAction();
+ function setFact(key:string,val:Json|undefined){setFacts(prev=>{const next={...prev};if(val===undefined)delete next[key];else next[key]=val;return next;});}
+ async function read(){setReview(null);await reading.run("review",async()=>setReview(await payRpc("driver_pay_review_segment_evidence",{p_org_id:org,p_segment_id:segment})),"Current evidence retrieved.");}
+ return <div className="space-y-3"><ActionButton busy={reading.busy} onClick={()=>void read()}>Review current evidence</ActionButton><ActionFeedback action={reading}/>
+ {review&&<div className="rounded-md bg-muted/40 p-3 space-y-3"><div className="grid grid-cols-2 sm:grid-cols-3 text-sm gap-3"><div>Work date<br/><strong>{review.work_date}</strong></div><div>Planned miles<br/><strong>{review.planned_miles??"Unknown"}</strong></div><div>Event<br/><strong>{review.event}</strong></div></div>
+ <details className="rounded-md border bg-background p-3"><summary className="cursor-pointer font-medium text-sm">Additional verified pay facts (if agreed)</summary><div className="grid gap-3 sm:grid-cols-2 mt-3">{FACTS.map(([key,label])=><TextInput key={key} label={label} inputMode="decimal" value={String(facts[key]??"")} onChange={v=>setFact(key,v===""?undefined:v)}/>)}{(["bank_holiday","urgent"] as const).map(key=><Field key={key} label={key==="bank_holiday"?"Bank holiday":"Urgent job"}><select className={selectClass} value={facts[key]===undefined?"":String(facts[key])} onChange={e=>setFact(key,e.target.value===""?undefined:e.target.value==="true")}><option value="">Not verified / not applicable</option><option value="true">Yes – verified</option><option value="false">No – verified</option></select></Field>)}</div></details>
+ <ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/>
+ <ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([review.fingerprint,facts,reference,reason]),id=>payRpc("driver_pay_record_segment_work",{p_org_id:org,p_segment_id:segment,p_evidence_fingerprint:review.fingerprint,p_approved_facts:facts,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Work recorded as pending; no earning posted.")}>Record reviewed work</ActionButton><ActionFeedback action={action}/></div>}
+ </div>;
+}
+function WorkReview({org,jobs,refresh}:{org:string;jobs:JobCost[];refresh:()=>void}) {
+ const [jobId,setJob]=useState(""),[segmentId,setSegment]=useState("");
+ const job=jobs.find(j=>j.id===jobId);
+ return <ControlSection title="Evidence review"><div className="grid sm:grid-cols-2 gap-3"><Field label="Job"><select className={selectClass} value={jobId} onChange={e=>{setJob(e.target.value);setSegment("");}}><option value="">Select planned job</option>{jobs.filter(j=>j.segments.length>0).map(j=><option key={j.id} value={j.id}>{j.reference} · {j.job_date}</option>)}</select></Field>
+ <Field label="Segment"><select className={selectClass} value={segmentId} onChange={e=>setSegment(e.target.value)}><option value="">Select leg</option>{job?.segments.map(s=><option key={s.id} value={s.id}>Leg {s.segment_no} · {s.planned_miles??"?"} mi</option>)}</select></Field></div>
+ {job&&<Link className="mt-3 inline-block text-sm text-primary hover:underline" to={`/jobs/${job.id}?from=/control/driver-pay`}>Open job evidence before approval</Link>}
+ {job&&job.segments.some(s=>s.id===segmentId)&&<div className="space-y-3 mt-3" key={segmentId}>{job&&job.segment_count>1&&<><LegEvidence org={org} segment={segmentId} refresh={refresh}/><SplitLegCheck org={org} jobId={job.id} segmentId={segmentId} refresh={refresh}/></>}<RecordReview org={org} segment={segmentId} refresh={refresh}/></div>}
+ </ControlSection>;
+}
+function ApproveWork({org,work,refresh}:{org:string;work:Work;refresh:()=>void}) {
+ const [reason,setReason]=useState(""),action=useAction(refresh);
+ return <div className="min-w-[190px] space-y-2"><Input aria-label="Evidence approval reason" value={reason} onChange={e=>setReason(e.target.value)} placeholder="Approval reason"/><ActionButton busy={action.busy} disabled={!reason.trim()} onClick={()=>void action.run(JSON.stringify([work.id,reason]),id=>payRpc("driver_pay_approve_segment_evidence",{p_org_id:org,p_work_record_id:work.id,p_evidence_fingerprint:work.evidence_fingerprint,p_reason:reason,p_request_id:id}),"Evidence approved; earning posted.")}>Approve earning</ActionButton><ActionFeedback action={action}/></div>;
+}
+function AggregateApproval({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
+ const [driver,setDriver]=useState(""),[kind,setKind]=useState("day"),[date,setDate]=useState(""),[fraction,setFraction]=useState("1"),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[proof,setProof]=useState("");
+ const review=useAction(),action=useAction(refresh);
+ const args={p_org_id:org,p_driver_profile_id:driver,p_period_kind:kind,p_period_start:date};
+ const reset=(setter:(v:string)=>void)=>(v:string)=>{setter(v);setProof("");};
+ return <ControlSection title="Daily / retainer entitlement" description="Review all approved work in the closed period. The server blocks missing or mixed-source work."><div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={reset(setDriver)}/><Field label="Period kind"><select className={selectClass} value={kind} onChange={e=>reset(setKind)(e.target.value)}><option value="day">Day</option><option value="week">Week (Monday)</option><option value="month">Calendar month</option></select></Field><Field label="Period start"><Input type="date" value={date} onChange={e=>reset(setDate)(e.target.value)}/></Field></div>
+ <div className="mt-3 space-y-3"><ActionButton busy={review.busy} disabled={!driver||!date} onClick={()=>void review.run(JSON.stringify(args),async()=>{setProof("");setProof((await payRpc("driver_pay_review_aggregate",args)).fingerprint);},"Source set reviewed.")}>Review period</ActionButton><ActionFeedback action={review}/>
+ {proof&&<>{kind==="day"&&<TextInput label="Approved day fraction" inputMode="decimal" value={fraction} onChange={setFraction}/>}<ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([args,proof,fraction,reference,reason]),id=>payRpc("driver_pay_approve_aggregate",{...args,p_source_fingerprint:proof,p_day_fraction:kind==="day"?fraction:null,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Aggregate earning posted.")}>Approve entitlement</ActionButton><ActionFeedback action={action}/></>}</div></ControlSection>;
+}
+function Adjustment({org,earning,refresh}:{org:string;earning:Earning;refresh:()=>void}) {
+ const [amount,setAmount]=useState(""),[reference,setReference]=useState(""),[reason,setReason]=useState(""),action=useAction(refresh);
+ return <details className="space-y-2"><summary className="cursor-pointer text-primary text-sm">Adjustment</summary><TextInput label="Signed adjustment" inputMode="decimal" value={amount} onChange={setAmount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!amount||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([earning.id,amount,reference,reason]),id=>payRpc("driver_pay_approve_adjustment",{p_org_id:org,p_earning_id:earning.id,p_amount:amount,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Linked adjustment posted.")}>Approve adjustment</ActionButton><ActionFeedback action={action}/></details>;
+}
+export function EarningsPanel({org,drivers,jobs,refresh}:{org:string;drivers:Driver[];jobs:JobCost[];refresh:()=>void}) {
+ const [driver,setDriver]=useState("");
+ const args={p_org_id:org,p_driver_profile_id:driver||null};
+ const work=useQuery({queryKey:["driver-pay",org,"work",driver],queryFn:()=>payRpc("driver_pay_list_work_records",args)});
+ const earnings=useQuery({queryKey:["driver-pay",org,"earnings",driver],queryFn:()=>payRpc("driver_pay_list_earnings",args)});
+ return <div className="space-y-4"><WorkReview org={org} jobs={jobs} refresh={refresh}/><AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
+ <ControlSection title="Pending and approved work"><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{w.work_date}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="pending"&&w.source_state==="current"?<ApproveWork org={org} work={w} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
+ <ControlSection title="Earnings ledger"><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{e.period_start} – {e.period_end}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={e.eligibility}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<Adjustment org={org} earning={e} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection></div>;
+}

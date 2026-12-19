@@ -12,6 +12,31 @@ VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-0000000
 INSERT INTO driver_pay.legacy_pay_terms (driver_profile_id, org_id, pay_rate, pay_basis, payout_terms, source)
 VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-000000000a01', 95.5, 'per_job', 'weekly', 'legacy_driver_profiles_import');
 
+\ir ../rollback/20261219100500_driver_pay_06_revision_history.down.sql
+\ir ../rollback/20261219095300_driver_pay_06_linked_guarantees.down.sql
+\ir ../rollback/20261219094100_driver_pay_06_period_recalculation.down.sql
+\ir ../rollback/20261219042513_driver_pay_06_verified_earnings.down.sql
+\ir ../rollback/20261219033232_driver_pay_06_verified_corrections.down.sql
+\ir ../rollback/20261218102200_driver_pay_05_split_route_verification.down.sql
+\ir ../rollback/20261218102100_driver_pay_05_finance_alerts.down.sql
+\ir ../rollback/20261218102000_driver_pay_05_partial_corrections.down.sql
+\ir ../rollback/20261218101900_driver_pay_05_feature_switch.down.sql
+\ir ../rollback/20261218101800_driver_pay_04_accounting_packages.down.sql
+\ir ../rollback/20261218101700_driver_pay_04_reviewed_advance_reversal.down.sql
+\ir ../rollback/20261218101600_driver_pay_03_statement_delivery.down.sql
+\ir ../rollback/20261218101500_driver_pay_03_operational_gates.down.sql
+\ir ../rollback/20261218101400_driver_pay_03_profitability.down.sql
+\ir ../rollback/20261218101300_driver_pay_03_final_settlement.down.sql
+\ir ../rollback/20261218101200_driver_pay_03_automation.down.sql
+\ir ../rollback/20261218101100_driver_pay_02_finance_reporting.down.sql
+\ir ../rollback/20261218101000_driver_pay_02_settlement_ledger.down.sql
+\ir ../rollback/20261218100900_driver_pay_01_workspace.down.sql
+\ir ../rollback/20261218100800_driver_pay_01_expense_reimbursement.down.sql
+\ir ../rollback/20261218100700_driver_pay_01_settlement_drafts.down.sql
+\ir ../rollback/20261218100600_driver_pay_01_evidence_earnings.down.sql
+\ir ../rollback/20261218100500_driver_pay_01_calculation_engine.down.sql
+\ir ../rollback/20261218100400_driver_pay_01_segments.down.sql
+\ir ../rollback/20261218100300_driver_pay_01_agreements.down.sql
 \ir ../rollback/20261218100100_driver_pay_f01_expense_ownership.down.sql
 \ir ../rollback/20261218100000_driver_pay_n01_restrict_legacy_pay_terms.down.sql
 DO $$ BEGIN
@@ -36,5 +61,30 @@ DO $$ BEGIN
   ASSERT (SELECT pay_rate IS NULL FROM public.driver_profiles WHERE id = 'd0b10000-0000-0000-0000-00000000dd01'), 're-applied: cleared again';
   ASSERT (SELECT count(*) FROM pg_trigger WHERE tgname IN ('expenses_enforce_ownership', 'guard_driver_profile_financial_fields')) = 2, 're-applied: guards back';
 END $$;
+\ir ../migrations/20261218100300_driver_pay_01_agreements.sql
+\ir ../migrations/20261218100400_driver_pay_01_segments.sql
+\ir ../migrations/20261218100500_driver_pay_01_calculation_engine.sql
+\ir ../migrations/20261218100600_driver_pay_01_evidence_earnings.sql
+\ir ../migrations/20261218100700_driver_pay_01_settlement_drafts.sql
+\ir ../migrations/20261218100800_driver_pay_01_expense_reimbursement.sql
+\ir ../migrations/20261218100900_driver_pay_01_workspace.sql
+\ir ../migrations/20261218101000_driver_pay_02_settlement_ledger.sql
+\ir ../migrations/20261218101100_driver_pay_02_finance_reporting.sql
+\ir ../migrations/20261218101200_driver_pay_03_automation.sql
+\ir ../migrations/20261218101300_driver_pay_03_final_settlement.sql
+\ir ../migrations/20261218101400_driver_pay_03_profitability.sql
+\ir ../migrations/20261218101500_driver_pay_03_operational_gates.sql
+\ir ../migrations/20261218101600_driver_pay_03_statement_delivery.sql
+\ir ../migrations/20261218101700_driver_pay_04_reviewed_advance_reversal.sql
+\ir ../migrations/20261218101800_driver_pay_04_accounting_packages.sql
+\ir ../migrations/20261218101900_driver_pay_05_feature_switch.sql
+\ir ../migrations/20261218102000_driver_pay_05_partial_corrections.sql
+\ir ../migrations/20261218102100_driver_pay_05_finance_alerts.sql
+\ir ../migrations/20261218102200_driver_pay_05_split_route_verification.sql
+\ir ../migrations/20261219033232_driver_pay_06_verified_corrections.sql
+\ir ../migrations/20261219042513_driver_pay_06_verified_earnings.sql
+\ir ../migrations/20261219094100_driver_pay_06_period_recalculation.sql
+\ir ../migrations/20261219095300_driver_pay_06_linked_guarantees.sql
+\ir ../migrations/20261219100500_driver_pay_06_revision_history.sql
 \echo PASS: DRIVER PAY 00B ROLLBACK AND RE-APPLY
 ROLLBACK;

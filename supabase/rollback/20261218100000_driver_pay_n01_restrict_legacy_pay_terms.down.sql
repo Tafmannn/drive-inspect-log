@@ -8,6 +8,12 @@
 -- DATA IS PRESERVED: schema driver_pay, driver_pay.legacy_pay_terms and the
 -- append-only driver_pay.audit_events are kept (no automatic deletion of
 -- financial audit). Admin-entered values are copied back too.
+-- Reverse dependent Batch 01 migrations first; never tear out their security gate.
+DO $$ BEGIN
+ IF to_regclass('driver_pay.agreements') IS NOT NULL THEN
+   RAISE EXCEPTION 'DRIVER_PAY_BATCH_01_DEPENDENCY: reverse unused Batch 01 foundation first';
+ END IF;
+END $$;
 ALTER TABLE public.driver_profiles DROP CONSTRAINT IF EXISTS driver_profiles_legacy_pay_fields_relocated;
 DROP TRIGGER IF EXISTS guard_driver_profile_financial_fields ON public.driver_profiles;
 DROP FUNCTION IF EXISTS public.guard_driver_profile_financial_fields();

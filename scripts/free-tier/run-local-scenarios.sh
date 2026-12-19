@@ -20,6 +20,20 @@ echo "Manual booking creation gates SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/manual_job_creation_gates.sql
 echo "Driver pay 00B N-01/F-01 security SQL (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_security.sql)
+echo "Driver pay 01 agreement security SQL (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_01_agreements.sql)
+echo "Driver pay 01 segments and rate locking SQL (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_01_segments.sql)
+echo "Driver pay 01 calculation golden vectors"
+node scripts/free-tier/driver-pay-calculation-golden.mjs
+echo "Driver pay 01 evidence and earnings (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_01_earnings.sql)
+echo "Driver pay 05 feature switch (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_feature_switch.sql)
+echo "Driver pay 05 partial and replacement corrections (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_partial_corrections.sql)
+echo "Driver pay 05 finance activity alerts (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_finance_alerts.sql)
 echo "Driver pay 00B rollback + re-apply rehearsal (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_rollback.sql)
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f api_role_ddl_privileges.sql)

@@ -31,6 +31,21 @@ jobs:
             -Dsonar.qualitygate.timeout=300
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      # When SonarQube Cloud fails to process the uploaded report ("CE Task
+      # finished abnormally"), the scanner log gives only a private URL. Print
+      # the background task's own error so the cause is visible in CI.
+      - name: Explain a failed SonarQube background task
+        if: ${{ failure() }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          report=.scannerwork/report-task.txt
+          if [ -z "$SONAR_TOKEN" ] || [ ! -f "$report" ]; then echo 'No Sonar task to explain.'; exit 0; fi
+          task_url=$(sed -n 's/^ceTaskUrl=//p' "$report")
+          case "$task_url" in https://sonarcloud.io/api/ce/task\?id=*) ;; *) echo 'Unexpected task URL.'; exit 0;; esac
+          curl -fsS --max-time 20 --user "$SONAR_TOKEN:" "$task_url" \
+            | jq -r '.task | "status=\(.status) branch=\(.branch // "-") branchType=\(.branchType // "-")", "error: \(.errorMessage // "none")"' \
+            || echo 'Sonar task API unavailable.'
       - name: Summarise new SonarQube findings when the gate fails
         if: ${{ failure() && github.event_name == 'pull_request' }}
         env:
