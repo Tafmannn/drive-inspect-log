@@ -21,7 +21,7 @@ export interface LegDocument { id: string; stage: string; captured_at: string; r
 export interface CreditPreview { available_minor: string; offset_minor: string }
 export interface LockReview { fingerprint: string; snapshot: DraftSnapshot; total: Money; credit: CreditPreview }
 export interface UrgentReview { fingerprint: string; item: DraftItem; credit: CreditPreview }
-export interface LockedLine { id: string; source_kind: string; source_date: string | null; event_kind: string | null; gross_minor: string; net_minor: string; vat_minor: string; state: string }
+export interface LockedLine { can_revise?: boolean; current_gross_minor?: string; id: string; source_kind: string; source_date: string | null; event_kind: string | null; gross_minor: string; net_minor: string; vat_minor: string; state: string }
 export interface LockedSettlement extends Money {
  id: string; driver_profile_id: string; kind: string; approved_at: string; net_minor: string; vat_minor: string; due_minor: string; cash_minor: string;
  credit_minor: string; reduction_minor: string; payment_status: string; has_hold: boolean;
@@ -37,6 +37,7 @@ export interface PartialCorrectionReview extends CorrectionReview {
   credit_offset_minor?: string;
   correction_kind: "partial"|"replacement"; original: MinorTriple; corrected: MinorTriple; net_minor: string; vat_minor: string; settlement_due_minor: string }
 export interface EarningCorrectionReview {
+  unlocked_day?: { id: string; date: string } | null;
   job_id: string; agreement_version_id: string; original_facts: Record<string, Json>;
   documents: { id: string; filename: string | null; stage: string; captured_at: string }[];
   proposal: { id: string; document_id: string; approved_facts: Record<string, Json>; reason: string; recorded_by: string; recorded_at: string; is_own: boolean } | null;

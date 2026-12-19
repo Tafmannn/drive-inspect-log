@@ -113,3 +113,19 @@ Synthetic SQL scenarios cover a paid offset, an unpaid increase with a
 zeroed top-up, failure on the second insert, stale evidence and exact retry.
 Missing period locks, unrelated adjustments, prior corrections in the same
 period and unsupported changes remain blocked. No automatic payment.
+
+## 06e — successive verified earnings revisions
+
+A later correction starts from the last posted amount, including the current
+daily top-up. Other corrected jobs in that day contribute their latest approved
+base components. Historical reviews use their own immutable proposal and
+evidence hashes. A pending proposal does not replace a posted review.
+Fixed adjustment events remain separate and are checked under their original
+agreement. Full reversals, stale proof and unsupported expense revisions stay
+protected. Draft lookup identifies the latest open revision containing the
+unlocked daily entitlement. Staff must still review the complete draft. When
+no unique draft is found, prepare or reconcile the correct period first.
+
+Run the disposable SQL suite and driver-pay HTTP checks before release.
+Rollback refuses to discard earnings proposal history. Do not apply a
+rollback to a populated ledger without a separate recovery review.

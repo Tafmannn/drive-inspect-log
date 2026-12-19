@@ -462,3 +462,18 @@ it("shows issued handoffs and downloads only the saved package",async()=>{
  expect(csv).toContain('"0050"');expect(csv).toContain('"package-1"');expect(csv).toContain('"6015"');expect(csv).not.toContain("BANK-TEST");expect(csv).not.toContain(driver.name);
  } finally{anchor.mockRestore();vi.unstubAllGlobals();}
 });
+
+it.each([true,false])("finds the original daily draft without authorising a lock (match %s)",async match=>{
+ const review={job_id:"job",documents:[],proposal:null,preview:null,original_facts:{},unlocked_day:{id:match?earning.id:"unknown",date:earning.period_start}};
+ mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_get_earning_correction"?review:responses[name]??{},error:null}));
+ renderWorkspace();
+ await openTab("Settlements");
+ fireEvent.click(await screen.findByRole("button",{name:"Inspect locked settlement"}));
+ fireEvent.click(screen.getByText("Recalculate locked earnings"));
+ change("Locked earning","line-1");
+ click("Load earning correction");
+ fireEvent.click(await screen.findByRole("button",{name:"Find original settlement draft"}));
+ expect(await screen.findByText(match?/Matching revision selected/:/No unique open revision found/)).toBeInTheDocument();
+ if(match) expect(await screen.findByRole("button",{name:"Review for approval"})).toBeInTheDocument();
+ expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_approve_settlement",expect.anything());
+});

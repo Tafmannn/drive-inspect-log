@@ -89,3 +89,17 @@ it("shows the combined change and explicitly acknowledges the linked guarantee",
   await waitFor(() => expect(refresh).toHaveBeenCalled());
   expect(mock.rpc.mock.calls[1][1].p_fingerprint).toBe("linked:review");
 });
+
+it("reopens the last verified amount and locates an unlocked day's draft", async () => {
+  const resolveDay = vi.fn();
+  const line = { ...settlement.lines[0], state: "corrected", can_revise: true, current_gross_minor: "3000" };
+  mock.rpc.mockResolvedValue({ data: { ...initial, unlocked_day: { id: "day-id", date: "2026-12-14" } }, error: null });
+  render(<MemoryRouter><VerifiedEarningCorrection org="org" settlement={{ ...settlement, lines: [line] }} refresh={vi.fn()} resolveDay={resolveDay} /></MemoryRouter>);
+  fireEvent.click(screen.getByText("Recalculate locked earnings"));
+  expect(screen.getByRole("option", {name: /£30.00/})).toBeInTheDocument();
+  change("Locked earning", "earning");
+  fireEvent.click(screen.getByRole("button", {name: "Load earning correction"}));
+  fireEvent.click(await screen.findByRole("button", {name: "Find original settlement draft"}));
+  expect(resolveDay).toHaveBeenCalledWith("day-id");
+  expect(mock.rpc).toHaveBeenCalledTimes(1);
+});

@@ -413,6 +413,22 @@ denied(await rpc('driver_pay_approve_partial_correction',superAdmin.token,{...re
 const posted=ok(await rpc('driver_pay_approve_partial_correction',superAdmin.token,recalcApprove),'independent recalculation approval');
 const retry=ok(await rpc('driver_pay_approve_partial_correction',superAdmin.token,recalcApprove),'independent exact retry');
 assert.equal(posted.id,retry.id);assert.equal(posted.gross_delta,'1000');checked('verified HTTP correction posts only exact difference once');
+// A pending replacement cannot invalidate the prior approved snapshot.
+const nextProposal={...proposalReq,p_approved_facts:{approved_hours:'2.5'},p_request_id:randomUUID()};
+const revision=ok(await rpc('driver_pay_propose_earning_correction',admin.token,nextProposal),'prepare a second correction');
+assert.equal(revision.original_facts.approved_hours,'3');
+assert.equal(revision.preview.original.gross_minor,'3000');
+assert.equal(revision.preview.gross_minor,'-500');checked('revision uses last approved balance');
+const pendingLocks=ok(await rpc('driver_pay_list_locked_settlements',admin.token,{p_org_id:orgA,p_driver_profile_id:recalcDriver}),'pending review lock states');
+assert.ok(pendingLocks.every(s=>!s.has_hold));checked('pending review leaves approved evidence intact');
+const revisedApproval={...recalcApprove,p_corrected_net_minor:'2500',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_approve_partial_correction',superAdmin.token,revisedApproval),'old fingerprint cannot approve revision',/CORRECTION_REVIEW_CHANGED/);
+revisedApproval.p_fingerprint=revision.preview.fingerprint;
+const revisions=await Promise.all([1,2].map(()=>rpc('driver_pay_approve_partial_correction',superAdmin.token,revisedApproval)));
+assert.equal(ok(revisions[0],'second correction').id,ok(revisions[1],'second correction retry').id);
+const revisionHistory=ok(await rpc('driver_pay_list_correction_details',admin.token,{p_org_id:orgA,p_settlement_id:recalcSettlement}),'revision history');
+assert.deepEqual(revisionHistory.map(r=>[r.original_gross_minor,r.corrected_gross_minor]),[['2000','3000'],['3000','2500']]);
+checked('concurrent exact retries preserve both historical amounts');
 sql(`UPDATE public.evidence_items SET review_status='rejected' WHERE id=${uuid(recalcDoc)};`);
 const recalcLocks=ok(await rpc('driver_pay_list_locked_settlements',admin.token,{p_org_id:orgA,p_driver_profile_id:recalcDriver}),'revised evidence lock states');
 assert.equal(recalcLocks.length,2);assert.ok(recalcLocks.every(s=>s.has_hold));checked('stale evidence holds both original and additional obligations');

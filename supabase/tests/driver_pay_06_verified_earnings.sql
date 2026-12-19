@@ -42,6 +42,7 @@ SELECT pg_temp.denied('SELECT pg_temp.recalc_get()','DRIVER_PAY_ADMIN_ONLY');
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000b1');
 SELECT pg_temp.denied('SELECT pg_temp.recalc_get()','DRIVER_PAY_ORGANISATION_NOT_FOUND');
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+DO $$ BEGIN ASSERT pg_temp.recalc_get()->'unlocked_day'->>'id' IS NOT NULL; END $$;
 SELECT pg_temp.denied($q$ SELECT pg_temp.recalc_propose('{"approved_hours":"1"}') $q$,'DRIVER_PAY_LINKED_PERIOD_LOCK_REQUIRED');
 RESET ROLE;
 INSERT INTO driver_pay.locked_settlement_lines(org_id,settlement_id,source_kind,source_id,snapshot,net_minor,vat_minor,gross_minor)
@@ -116,6 +117,35 @@ DO $$ DECLARE org uuid:='d0300000-0000-0000-0000-000000000a01'; c uuid; e uuid; 
  ASSERT (SELECT count(*) FROM driver_pay.earning_correction_proposals WHERE line_id='d0300000-0000-0000-0000-00000000e603')=1;
  ASSERT NOT has_table_privilege('authenticated','driver_pay.earning_correction_proposals','SELECT');
  ASSERT NOT has_function_privilege('authenticated','driver_pay.verified_source_correction(uuid,uuid,numeric,numeric)','EXECUTE');
+END $$;
+SAVEPOINT repeat_case;
+SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000a2');
+SELECT public.driver_pay_approve_adjustment('d0300000-0000-0000-0000-000000000a01',
+ (SELECT source_id FROM driver_pay.locked_settlement_lines WHERE id='d0300000-0000-0000-0000-00000000e603'),
+ '4','Existing fixed bonus 06','Synthetic bonus',gen_random_uuid());
+SET LOCAL ROLE authenticated;
+DO $$ DECLARE r jsonb; q jsonb; req uuid:=gen_random_uuid(); BEGIN
+ ASSERT pg_temp.recalc_get()->'original_facts'->>'approved_hours'='3';
+ ASSERT pg_temp.recalc_get()->'proposal'='null'::jsonb;
+ r:=pg_temp.recalc_propose('{"approved_hours":"2"}')->'preview';
+ ASSERT r->'original'->>'gross_minor'='3000' AND r->>'gross_minor'='-1000' AND r->>'combined_minor'='-500',r::text;
+ ASSERT r->'linked'->'original'->>'gross_minor'='0',r::text;
+ PERFORM pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+ r:=r||jsonb_build_object('fingerprint','linked:'||(r->>'fingerprint'));
+ q:=pg_temp.recalc_approve(r,req);
+ ASSERT q->>'id'=pg_temp.recalc_approve(r,req)->>'id';
+END $$;
+RESET ROLE;
+DO $$ DECLARE org uuid:='d0300000-0000-0000-0000-000000000a01'; BEGIN
+ ASSERT (SELECT count(*) FROM driver_pay.settlement_corrections sc WHERE sc.line_id='d0300000-0000-0000-0000-00000000e603')=2;
+ ASSERT NOT EXISTS(SELECT 1 FROM driver_pay.settlement_corrections sc WHERE sc.settlement_id='d0300000-0000-0000-0000-00000000e602' AND NOT driver_pay.correction_evidence_current(org,sc.id));
+ ASSERT (SELECT sum(sc.gross_delta) FROM driver_pay.settlement_corrections sc WHERE sc.settlement_id='d0300000-0000-0000-0000-00000000e602')=0;
+ ASSERT (driver_pay.effective_lock_line(org,'d0300000-0000-0000-0000-00000000e603')).gross_minor=2000;
+END $$;
+ROLLBACK TO repeat_case;
+DO $$ DECLARE org uuid:='d0300000-0000-0000-0000-000000000a01'; c uuid; e uuid; BEGIN
+ SELECT id INTO c FROM driver_pay.settlement_corrections WHERE line_id='d0300000-0000-0000-0000-00000000e603';
+ SELECT source_id INTO e FROM driver_pay.locked_settlement_lines WHERE id='d0300000-0000-0000-0000-00000000e603';
  UPDATE public.evidence_items SET review_status='rejected' WHERE id='d0300000-0000-0000-0000-00000000e601';
  ASSERT NOT EXISTS(SELECT 1 FROM driver_pay.correction_details d WHERE d.linked_parent=c AND driver_pay.correction_evidence_current(org,d.correction_id));
  ASSERT driver_pay.source_current(org,'earning',e)='held:DRIVER_PAY_CORRECTION_EVIDENCE_CHANGED',coalesce(driver_pay.source_current(org,'earning',e),'NULL')||'; doc='||(SELECT to_jsonb(x)::text FROM public.evidence_items x WHERE id='d0300000-0000-0000-0000-00000000e601');
