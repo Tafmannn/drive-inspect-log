@@ -100,6 +100,22 @@ An automated code review found 9 defects. All were confirmed, fixed and covered 
 
 Rollback is in `ROLLBACK.md`: set mode to shadow, then drop the triggers and cron if needed. Evidence and audit tables are never dropped or deleted.
 
-## 6. Approval requested
+## 6. Approval
 
-Production deployment, the production database migrations and production activation all need explicit approval from the Axentra super admin. **None of them has been done.**
+The super admin approved the production release in shadow mode (migrations, `vehicle-lookup`, merge into `main`). Enforcement was **not** approved and stays off.
+
+## 7. Production release record (2026-12-19)
+
+Target verified by `list_projects` before each step: production `lynkvfduzqdyvlzgriyh` ("Vehicle App", eu-west-1).
+
+| Step | Result |
+|---|---|
+| Pre-check (read-only) | Ledger tip `20261219110000`, no MOT tables, helpers and pg_cron present |
+| Migrations | Applied in one transaction, guarded on the expected tip: `20261219120000`, `20261219120100`, `20261219120200` in the ledger. The final schema matches staging; it was created directly in its final form, so the transient global `dedupe_key` unique constraint never existed |
+| Schema checks | 2 triggers on `jobs`, cron `mot-compliance-alerts`, 4 admin read policies, `mot_compliance_mode()` = `shadow` (no setting row), report lists the 3 active jobs |
+| Function parity | All 15 MOT functions match staging; the 4 that hash differently differ only in comments and blank lines |
+| `vehicle-lookup` | v169 → v170, `verify_jwt=false`, the same 9 files. Bundle hash `1e2eed57…` is identical to staging v19. Live check: no token and an invalid token both return 401 `UNAUTHENTICATED`, and CORS preflight returns 200 |
+| Security advisors | Only the 6 expected `authenticated_security_definer_function_executable` warnings for the MOT RPCs, the same as staging |
+| Front end | PR #235 merged into `main` (normal pipeline) |
+
+Not done: enforcement, any change to secrets, and an authenticated end-to-end lookup in production.
