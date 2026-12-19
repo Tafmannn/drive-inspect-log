@@ -11,6 +11,7 @@ export interface ExpenseDraft {
   notes: string;
   supplier?: string;
   vatAmount?: string;
+  requestId?: string;
   createdExpenseId?: string | null;
   receipts?: StoredReceipt[];
   /** When the draft was last written on this device (ms since epoch). */

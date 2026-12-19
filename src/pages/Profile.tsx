@@ -6,7 +6,6 @@ import { BottomNav } from "@/components/BottomNav";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { PushOptIn } from "@/components/PushOptIn";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { DriverReadOnlyProfile } from "@/components/DriverReadOnlyProfile";
 import { DriverProfileForm } from "@/components/DriverProfileForm";
 import { ProfilePhotoUpload } from "@/features/users/components/ProfilePhotoUpload";
 import { useAuth } from "@/context/AuthContext";
@@ -149,7 +148,7 @@ export const Profile = () => {
             />
           )}
           <p className="mt-1 text-xl font-semibold tracking-[-0.01em]">{user?.name || "Unknown user"}</p>
-          <p className="max-w-full truncate text-sm text-muted-foreground">{user?.email || "No email set"}</p>
+          {!isDriverOnly && user?.email && <p className="max-w-full truncate text-sm text-muted-foreground">{user.email}</p>}
           <div className="mt-1 flex flex-wrap justify-center gap-1.5">
             {roleLabels.map((role) => (
               <span
@@ -166,6 +165,12 @@ export const Profile = () => {
             ))}
           </div>
         </div>
+
+        {isDriverOnly && (
+          <Button className="w-full min-h-12 gap-2" onClick={() => navigate("/profile/id")}>
+            <BadgeCheck className="h-5 w-5" />Show Digital ID
+          </Button>
+        )}
 
         {/* Stats — driver: own workload (tappable); admin: org totals */}
         {isDriverOnly ? (
@@ -224,13 +229,11 @@ export const Profile = () => {
 
         {adminLinks.length > 0 && <LinkGroup title="Administration" links={adminLinks} onOpen={navigate} />}
 
-        {/* Driver profile: read-only for drivers, editable for admins */}
-        {user?.roles?.includes("DRIVER") && user?.id && (
+        {/* Do not mount the personnel record on the driver screen. */}
+        {!isDriverOnly && (isAdmin || isSuperAdmin) && user?.roles?.includes("DRIVER") && user?.id && (
           <>
             <LinkGroup title="Driver" links={[{ icon: BadgeCheck, label: "Digital ID", path: "/profile/id" }]} onOpen={navigate} />
-            {isDriverOnly
-              ? <DriverReadOnlyProfile userId={user.id} />
-              : <DriverProfileForm userId={user.id} orgId={orgId} />}
+            <DriverProfileForm userId={user.id} orgId={orgId} />
           </>
         )}
 

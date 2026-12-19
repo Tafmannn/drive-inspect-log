@@ -183,7 +183,7 @@ function isBlockedByActiveJob(job: Job, allJobs: Job[]): { blocked: boolean; blo
     (j) => j.id !== job.id && j.driver_id === job.driver_id && inProgressStatuses.includes(j.status)
   );
   if (blocker) {
-    return { blocked: true, blockRef: blocker.external_job_number || blocker.id.slice(0, 8) };
+    return { blocked: true, blockRef: blocker.external_job_number?.trim() || blocker.vehicle_reg || "ref pending" };
   }
   return { blocked: false, blockRef: null };
 }
@@ -392,7 +392,7 @@ export function deriveJobSummary(
 
   return {
     job_id: job.id,
-    job_ref: job.external_job_number || job.id.slice(0, 8),
+    job_ref: job.external_job_number?.trim() || "ref pending",
     vehicle_reg: job.vehicle_reg,
     client_name: job.client_name || job.pickup_company || "Client",
 
