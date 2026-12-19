@@ -315,7 +315,7 @@ assert.equal(afterAdv[0].difference_minor,'0');assert.equal(afterAdv[0].outstand
 // Batch 05: partial corrections, split-leg checks, finance alerts and the off switch over real Auth/PostgREST.
 const lock2Line=(await listLocked2()).lines[0];
 async function listLocked2(){return ok(await rpc('driver_pay_list_locked_settlements',admin.token,read),'locked list').find(s=>s.id===lock2.id);}
-const partialScope={p_org_id:orgA,p_line_id:lock2Line.id,p_corrected_net_minor:String(BigInt(lock2Line.net_minor)*3n/4n),p_corrected_vat_minor:'0'};
+const partialScope={p_org_id:orgA,p_line_id:lock2Line.id,p_corrected_net_minor:String(BigInt(lock2Line.net_minor)/2n),p_corrected_vat_minor:'0'};
 const alertRange={p_org_id:orgA,p_from:dates.today,p_to:dates.today};
 for(const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/],['customer',customer,/DRIVER_PAY_ADMIN_ONLY/],['suspended',suspended,/ACTOR_NOT_ACTIVE/],['other org',otherAdmin,/DRIVER_PAY_ORGANISATION_NOT_FOUND/]]) {
  denied(await rpc('driver_pay_review_partial_correction',user.token,partialScope),label+' partial correction review denied',pattern);
@@ -327,9 +327,15 @@ denied(await rpc('driver_pay_finance_alerts',admin.token,alertRange),'admin cann
 denied(await rpc('driver_pay_finance_alerts',superAdmin.token,{...alertRange,p_from:'2020-01-01'}),'alert range over 366 days refused',/DRIVER_PAY_INVALID_ALERT_RANGE/);
 const alertsBefore=ok(await rpc('driver_pay_finance_alerts',superAdmin.token,alertRange),'super-admin finance alerts');
 assert.ok(Array.isArray(alertsBefore));assert.ok(alertsBefore.some(a=>a.code==='payment_reversed'&&a.severity==='high'));checked('super admin sees computed finance alerts');
+denied(await rpc('driver_pay_review_partial_correction',admin.token,partialScope),'unverified manual correction refused',/DRIVER_PAY_CORRECTION_AMOUNT_NOT_VERIFIED/);
+sql(`UPDATE public.expenses SET amount=8 WHERE id=${uuid(exp2)};`);
+const beforeEvidenceChange=ok(await rpc('driver_pay_review_partial_correction',admin.token,partialScope),'review recalculated receipt');
+sql(`UPDATE public.expense_receipts SET backend_ref='synthetic-receipt-two-revised' WHERE id=${uuid(receipt2)};`);
 const partialReview=ok(await rpc('driver_pay_review_partial_correction',admin.token,partialScope),'partial correction review');
+assert.notEqual(beforeEvidenceChange.fingerprint,partialReview.fingerprint);checked('receipt evidence bound into correction review');
 assert.equal(partialReview.correction_kind,'partial');assert.equal(lock2Line.vat_minor,'0');assert.equal(partialReview.gross_minor,String(BigInt(partialScope.p_corrected_net_minor)-BigInt(lock2Line.gross_minor)));assert.equal(BigInt(partialReview.reduction_minor)+BigInt(partialReview.credit_minor),-BigInt(partialReview.gross_minor));checked('partial correction reviewed as exact difference');
 const partialReq={...partialScope,p_fingerprint:partialReview.fingerprint,p_evidence_reference:'Corrected synthetic receipt',p_review_reference:'Synthetic finance review',p_reason:'Receipt overstated',p_request_id:randomUUID()};
+denied(await rpc('driver_pay_approve_partial_correction',admin.token,{...partialReq,p_fingerprint:beforeEvidenceChange.fingerprint}),'changed receipt evidence refused',/DRIVER_PAY_CORRECTION_REVIEW_CHANGED/);
 denied(await rpc('driver_pay_approve_partial_correction',admin.token,{...partialReq,p_fingerprint:'0'.repeat(64)}),'forged partial correction fingerprint rejected',/DRIVER_PAY_CORRECTION_REVIEW_CHANGED/);
 denied(await rpc('driver_pay_approve_partial_correction',driverUser.token,partialReq),'driver cannot approve partial correction',/DRIVER_PAY_ADMIN_ONLY/);
 const [partialA,partialB]=await Promise.all([rpc('driver_pay_approve_partial_correction',admin.token,partialReq),rpc('driver_pay_approve_partial_correction',superAdmin.token,partialReq)]);
@@ -340,6 +346,12 @@ const details=ok(await rpc('driver_pay_list_correction_details',admin.token,{p_o
 assert.equal(details.length,1);assert.equal(details[0].correction_kind,'partial');assert.equal(details[0].corrected_gross_minor,partialScope.p_corrected_net_minor);checked('correction history shows type and corrected amount');
 const afterPartial=ok(await rpc('driver_pay_reconcile_finance',admin.token,read),'reconcile after partial correction');
 assert.equal(afterPartial[0].difference_minor,'0');assert.equal(BigInt(afterAdv[0].outstanding_minor)-BigInt(afterPartial[0].outstanding_minor),BigInt(partialReview.reduction_minor));assert.equal(BigInt(afterPartial[0].available_credit_minor)-BigInt(afterAdv[0].available_credit_minor),BigInt(partialReview.credit_minor));checked('partial correction moves balances exactly as reviewed');
+sql(`UPDATE public.expenses SET amount=11 WHERE id=${uuid(exp2)};`);
+assert.equal((await listLocked2()).has_hold,true);checked('subsequent expense edit holds corrected settlement');
+// A generated credit must not be silently used for another lock after the source changes.
+assert.throws(()=>sql(`SELECT * FROM driver_pay.available_credits(${uuid(orgA)},${uuid(driver)},'GBP',2);`),/DRIVER_PAY_CORRECTION_CREDIT_HELD/);
+checked('stale correction credit cannot fund a new obligation');
+
 const legs=ok(await rpc('driver_pay_list_split_legs',admin.token,{p_org_id:orgA,p_job_id:job}),'list split legs');
 assert.ok(legs.length>=1&&legs.every(l=>l.status==='not_split'));checked('single-leg job reports not split');
 denied(await rpc('driver_pay_verify_split_leg',superAdmin.token,{p_org_id:orgA,p_segment_id:legs[0].segment_id,p_proof_id:randomUUID(),p_confirmed_road_miles:'1',p_outcome:'verified',p_route_evidence_reference:'Synthetic map',p_reason:'Check',p_request_id:randomUUID()}),'single leg cannot be split-verified',/DRIVER_PAY_NOT_A_SPLIT_LEG/);

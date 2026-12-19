@@ -63,6 +63,23 @@ SELECT pg_temp.expect_error($q$SELECT pg_temp.review('01','7500')$q$,'DRIVER_PAY
 SELECT pg_temp.as_user('d0b50000-0000-0000-0000-0000000000b1');
 SELECT pg_temp.expect_error($q$SELECT pg_temp.review('01','7500')$q$,'DRIVER_PAY_ORGANISATION_NOT_FOUND');
 SELECT pg_temp.as_user('d0b50000-0000-0000-0000-0000000000a1');
+-- Batch 06 policy: no free-form earning corrections or missing expense source.
+SELECT pg_temp.expect_error($q$SELECT pg_temp.review('01','7500')$q$,'DRIVER_PAY_VERIFIED_EARNING_RECALCULATION_REQUIRED');
+SELECT pg_temp.expect_error($q$SELECT pg_temp.approve('01','7500','0',repeat('0',64),gen_random_uuid())$q$,'DRIVER_PAY_VERIFIED_EARNING_RECALCULATION_REQUIRED');
+SELECT pg_temp.expect_error($q$SELECT pg_temp.review('03','4500','1125')$q$,'DRIVER_PAY_CORRECTION_SOURCE_NOT_FOUND');
+RESET ROLE;
+DO $$ BEGIN
+ ASSERT (SELECT count(*) FROM driver_pay.correction_details)=0,'No unsupported correction posted';
+ ASSERT NOT has_function_privilege('authenticated','driver_pay.verified_expense_correction(uuid,uuid,numeric,numeric)','EXECUTE');
+ ASSERT NOT has_function_privilege('anon','driver_pay.correction_evidence_current(uuid,uuid)','EXECUTE');
+END $$;
+-- Historical Batch 05 ledger arithmetic only; restore old functions inside
+-- this rollback-only transaction, never on a hosted database. Batch 06 source
+-- guards are exercised by driver_pay_01_earnings and the real HTTP suite.
+\ir ../rollback/20261219033232_driver_pay_06_verified_corrections.down.sql
+\ir ../migrations/20261218102000_driver_pay_05_partial_corrections.sql
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0b50000-0000-0000-0000-0000000000a1');
 -- Exact amounts only; zero is the full reversal; no unchanged or invented VAT.
 SELECT pg_temp.expect_error($q$SELECT pg_temp.review('01','75.00')$q$,'DRIVER_PAY_INVALID_MINOR_AMOUNT');
 SELECT pg_temp.expect_error($q$SELECT pg_temp.review('01','07500')$q$,'DRIVER_PAY_INVALID_MINOR_AMOUNT');

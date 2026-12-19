@@ -11,24 +11,24 @@ const KIND_LABEL: Record<CorrectionDetail["correction_kind"], string> = { full_r
 
 /** Batch 05b: correct one locked item to an exact, evidenced amount. */
 export function PartialCorrectionForm({ org, settlement, refresh }: { org: string; settlement: LockedSettlement; refresh: () => void }) {
-  const [line, setLine] = useState(""), [net, setNet] = useState(""), [vat, setVat] = useState("0"), [preview, setPreview] = useState<PartialCorrectionReview | null>(null);
+  const [line, setLine] = useState(""), [net, setNet] = useState(""), [preview, setPreview] = useState<PartialCorrectionReview | null>(null);
   const [evidence, setEvidence] = useState(""), [reference, setReference] = useState(""), [reason, setReason] = useState(""), [confirmed, setConfirmed] = useState(false);
   const review = useAction(), action = useAction(refresh);
-  const chosen = settlement.lines.find(l => l.id === line);
+  const eligibleLines = settlement.lines.filter(l => l.state !== "corrected" && l.source_kind === "expense" && l.vat_minor === "0");
+  const chosen = eligibleLines.find(l => l.id === line);
   const exp = settlement.currency_exponent;
-  const netMinor = parseMoneyInput(net, exp, true), vatMinor = parseMoneyInput(vat, exp, true);
-  const vatAllowed = !!chosen && chosen.vat_minor !== "0";
+  const netMinor = parseMoneyInput(net, exp);
   const reset = () => { setPreview(null); setConfirmed(false); };
-  const args = { p_org_id: org, p_line_id: line, p_corrected_net_minor: netMinor ?? "", p_corrected_vat_minor: vatAllowed ? vatMinor ?? "" : "0" };
+  const args = { p_org_id: org, p_line_id: line, p_corrected_net_minor: netMinor ?? "", p_corrected_vat_minor: "0" };
   return <details className="rounded-md border p-3 space-y-3"><summary className="cursor-pointer font-medium">Correct a locked item to a new amount</summary>
-    <p className="text-sm text-muted-foreground">Use when corrected evidence shows a different amount was due. Only the difference is posted: a reduction lowers the unpaid balance first and any already-paid excess becomes a credit; an increase is locked as a separate obligation. The original item and any statement already issued stay as they were. To remove an item entirely, use the full reversal.</p>
-    <Field label="Locked item"><select className={selectClass} value={line} onChange={e => { setLine(e.target.value); setVat("0"); reset(); }}><option value="">Select item</option>{settlement.lines.filter(l => l.state !== "corrected" && l.source_kind !== "correction").map(l => <option key={l.id} value={l.id}>{l.source_date ?? "—"} · {l.event_kind ?? l.source_kind} · {moneyAmount(settlement, l.gross_minor)}</option>)}</select></Field>
+    <p className="text-sm text-muted-foreground">For a locked reimbursement, update the underlying expense and receipt evidence first. The server checks the exact corrected amount against the original claimant, agreement and current receipt evidence. Earnings corrections require a verified recalculation and cannot be entered here. Only the difference is posted: a reduction lowers the unpaid balance first and any already-paid excess becomes a credit; an increase is locked as a separate obligation. The original item and any statement already issued stay as they were. To remove an item entirely, use the full reversal.</p>
+    <Field label="Locked item"><select className={selectClass} value={line} onChange={e => { setLine(e.target.value); setNet(""); reset(); }}><option value="">Select item</option>{eligibleLines.map(l => <option key={l.id} value={l.id}>{l.source_date ?? "—"} · {l.event_kind ?? l.source_kind} · {moneyAmount(settlement, l.gross_minor)}</option>)}</select></Field>
     {chosen && <div className="grid sm:grid-cols-2 gap-3">
-      <TextInput label={`Corrected amount before VAT (${settlement.currency})`} inputMode="decimal" value={net} onChange={v => { setNet(v); reset(); }} />
-      {vatAllowed ? <TextInput label={`Corrected VAT (${settlement.currency})`} inputMode="decimal" value={vat} onChange={v => { setVat(v); reset(); }} /> : <p className="text-sm text-muted-foreground self-end">This item has no VAT, so the correction can't add any.</p>}
+      <TextInput label={`Corrected reimbursement amount (${settlement.currency})`} inputMode="decimal" value={net} onChange={v => { setNet(v); reset(); }} />
+      <p className="text-sm text-muted-foreground self-end">Receipt VAT is included in the reimbursement. No additional pay VAT is added.</p>
     </div>}
-    {chosen && net !== "" && netMinor === null && <Notice error>Enter an exact amount with at most {exp} decimal places, for example 75.00 or -2.50.</Notice>}
-    <ActionButton busy={review.busy} disabled={!chosen || netMinor === null || (vatAllowed && vatMinor === null)} onClick={() => void review.run(JSON.stringify(args), async () => { reset(); setPreview(await payRpc("driver_pay_review_partial_correction", args)); }, "Correction reviewed.")}>Review correction</ActionButton><ActionFeedback action={review} />
+    {chosen && net !== "" && netMinor === null && <Notice error>Enter a positive exact amount with at most {exp} decimal places, for example 75.00.</Notice>}
+    <ActionButton busy={review.busy} disabled={!chosen || netMinor === null} onClick={() => void review.run(JSON.stringify(args), async () => { reset(); setPreview(await payRpc("driver_pay_review_partial_correction", args)); }, "Correction reviewed.")}>Review correction</ActionButton><ActionFeedback action={review} />
     {preview && <>
       <div className="grid sm:grid-cols-3 gap-2 text-sm border rounded-md p-3">
         <div>Type <strong className="block">{KIND_LABEL[preview.correction_kind]}</strong></div>

@@ -14,8 +14,9 @@ const settlement = {
   net_minor: "10000", vat_minor: "2000", gross_minor: "12000", due_minor: "12000", cash_minor: "0", credit_minor: "0", reduction_minor: "0",
   payment_status: "unpaid", has_hold: false, period: null,
   lines: [
-    { id: "line-vat", source_kind: "expense", source_date: "2026-12-10", event_kind: "reimbursement", gross_minor: "12000", net_minor: "10000", vat_minor: "2000", state: "payable" },
-    { id: "line-plain", source_kind: "earning", source_date: "2026-12-11", event_kind: "segment", gross_minor: "5000", net_minor: "5000", vat_minor: "0", state: "payable" },
+    { id: "line-expense", source_kind: "expense", source_date: "2026-12-10", event_kind: "reimbursement", gross_minor: "12000", net_minor: "12000", vat_minor: "0", state: "payable" },
+    { id: "line-plain", source_kind: "expense", source_date: "2026-12-11", event_kind: "segment", gross_minor: "5000", net_minor: "5000", vat_minor: "0", state: "payable" },
+    { id: "line-earning", source_kind: "earning", source_date: "2026-12-12", event_kind: "segment", gross_minor: "100", net_minor: "100", vat_minor: "0", state: "held" },
     { id: "line-done", source_kind: "earning", source_date: "2026-12-12", event_kind: "segment", gross_minor: "100", net_minor: "100", vat_minor: "0", state: "corrected" },
   ],
   corrections: [] as { id: string; gross_delta: string; reduction_minor: string; created_at: string; reason: string }[],
@@ -37,12 +38,13 @@ describe("Batch 05b partial corrections", () => {
     wrap(<PartialCorrectionForm org="org-1" settlement={settlement} refresh={refresh} />);
     const select = screen.getByLabelText("Locked item");
     expect(select.querySelectorAll("option")).toHaveLength(3); // corrected lines are not offered
-    fireEvent.change(select, { target: { value: "line-vat" } });
-    change("Corrected amount before VAT (GBP)", "75");
-    change("Corrected VAT (GBP)", "15.00");
+    fireEvent.change(select, { target: { value: "line-expense" } });
+    change("Corrected reimbursement amount (GBP)", "75");
+    expect(screen.queryByLabelText("Corrected VAT (GBP)")).toBeNull();
+    expect(select.querySelector('option[value="line-earning"]')).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Review correction" }));
     expect(await screen.findByText("Partial correction")).toBeInTheDocument();
-    expect(args("driver_pay_review_partial_correction")[0]).toEqual({ p_org_id: "org-1", p_line_id: "line-vat", p_corrected_net_minor: "7500", p_corrected_vat_minor: "1500" });
+    expect(args("driver_pay_review_partial_correction")[0]).toEqual({ p_org_id: "org-1", p_line_id: "line-expense", p_corrected_net_minor: "7500", p_corrected_vat_minor: "0" });
     const approve = screen.getByRole("button", { name: "Approve correction" });
     expect(approve).toBeDisabled();
     change("Corrected evidence reference", "Revised receipt R-2");
@@ -52,7 +54,7 @@ describe("Batch 05b partial corrections", () => {
     fireEvent.click(approve);
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     const sent = args("driver_pay_approve_partial_correction")[0];
-    expect(sent).toMatchObject({ p_line_id: "line-vat", p_corrected_net_minor: "7500", p_corrected_vat_minor: "1500", p_fingerprint: "partial-hash", p_evidence_reference: "Revised receipt R-2", p_review_reference: "Finance review 18 Dec", p_reason: "Receipt was overstated" });
+    expect(sent).toMatchObject({ p_line_id: "line-expense", p_corrected_net_minor: "7500", p_corrected_vat_minor: "0", p_fingerprint: "partial-hash", p_evidence_reference: "Revised receipt R-2", p_review_reference: "Finance review 18 Dec", p_reason: "Receipt was overstated" });
     expect(sent.p_request_id).toMatch(/[0-9a-f-]{36}/);
   });
 
@@ -61,14 +63,16 @@ describe("Batch 05b partial corrections", () => {
     wrap(<PartialCorrectionForm org="org-1" settlement={settlement} refresh={() => undefined} />);
     fireEvent.change(screen.getByLabelText("Locked item"), { target: { value: "line-plain" } });
     expect(screen.queryByLabelText("Corrected VAT (GBP)")).toBeNull();
-    change("Corrected amount before VAT (GBP)", "1.234");
+    change("Corrected reimbursement amount (GBP)", "1.234");
     expect(screen.getByText(/at most 2 decimal places/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review correction" })).toBeDisabled();
-    change("Corrected amount before VAT (GBP)", "-2.50");
+    change("Corrected reimbursement amount (GBP)", "-2.50");
+    expect(screen.getByRole("button", { name: "Review correction" })).toBeDisabled();
+    change("Corrected reimbursement amount (GBP)", "2.50");
     fireEvent.click(screen.getByRole("button", { name: "Review correction" }));
     expect(await screen.findByText("Replacement amount")).toBeInTheDocument();
-    expect(args("driver_pay_review_partial_correction")[0]).toMatchObject({ p_corrected_net_minor: "-250", p_corrected_vat_minor: "0" });
-    change("Corrected amount before VAT (GBP)", "60");
+    expect(args("driver_pay_review_partial_correction")[0]).toMatchObject({ p_corrected_net_minor: "250", p_corrected_vat_minor: "0" });
+    change("Corrected reimbursement amount (GBP)", "60");
     expect(screen.queryByRole("button", { name: "Approve correction" })).toBeNull();
   });
 
