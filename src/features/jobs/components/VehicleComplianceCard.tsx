@@ -8,6 +8,7 @@ import { complianceNotices, resolveMot, normalizeRegistration, todayInUk, dateOn
 import { resolveVehicleIdentity, type VehicleIdentity } from "@/lib/vehicleIdentity";
 import { historyWarnings } from "@/lib/motHistory";
 import type { MotHistory } from "@/lib/motHistory";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 function noticePrefix(severity: ComplianceSeverity) {
   if (severity === "stop") return "Do not drive — ";
@@ -230,11 +231,11 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
         <span className="text-xs shrink-0">Details</span><ChevronDown className="h-4 w-4 shrink-0" />
       </button>
       {!busy && !waiting && <>
-        {stop.map(n => <p key={n.message} role="alert" className="rounded-lg bg-destructive/10 p-2 text-xs font-medium text-destructive">{n.message}</p>)}
+        {stop.map(n => <InlineError key={n.message} className="text-xs font-medium">{n.message}</InlineError>)}
         <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-card px-3 text-left text-sm" onClick={() => setExpanded(true)}>
           <Truck className="h-4 w-4 shrink-0 text-muted-foreground" /> <span className="flex-1">Road tax · {matched && result?.success ? result.taxStatus || "Unverified" : "Unverified"} (DVLA)</span><ChevronDown className="h-4 w-4 text-muted-foreground" />
         </button>
-        {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
+        {error && <InlineError variant="field">{error}</InlineError>}
       </>}
     </section>;
   }
@@ -244,7 +245,7 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
       <Button type="button" size="sm" variant="outline" disabled={busy || !registration.trim() || !online} onClick={() => void refresh()}><RefreshCw className={`h-4 w-4 mr-1 ${busy ? "animate-spin" : ""}`} />{busy ? "Checking…" : "Check vehicle"}</Button>
     </div>
     {compact && <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setExpanded(false)}>Hide compliance details</Button>}
-    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    {error && <InlineError variant="field">{error}</InlineError>}
     {busy || waiting ? <p role="status" className="text-xs text-muted-foreground">Checking MOT and road tax…</p> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
   </section>;
 }

@@ -15,6 +15,7 @@ import type { DamageItemDraft, DamagePhotoDraft } from "@/lib/types";
 import { DAMAGE_TYPES, SEVERITIES, SEVERITY_DOT, SEVERITY_LABELS, newId, validateDamage } from "../damageModel";
 import { OTHER_PANEL_ID, PANELS, panelLabel, ukSide } from "../panels";
 import { PanelGlyph } from "./PanelGlyph";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 interface Props {
   value: DamageItemDraft;
@@ -260,9 +261,9 @@ export function DamageEditor({
       </div>
 
       {showErrors && missing.length > 0 && (
-        <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <InlineError>
           Still needed: {missing.join(", ")}
-        </p>
+        </InlineError>
       )}
 
       <div className="flex gap-2 pt-1">

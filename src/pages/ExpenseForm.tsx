@@ -28,6 +28,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 type PendingReceipt = { id: string; file: File; preview: string };
 type ExistingReceipt = { id: string; url: string };
@@ -636,7 +637,7 @@ function ExpenseFormPage() {
               </div>
               </div>
             </details>
-            {saveError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{saveError}</p>}
+            {saveError && <InlineError>{saveError}</InlineError>}
             <div className="flex gap-3">
               <Button type="button" variant="outline" className="flex-1 min-h-[44px]" onClick={handleBack}>Cancel</Button>
               <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError))}>

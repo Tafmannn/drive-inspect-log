@@ -8,7 +8,7 @@ export function EmailTypoHint({ value, onAccept }: { value: string | null | unde
   const suggestion = value ? suggestEmailCorrection(value) : null;
   if (!suggestion) return null;
   return (
-    <p className="text-xs text-amber-700 dark:text-amber-400" role="status" data-testid="email-typo-suggestion">
+    <p className="text-xs text-warning" role="status" data-testid="email-typo-suggestion">
       Did you mean <span className="font-medium break-all">{suggestion}</span>?{" "}
       <button type="button" className="underline underline-offset-2 font-medium" onClick={() => onAccept(suggestion)}>
         Use this address

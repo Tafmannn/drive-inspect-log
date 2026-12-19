@@ -54,3 +54,16 @@ Notes
 
 Design work must not touch Supabase/RLS, auth/roles, job/inspection/evidence/invoicing logic,
 production env vars or Vercel config.
+
+## Status colours, errors and notes (2026-12 refresh)
+
+- Status tokens only — never raw Tailwind `red-*` / `orange-*` / `amber-*` / `emerald-*` for state:
+  `success` emerald #167448 · `warning` amber-gold #9B5908 · `destructive` crimson #C5202B ·
+  `info`/`primary` cobalt. Each clears 4.5:1 as a solid fill with white text AND as text on its own
+  10% tint; re-run the WCAG maths before changing a value. Soft surfaces: `*-soft` tokens.
+- Errors: `InlineError` (ui-kit). `banner` for save/load/send failures (soft red card, crimson left
+  accent, icon, optional title, foreground body); `variant="field"` under a single input;
+  `surface="dark"` on the always-navy auth screens. Toasts use the same language and always appear at
+  the top (safe-area aware); destructive toasts are a card with a crimson accent, not a red slab.
+- Count badges: solid `bg-destructive`, 18px, `ring-2 ring-background`, tabular numbers.
+- Optional notes a driver must read (pickup/delivery/access/job/inspection notes): `DriverNote`.

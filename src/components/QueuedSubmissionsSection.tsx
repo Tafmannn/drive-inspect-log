@@ -60,13 +60,13 @@ function statusMeta(status: QueuedSubmission["status"]): {
       return {
         label: "Will retry",
         className:
-          "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30",
+          "bg-warning/10 text-warning border-warning/25",
       };
     case "failed_needs_attention":
       return {
         label: "Needs attention",
         className:
-          "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30",
+          "bg-destructive/10 text-destructive border-destructive/20",
       };
   }
 }
@@ -229,7 +229,7 @@ export function QueuedSubmissionsSection() {
               className={[
                 "p-4 rounded-xl border shadow-sm space-y-3",
                 isNeedsAttention
-                  ? "bg-red-500/5 border-red-500/40"
+                  ? "bg-danger-soft border-destructive/25"
                   : "bg-card border-border",
               ].join(" ")}
               data-testid={`queued-submission-${item.id}`}
@@ -273,8 +273,8 @@ export function QueuedSubmissionsSection() {
                   className={[
                     "text-xs rounded-md p-2 break-words",
                     isNeedsAttention
-                      ? "bg-red-500/10 text-red-800 dark:text-red-200 border border-red-500/30"
-                      : "bg-orange-500/10 text-orange-800 dark:text-orange-200 border border-orange-500/30",
+                      ? "bg-danger-soft text-destructive border border-destructive/20"
+                      : "bg-warning-soft text-warning border border-warning/25",
                   ].join(" ")}
                 >
                   <p className="font-medium mb-0.5">

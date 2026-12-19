@@ -35,6 +35,7 @@ import {
   Search, Users, CheckCircle, AlertTriangle, Phone,
   Truck, ShieldAlert, Clock,
 } from "lucide-react";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 function completionFor(r: DriverControlRow): CompletionResult {
   return scoreDriver({
@@ -286,10 +287,12 @@ export function ControlDrivers() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 flex items-center justify-between gap-2">
-          <p className="text-xs text-destructive">Failed to load drivers: {error instanceof Error ? error.message : "Unknown error"}</p>
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
-        </div>
+        <InlineError
+          className="text-xs"
+          action={<Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>}
+        >
+          Failed to load drivers: {error instanceof Error ? error.message : "Unknown error"}
+        </InlineError>
       )}
 
       {/* Drivers Table */}

@@ -1,4 +1,4 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function ErrorState({
@@ -11,11 +11,11 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-center">
-      <div className="rounded-xl bg-destructive/10 p-4 mb-4">
-        <AlertTriangle className="h-8 w-8 text-destructive" />
+    <div role="alert" className="flex flex-col items-center justify-center py-16 text-center">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-danger-soft ring-1 ring-destructive/15">
+        <AlertCircle className="h-7 w-7 text-destructive" strokeWidth={2.25} aria-hidden />
       </div>
-      <h3 className="text-sm font-medium text-foreground">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       {description && (
         <p className="mt-1 text-sm text-muted-foreground max-w-sm">{description}</p>
       )}

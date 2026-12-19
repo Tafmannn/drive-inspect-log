@@ -29,6 +29,7 @@ import {
   Building2, User, Calendar, CreditCard
 } from "lucide-react";
 import type { Job } from "@/lib/types";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 function formatDate(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -391,7 +392,7 @@ export function InvoiceGenerator() {
             </Card>
           )}
 
-          {loadError && <p role="alert" className="text-destructive">Invoice data could not be loaded. Go back and retry before saving.</p>}
+          {loadError && <InlineError>Invoice data could not be loaded. Go back and retry before saving.</InlineError>}
           {savedInvoice && <output className="block text-sm text-muted-foreground">Draft saved. Download the saved PDF below.</output>}
           <fieldset disabled={!!savedInvoice || saving || loadError} className="space-y-4 min-w-0">
           <Card>

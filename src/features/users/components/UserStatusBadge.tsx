@@ -5,9 +5,9 @@ import { Badge } from "@/components/ui/badge";
 import { Shield, ShieldAlert, ShieldOff, Archive } from "lucide-react";
 
 const statusConfig = {
-  active: { label: "Active", icon: Shield, variant: "default" as const, className: "bg-emerald-600/15 text-emerald-700 border-emerald-600/20 hover:bg-emerald-600/20" },
-  pending_activation: { label: "Pending", icon: ShieldAlert, variant: "outline" as const, className: "bg-amber-500/15 text-amber-700 border-amber-500/20 hover:bg-amber-500/20" },
-  suspended: { label: "Suspended", icon: ShieldOff, variant: "destructive" as const, className: "bg-destructive/15 text-destructive border-destructive/20 hover:bg-destructive/20" },
+  active: { label: "Active", icon: Shield, variant: "default" as const, className: "bg-success/10 text-success border-success/20 hover:bg-success/15" },
+  pending_activation: { label: "Pending", icon: ShieldAlert, variant: "outline" as const, className: "bg-warning/10 text-warning border-warning/20 hover:bg-warning/15" },
+  suspended: { label: "Suspended", icon: ShieldOff, variant: "destructive" as const, className: "bg-destructive/10 text-destructive border-destructive/20 hover:bg-destructive/15" },
 };
 
 export function AccountStatusBadge({ status }: { status: string }) {

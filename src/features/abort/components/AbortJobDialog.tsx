@@ -7,7 +7,7 @@
  * The dialog stays open on any error and only reports success once the server has committed.
  */
 import { useEffect, useId, useState } from "react";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -20,6 +20,7 @@ import { useConfirmAbort } from "../hooks/useAbort";
 import {
   CONTACT_NAME_MAX, abortConfirmPayload, abortErrorMessage, abortFormProblem, formatAbortConfirmedAt,
 } from "../lib/abortRules";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 export interface AbortJobDialogProps {
   open: boolean;
@@ -134,7 +135,7 @@ export function AbortJobDialog({ open, onOpenChange, job, requestedAt }: AbortJo
               className="min-h-[44px] text-base"
             />
             {showProblem && (
-              <p id={`${nameId}-err`} className="text-[12px] text-destructive" role="alert">{problem}</p>
+              <InlineError variant="field" id={`${nameId}-err`}>{problem}</InlineError>
             )}
           </div>
 
@@ -160,10 +161,9 @@ export function AbortJobDialog({ open, onOpenChange, job, requestedAt }: AbortJo
           </p>
 
           {confirm.isError && (
-            <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-[13px] text-destructive">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <span>{abortErrorMessage(confirm.error)} The job has not been aborted.</span>
-            </div>
+            <InlineError className="text-[13px]">
+              {abortErrorMessage(confirm.error)} The job has not been aborted.
+            </InlineError>
           )}
 
           <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:space-x-0">

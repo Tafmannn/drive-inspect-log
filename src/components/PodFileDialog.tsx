@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { downloadPodFile, sharePodFile } from "@/lib/podFileDelivery";
 import { toast } from "@/hooks/use-toast";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 interface PodFileDialogProps {
   file: File;
@@ -58,7 +59,7 @@ export function PodFileDialog({ file, action, onClose }: PodFileDialogProps) {
             <p className="text-xs text-muted-foreground">PDF · {(file.size / 1024).toFixed(0)} KB</p>
           </div>
         </div>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && <InlineError>{error}</InlineError>}
         <div className="grid gap-2">
           {action === "share" && (
             <Button onClick={() => void share()} disabled={sharing}>

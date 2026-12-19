@@ -17,7 +17,7 @@ export function DriverSelect({ drivers, value, onChange, all = false }: { driver
   </select></Field>;
 }
 export function Notice({ error, children }: { error?: boolean; children: ReactNode }) {
-  return <div role={error?"alert":"status"} className={"flex items-start gap-2 rounded-md border p-3 text-sm "+(error?"border-destructive/35 text-destructive bg-destructive/5":"border-border text-muted-foreground bg-muted/40")}>{error?<AlertCircle className="h-4 w-4 shrink-0 mt-0.5"/>:<CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5"/>}<span>{children}</span></div>;
+  return <div role={error?"alert":"status"} className={"relative flex items-start gap-2 overflow-hidden rounded-xl border p-3 text-sm "+(error?"border-destructive/20 bg-danger-soft pl-4 text-foreground before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-destructive":"border-border text-muted-foreground bg-muted/40")}>{error?<AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-destructive" strokeWidth={2.25}/>:<CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5"/>}<span>{children}</span></div>;
 }
 export function LoadState({ loading, error }: { loading: boolean; error: unknown }) {
   if (error) return <Notice error>{error instanceof Error?readableState(error.message):"Unable to load this section."}</Notice>;
@@ -28,7 +28,7 @@ export function Status({ value }: { value: string }) {
   const negative=value.startsWith("held")||value==="superseded"||value==="not_reimbursable";
   let tone="bg-muted text-muted-foreground";
   if(negative) tone="bg-destructive/10 text-destructive";
-  else if(value==="payable"||value==="approved"||value==="fully_paid"||value==="locked") tone="bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100";
+  else if(value==="payable"||value==="approved"||value==="fully_paid"||value==="locked") tone="bg-success/10 text-success";
   return <span className={"inline-flex max-w-full rounded-full px-2.5 py-1 text-xs font-medium break-words "+tone}>{readableState(value)}</span>;
 }
 export function Table({ headers, children }: { headers: string[]; children: ReactNode }) {

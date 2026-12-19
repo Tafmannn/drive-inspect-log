@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { DriverNote } from "@/components/ui-kit/DriverNote";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DamageInspector } from "@/features/damage/components/DamageInspector";
@@ -1652,7 +1653,7 @@ export const InspectionFlow = () => {
                   {darkPhotoKeys.has(pt.key) && (
                     <span
                       role="status"
-                      className="absolute inset-x-0 bottom-0 rounded-b bg-amber-500 px-1 py-0.5 text-center text-[11px] font-medium text-black"
+                      className="absolute inset-x-0 bottom-0 rounded-b bg-warning px-1 py-0.5 text-center text-[11px] font-semibold text-warning-foreground"
                     >
                       Too dark — retake
                     </span>
@@ -1973,10 +1974,7 @@ export const InspectionFlow = () => {
               })}
             </div>
             {formState.notes && (
-              <div className="text-xs">
-                <span className="font-medium">Notes:</span>{" "}
-                <span className="text-muted-foreground">{formState.notes}</span>
-              </div>
+              <DriverNote label="Driver notes">{formState.notes}</DriverNote>
             )}
           </Card>
         )}
@@ -2020,10 +2018,7 @@ export const InspectionFlow = () => {
               })}
             </div>
             {savedPickup.notes && (
-              <div className="text-xs">
-                <span className="font-medium">Notes:</span>{" "}
-                <span className="text-muted-foreground">{savedPickup.notes}</span>
-              </div>
+              <DriverNote label="Driver notes">{savedPickup.notes}</DriverNote>
             )}
           </details>
         )}
@@ -2215,15 +2210,15 @@ export const InspectionFlow = () => {
           )}
         </StepSection>
 
-        <StepSection title="Notes">
-          <div>
+        <StepSection title="Driver notes" description="Optional — anything the next person should know. Shown on the report.">
+          <div className="relative overflow-hidden rounded-xl border border-primary/15 bg-primary-soft p-1 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary">
             <Label htmlFor="notes" className="sr-only">Notes</Label>
             <Textarea
               id="notes"
-              placeholder="Anything else worth recording (optional)"
+              placeholder="e.g. Keys left with reception, light scuff not caused in transit…"
               value={formState.notes}
               onChange={(e) => updateField("notes", e.target.value)}
-              className="min-h-[88px] text-base"
+              className="min-h-[96px] border-0 bg-card pl-3 text-base shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0"
             />
           </div>
         </StepSection>

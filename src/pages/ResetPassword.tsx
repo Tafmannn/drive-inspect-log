@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Lock, CheckCircle2 } from "lucide-react";
+import { InlineError } from "@/components/ui-kit/InlineError";
 import { newPasswordProblem, useEmailLinkSession } from "@/hooks/useEmailLinkSession";
 
 export const ResetPassword = () => {
@@ -135,9 +136,9 @@ export const ResetPassword = () => {
               </div>
 
               {error && (
-                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+                <InlineError surface="dark">
                   {error}
-                </div>
+                </InlineError>
               )}
 
               <Button

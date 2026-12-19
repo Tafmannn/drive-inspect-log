@@ -52,8 +52,9 @@ export function StorageFailureCard({
       data-testid="storage-failure-card"
       data-reason-code={failure.kind}
       className={
-        "bg-destructive/10 border border-destructive/30 rounded-lg space-y-2 " +
-        (dense ? "p-3" : "p-4")
+        "relative overflow-hidden rounded-xl border border-destructive/20 bg-danger-soft space-y-2 " +
+        "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-destructive " +
+        (dense ? "py-3 pl-4 pr-3" : "py-4 pl-5 pr-4")
       }
     >
       <div className="flex items-start gap-2">

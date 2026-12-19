@@ -19,6 +19,7 @@ import { toast } from "@/hooks/use-toast";
 import type { JobAbort } from "../api/abortApi";
 import { useAbortInvoiceDetails, useCorrectInvoicedAbortFee } from "../hooks/useAbort";
 import { abortErrorMessage, approvalAmountProblem, formatAbortConfirmedAt } from "../lib/abortRules";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 const pounds = (value: number | null | undefined) =>
   value == null ? "—" : "£" + value.toFixed(2);
@@ -40,9 +41,9 @@ export function AbortInvoiceCorrection({
 
   if (details.isLoading) return <p className="text-xs text-muted-foreground">Loading invoice history…</p>;
   if (details.isError) {
-    return <p role="alert" className="text-xs text-destructive">
+    return <InlineError className="text-xs">
       Invoice history unavailable. {abortErrorMessage(details.error)}. Do not attempt a correction until this loads.
-    </p>;
+    </InlineError>;
   }
 
   const activeInvoice = details.data?.activeInvoice ?? null;
@@ -195,9 +196,9 @@ export function AbortInvoiceCorrection({
                 <Input id="abort-corrected-invoice-fee" inputMode="decimal"
                   value={amount} disabled={correct.isPending}
                   onChange={(event) => setAmount(event.target.value)} />
-                {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
+                {problem && <InlineError variant="field">{problem}</InlineError>}
                 {abort.agreed_price != null && Number(amount) > abort.agreed_price && (
-                  <p className="text-xs text-amber-600">This fee exceeds the original job price. Client confirmation is required.</p>
+                  <p className="text-xs text-warning">This fee exceeds the original job price. Client confirmation is required.</p>
                 )}
               </div>
               <div className="space-y-1">
@@ -220,7 +221,7 @@ export function AbortInvoiceCorrection({
                 </label>
               )}
               {activeInvoice.otherJobCount > 0 && (
-                <div className="space-y-2 rounded-lg border border-amber-400/40 bg-amber-500/5 p-3">
+                <div className="space-y-2 rounded-lg border border-warning/30 bg-warning-soft p-3">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     <AlertTriangle className="h-4 w-4" /> Multi-job invoice
                   </p>
@@ -236,7 +237,7 @@ export function AbortInvoiceCorrection({
                 </div>
               )}
               {activeInvoice.status === "paid" && (
-                <div className="space-y-2 rounded-lg border border-amber-400/40 p-3">
+                <div className="space-y-2 rounded-lg border border-warning/30 p-3">
                   <p className="text-xs">This invoice is marked paid. A full credit does not automatically refund the client or reconcile the payment.</p>
                   <label className="flex gap-2 text-sm">
                     <Checkbox checked={paidAcknowledged} disabled={correct.isPending}

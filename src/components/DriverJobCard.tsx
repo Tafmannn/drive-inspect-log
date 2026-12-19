@@ -161,7 +161,7 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
           </p>
         )}
         {deliveryRestriction && (
-          <p className="flex items-center gap-1.5 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-xs font-medium text-destructive">
+          <p className="flex items-center gap-1.5 rounded-lg border border-destructive/15 bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-destructive">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span className="truncate">{deliveryRestriction.label}</span>
           </p>

@@ -139,7 +139,7 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
             <RoleBadge role={user.role} />
             <AccountStatusBadge status={user.account_status} />
             {isArchived && <ArchivedBadge />}
-            {isProtected && <span className="text-xs text-amber-600">🔒 Protected</span>}
+            {isProtected && <span className="text-xs text-warning">🔒 Protected</span>}
           </div>
           <p className="text-[10px] text-muted-foreground">{user.email}</p>
         </div>

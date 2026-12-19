@@ -35,10 +35,13 @@ All colors MUST be HSL.
     --accent-foreground: 0 0% 100%;
 
     /* Semantic colours are used both as solid fills with white text AND as text
-       on 10% tints of themselves. Spec values (#C62E22 / #15803D / #B45309) were
-       lowered 1% lightness so BOTH uses clear 4.5:1 (spec warning/success gave
-       4.40/4.43 on a 10% tint). Solid+white: 5.8 / 5.4 / 5.3. */
-    --destructive: 4 71% 44%;
+       on 10% tints of themselves, so each must clear 4.5:1 in BOTH uses.
+       2026-12 status refresh (tuned to sit with navy/cobalt, not fight it):
+         destructive #C5202B crimson (was tomato #C02B21): white 5.79, on tint 4.92
+         success     #167448 emerald (was #147B3A grass):  white 5.82, on tint 5.05
+         warning     #9B5908 amber-gold (was rust #AE5109): white 5.49, on tint 4.79
+       Script: compute with the WCAG formula; never lower these by eye. */
+    --destructive: 356 72% 45%;
     --destructive-foreground: 210 40% 98%;
 
     /* Decorative dividers/cards stay light; CONTROL boundaries use --input
@@ -50,10 +53,10 @@ All colors MUST be HSL.
        is a solid two-colour ring, >= 6.7:1 on every light surface. */
     --ring: 219 70% 39%;
 
-    --success: 142 72% 28%;
-    --success-foreground: 355.7 100% 97.3%;
+    --success: 152 68% 27%;
+    --success-foreground: 0 0% 100%;
 
-    --warning: 26 90% 36%;
+    --warning: 33 90% 32%;
     --warning-foreground: 0 0% 100%;
 
     --info: 219 70% 39%;
@@ -61,9 +64,9 @@ All colors MUST be HSL.
 
     /* Additive tints for future use (not consumed by Phase 1a code). */
     --primary-soft: 215 70% 95%;
-    --success-soft: 145 44% 92%;
-    --warning-soft: 42 100% 91%;
-    --danger-soft: 7 86% 94%;
+    --success-soft: 152 50% 93%;
+    --warning-soft: 40 95% 92%;
+    --danger-soft: 356 85% 96%;
     --info-soft: 215 70% 95%;
     --done-soft: 250 69% 95%;
     --neutral-soft: 214 26% 95%;
@@ -83,8 +86,11 @@ All colors MUST be HSL.
     --app-header-foreground: 0 0% 100%;
 
     --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(260 84% 32%));
-    --shadow-card: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-    --shadow-header: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    /* Layered navy-tinted shadows: a tight contact shadow for a crisp edge on
+       high-DPI screens plus a soft ambient one, instead of one grey blur. */
+    --shadow-card: 0 1px 2px rgb(11 28 63 / 0.06), 0 4px 12px -2px rgb(11 28 63 / 0.08);
+    --shadow-header: 0 1px 0 rgb(11 28 63 / 0.06), 0 2px 8px -2px rgb(11 28 63 / 0.08);
+    --shadow-alert: 0 1px 2px rgb(11 28 63 / 0.05), 0 8px 24px -6px rgb(11 28 63 / 0.14);
 
     /* 0.75rem so token rounded-lg matches the rounded-xl used across the newer screens */
     --radius: 0.75rem;
@@ -141,7 +147,7 @@ All colors MUST be HSL.
        standalone text-destructive >= 4.5:1 on the page background. Lighten the
        red and pair it with a dark foreground (the same pattern success/warning/
        info already use): both uses now measure ~5.6:1. */
-    --destructive: 0 72% 62%;
+    --destructive: 356 82% 66%;
     --destructive-foreground: 222.2 84% 4.9%;
 
     --border: 217.2 32.6% 17.5%;
@@ -153,7 +159,7 @@ All colors MUST be HSL.
     --input: 217 20% 42%;
     --ring: 212.7 26.8% 83.9%;
 
-    --success: 142 76% 42%;
+    --success: 152 62% 47%;
     /* Dark, not white: white-on-this-green only cleared 2.40:1 (WCAG AA
        needs 4.5:1) — the green's saturation gives it far higher perceived
        luminance than its 42% HSL lightness suggests. A dark foreground
@@ -161,16 +167,17 @@ All colors MUST be HSL.
        saturated bg needs dark text" pattern) clears 7.97:1. */
     --success-foreground: 222.2 84% 4.9%;
 
-    --warning: 38 92% 55%;
+    --warning: 40 92% 56%;
     --warning-foreground: 222.2 84% 4.9%;
 
     --info: 217 91% 60%;
     --info-foreground: 222.2 84% 4.9%;
 
     --primary-soft: 217 91% 60% / 0.16;
-    --success-soft: 142 76% 42% / 0.16;
-    --warning-soft: 38 92% 55% / 0.16;
-    --danger-soft: 0 72% 62% / 0.16;
+    --success-soft: 152 62% 47% / 0.16;
+    --warning-soft: 40 92% 56% / 0.16;
+    --danger-soft: 356 82% 66% / 0.16;
+    --shadow-alert: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -6px rgb(0 0 0 / 0.6);
     --info-soft: 217 91% 60% / 0.16;
     --done-soft: 260 60% 68% / 0.16;
     --neutral-soft: 217.2 32.6% 17.5%;
@@ -198,6 +205,12 @@ All colors MUST be HSL.
 
   body {
     @apply bg-background text-foreground;
+    /* Crisp text on high-DPI / high-refresh screens: grayscale antialiasing
+       (thinner, sharper glyphs on macOS/iOS), kerning + ligatures on. */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "kern", "liga", "calt";
   }
 
   /* `contain` (not `none`) keeps the native iOS/Android rubber-band bounce

@@ -101,7 +101,7 @@ export function NotificationsPopover() {
         >
           <Bell className="h-4 w-4 text-muted-foreground" />
           {unseenCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground px-1">
+            <span aria-hidden className="pointer-events-none absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none tabular-nums text-destructive-foreground ring-2 ring-background shadow-sm sm:-right-1 sm:-top-1">
               {unseenCount > 99 ? "99+" : unseenCount}
             </span>
           )}
