@@ -105,6 +105,15 @@ SELECT pg_temp.check(public.mot_decision_for('a7c00000-0000-0000-0000-0000000000
 SELECT pg_temp.evidence('NEW76A', 'valid', 'blocked', current_date + 300, interval '5 minutes', ARRAY['DANGEROUS_DEFECT']);
 SELECT pg_temp.check(public.job_mot_decision_internal((SELECT v FROM ids WHERE k='exempt'))->>'movement_decision' = 'blocked', 'adverse evidence supersedes');
 SELECT pg_temp.evidence('NEW76A', 'exempt', 'allowed', current_date + 1000, interval '1 minute');
+-- DVLA-only positive evidence never supersedes recent adverse DVSA evidence (DVSA is primary).
+SELECT pg_temp.evidence('DVLA1', 'not_valid', 'blocked', NULL, interval '2 hours', ARRAY['MOT_NOT_VALID']);
+INSERT INTO public.vehicle_mot_evidence (org_id, registration, verified_at, source, mot_status, movement_decision, cover_until, reliance_until, warning_codes, rule_version)
+VALUES ('a7c00000-0000-0000-0000-000000000001', 'DVLA1', now() - interval '1 minute', 'DVLA', 'valid', 'allowed', current_date + 100, now() + interval '23 hours', ARRAY['DVLA_FALLBACK'], 'mot-v2.test');
+SELECT pg_temp.check(public.mot_decision_for('a7c00000-0000-0000-0000-000000000001', 'DVLA1', NULL, 'standard', NULL)->>'movement_decision' = 'blocked', 'DVLA cannot supersede adverse DVSA');
+-- Without adverse DVSA evidence, the DVLA fallback is allowed with a warning, never a plain allow.
+INSERT INTO public.vehicle_mot_evidence (org_id, registration, verified_at, source, mot_status, movement_decision, cover_until, reliance_until, warning_codes, rule_version)
+VALUES ('a7c00000-0000-0000-0000-000000000001', 'DVLA2', now() - interval '1 minute', 'DVLA', 'valid', 'allowed_with_warning', current_date + 100, now() + interval '23 hours', ARRAY['DVLA_FALLBACK'], 'mot-v2.test');
+SELECT pg_temp.check(public.mot_decision_for('a7c00000-0000-0000-0000-000000000001', 'DVLA2', NULL, 'standard', NULL)->>'movement_decision' = 'allowed_with_warning', 'DVLA fallback warns');
 
 -- ── Evidence integrity ───────────────────────────────────────────────
 SELECT pg_temp.expect_error($$UPDATE public.vehicle_mot_evidence SET movement_decision = 'allowed' WHERE registration = 'OLD10X'$$, 'MOT_EVIDENCE_APPEND_ONLY');
@@ -133,7 +142,12 @@ SELECT pg_temp.check((SELECT count(*) FROM public.jobs WHERE id IN (SELECT v FRO
 -- Changing circumstances on a dispatched job is re-evaluated.
 SELECT pg_temp.expect_error($$UPDATE public.jobs SET vehicle_reg = 'NOEV9' WHERE id = (SELECT v FROM ids WHERE k='exempt')$$, 'MOT_COMPLIANCE_BLOCKED');
 SELECT pg_temp.expect_error($$UPDATE public.jobs SET earliest_delivery_date = current_date + 2000 WHERE id = (SELECT v FROM ids WHERE k='exempt')$$, 'MOT_COMPLIANCE_BLOCKED');
-SELECT pg_temp.expect_error($$UPDATE public.jobs SET mot_use_category = 'one_year' WHERE id = (SELECT v FROM ids WHERE k='exempt')$$, 'MOT_COMPLIANCE_BLOCKED');
+-- Declaring a riskier MOT category is always recorded: it raises an alert and gates the next movement.
+UPDATE public.jobs SET mot_use_category = 'one_year' WHERE id = (SELECT v FROM ids WHERE k='exempt');
+SELECT pg_temp.check((SELECT mot_use_category FROM public.jobs WHERE id = (SELECT v FROM ids WHERE k='exempt')) = 'one_year', 'category change recorded');
+SELECT pg_temp.check(public.get_job_mot_compliance((SELECT v FROM ids WHERE k='exempt'))->'reasons' ? 'CATEGORY_REQUIRES_REVIEW', 'category change re-evaluated');
+SELECT pg_temp.expect_error($$UPDATE public.jobs SET status = 'in_transit' WHERE id = (SELECT v FROM ids WHERE k='exempt')$$, 'MOT_COMPLIANCE_BLOCKED');
+UPDATE public.jobs SET mot_use_category = 'standard' WHERE id = (SELECT v FROM ids WHERE k='exempt');
 UPDATE public.jobs SET vehicle_reg = 'new 76a' WHERE id = (SELECT v FROM ids WHERE k='exempt'); -- same vehicle, reformatted
 -- Admin can see the full evidence.
 SELECT pg_temp.check(public.get_job_mot_compliance((SELECT v FROM ids WHERE k='exempt')) ? 'first_mot_due_date', 'admin sees first MOT due date');
@@ -224,6 +238,11 @@ SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_alerts WHERE jo
 SELECT pg_temp.evidence('END5', 'valid', 'allowed', current_date + 365, interval '1 minute');
 SELECT public.refresh_mot_compliance_alerts();
 SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='ending') AND kind = 'cover_ending' AND resolved_at IS NULL) = 0, 'renewal supersedes alert');
+-- A recurrence after resolution alerts again (dedupe applies to open alerts only).
+SELECT pg_temp.evidence('END5', 'valid', 'allowed', (now() AT TIME ZONE 'Europe/London')::date + 5, interval '30 seconds');
+SELECT public.refresh_mot_compliance_alerts();
+SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='ending') AND kind = 'cover_ending' AND resolved_at IS NULL) = 1, 'recurrence re-alerts');
+SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='ending') AND kind = 'cover_ending') = 2, 'resolved alert kept as history');
 -- Completed jobs leave active alerts.
 UPDATE public.jobs SET status = 'cancelled' WHERE id = (SELECT v FROM ids WHERE k='none');
 SELECT public.refresh_mot_compliance_alerts();
@@ -242,6 +261,16 @@ SELECT pg_temp.check(public.mot_compliance_mode() = 'shadow', 'missing setting d
 -- ── Reconciliation dry run is read-only ──────────────────────────────
 SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_reconciliation_report() WHERE registration = 'NOEV2') = 0, 'draft excluded');
 SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_reconciliation_report() WHERE movement_decision IN ('review_required','blocked','allowed','allowed_with_warning')) > 0, 'report rows');
+
+-- Only admins may run it, and only for their own organisation (SECURITY DEFINER must not trust current_user).
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('b7c00000-0000-0000-0000-000000000002');
+SELECT pg_temp.expect_error($$SELECT * FROM public.mot_compliance_reconciliation_report()$$, 'MOT_REPORT_ADMIN_ONLY');
+SELECT pg_temp.as_user('b7c00000-0000-0000-0000-000000000004');
+SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_reconciliation_report() r JOIN ids ON ids.v = r.job_id) = 0, 'other-org admin sees no rows');
+SELECT pg_temp.as_user('b7c00000-0000-0000-0000-000000000001');
+SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_reconciliation_report() r JOIN ids ON ids.v = r.job_id) > 0, 'own-org admin sees rows');
+RESET ROLE;
 
 ROLLBACK;
 \echo MOT COMPLIANCE V2: ALL CHECKS PASSED

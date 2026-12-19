@@ -37,7 +37,7 @@ export type WarningCode =
   | "CONSERVATIVE_GB_RULE" | "HEAVY_ANNUAL_TEST_RECORD";
 
 /** Context shown with the evidence, never a reason to warn or to change the decision. */
-export const INFORMATIONAL_WARNINGS: ReadonlySet<WarningCode> = new Set<WarningCode>(["CONSERVATIVE_GB_RULE", "DVLA_FALLBACK"]);
+export const INFORMATIONAL_WARNINGS: ReadonlySet<WarningCode> = new Set<WarningCode>(["CONSERVATIVE_GB_RULE"]);
 export const BLOCKING_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
   "MOT_EXPIRED", "MOT_NOT_VALID", "FIRST_MOT_DEADLINE_REACHED", "DANGEROUS_DEFECT", "SCRAPPED_MARKER",
 ]);
@@ -163,6 +163,14 @@ function manufactureYearOf(h: EngineHistory | null, dvla: EngineLookup | null): 
   for (const c of candidates) if (c && /^\d{4}$/.test(c)) return Number(c);
   return null;
 }
+/** s47(2)(b): three years from manufacture. A full DVSA manufacture date gives the exact day;
+ *  a year alone is read conservatively as the last day of that year. */
+function manufactureClockOf(h: EngineHistory | null, dvla: EngineLookup | null): string | null {
+  const exact = dateOnly(h?.manufactureDate?.slice(0, 10));
+  if (exact) return addYears(exact, 3);
+  const year = manufactureYearOf(h, dvla);
+  return year === null ? null : `${year + 3}-12-31`;
+}
 
 export function evaluateMotCompliance(input: EngineInput): MotDecision {
   const { now } = input;
@@ -205,7 +213,9 @@ export function evaluateMotCompliance(input: EngineInput): MotDecision {
       else if (out.motStatus === "unverified") { out.motStatus = "not_valid"; reasons.add("MOT_NOT_VALID"); }
     }
   } else if (h?.status === "not_found") {
+    // A definite DVSA "not found" is evidence in its own right: record it so it supersedes older evidence.
     out.source = "DVSA";
+    out.verifiedAt = h.checkedAt ?? dvla?.checkedAt ?? null;
     reasons.add("VEHICLE_NOT_FOUND");
     if (dvlaMot === "valid") reasons.add("PROVIDERS_CONTRADICT");
     if (dvlaMot === "not valid" || (dvlaExpiry && dvlaExpiry < today)) { out.motStatus = "not_valid"; reasons.add("MOT_NOT_VALID"); }
@@ -247,18 +257,28 @@ function evaluateNewRegistration(out: MotDecision, h: EngineHistory, dvla: Engin
     reasons.add("CATEGORY_REQUIRES_REVIEW");
   let firstTestDue = minDate(due, statutory)!;
   // R2 imports: s47(2)(b) + (8). Apply the manufacture clock unless DVLA confirms the first
-  // registration was a DVLA registration.
+  // registration was a DVLA registration. Only positive import evidence (DVLA months differ) can
+  // turn the manufacture clock into a blocking deadline; when the origin is merely unknown, a
+  // reached manufacture clock is a resolvable review (IMPORT_UNVERIFIED), never inferred exemption.
   const dvlaFirst = dvla?.monthOfFirstDvlaRegistration?.slice(0, 7);
   const confirmedDomestic = !!firstMonth && !!dvlaFirst && firstMonth === dvlaFirst;
+  const confirmedImport = !!firstMonth && !!dvlaFirst && /^\d{4}-\d{2}$/.test(dvlaFirst) && firstMonth !== dvlaFirst;
+  let unverifiedImportClockReached = false;
   if (!confirmedDomestic) {
-    const year = manufactureYearOf(h, dvla);
-    if (year === null) { reasons.add("IMPORT_UNVERIFIED"); }
-    else {
-      const manufactureClock = `${year + 3}-12-31`; // test required from this date
-      if (manufactureClock < firstTestDue) { firstTestDue = manufactureClock; warnings.add("IMPORT_MANUFACTURE_CLOCK_APPLIED"); }
+    const manufactureClock = manufactureClockOf(h, dvla); // test required from this date
+    if (manufactureClock === null) { reasons.add("IMPORT_UNVERIFIED"); }
+    else if (manufactureClock < firstTestDue) {
+      warnings.add("IMPORT_MANUFACTURE_CLOCK_APPLIED");
+      if (confirmedImport || today < manufactureClock) firstTestDue = manufactureClock;
+      else unverifiedImportClockReached = true;
     }
   }
   warnings.add("CONSERVATIVE_GB_RULE"); // R5/R6: GB 3-year limit is never more lenient than NI.
+  if (unverifiedImportClockReached) {
+    reasons.add("IMPORT_UNVERIFIED");
+    out.motStatus = "unverified";
+    return;
+  }
   out.coverUntil = addDays(firstTestDue, -1);
   if (today >= firstTestDue) { out.motStatus = "required_not_found"; reasons.add("FIRST_MOT_DEADLINE_REACHED"); return; }
   out.motStatus = "exempt";
@@ -386,3 +406,19 @@ export const WARNING_TEXT: Record<WarningCode, string> = {
   CONSERVATIVE_GB_RULE: "Great Britain first-test rule applied (never later than Northern Ireland).",
   HEAVY_ANNUAL_TEST_RECORD: "Latest record is a commercial annual test.",
 };
+
+/**
+ * Re-assesses a stored decision at `now` (cached-evidence fallback): time-dependent reasons and
+ * cover warnings are recomputed, everything else is kept as recorded.
+ */
+export function reassessStoredDecision(d: MotDecision, now: Date): MotDecision {
+  const out: MotDecision = { ...d, useCategory: "standard" };
+  const reasons = new Set<ReasonCode>(d.reasons.filter(r => r !== "PLANNED_MOVEMENT_BEYOND_COVER" && r !== "EVIDENCE_STALE"));
+  const warnings = new Set<WarningCode>(d.warnings.filter(w => !w.startsWith("COVER_ENDS_WITHIN_")));
+  const today = todayInUk(now);
+  if (out.coverUntil && today > out.coverUntil && (out.motStatus === "valid" || out.motStatus === "exempt")) {
+    reasons.add(out.motStatus === "exempt" ? "FIRST_MOT_DEADLINE_REACHED" : "MOT_EXPIRED");
+    out.motStatus = out.motStatus === "exempt" ? "required_not_found" : "expired";
+  }
+  return finish(out, reasons, warnings, { registration: d.registration, lookup: null, now });
+}

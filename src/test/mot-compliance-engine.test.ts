@@ -21,7 +21,7 @@ const tested = (tests: unknown[], checkedAt = iso(NOW)) => parseMotHistory({ reg
 const pass = (completed: string, expiry: string, dataSource = "DVSA") => ({ completedDate: `${completed}T10:00:00.000Z`, testResult: "PASSED", expiryDate: expiry, odometerResultType: "READ", odometerValue: "1000", odometerUnit: "MI", dataSource, defects: [] });
 const fail = (completed: string, defects: unknown[] | null = [{ type: "MAJOR", text: "Brake", dangerous: false }]) => ({ completedDate: `${completed}T10:00:00.000Z`, testResult: "FAILED", expiryDate: null, odometerResultType: "READ", odometerValue: "1000", odometerUnit: "MI", dataSource: "DVSA", defects });
 const dvla = (patch: Record<string, unknown> = {}) => parseDvlaVehicle({ registrationNumber: REG, taxStatus: "Untaxed", motStatus: "No details held by DVLA", monthOfFirstRegistration: "2026-12", monthOfFirstDvlaRegistration: "2026-12", typeApproval: "M1", revenueWeight: 1600, yearOfManufacture: 2026, ...patch }, REG, iso(NOW));
-const lookup = (parts: { dvla?: ReturnType<typeof dvla> | { success: false; dvlaStatus: string }; history?: ReturnType<typeof newReg> | { status: string } }): EngineLookup => ({
+const lookup = (parts: { dvla?: ReturnType<typeof dvla> | { success: false; dvlaStatus: string }; history?: ReturnType<typeof newReg> | { status: string; checkedAt?: string } }): EngineLookup => ({
   registration: REG, ...(parts.dvla ?? { success: false, dvlaStatus: "unavailable" }), motHistory: (parts.history ?? { status: "unavailable" }) as EngineLookup["motHistory"],
 });
 const run = (l: EngineLookup | null, extra: Partial<EngineInput> = {}) => evaluateMotCompliance({ registration: "AB76 CDE", lookup: l, now: NOW, ...extra });
@@ -109,13 +109,30 @@ describe("jurisdiction, category and imports (R2–R9)", () => {
     expect(run(lookup({ history: newReg(), dvla: dvla({ typeApproval: "L3e" }) })).movementDecision).toBe("allowed"); // motorcycle
   });
   it("applies the date-of-manufacture clock to suspected imports (s47(2)(b), (8))", () => {
-    // First registered abroad (months differ) and built in 2023: test required from 31 Dec 2026.
-    const h = newReg({ registrationDate: "2026-11-01", motTestDueDate: "2029-11-01", manufactureYear: "2023", manufactureDate: "2023-05-01" });
+    // First registered abroad (months differ) and built in 2023 (year only): test required from 31 Dec 2026.
+    const h = newReg({ registrationDate: "2026-11-01", motTestDueDate: "2029-11-01", manufactureYear: "2023", manufactureDate: null });
     const d = run(lookup({ history: h, dvla: dvla({ monthOfFirstRegistration: "2026-11", monthOfFirstDvlaRegistration: "2026-11", yearOfManufacture: 2023 }) }));
     expect(d.coverUntil).toBe("2029-10-31"); // domestic: DVLA confirms first registration was DVLA's
     const imported = run(lookup({ history: h, dvla: dvla({ monthOfFirstRegistration: "2026-11", monthOfFirstDvlaRegistration: "2026-12", yearOfManufacture: 2023 }) }));
     expect(imported).toMatchObject({ coverUntil: "2026-12-30", motStatus: "exempt" });
     expect(imported.warnings).toContain("IMPORT_MANUFACTURE_CLOCK_APPLIED");
+  });
+  it("uses the exact manufacture date when DVSA gives one", () => {
+    // Built 10 Feb 2023: the first test was due 10 Feb 2026, not 31 Dec 2026.
+    const h = newReg({ registrationDate: "2026-11-01", motTestDueDate: "2029-11-01", manufactureYear: "2023", manufactureDate: "2023-02-10" });
+    const imported = run(lookup({ history: h, dvla: dvla({ monthOfFirstRegistration: "2026-11", monthOfFirstDvlaRegistration: "2026-12", yearOfManufacture: 2023 }) }));
+    expect(imported).toMatchObject({ motStatus: "required_not_found", movementDecision: "blocked" });
+    expect(imported.reasons).toContain("FIRST_MOT_DEADLINE_REACHED");
+  });
+  it("sends a reached manufacture clock to admin review, not a block, when import status is unknown", () => {
+    // DVLA unavailable: domestic or import cannot be confirmed. Never exempt, never an unresolvable block.
+    const h = newReg({ registrationDate: "2026-11-01", motTestDueDate: "2029-11-01", manufactureYear: "2023", manufactureDate: "2023-02-10" });
+    const unknown = run(lookup({ history: h }));
+    expect(unknown).toMatchObject({ motStatus: "unverified", movementDecision: "review_required" });
+    expect(unknown.reasons).toEqual(["IMPORT_UNVERIFIED"]);
+    // Clock not yet reached: the earlier clock still caps cover.
+    const future = run(lookup({ history: newReg({ registrationDate: "2026-11-01", motTestDueDate: "2029-11-01", manufactureYear: "2025", manufactureDate: "2025-06-01" }) }));
+    expect(future).toMatchObject({ motStatus: "exempt", coverUntil: "2028-05-31" });
   });
   it("does not assume recent UK registration means new when the import status and build year are unknown", () => {
     const h = newReg({ manufactureYear: null, manufactureDate: null });
@@ -194,8 +211,15 @@ describe("providers, evidence age and identity", () => {
   it("uses DVSA when DVLA fails and DVLA's MOT record when only DVSA fails", () => {
     expect(run(lookup({ history: tested([pass("2026-06-01", "2027-05-31")]) })).movementDecision).toBe("allowed");
     const fallback = run(lookup({ dvla: dvla({ motStatus: "Valid", motExpiryDate: "2027-05-31" }) }));
-    expect(fallback).toMatchObject({ source: "DVLA", motStatus: "valid", movementDecision: "allowed" });
+    // DVSA is the primary authority (R10): a DVLA-only record is never a plain "allowed".
+    expect(fallback).toMatchObject({ source: "DVLA", motStatus: "valid", movementDecision: "allowed_with_warning" });
     expect(fallback.warnings).toContain("DVLA_FALLBACK");
+  });
+  it("records a definite DVSA not-found as evidence", () => {
+    const d = run(lookup({ history: { status: "not_found", checkedAt: hoursAgo(1) }, dvla: dvla({ motStatus: "Not valid" }) }));
+    expect(d).toMatchObject({ source: "DVSA", movementDecision: "blocked" });
+    expect(d.verifiedAt).toBe(hoursAgo(1));
+    expect(d.reasons).not.toContain("EVIDENCE_TIMESTAMP_INVALID");
   });
   it("blocks reliance when both providers are unavailable", () => {
     expect(run(lookup({}))).toMatchObject({ movementDecision: "review_required", motStatus: "unverified" });

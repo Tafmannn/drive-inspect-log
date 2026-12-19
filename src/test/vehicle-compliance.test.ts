@@ -3,9 +3,18 @@ import { complianceNotices, resolveMot, todayInUk } from "@/lib/vehicleComplianc
 import type { VehicleLookupResult } from "@/lib/vehicleLookupApi";
 const now = new Date("2026-11-25T12:00:00Z");
 const base: VehicleLookupResult = { success: true, registration: "AB21CDE", motStatus: "Valid", motExpiryDate: "2027-01-01", taxStatus: "Taxed", taxDueDate: "2027-02-01", checkedAt: now.toISOString() };
-const check = (patch: Partial<VehicleLookupResult> = {}, delivery?: string) => complianceNotices({ ...base, ...patch }, "AB21 CDE", delivery, now);
+// These fixtures are DVLA-only (no DVSA history). The DVLA-fallback warning is asserted once below
+// and filtered here so each test checks the notice it is about.
+const checkAll = (patch: Partial<VehicleLookupResult> = {}, delivery?: string) => complianceNotices({ ...base, ...patch }, "AB21 CDE", delivery, now);
+const check = (patch: Partial<VehicleLookupResult> = {}, delivery?: string) => checkAll(patch, delivery).filter(n => n.code !== "DVLA_FALLBACK");
 describe("DVLA compliance notices", () => {
-  it("never treats successful status as legal clearance", () => expect(check()[0].message).toContain("not roadworthiness"));
+  it("warns that a DVLA-only MOT record is supporting evidence, never a plain clearance", () =>
+    expect(checkAll().find(n => n.code === "DVLA_FALLBACK")).toMatchObject({ area: "mot", severity: "warn" }));
+  it("never treats successful status as legal clearance", () => {
+    const dvsaPass = { status: "available", registration: "AB21CDE", checkedAt: now.toISOString(),
+      tests: [{ completedDate: "2026-11-01", result: "PASSED", expiryDate: "2027-11-01", mileage: null, unit: null, defects: [] }] } as VehicleLookupResult["motHistory"];
+    expect(checkAll({ motHistory: dvsaPass })[0].message).toContain("not roadworthiness");
+  });
   it("stops invalid MOT", () => expect(check({ motStatus: "Not valid" }).some(n => n.severity === "stop")).toBe(true));
   it("stops expired date even when status is valid", () => expect(check({ motExpiryDate: "2026-11-24" }).some(n => n.severity === "stop")).toBe(true));
   it("treats ordinary untaxed vehicles as informational for authorised trade plate movements", () => {

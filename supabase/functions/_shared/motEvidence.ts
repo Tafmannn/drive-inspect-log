@@ -3,7 +3,7 @@
 // registrations, vehicle data or credentials.
 
 import {
-  evaluateMotCompliance, normalizeRegistration, MAX_EVIDENCE_AGE_MS,
+  evaluateMotCompliance, normalizeRegistration, reassessStoredDecision, MAX_EVIDENCE_AGE_MS,
   type MotDecision, type EngineLookup,
 } from "./motComplianceEngine.ts";
 
@@ -121,14 +121,19 @@ export async function recordLookup(db: EvidenceDb, caller: Caller, lookup: Looku
     const h = lookup.motHistory ?? null;
     const statuses = { dvsa_status: h?.status ?? null, dvla_status: typeof lookup.dvlaStatus === "string" ? lookup.dvlaStatus : null };
     if (row) {
+      // Adverse DVSA evidence is not superseded by DVLA-only positive evidence (DVLA is supporting
+      // evidence, R10). The DVLA row is still recorded; the database applies the same rule.
+      const prior = row.source === "DVLA" && isPositive(row) ? await db.latestEvidence(orgId, reg) : null;
       await db.insertEvidence(row);
       await db.insertAttempt({ org_id: orgId, registration: reg, ...statuses, outcome: "evidence_recorded", requested_by: caller.userId });
+      if (prior && prior.source === "DVSA" && !isPositive(prior) && isReliable(prior, now)) {
+        decision = reassessStoredDecision(decisionFromStored(prior), now); source = "cached_evidence";
+      }
     } else {
       const stored = await db.latestEvidence(orgId, reg);
-      const reliable = stored && stored.reliance_until && Date.parse(stored.reliance_until) > now.getTime()
-        && now.getTime() - Date.parse(stored.verified_at) < MAX_EVIDENCE_AGE_MS;
+      const reliable = !!stored && isReliable(stored, now);
       await db.insertAttempt({ org_id: orgId, registration: reg, ...statuses, outcome: reliable ? "cached_evidence_used" : "failed", requested_by: caller.userId });
-      if (reliable) { decision = decisionFromStored(stored!); source = "cached_evidence"; }
+      if (reliable) { decision = reassessStoredDecision(decisionFromStored(stored!), now); source = "cached_evidence"; }
       else source = live.source ? "live" : "none";
     }
   }
@@ -138,6 +143,14 @@ export async function recordLookup(db: EvidenceDb, caller: Caller, lookup: Looku
       ...(jobCompliance !== undefined ? { jobCompliance: jobCompliance ? { audience: "driver", movement_decision: jobCompliance.movement_decision, mot_status: jobCompliance.mot_status, mode: jobCompliance.mode } : null } : {}) };
   }
   return { compliance: decision, complianceSource: source, ...(jobCompliance !== undefined ? { jobCompliance } : {}) };
+}
+
+function isPositive(e: Pick<EvidenceRow, "movement_decision">): boolean {
+  return e.movement_decision === "allowed" || e.movement_decision === "allowed_with_warning";
+}
+function isReliable(e: Pick<EvidenceRow, "reliance_until" | "verified_at">, now: Date): boolean {
+  return !!e.reliance_until && Date.parse(e.reliance_until) > now.getTime()
+    && now.getTime() - Date.parse(e.verified_at) < MAX_EVIDENCE_AGE_MS;
 }
 
 /** Drivers may only check vehicles on their own active jobs (brief §5.4, §6.11). */

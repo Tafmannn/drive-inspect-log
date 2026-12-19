@@ -64,6 +64,22 @@ describe("MOT evidence recording", () => {
       expect((out.compliance as { movementDecision: string }).movementDecision).toBe("review_required");
     }
   });
+  it("does not let a DVLA-only positive check supersede recent adverse DVSA evidence", async () => {
+    const adverse = stored(1, { mot_status: "not_valid", movement_decision: "blocked", reason_codes: ["MOT_NOT_VALID"], warning_codes: [], cover_until: null, source: "DVSA" });
+    const { db, evidence } = fakeDb({ evidence: [adverse] });
+    const dvlaOnly = { success: true, registration: REG, motStatus: "Valid", motExpiryDate: "2027-06-01", checkedAt: NOW.toISOString(), motHistory: { status: "rate_limited" as const } };
+    const out = await recordLookup(db, admin, dvlaOnly, REG, null, NOW);
+    expect(evidence).toHaveLength(2); // the DVLA row is still recorded (append-only)
+    expect(out.complianceSource).toBe("cached_evidence");
+    expect(out.compliance).toMatchObject({ movementDecision: "blocked", source: "DVSA" });
+  });
+  it("recomputes cover warnings for cached evidence at the current time", async () => {
+    const soon = stored(3, { mot_status: "valid", cover_until: "2026-12-20", warning_codes: [], reliance_until: new Date(NOW.getTime() + 3_600_000).toISOString() });
+    const { db } = fakeDb({ evidence: [soon] });
+    const out = await recordLookup(db, admin, failedLookup(), REG, null, NOW);
+    expect((out.compliance as { warnings: string[] }).warnings).toContain("COVER_ENDS_WITHIN_1_DAY");
+    expect(out.compliance).toMatchObject({ movementDecision: "allowed_with_warning" });
+  });
   it("never records evidence for another vehicle's response", async () => {
     const { db, evidence, attempts } = fakeDb();
     await recordLookup(db, admin, { ...okLookup(), registration: "ZZ99ZZZ" }, REG, null, NOW);

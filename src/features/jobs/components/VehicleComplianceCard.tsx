@@ -123,7 +123,7 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
   const taxDue = ukDisplayDate(valid?.taxDueDate);
   const tone = statusTone(view);
   const stop = view.movementDecision === "blocked";
-  const review = view.movementDecision === "review_required" || identity.conflicts.length > 0;
+  const review = view.movementDecision === "review_required" || identity.conflicts.length > 0 || !online;
   const trade = ["untaxed", "not taxed for on road use"].includes(valid?.taxStatus?.trim().toLowerCase() ?? "");
   const cover = coverLine(view);
   return (
@@ -228,7 +228,7 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
     const history = matched && result?.motHistory?.status === "available" && sameReg(result.motHistory.registration, registration) ? result.motHistory : null;
     const historyIssues = history ? historyWarnings(history) : [];
     const blocked = view.movementDecision === "blocked";
-    const review = view.movementDecision === "review_required" || conflicts.length > 0 || historyIssues.length > 0 || history?.outstandingRecall === "yes";
+    const review = view.movementDecision === "review_required" || conflicts.length > 0 || historyIssues.length > 0 || history?.outstandingRecall === "yes" || !online;
     const tone: Tone = blocked ? "bad" : review ? "warn" : statusTone(view);
     const cover = coverLine(view);
     const Icon = TONE_ICON[tone];

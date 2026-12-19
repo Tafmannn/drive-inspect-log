@@ -127,7 +127,7 @@ export function createDvsaClient(config: Config, fetcher: Fetcher = fetch, now =
           const data = await response.json().catch(() => null);
           return parseMotHistory(data, registration, new Date(now()).toISOString());
         }
-        if (response.status === 404) return { status: "not_found" };
+        if (response.status === 404) return { status: "not_found", checkedAt: new Date(now()).toISOString() };
         if (response.status === 429) {
           const retry = Number(response.headers.get("retry-after"));
           cooldownUntil = now() + (Number.isFinite(retry) && retry > 0 ? Math.min(retry, 86400) * 1000 : 120000);
