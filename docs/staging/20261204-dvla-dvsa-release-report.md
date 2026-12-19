@@ -65,6 +65,8 @@ The response contract is backward compatible. The existing top-level fields keep
 
 **Security note:** a fixture password was shown in a screenshot in the working session on 4 Dec. It must be replaced (SQL update on the `zz-*@axentra-staging.test` accounts) and never reused.
 
+**Update 19 Dec 2026: password replaced.** All 9 `zz-*@axentra-staging.test` accounts on staging (`mfedxybzajdgavzmajkl`) now use a new random 20-character password (letters and digits only). The bcrypt hash was generated locally, so only the hash reached the database. The SQL update ran behind the staging marker guard. All 90 existing sessions and refresh tokens for these accounts were revoked. Sign-in was checked for `zz-a-driver`, `zz-a-admin` and `zz-superadmin`, and a wrong password is still refused. The new password is held by the owner, not in Git. Production was not touched. The live checks above stay **BLOCKED** until `STAGING_FIXTURE_PASSWORD` is set to the new value and the smoke test passes.
+
 ## Production deployment sequence (requires separate owner approval)
 
 1. Merge the reviewed PR to `main`.
