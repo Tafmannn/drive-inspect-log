@@ -226,10 +226,16 @@ export async function probeLocalStorageHealth(): Promise<StorageHealth> {
   }
 
   const payload = `probe-${Date.now()}-${Math.random()}`;
+  // Each probe owns its own key. Probes overlap (step changes, the submit
+  // refresh, retry buttons, and a cancelled effect still finishes its I/O);
+  // with one shared key a probe could read another's value, or nothing after
+  // another probe's delete, and wrongly block submission as a "round-trip
+  // mismatch" on a healthy device.
+  const key = `${PROBE_KEY}:${payload}`;
   try {
-    await set(PROBE_KEY, payload, PROBE_STORE);
-    const back = await get<string>(PROBE_KEY, PROBE_STORE);
-    await del(PROBE_KEY, PROBE_STORE).catch(() => {});
+    await set(key, payload, PROBE_STORE);
+    const back = await get<string>(key, PROBE_STORE);
+    await del(key, PROBE_STORE).catch(() => {});
     if (back !== payload) {
       throw new Error("Storage round-trip mismatch (read returned different value than written)");
     }
