@@ -56,7 +56,7 @@ export function StatementDeliveryPanel({org,settlement,refresh}:Props) {
  {status.files.length?status.files.map(f=><div key={f.statement_id} className="flex flex-wrap gap-2 items-center justify-between border p-2 rounded-md text-sm">
  <span>Statement {f.statement_id.slice(0,8)} · {f.current?"Current":"Historical"} · {f.archived?"Archived":"Not archived"}</span>
  {f.status&&<Status value={f.status}/>}
- <ActionButton busy={action.busy} onClick={()=>void action.run(f.statement_id,async()=>{const result=await driverStatementAction({action:"archive",org_id:org,statement_id:f.statement_id});if(!result.pdf_base64)throw new Error("PDF archive unavailable");await saveArchivedPdf(f.statement_id,result.pdf_base64);},"Private archived PDF downloaded.")}>{f.archived?"Download archived PDF":"Archive and download PDF"}</ActionButton>
+ <ActionButton busy={action.busy} onClick={()=>void action.run(f.statement_id,async()=>{const result=await driverStatementAction({action:"archive",org_id:org,statement_id:f.statement_id});if(!result.pdf_base64)throw new Error("PDF archive unavailable");saveArchivedPdf(f.statement_id,result.pdf_base64);},"Private archived PDF downloaded.")}>{f.archived?"Download archived PDF":"Archive and download PDF"}</ActionButton>
  </div>):<Empty>Issue a statement before archiving.</Empty>}
  <ActionFeedback action={action}/>
  {settlement.has_hold&&<Notice error>Resolve source holds before sending a statement.</Notice>}

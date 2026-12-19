@@ -177,7 +177,7 @@ CI now lists the PR's open issues on every scan (Build › SonarQube ›
 "List open SonarQube issues for this PR").
 
 Fixed:
-- S6551 (6): pay facts are shown through `factText`, so a non-scalar value
+- S6551 (7): pay facts are shown through `factText`, so a non-scalar value
   appears as JSON, never `[object Object]`, in the before/after comparison.
 - S1128 (2): unused imports removed.
 - S7503 (1): `saveArchivedPdf` is no longer needlessly async.
