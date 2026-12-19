@@ -1,0 +1,101 @@
+# Axentra visual refinement v1 — execution register
+
+Persistent log for the visual refinement programme. **Resume from this file**: it records what is
+done, what is outstanding and the exact commands/results. Update after every batch.
+
+## Identity and baseline
+
+| Item | Value |
+| --- | --- |
+| Repository | `Tafmannn/drive-inspect-log` |
+| Implementation branch | `feat/axentra-visual-refinement-v1` (created 2026-12-19; did not previously exist) |
+| Baseline (`origin/main`) | `46bdc859` — MOT Compliance V2 (shadow mode) (#235) |
+| Prior exploratory commit carried in | `2741209c` (from `claude/vibrant-ramanujan-mwao0x`): first status-colour / InlineError / DriverNote pass |
+| Production deploy branch | `main` (auto-deploys to production — **never push/merge without owner approval**) |
+| Preview/staging deploy branches | `deploy-preview/<slug>` only (see `docs/deployment-control.md`); every other branch never deploys |
+| Production DB / migrations | Out of scope. No migrations, RLS, permission, flag or business-logic changes in this programme |
+
+### Concurrent work touching the same areas (checked 2026-12-19)
+
+| PR | Branch | Overlap / handling |
+| --- | --- | --- |
+| #227 | `fix/receipt-viewer-form-submission` | Expenses receipt viewer. Do not restyle the receipt viewer internals; coordinate at merge |
+| #234 | `feat/client-log-build-version` | Logging only; no overlap expected |
+| #228 | `chatgpt/driver-pay-batch-06` (draft, do not merge) | Driver Pay components — keep Driver Pay edits to colour classes only |
+| #215 / #216 | staging auth / storage fixes | Infrastructure only |
+
+## Repository findings (Batch 00)
+
+- Stack confirmed: React 18 + TS + Vite 6 + Tailwind 3 + shadcn/Radix, Supabase, Vercel, PWA (custom `service-worker.ts`).
+- Toasts: **Radix toast** (`src/components/ui/toast.tsx`, `use-toast`) is the only system in use (~265 call sites,
+  154 `variant: "destructive"`). **Sonner** is mounted in `App.tsx` but has **no callers**.
+- Central job status display map: `src/lib/statusConfig.ts` (`getStatusStyle`, hex pairs used inline by ~18 consumers,
+  including the printed POD). Contract test: `src/test/ui-phase-1a-visual-contract.test.tsx` (hex + ≥4.5:1).
+- Semantic tokens: `src/index.css` (`--success/--warning/--destructive/--info` + `*-soft`), mapped in `tailwind.config.ts`.
+- Fixture-only browser harness exists: `scripts/mobile-viewport/mock.cjs` (fake Supabase host, no credentials).
+- Routes: 70 `path=` entries in `src/App.tsx` (driver, admin, `/control/*`, `/super-admin/*`, portal, auth, dev).
+- Non-test `.tsx` files: 283.
+
+### Audit counts (measured with grep, non-test source)
+
+| Measure | Baseline `main` | After prior pass | Final |
+| --- | --- | --- | --- |
+| Raw semantic Tailwind colour classes (`red/orange/amber/yellow/green/emerald/lime/rose/teal-NNN`) | 177 | 60 | _tbd_ |
+| 6-digit hex literals in `.ts/.tsx` | 203 | 203 | _tbd_ |
+| Inline `style={{ color/background }}` | 22 | 22 | _tbd_ |
+| Radix toast calls / destructive | 265 / 154 | same | _tbd_ |
+
+Hex literals are mostly legitimate (vehicle diagram SVG, PDF layout, brand header, finance chart palette,
+status map); each is reviewed in Batch 04/05 and either migrated or listed as an exception.
+
+### Baseline observations (screenshots `shots-before`)
+
+- MOT "Review required" card uses the rust-orange warning tone (`#AE5109` family).
+- Job status badges: ASSIGNED/READY green, IN PROGRESS orange-brown (`#7A4A00` on `#FFF1D1`), COMPLETED purple,
+  ABORTED orange-brown — conflicts with the approved status map.
+- DVLA lookup failure renders as a bare red text line with no icon.
+- Command Center KPI icon chips use orange/amber tints for routine counts.
+- Destructive toast: solid red slab, close button hidden until hover (invisible on touch), mobile placement at
+  `top-0` with no safe-area inset.
+
+## Visual evidence
+
+Script: `scripts/mobile-viewport/visual-refinement-shots.cjs` (31 screens × 390/1440 × light/dark = 124 captures,
+fixture backend, reduced motion). Before = baseline worktree of `46bdc859`; after = branch head.
+Screenshots are local artefacts (not committed); see "Visual regression findings" for review notes.
+
+| Run | Result |
+| --- | --- |
+| Before (`46bdc859`) | 124/124 captured, 0 page errors, 0 horizontal overflow. Dark class applied 60/62 at first: both misses were `/profile`, because its theme toggle reads a second key (`axentra-theme-mode`). Harness fixed to set both keys; profile re-captured dark (2/2). Not an app defect |
+
+## Batches
+
+| Batch | Status | Commit |
+| --- | --- | --- |
+| 00 Discovery & baseline | done | _this commit_ |
+| 01 Design system foundation | pending | |
+| 02 Notifications & errors | pending | |
+| 03 Driver interface | pending | |
+| 04 Admin / super admin | pending | |
+| 05 Perf, a11y, governance, docs, staging | pending | |
+
+## Test log
+
+| When | Command | Result |
+| --- | --- | --- |
+| Prior pass (pre-merge) | `npm test` | 281 files / 2806 tests passed |
+| Prior pass | `npm run typecheck`, `npm run build` | pass |
+| B00 (branch after merging `main`) | `npx vitest run` | 285 files / 2872 tests passed, 0 failed, 0 skipped |
+
+## Known limitations (running)
+
+- No physical iOS device, installed PWA or 120Hz hardware in this environment: those checks remain outstanding
+  and must be done by a person. Browser automation is Chromium only.
+- Authenticated staging smoke tests need a staging fixture account; if unavailable, only unauthenticated screens
+  are smoke-tested on staging.
+
+## Rollback
+
+All work is on `feat/axentra-visual-refinement-v1`; nothing reaches production until an owner-approved merge to
+`main`. To roll back after a merge: `git revert -m 1 <merge-commit>` on a branch, PR, owner-approved merge.
+A `deploy-preview/*` staging branch can simply be deleted.
