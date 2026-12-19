@@ -9,6 +9,7 @@ import { moneyAmount, parseMoneyInput, settlementLabel } from "../financeFormat"
 import { ActionButton, ActionFeedback, Confirm, Cell, DriverSelect, Empty, Field, LoadState, Notice, ReasonFields, selectClass, Status, Table } from "./PayShared";
 
 import { StatementDeliveryPanel } from "./StatementDeliveryPanel";
+import { VerifiedEarningCorrection } from "./VerifiedEarningCorrection";
 import { CorrectionHistory, PartialCorrectionForm } from "./Batch05Controls";
 
 type Props = { org:string; drivers:Driver[]; refresh:()=>void };
@@ -91,16 +92,16 @@ function StatementControl({org,settlement,refresh}:{org:string;settlement:Locked
  <LoadState loading={history.isLoading} error={history.error}/>{history.data?.map(s=><div key={s.id} className="flex flex-wrap justify-between items-center gap-2 text-sm"><span>Issued {s.issued_at.slice(0,10)} · {s.id.slice(0,8)}</span><Button variant="outline" size="sm" disabled={download.busy} onClick={()=>void download.run(s.id,async()=>{const {downloadStatement}=await import("../statementPdf");downloadStatement(s);},"Stored statement downloaded.")}>Download revision</Button></div>)}<ActionFeedback action={download}/>
  </div>;
 }
-function LockedDetail({org,s,refresh}:{org:string;s:LockedSettlement;refresh:()=>void}) {
+function LockedDetail({org,s,refresh,resolveDay}:{org:string;s:LockedSettlement;refresh:()=>void;resolveDay?:(id:string)=>void}) {
  return <div className="space-y-3 border rounded-md p-3 mt-3">
  {s.has_hold&&<Notice error>Source changed after approval. Review and correct before recording further payments or issuing a statement.</Notice>}
  <div className="grid sm:grid-cols-4 gap-3 text-sm">{[["Original gross",s.gross_minor],["Cash allocated",s.cash_minor],["Credits offset",s.credit_minor],["Outstanding",s.due_minor]].map(([label,amount])=><div key={label}><span className="text-muted-foreground">{label}</span><p className="text-lg font-semibold tabular-nums">{moneyAmount(s,amount)}</p></div>)}</div>
  <Table headers={["Service date","Item","Amount","Current state"]}>{s.lines.map(l=><tr key={l.id}><Cell>{l.source_date??"—"}</Cell><Cell>{readableState(l.event_kind??l.source_kind)}</Cell><Cell>{moneyAmount(s,l.gross_minor)}</Cell><Cell><Status value={l.state}/></Cell></tr>)}</Table>
  <CorrectionHistory org={org} settlement={s}/>
- <CorrectionForm key={s.id} org={org} settlement={s} refresh={refresh}/><PartialCorrectionForm key={"partial:"+s.id} org={org} settlement={s} refresh={refresh}/><StatementControl org={org} settlement={s} refresh={refresh}/><StatementDeliveryPanel org={org} settlement={s} refresh={refresh}/>
+ <CorrectionForm key={s.id} org={org} settlement={s} refresh={refresh}/><PartialCorrectionForm key={"partial:"+s.id} org={org} settlement={s} refresh={refresh}/><VerifiedEarningCorrection resolveDay={resolveDay} key={"earning:"+s.id} org={org} settlement={s} refresh={refresh}/><StatementControl org={org} settlement={s} refresh={refresh}/><StatementDeliveryPanel org={org} settlement={s} refresh={refresh}/>
  </div>;
 }
-export function LockedSettlements({org,drivers,refresh}:Props) {
+export function LockedSettlements({org,drivers,refresh,resolveDay}:Props & {resolveDay?:(id:string)=>void}) {
  const [driver,setDriver]=useState(""),[selected,setSelected]=useState("");
  const query=useQuery({queryKey:["driver-pay",org,"locked",driver],queryFn:()=>payRpc("driver_pay_list_locked_settlements",{p_org_id:org,p_driver_profile_id:driver||null})});
  const chosen=query.data?.find(s=>s.id===selected);
@@ -108,6 +109,6 @@ export function LockedSettlements({org,drivers,refresh}:Props) {
  <UrgentForm org={org} drivers={drivers} refresh={refresh}/><div className="mt-3"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/></div>
  <LoadState loading={query.isLoading} error={query.error}/>
  {query.data?.length?<Table headers={["Driver","Period / type","Gross","Outstanding","Status","Review"]}>{query.data.map(s=><tr key={s.id}><Cell>{driverName(drivers,s.driver_profile_id)}</Cell><Cell>{settlementLabel(s)}</Cell><Cell>{formatMinor(s)}</Cell><Cell>{moneyAmount(s,s.due_minor)}</Cell><Cell><Status value={s.has_hold?"held:source_changed":s.payment_status}/></Cell><Cell><Button size="sm" variant="outline" onClick={()=>setSelected(s.id)}>Inspect locked settlement</Button></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No approved settlements.</Empty>}
- {chosen&&<LockedDetail key={chosen.id} org={org} s={chosen} refresh={refresh}/>}
+ {chosen&&<LockedDetail resolveDay={resolveDay} key={chosen.id} org={org} s={chosen} refresh={refresh}/>}
  </ControlSection>;
 }

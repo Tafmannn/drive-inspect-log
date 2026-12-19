@@ -408,4 +408,14 @@ RESET ROLE;
 \ir driver_pay_03_statement_delivery.sql
 \ir driver_pay_04_advance_reversal.sql
 \ir driver_pay_04_accounting_packages.sql
+-- Earlier historical rehearsals reapply older source-current definitions.
+-- Restore the latest reviewed migration definitions before testing Batch 06.
+\ir ../migrations/20261219033232_driver_pay_06_verified_corrections.sql
+\ir ../migrations/20261219042513_driver_pay_06_verified_earnings.sql
+\ir ../migrations/20261219094100_driver_pay_06_period_recalculation.sql
+\ir ../migrations/20261219095300_driver_pay_06_linked_guarantees.sql
+\ir ../migrations/20261219100500_driver_pay_06_revision_history.sql
+\ir ../migrations/20261219110000_driver_pay_06_payment_credit_guard.sql
+\ir driver_pay_06_verified_earnings.sql
+\ir driver_pay_06_payment_credit_guard.sql
 ROLLBACK;

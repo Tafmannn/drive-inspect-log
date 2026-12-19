@@ -21,7 +21,7 @@ export interface LegDocument { id: string; stage: string; captured_at: string; r
 export interface CreditPreview { available_minor: string; offset_minor: string }
 export interface LockReview { fingerprint: string; snapshot: DraftSnapshot; total: Money; credit: CreditPreview }
 export interface UrgentReview { fingerprint: string; item: DraftItem; credit: CreditPreview }
-export interface LockedLine { id: string; source_kind: string; source_date: string | null; event_kind: string | null; gross_minor: string; net_minor: string; vat_minor: string; state: string }
+export interface LockedLine { can_revise?: boolean; current_gross_minor?: string; id: string; source_kind: string; source_date: string | null; event_kind: string | null; gross_minor: string; net_minor: string; vat_minor: string; state: string }
 export interface LockedSettlement extends Money {
  id: string; driver_profile_id: string; kind: string; approved_at: string; net_minor: string; vat_minor: string; due_minor: string; cash_minor: string;
  credit_minor: string; reduction_minor: string; payment_status: string; has_hold: boolean;
@@ -31,7 +31,18 @@ export interface LockedSettlement extends Money {
 export interface CorrectionReview extends Money { fingerprint: string; reduction_minor: string; credit_minor: string; additional_payable_minor: string; source_state: string }
 // Batch 05: reviewed partial/replacement corrections, split-leg checks and finance alerts.
 export interface MinorTriple { net_minor: string; vat_minor: string; gross_minor: string }
-export interface PartialCorrectionReview extends CorrectionReview { correction_kind: "partial"|"replacement"; original: MinorTriple; corrected: MinorTriple; net_minor: string; vat_minor: string; settlement_due_minor: string }
+export interface PartialCorrectionReview extends CorrectionReview {
+  linked?: { original: MinorTriple; corrected: MinorTriple; gross_minor: string; reduction_minor: string; credit_minor: string; additional_payable_minor: string };
+  combined_minor?: string;
+  credit_offset_minor?: string;
+  correction_kind: "partial"|"replacement"; original: MinorTriple; corrected: MinorTriple; net_minor: string; vat_minor: string; settlement_due_minor: string }
+export interface EarningCorrectionReview {
+  unlocked_day?: { id: string; date: string } | null;
+  job_id: string; agreement_version_id: string; original_facts: Record<string, Json>;
+  documents: { id: string; filename: string | null; stage: string; captured_at: string }[];
+  proposal: { id: string; document_id: string; approved_facts: Record<string, Json>; reason: string; recorded_by: string; recorded_at: string; is_own: boolean } | null;
+  preview: PartialCorrectionReview | null; issue: string | null;
+}
 export interface CorrectionDetail { id: string; created_at: string; reason: string; gross_delta: string; reduction_minor: string; correction_kind: "full_reversal"|"partial"|"replacement"; corrected_gross_minor: string|null; original_gross_minor: string; evidence_reference: string|null }
 export interface SplitLegStatus { segment_id: string; segment_no?: number; status: "not_split"|"proof_required"|"verification_required"|"disputed"|"verified"; planned_road_miles?: string; proof_id?: string; planned_by?: string; proof_recorded_by?: string;
  verification?: { id: string; outcome: string; confirmed_road_miles: string; route_evidence_reference: string; verified_by: string; verified_at: string; current: boolean } | null }
@@ -84,10 +95,13 @@ export async function driverStatementAction(body:{action:"archive"|"send";org_id
 type Scope = { p_org_id: string };
 type DriverScope = Scope & { p_driver_profile_id: string };
 type Requested = { p_request_id: string; p_reason: string };
+export type CreditNetting = { request_id: string; driver_profile_id: string; currency: string; currency_exponent: number; applied_minor: string };
 type SegmentScope = Scope & { p_segment_id: string };
 type DraftScope = DriverScope & { p_cycle: string; p_starts_on: string };
 type ExpenseScope = SegmentScope & { p_expense_id: string };
 interface Contracts {
+  driver_pay_get_earning_correction:[Scope & {p_line_id:string},EarningCorrectionReview];
+  driver_pay_propose_earning_correction:[Scope & Requested & {p_line_id:string;p_approved_facts:Record<string,Json>;p_document_id:string},EarningCorrectionReview];
   driver_pay_review_partial_correction:[Scope & {p_line_id:string;p_corrected_net_minor:string;p_corrected_vat_minor:string},PartialCorrectionReview];
   driver_pay_approve_partial_correction:[Scope & Requested & {p_line_id:string;p_corrected_net_minor:string;p_corrected_vat_minor:string;p_fingerprint:string;p_evidence_reference:string;p_review_reference:string},Json];
   driver_pay_list_correction_details:[Scope & {p_settlement_id:string},CorrectionDetail[]];
@@ -121,6 +135,7 @@ interface Contracts {
   driver_pay_list_payments: [Scope & { p_driver_profile_id: string | null }, Payment[]];
   driver_pay_list_credits: [Scope & { p_driver_profile_id: string | null }, DriverCredit[]];
   driver_pay_record_payment: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number; p_amount_minor: string; p_paid_on: string; p_bank_reference: string; p_allocations: Json; p_confirm_credit: boolean; p_confirm_similar: boolean }, Json];
+  driver_pay_apply_available_credits: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number }, CreditNetting];
   driver_pay_reverse_payment: [Scope & Requested & { p_payment_id: string; p_reversed_on: string; p_bank_reference: string }, Json];
   driver_pay_verify_opening_balance: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number; p_signed_minor: string; p_reference: string }, Json];
   driver_pay_list_opening_balances: [Scope & { p_driver_profile_id: string | null }, OpeningBalance[]];
@@ -185,7 +200,13 @@ export function mileageVariance(planned: string | null, actual: string | null): 
   const difference = a-p;
   return (difference>0?"+":"") + difference.toLocaleString("en-GB", { maximumFractionDigits: 2 }) + " mi";
 }
+// Codes whose fix is an action, not just a label, get a full sentence.
+const explainedStates: Record<string, string> = {
+  DRIVER_PAY_UNUSED_CREDIT_AVAILABLE: "This driver has unused correction credit that can pay this settlement. Apply available credit first, then record only the remaining cash.",
+  DRIVER_PAY_ENTITLEMENT_REVERSED: "This line was corrected to zero after verified review. A zero entitlement is final and cannot be revised again.",
+};
 export function readableState(state: string): string {
+  if (explainedStates[state]) return explainedStates[state];
   return state.replace(/^held:DRIVER_PAY_/, "Held: ").replace(/^DRIVER_PAY_/, "").replace(/_/g, " ").toLowerCase();
 }
 

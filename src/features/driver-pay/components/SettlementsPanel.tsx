@@ -43,9 +43,30 @@ export function SettlementsPanel({org,drivers,refresh,isSuperAdmin}:{org:string;
  const query=useQuery({queryKey:["driver-pay",org,"drafts",driver],queryFn:()=>payRpc("driver_pay_list_settlement_drafts",{p_org_id:org,p_driver_profile_id:driver||null})});
  const cutoffs=useQuery({queryKey:["driver-pay",org,"cutoffs"],queryFn:()=>payRpc("driver_pay_workspace_cutoffs",{p_org_id:org})});
  const chosen=query.data?.find(d=>d.id===selected);
+ const [resolution,setResolution]=useState("");
+ async function resolveDay(id:string) {
+  setSelected("");
+  setResolution("Checking saved settlement drafts…");
+  document.getElementById("pay-draft-resolution")?.scrollIntoView?.({block:"center"});
+  try {
+   const drafts=await payRpc("driver_pay_list_settlement_drafts",{p_org_id:org,p_driver_profile_id:null});
+   const matches=drafts.filter(d=>d.latest&&!d.locked_id&&d.snapshot.items.some(item=>item.kind==="earning"&&item.source_id===id));
+   if(matches.length!==1){
+    setResolution("No unique open revision found. Check the driver and service date in Prepare settlement draft, then review the complete period.");
+    return;
+   }
+   setDriver("");
+   setSelected(matches[0].id);
+   refresh();
+   setResolution("Matching revision selected. Check all items in the snapshot before locking the complete settlement.");
+  } catch {
+   setResolution("Unable to load the original draft. Refresh the settlement history and try again.");
+  }
+ }
  return <div className="space-y-4"><ControlSection title="Pilot eligibility"><LoadState loading={cutoffs.isLoading} error={cutoffs.error}/>{cutoffs.data?.length?<div className="grid gap-2 mb-3">{cutoffs.data.map(c=><div key={c.driver_profile_id} className="flex flex-wrap justify-between border rounded-md p-2 text-sm"><span>{driverName(drivers,c.driver_profile_id)}</span><span>Cutoff: {c.starts_on}</span></div>)}</div>:!cutoffs.isLoading&&!cutoffs.error&&<Empty>No driver cutoff configured.</Empty>}{isSuperAdmin&&<CutoffForm org={org} drivers={drivers} refresh={refresh}/>}</ControlSection>
  <OpeningBalances org={org} drivers={drivers} refresh={refresh} isSuperAdmin={isSuperAdmin}/><DraftPrepare org={org} drivers={drivers} refresh={refresh}/><BulkDrafts org={org} drivers={drivers} refresh={refresh}/>
  <ControlSection title="Draft history"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/><LoadState loading={query.isLoading} error={query.error}/>
  <div className="mt-3">{query.data?.length?<Table headers={["Driver","Period","Version","Totals","State","Review"]}>{query.data.map(d=><tr key={d.id}><Cell>{driverName(drivers,d.period.driver_profile_id)}</Cell><Cell>{d.period.starts_on} – {d.period.ends_before} (exclusive)</Cell><Cell>{d.revision}</Cell><Cell>{d.snapshot.totals.map(m=><div key={m.currency+":"+m.currency_exponent}>{formatMinor(m)}</div>)}</Cell><Cell><Status value={d.status==="locked"?"locked":d.latest?"draft":"historical_revision"}/></Cell><Cell><Button variant="outline" size="sm" onClick={()=>setSelected(d.id)}>Inspect snapshot</Button></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No drafts prepared.</Empty>}</div>
- {chosen&&<div className="border rounded-md p-3 mt-3"><h3 className="font-medium text-sm mb-3">Saved revision {chosen.revision} (historical snapshot; refresh before review)</h3><DraftPreview snapshot={chosen.snapshot}/>{chosen.latest&&!chosen.locked_id&&<LockDraftForm key={chosen.id} org={org} draft={chosen} refresh={refresh}/>}</div>}</ControlSection><LockedSettlements org={org} drivers={drivers} refresh={refresh}/></div>;
+ <div id="pay-draft-resolution" role="status">{resolution}</div>
+ {chosen&&<div className="border rounded-md p-3 mt-3"><h3 className="font-medium text-sm mb-3">Saved revision {chosen.revision} (historical snapshot; refresh before review)</h3><DraftPreview snapshot={chosen.snapshot}/>{chosen.latest&&!chosen.locked_id&&<LockDraftForm key={chosen.id} org={org} draft={chosen} refresh={refresh}/>}</div>}</ControlSection><LockedSettlements resolveDay={resolveDay} org={org} drivers={drivers} refresh={refresh}/></div>;
 }
