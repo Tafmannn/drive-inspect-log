@@ -28,6 +28,8 @@ export default tseslint.config(
       // Custom rule: catches hooks declared *after* an early return,
       // which Rules-of-Hooks does NOT detect on its own.
       "local/no-hooks-after-return": "error",
+      // A raw <button> defaults to submit inside a form, even in shared components.
+      "local/explicit-button-type": "error",
       "react-refresh/only-export-components": [
         "warn",
         { allowConstantExport: true },
@@ -40,6 +42,7 @@ export default tseslint.config(
     files: ["src/test/**/*.{ts,tsx}"],
     rules: {
       "local/no-hooks-after-return": "off",
+      "local/explicit-button-type": "off",
       "react-hooks/rules-of-hooks": "off",
     },
   }

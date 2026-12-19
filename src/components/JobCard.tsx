@@ -1,3 +1,4 @@
+import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * Driver Job Card — Canonical Operational Primitive
  *
@@ -103,9 +104,6 @@ function mapsUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
 
-function mapsNavUrl(address: string): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
-}
 
 // ── Component ────────────────────────────────────────────────────────
 
@@ -132,6 +130,7 @@ export const JobCard = ({
   // Determine which phone to show as secondary action
   const activePhone = activeStep === "delivery" ? route.deliveryPhone : route.pickupPhone;
   // Navigate destination = current active leg
+  const choices = useJobActionChoices();
   const navAddress = activeStep === "delivery" ? route.deliveryAddress : route.pickupAddress;
 
   return (
@@ -236,7 +235,7 @@ export const JobCard = ({
             className="h-[44px] w-[44px] shrink-0"
             onClick={(e) => {
               e.stopPropagation();
-              window.open(`tel:${activePhone}`);
+              choices.contact(activePhone);
             }}
             aria-label="Call contact"
           >
@@ -252,7 +251,7 @@ export const JobCard = ({
             className="h-[44px] w-[44px] shrink-0"
             onClick={(e) => {
               e.stopPropagation();
-              window.open(mapsNavUrl(navAddress), "_blank");
+              choices.navigate(navAddress);
             }}
             aria-label="Navigate"
           >
@@ -261,6 +260,7 @@ export const JobCard = ({
         )}
       </div>
       )}
+      {choices.dialog}
     </Card>
   );
 };

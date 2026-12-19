@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   upload: vi.fn(),
   remove: vi.fn(),
+  download: vi.fn(),
+  profile: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -16,6 +18,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: () => ({
       select: () => ({
         eq: () => ({
+          maybeSingle: mocks.profile,
           order: () => ({
             limit: async () => ({ data: [], error: null }),
           }),
@@ -23,7 +26,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       }),
     }),
     storage: {
-      from: () => ({ upload: mocks.upload, remove: mocks.remove }),
+      from: () => ({ upload: mocks.upload, remove: mocks.remove, download: mocks.download }),
     },
   },
 }));
@@ -155,4 +158,21 @@ describe("Digital ID photo assignment atomicity", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
   });
+});
+
+
+it("copies a reviewed profile image only after explicit admin approval", async () => {
+  mocks.profile.mockResolvedValue({ data: { profile_photo_path: "org/driver/profile.jpg" }, error: null });
+  mocks.download.mockResolvedValue({ data: new Blob(["photo"], { type: "image/jpeg" }), error: null });
+  mocks.upload.mockResolvedValue({ error: null });
+  mocks.rpc.mockClear();
+  mocks.rpc.mockResolvedValue({ error: null });
+  render(<DigitalIdAdminTools credential={credential} onChanged={async () => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Use profile photograph" }));
+  await screen.findByAltText("Profile photograph for approval");
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Approve and use photograph" }));
+  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("set_driver_digital_id_photo", expect.objectContaining({
+    p_user_id: credential.user_id, p_photo_path: expect.stringMatching(new RegExp("^" + credential.org_id + "/" + credential.user_id + "/")),
+  })));
 });

@@ -28,6 +28,8 @@ export function DigitalIdAdminTools({
 }>) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [candidate, setCandidate] = useState<{ file: File; preview: string } | null>(null);
+  useEffect(() => () => { if (candidate) URL.revokeObjectURL(candidate.preview); }, [candidate]);
   const [events, setEvents] = useState<CredentialEvent[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
 
@@ -120,6 +122,24 @@ export function DigitalIdAdminTools({
     }
   };
 
+  const reviewProfilePhoto = async () => {
+    setBusy(true);
+    setCandidate(null);
+    try {
+      const { data, error } = await supabase.from("user_profiles").select("profile_photo_path").eq("auth_user_id", credentialUserId).maybeSingle();
+      if (error) throw error;
+      if (!data?.profile_photo_path) throw new Error("This driver has no profile photograph.");
+      const { data: photo, error: downloadError } = await supabase.storage.from("profile-photos").download(data.profile_photo_path);
+      if (downloadError) throw downloadError;
+      if (!photo?.size || !photo.type.startsWith("image/")) throw new Error("The profile photograph is unavailable.");
+      if (photo.size > 40 * 1024 * 1024) throw new Error("The profile photograph is too large.");
+      const file = new File([photo], "profile-photo", { type: photo.type });
+      setCandidate({ file, preview: URL.createObjectURL(file) });
+    } catch (error) {
+      toast({ title: "Unable to load profile photograph", description: (error as Error).message, variant: "destructive" });
+    } finally { setBusy(false); }
+  };
+
   const remove = async () => {
     setBusy(true);
     try {
@@ -166,12 +186,27 @@ export function DigitalIdAdminTools({
           {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Camera className="mr-2 h-4 w-4" />}
           {credential.photo_path ? "Replace photo" : "Upload photo"}
         </Button>
+        <Button type="button" variant="outline" className="min-h-11" disabled={busy || !credential.org_id}
+          onClick={() => void reviewProfilePhoto()}>Use profile photograph</Button>
         {credential.photo_path && (
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void remove()}>
             <Trash2 className="mr-2 h-4 w-4" /> Remove photo
           </Button>
         )}
       </div>
+      {candidate && <div className="rounded-xl border p-3 space-y-3">
+        <p className="text-sm font-medium">Review photograph before issuing it on the company ID</p>
+        <img src={candidate.preview} alt="Profile photograph for approval" className="h-40 w-40 rounded-xl object-cover" />
+        <p className="text-xs text-muted-foreground">The approved copy is stored separately. Future profile changes cannot alter the official ID.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={busy} onClick={() => {
+            const file = candidate.file;
+            setCandidate(null);
+            void upload(file);
+          }}>Approve and use photograph</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setCandidate(null)}>Cancel</Button>
+        </div>
+      </div>}
       <div className="border-t border-border pt-3">
         <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
           <History className="h-4 w-4" /> Credential history

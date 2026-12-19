@@ -33,7 +33,7 @@ function renderAt(step: number, data: Record<string, unknown> = {}, type: "picku
   sessionStorage.setItem(`axentra.inspection.session.job-1.${type}`, "1");
   localStorage.setItem(
     `axentra.draft.${type}:job-1`,
-    JSON.stringify({ savedAt: new Date().toISOString(), data: { _currentStep: step, ...data } }),
+    JSON.stringify({ savedAt: new Date().toISOString(), data: { _currentStep: step, _stepOrderVersion: 2, ...data } }),
   );
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
@@ -119,7 +119,7 @@ describe("Checklist step", () => {
     expect((screen.getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Scuff");
 
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
-    expect(screen.getByText("Step 3 of 6 · Vehicle Damage")).toBeInTheDocument();
+    expect(screen.getByText("Step 3 of 6 · Photos")).toBeInTheDocument();
   });
 
   it("required conditions and keys still block Next", () => {
@@ -131,7 +131,7 @@ describe("Checklist step", () => {
 
 describe("Photos step", () => {
   it("shows the captured count and a capture tile per required photo", () => {
-    renderAt(4);
+    renderAt(3);
     expect(screen.getByText("0 of 7")).toBeInTheDocument();
     expect(screen.getAllByText("Tap to capture")).toHaveLength(7);
     expect(screen.getByText("Add photo")).toBeInTheDocument();

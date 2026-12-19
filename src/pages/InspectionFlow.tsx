@@ -97,6 +97,8 @@ import {
   REVIEW_CHECKLIST,
   SAVED_PICKUP_FIELDS,
   getTotalSteps,
+  INSPECTION_STEP_ORDER_VERSION,
+  restoreInspectionStep,
   getSignatureStepNumber,
   validateInspectionStep,
   validateBeforeSubmit as validateBeforeSubmitPure,
@@ -220,8 +222,8 @@ function StepSection({ title, description, children }: { title: string; descript
 const YES_NO_NA = ["Yes", "No", "N/A"] as const;
 
 const STEP_NAMES: Record<InspectionType, string[]> = {
-  pickup: ["Odometer & Fuel", "Checklist", "Vehicle Damage", "Photos", "Signatures", "Review"],
-  delivery: ["Odometer & Fuel", "Vehicle Damage", "Photos", "Signatures", "Review"],
+  pickup: ["Odometer & Fuel", "Checklist", "Photos", "Vehicle Damage", "Signatures", "Review"],
+  delivery: ["Odometer & Fuel", "Photos", "Vehicle Damage", "Signatures", "Review"],
 };
 
 export const InspectionFlow = () => {
@@ -350,7 +352,7 @@ export const InspectionFlow = () => {
   // Re-runs on entering the review step as the final guard.
   useEffect(() => {
     let cancelled = false;
-    const photoStep = type === "pickup" ? 4 : 3;
+    const photoStep = type === "pickup" ? 3 : 2;
     const probePoints = new Set([1, photoStep, totalSteps]);
     if (!probePoints.has(currentStep)) return;
 
@@ -410,7 +412,7 @@ export const InspectionFlow = () => {
     const { standardPhotos, additionalPhotos, damages, ...serializable } = formState;
     // Damage close-up Files live in IndexedDB (photoDraftStore); the JSON
     // draft only keeps their ids so they can be re-attached on restore.
-    const draftPayload = { ...serializable, damages: serialiseDamagesForDraft(damages), _currentStep: currentStep };
+    const draftPayload = { ...serializable, damages: serialiseDamagesForDraft(damages), _currentStep: currentStep, _stepOrderVersion: INSPECTION_STEP_ORDER_VERSION };
     const timer = setTimeout(() => saveDraft(dk, draftPayload), 500);
     return () => clearTimeout(timer);
   }, [formState, currentStep, dk, job?.status]);
@@ -460,11 +462,10 @@ export const InspectionFlow = () => {
       setCustomerSignature(readSignatureDraft(customerSignatureKey));
     }
     if (decision === "silent" && draft?.data) {
-      const { _currentStep, ...fields } = draft.data;
+      const { _currentStep, _stepOrderVersion, ...fields } = draft.data;
       setFormState(prev => ({ ...prev, ...fields, damages: mergeRestoredDamages(prev.damages, fields.damages) }));
-      if (typeof _currentStep === "number" && _currentStep >= 1 && _currentStep <= totalSteps) {
-        setCurrentStep(_currentStep);
-      }
+      const restoredStep = restoreInspectionStep(type, _currentStep, _stepOrderVersion);
+      if (restoredStep !== null) setCurrentStep(restoredStep);
     }
     markSessionActive();
   }, [dk, driverSignatureKey, customerSignatureKey]);
@@ -475,11 +476,10 @@ export const InspectionFlow = () => {
     if (draft?.data) {
       setDriverSignature(readSignatureDraft(driverSignatureKey));
       setCustomerSignature(readSignatureDraft(customerSignatureKey));
-      const { _currentStep, ...fields } = draft.data;
+      const { _currentStep, _stepOrderVersion, ...fields } = draft.data;
       setFormState(prev => ({ ...prev, ...fields, damages: mergeRestoredDamages(prev.damages, fields.damages) }));
-      if (typeof _currentStep === "number" && _currentStep >= 1 && _currentStep <= totalSteps) {
-        setCurrentStep(_currentStep);
-      }
+      const restoredStep = restoreInspectionStep(type, _currentStep, _stepOrderVersion);
+      if (restoredStep !== null) setCurrentStep(restoredStep);
       toast({ title: "Draft restored." });
     }
     markSessionActive();
@@ -1584,6 +1584,11 @@ export const InspectionFlow = () => {
   );
 
   const renderDamageStep = () => (
+    <div className="space-y-4">
+    <PhotoViewer title="Inspection photos — reference" photos={[
+      ...PHOTO_TYPES_BY_INSPECTION[type].filter(p => formState.standardPhotoUrls[p.key]).map(p => ({ url: formState.standardPhotoUrls[p.key], label: p.label })),
+      ...formState.additionalPhotos.map(p => ({ url: p.previewUrl, label: p.label })),
+    ]} />
     <DamageInspector
       inspectionType={type}
       damages={formState.damages}
@@ -1605,6 +1610,7 @@ export const InspectionFlow = () => {
         void d;
       }}
     />
+    </div>
   );
 
   const renderPhotosStep = () => {
@@ -2234,8 +2240,8 @@ export const InspectionFlow = () => {
     switch (step) {
       case 1: return renderOdometerFuel();
       case 2: return renderCollectionChecklist();
-      case 3: return renderDamageStep();
-      case 4: return renderPhotosStep();
+      case 3: return renderPhotosStep();
+      case 4: return renderDamageStep();
       case 5: return renderSignaturesStep();
       case 6: return renderReviewStep();
       default: return null;
@@ -2245,8 +2251,8 @@ export const InspectionFlow = () => {
   const renderDeliveryStep = (step: number) => {
     switch (step) {
       case 1: return renderOdometerFuel();
-      case 2: return renderDamageStep();
-      case 3: return renderPhotosStep();
+      case 2: return renderPhotosStep();
+      case 3: return renderDamageStep();
       case 4: return renderSignaturesStep();
       case 5: return renderReviewStep();
       default: return null;
@@ -2314,7 +2320,7 @@ export const InspectionFlow = () => {
 
       {/* Bottom padding clears the home indicator so Next/Submit is never
           under it when scrolled to the end (env() is 0 elsewhere). */}
-      <div className={`pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] ${currentStep === signatureStepNumber ? "px-2 sm:px-4" : "px-4"}`}>
+      <div className={`pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] ${currentStep === signatureStepNumber ? "px-2 sm:px-4" : "px-4"}`}>
         {/*
           Early-warning surface (non-review steps only). Uses the same
           canonical card so the driver sees one consistent UX from the
@@ -2360,18 +2366,18 @@ export const InspectionFlow = () => {
           </>
         )}
 
-        <div className="flex justify-between mt-8 pt-6 border-t">
+        <div className="fixed bottom-0 inset-x-0 z-30 flex justify-between gap-3 border-t bg-background/95 backdrop-blur px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <Button
             variant="outline"
             onClick={prevStep}
             disabled={currentStep === 1 || capturing}
-            className="gap-2"
+            className="gap-2 min-h-11"
           >
             <ChevronLeft className="h-4 w-4" />
             Previous
           </Button>
           {currentStep < totalSteps && (
-            <Button onClick={nextStep} disabled={capturing} className="gap-2">
+            <Button onClick={nextStep} disabled={capturing || !!stepError} className="gap-2 min-h-11">
               {capturing ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (

@@ -8,7 +8,7 @@ const TAG = process.env.TAG || "now";
 const OUT = `${__dirname}/shots/driver-${TAG}`;
 fs.mkdirSync(OUT, { recursive: true });
 const J = "00000000-0000-4000-8000-000000000017";
-const seed = (step) => ({ savedAt: new Date().toISOString(), data: { odometer: "1", fuelLevel: "Full", vehicleCondition: "Clean", lightCondition: "Good", numberOfKeys: "2", driverName: "Fixture Driver", customerName: "", notes: "", damageDeclaration: "", _currentStep: step } });
+const seed = (step) => ({ savedAt: new Date().toISOString(), data: { odometer: "1", fuelLevel: "Full", vehicleCondition: "Clean", lightCondition: "Good", numberOfKeys: "2", driverName: "Fixture Driver", customerName: "", notes: "", damageDeclaration: "", _currentStep: step, _stepOrderVersion: 2 } });
 
 (async () => {
   const browser = await chromium.launch();
@@ -18,7 +18,7 @@ const seed = (step) => ({ savedAt: new Date().toISOString(), data: { odometer: "
     const page = await ctx.newPage();
     await page.goto(BASE + "/"); await page.waitForTimeout(1200);
     await page.screenshot({ path: `${OUT}/home-${w}.png` });
-    for (const [name, step] of [["signatures", 5], ["damage", 3]]) {
+    for (const [name, step] of [["signatures", 5], ["damage", 4]]) {
       await page.evaluate(([id, d]) => { sessionStorage.clear(); localStorage.setItem("axentra.draft.pickup:" + id, JSON.stringify(d)); }, [J, seed(step)]);
       await page.goto(BASE + "/inspection/" + J + "/pickup"); await page.waitForTimeout(1500);
       await page.screenshot({ path: `${OUT}/${name}-${w}.png`, fullPage: name === "signatures" });

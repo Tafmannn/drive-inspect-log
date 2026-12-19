@@ -1,4 +1,7 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { useOwnProfilePhotoPath, useProfilePhotoUrl } from "@/hooks/useProfilePhoto";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -51,10 +54,20 @@ export function BrandRoleBadge({ children }: { children: ReactNode }) {
   );
 }
 
-export function BrandHeader({ className, rowClassName, profile }: { className?: string; rowClassName?: string; profile?: ReactNode }) {
+function SignedInBrandAvatar({ initial }: { initial: string }) {
+  const { data: path } = useOwnProfilePhotoPath();
+  const url = useProfilePhotoUrl(path);
+  return <Avatar className={cn("h-9 w-9 text-[15px] font-semibold shadow-sm", BRAND_AVATAR_SURFACE)}>
+    {url && <AvatarImage src={url} alt="" />}
+    <AvatarFallback className="bg-[#173E80] text-white">{initial}</AvatarFallback>
+  </Avatar>;
+}
+
+export function BrandHeader({ className, rowClassName }: { className?: string; rowClassName?: string }) {
   const navigate = useNavigate();
   const { user, isSuperAdmin, isAdmin } = useAuth();
   const roleLabel = isSuperAdmin ? "Super Admin" : isAdmin ? "Admin" : "Driver App";
+  const queryClient = useContext(QueryClientContext);
   const initial = (user?.name?.trim()[0] ?? "A").toUpperCase();
 
   return (
@@ -67,11 +80,15 @@ export function BrandHeader({ className, rowClassName, profile }: { className?: 
         </button>
         <div className="flex shrink-0 items-center gap-2">
           <BrandRoleBadge>{roleLabel}</BrandRoleBadge>
-          {profile ?? (
+          {(
             <button type="button" onClick={() => navigate("/profile")}
               aria-label={`Profile${user?.name ? ` — ${user.name}` : ""}`}
               className="-mr-1 flex h-11 w-11 items-center justify-center rounded-full motion-safe:transition-transform motion-safe:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-              <span aria-hidden className={cn("flex h-9 w-9 items-center justify-center rounded-full text-[15px] font-semibold shadow-[0_1px_2px_rgb(15_23_42/0.15),0_4px_10px_-4px_hsl(var(--primary)/0.55)]", BRAND_AVATAR_SURFACE)}>{initial}</span>
+              {queryClient && user?.id ? (
+                <SignedInBrandAvatar key={user.id} initial={initial} />
+              ) : (
+                <span aria-hidden className={cn("flex h-9 w-9 items-center justify-center rounded-full text-[15px] font-semibold shadow-sm", BRAND_AVATAR_SURFACE)}>{initial}</span>
+              )}
             </button>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * Driver Job Detail — Full Execution Screen
  *
@@ -66,13 +67,7 @@ import { abortErrorMessage, isAbortEligible } from "@/features/abort/lib/abortRu
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-function mapsUrl(address: string): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
-}
 
-function mapsNavUrl(address: string): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
-}
 
 function buildFullAddress(parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(", ");
@@ -783,6 +778,7 @@ function LegCard({
   accessNotes?: string | null;
   phone?: string | null;
 }) {
+  const choices = useJobActionChoices();
   const borderClass = accent === "primary" ? "border-l-primary" : "border-l-muted-foreground/40";
   const dotClass = accent === "primary" ? "bg-primary" : "bg-muted-foreground";
   return (
@@ -819,7 +815,7 @@ function LegCard({
           size="sm"
           className="flex-1 min-h-[44px] rounded-lg"
           disabled={!phone}
-          onClick={() => { if (phone) window.location.href = `tel:${phone}`; }}
+          onClick={() => choices.contact(phone)}
         >
           <Phone className="h-4 w-4 mr-1.5" /> Call
         </Button>
@@ -827,11 +823,12 @@ function LegCard({
           variant="outline"
           size="sm"
           className="flex-1 min-h-[44px] rounded-lg"
-          onClick={() => window.open(mapsNavUrl(address), "_blank")}
+          onClick={() => choices.navigate(address)}
         >
           <Navigation className="h-4 w-4 mr-1.5" /> Navigate
         </Button>
       </div>
+      {choices.dialog}
     </div>
   );
 }

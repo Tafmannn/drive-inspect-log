@@ -12,7 +12,9 @@ import { useDriverGate } from "@/hooks/useDriverGate";
 import { useAuth } from "@/context/AuthContext";
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import { DashboardSkeleton } from "@/components/DashboardSkeleton";
-import { OfflineListState } from "@/components/OfflineListState";
+import { ListLoadError } from "@/components/ListLoadError";
+import { UKPlate } from "@/components/UKPlate";
+import { formatGbp } from "@/lib/formatDisplay";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { Plus, ReceiptPoundSterling as Receipt, Filter, ArrowLeft, ExternalLink, Paperclip } from "lucide-react";
 
@@ -44,7 +46,7 @@ export const Expenses = () => {
   const [showFilters, setShowFilters] = useState(false);
 
   const { data: scopedJob } = useJob(scopedJobId);
-  const { data: scopedExpenses, isLoading: scopedLoading, isError: scopedError } =
+  const { data: scopedExpenses, isLoading: scopedLoading, isError: scopedError, refetch: refetchScoped } =
     useJobExpenses(scopedJobId);
 
   const isDriverOnly = gate.isDriverOnly;
@@ -60,7 +62,7 @@ export const Expenses = () => {
         dateFrom: getDateFrom(dateRange),
         category: categoryFilter !== "all" ? categoryFilter : undefined,
       };
-  const { data: globalExpenses, isLoading: globalLoading, isError: globalError } =
+  const { data: globalExpenses, isLoading: globalLoading, isError: globalError, refetch: refetchGlobal } =
     useExpenses(globalFilters);
   const { data: totals } = useExpenseTotals();
 
@@ -71,9 +73,9 @@ export const Expenses = () => {
   const isError = isScoped ? scopedError : globalError;
   const online = useOnlineStatus();
   // A failed fetch while offline is NOT "no expenses".
-  const offlineEmpty = isError && !online;
+  const refetch = isScoped ? refetchScoped : refetchGlobal;
 
-  const fmt = (n: number) => `£${n.toFixed(2)}`;
+  const fmt = formatGbp;
 
   const jobRef = scopedJob?.external_job_number || scopedJobId.slice(0, 8);
   const pageTitle = isScoped ? `Expenses for Job ${jobRef}` : "Expenses";
@@ -100,7 +102,7 @@ export const Expenses = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-[13px] font-mono">{jobRef}</Badge>
-                <span className="text-[13px] text-muted-foreground">{scopedJob.vehicle_reg}</span>
+                <UKPlate reg={scopedJob.vehicle_reg} size="compact" />
               </div>
               <span className="text-[11px] text-muted-foreground">
                 {scopedJob.pickup_city} → {scopedJob.delivery_city}
@@ -111,7 +113,7 @@ export const Expenses = () => {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-xs h-7 px-2 text-muted-foreground"
+                  className="text-xs min-h-11 px-2 text-muted-foreground"
                   onClick={() => navigate("/expenses")}
                 >
                   <ExternalLink className="h-3 w-3 mr-1" /> View all expenses
@@ -120,7 +122,7 @@ export const Expenses = () => {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-xs h-7 px-2 text-muted-foreground"
+                className="text-xs min-h-11 px-2 text-muted-foreground"
                 onClick={() => navigate(`/jobs/${scopedJobId}`)}
               >
                 <ArrowLeft className="h-3 w-3 mr-1" /> Back to job
@@ -133,13 +135,13 @@ export const Expenses = () => {
         {!isScoped && !isDriverOnly && (
           <div className="grid grid-cols-3 gap-3">
             {[
-              { label: "Today", value: totals?.today ?? 0 },
-              { label: "This Week", value: totals?.thisWeek ?? 0 },
-              { label: "This Month", value: totals?.thisMonth ?? 0 },
+              { label: "Today", value: totals?.today },
+              { label: "This Week", value: totals?.thisWeek },
+              { label: "This Month", value: totals?.thisMonth },
             ].map(t => (
               <div key={t.label} className="p-3 rounded-xl bg-card border border-border text-center">
                 <p className="text-[13px] text-muted-foreground uppercase tracking-wide">{t.label}</p>
-                <p className="text-base font-semibold text-foreground tabular-nums">{fmt(t.value)}</p>
+                <p className="text-base font-semibold text-foreground tabular-nums">{t.value == null ? "—" : fmt(t.value)}</p>
               </div>
             ))}
           </div>
@@ -151,7 +153,7 @@ export const Expenses = () => {
             <p className="text-[13px] text-muted-foreground uppercase tracking-wide">
               Your spend · {DATE_RANGES.find(r => r.value === dateRange)?.label ?? ""}
             </p>
-            <p className="text-lg font-semibold text-foreground tabular-nums">{fmt(driverTotal)}</p>
+            <p className="text-lg font-semibold text-foreground tabular-nums">{globalExpenses ? fmt(driverTotal) : "—"}</p>
           </div>
         )}
 
@@ -198,11 +200,11 @@ export const Expenses = () => {
           <>
             {isLoading && <DashboardSkeleton />}
 
-            {!isLoading && (!expenses || expenses.length === 0) && offlineEmpty && (
-              <OfflineListState noun="expenses" />
+            {!isLoading && (!expenses || expenses.length === 0) && isError && (
+              <ListLoadError noun="expenses" online={online} onRetry={refetch} />
             )}
 
-            {!isLoading && (!expenses || expenses.length === 0) && !offlineEmpty && (
+            {!isLoading && (!expenses || expenses.length === 0) && !isError && (
               <div className="text-center py-12">
                 <Receipt className="w-12 h-12 mx-auto text-muted-foreground mb-3 stroke-[2]" />
                 <p className="text-sm text-muted-foreground">

@@ -55,8 +55,16 @@ describe("DriverJobCard (compact)", () => {
     const onPrimaryAction = vi.fn();
     const onCardClick = vi.fn();
     render(<DriverJobCard summary={summary()} onPrimaryAction={onPrimaryAction} onCardClick={onCardClick} />);
-    expect(screen.getByRole("link", { name: "Call Pat Pickup" }).getAttribute("href")).toBe("tel:07700 900001");
-    expect(screen.getByRole("link", { name: "Navigate" }).getAttribute("href")).toContain(encodeURIComponent("11 High Street, Manchester, M1 1AA"));
+    fireEvent.click(screen.getByRole("button", { name: "Call Pat Pickup" }));
+    expect(screen.getByRole("link", { name: "Call" })).toHaveAttribute("href", "tel:07700900001");
+    expect(screen.getByRole("link", { name: "SMS / text message" })).toHaveAttribute("href", "sms:07700900001");
+    expect(screen.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", "https://wa.me/447700900001");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Navigate" }));
+    expect(screen.getByRole("link", { name: "Google Maps" }).getAttribute("href")).toContain(encodeURIComponent("11 High Street, Manchester, M1 1AA"));
+    expect(screen.getByRole("link", { name: "Apple Maps" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Waze" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: /Start Pickup/ }));
     expect(onPrimaryAction).toHaveBeenCalledTimes(1);
     expect(onCardClick).not.toHaveBeenCalled();

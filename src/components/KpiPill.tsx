@@ -14,7 +14,7 @@ export function KpiPill({
   label, value, icon: Icon, variant = "default", loading, onClick,
 }: {
   label: string;
-  value: number;
+  value: number | null;
   icon: React.ComponentType<{ className?: string }>;
   variant?: "default" | "warning" | "destructive";
   loading?: boolean;
@@ -28,6 +28,7 @@ export function KpiPill({
 
   return (
     <button
+      type="button"
       onClick={onClick}
       className={cn(
         "flex flex-col items-center gap-0.5 rounded-lg border p-2.5 min-w-0 flex-1 transition-colors active:bg-muted/50",
@@ -37,6 +38,8 @@ export function KpiPill({
       <Icon className="h-3.5 w-3.5 shrink-0" />
       {loading ? (
         <Skeleton className="h-5 w-7" />
+      ) : value === null ? (
+        <span className="text-base font-bold tabular-nums" aria-label="Unavailable">—</span>
       ) : (
         <AnimatedNumber value={value} className="text-base font-bold tabular-nums leading-tight" />
       )}

@@ -4,13 +4,12 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { AppHeader } from "@/components/AppHeader";
-import { BottomNav } from "@/components/BottomNav";
+import { ControlHeader, ControlShell } from "@/features/control/components/shared/ControlShell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Loader2, Pencil, FileText, Mail, Phone, Globe,
+  Loader2, Pencil, FileText, Mail, Phone, Globe, ArrowLeft,
   Building2, Banknote, AlertTriangle,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
@@ -50,31 +49,32 @@ export default function ClientProfileDetail() {
 
   useEffect(() => { load(); }, [load]);
 
+  const header = <ControlHeader title="Client Profile" actions={<Button type="button" variant="outline" className="min-h-11" onClick={() => navigate("/control/clients")}><ArrowLeft className="w-4 h-4" /> Clients</Button>} />;
+
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>;
+    return <ControlShell>{header}<div className="py-20 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div></ControlShell>;
   }
 
   if (!client) {
     return (
-      <div className="min-h-screen bg-background">
-        <AppHeader title="Client Profile" showBack onBack={() => navigate("/control/clients")} />
+      <ControlShell>
+        {header}
         <div className="p-6 max-w-lg lg:max-w-3xl mx-auto text-center space-y-3">
           <AlertTriangle className="w-8 h-8 mx-auto text-muted-foreground" />
           <h2 className="text-lg font-semibold">Client not found</h2>
           <p className="text-sm text-muted-foreground">This client may have been removed or the link is no longer valid.</p>
           <Button variant="outline" onClick={() => navigate("/control/clients")}>Back to clients</Button>
         </div>
-        <BottomNav />
-      </div>
+      </ControlShell>
     );
   }
   const completion = scoreClient(client);
 
   return (
-    <div className="min-h-screen bg-background pb-32">
-      <AppHeader title="Client Profile" showBack onBack={() => navigate("/control/clients")} />
+    <ControlShell>
+      {header}
 
-      <div className="p-4 max-w-lg lg:max-w-3xl mx-auto space-y-4">
+      <div className="max-w-3xl mx-auto space-y-4">
         <Card>
           <CardContent className="p-4 space-y-3">
             <div>
@@ -153,20 +153,15 @@ export default function ClientProfileDetail() {
         <PortalAccessCard clientId={clientId} defaultName={client?.contact_name} defaultEmail={client?.contact_email} />
       </div>
 
-      {/* bottom-16 at all sizes: BottomNav stays fixed+visible on desktop too
-          (no lg:hidden), so pinning this to bottom-0 on large screens made
-          BottomNav's higher z-index paint over this action bar entirely. */}
-      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] inset-x-0 px-4 py-3 bg-card/95 backdrop-blur border-t border-border z-30">
-        <div className="max-w-lg lg:max-w-3xl mx-auto">
+      <div className="sticky bottom-0 px-2 py-3 bg-card/95 backdrop-blur border-t border-border z-20 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <div className="max-w-3xl mx-auto">
           <Button className="w-full min-h-[48px]" onClick={() => navigate(`/control/clients/${clientId}/complete`)}>
             <Pencil className="w-4 h-4 mr-2" />
             {completion.pct >= 100 ? "Edit profile" : "Resume onboarding"}
           </Button>
         </div>
       </div>
-
-      <BottomNav />
-    </div>
+    </ControlShell>
   );
 }
 

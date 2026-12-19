@@ -245,12 +245,21 @@ export async function deleteReceipt(id: string): Promise<void> {
 
 // ─── Receipts ────────────────────────────────────────────────────────
 
-export async function uploadReceipt(expenseId: string, file: File): Promise<void> {
+export async function uploadReceipt(expenseId: string, file: File, receiptId: string = crypto.randomUUID()): Promise<void> {
   const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-  const path = `${expenseId}/${crypto.randomUUID()}.${ext}`;
+  const path = `${expenseId}/${receiptId}.${ext}`;
+  const lookup = async () => {
+    const { data, error } = await supabase.from("expense_receipts").select("id, expense_id, backend_ref").eq("id", receiptId).maybeSingle();
+    if (error) throw error;
+    if (data && (data.expense_id !== expenseId || data.backend_ref !== path)) throw new Error("Receipt reference conflict.");
+    return !!data;
+  };
+  // Stable receipt primary key + storage path make interrupted retries safe.
+  if (await lookup()) return;
 
   const { error: uploadErr } = await supabase.storage.from('expense-receipts').upload(path, file);
-  if (uploadErr) throw new Error(`Receipt upload failed: ${uploadErr.message}`);
+  if (uploadErr && !/^(409|Duplicate)$/.test(String((uploadErr as { statusCode?: string }).statusCode ?? "")) &&
+      !/already exists|duplicate/i.test(uploadErr.message)) throw new Error(`Receipt upload failed: ${uploadErr.message}`);
 
   // Bucket is private — build a signed or authenticated URL
   const { data: signedData, error: signErr } = await supabase.storage
@@ -260,12 +269,13 @@ export async function uploadReceipt(expenseId: string, file: File): Promise<void
   if (signErr || !url) throw new Error('Failed to generate receipt URL');
 
   const { error: insertErr } = await supabase.from('expense_receipts').insert({
+    id: receiptId,
     expense_id: expenseId,
     url,
     backend: 'supabase',
     backend_ref: path,
   });
-  if (insertErr) throw new Error(`Receipt record failed: ${insertErr.message}`);
+  if (insertErr && !(insertErr.code === "23505" && await lookup())) throw new Error(`Receipt record failed: ${insertErr.message}`);
 }
 
 // ─── Totals ──────────────────────────────────────────────────────────

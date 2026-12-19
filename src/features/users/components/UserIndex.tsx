@@ -194,6 +194,7 @@ function UserRow({ user, onClick }: { user: UserProfile; onClick: () => void }) 
 
   return (
     <button
+      type="button"
       onClick={onClick}
       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-transparent hover:border-border hover:bg-muted/40 transition-colors text-left"
     >

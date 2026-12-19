@@ -1,3 +1,4 @@
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Admin Control Centre — /control (index route)
  * Organisation-level dispatch summary and operational control surface.
@@ -191,7 +192,7 @@ export function ControlOverview() {
   useEffect(() => {
     kickCustomerNotifications();
   }, []);
-  const { data: kpis, isLoading: kpisLoading } = useAdminKpis();
+  const { data: kpis, isLoading: kpisLoading, isError: kpisError, refetch: refetchKpis } = useAdminKpis();
   const { data: dispatch, isLoading: dispatchLoading } = useDispatchBoard();
   const { data: unassigned, isLoading: unassignedLoading } = useUnassignedQueue();
   const { data: podQueue, isLoading: podLoading } = usePodReviewQueue();
@@ -285,6 +286,7 @@ export function ControlOverview() {
 
       {/* A. KPI Strip — responsive 2 / 3 / 6 col */}
       <KpiStrip items={kpiItems} />
+      {kpisError && <ListLoadError noun="dashboard totals" onRetry={refetchKpis} />}
 
       {/* B. Quick Actions — sticky horizontal scroll on mobile */}
       <QuickActionsBar actions={quickActions} sticky />

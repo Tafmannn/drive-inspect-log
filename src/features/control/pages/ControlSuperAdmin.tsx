@@ -72,7 +72,7 @@ export function ControlSuperAdmin() {
   const orgColumns: CompactColumn<{ id: string; name: string; created_at: string }>[] = [
     { key: "name", header: "Name", render: (r) => <span className="text-sm font-medium">{r.name}</span> },
     { key: "id", header: "ID", className: "w-[90px]", render: (r) => <span className="text-[11px] font-mono text-muted-foreground">{r.id.slice(0, 8)}</span> },
-    { key: "created", header: "Created", className: "w-[90px] text-right", render: (r) => <span className="text-[11px] text-muted-foreground">{new Date(r.created_at).toLocaleDateString()}</span> },
+    { key: "created", header: "Created", className: "w-[90px] text-right", render: (r) => <span className="text-[11px] text-muted-foreground">{new Date(r.created_at).toLocaleDateString("en-GB")}</span> },
   ];
 
   // Audit table columns
