@@ -43,6 +43,11 @@ export type DvlaResult = {
   markedAsScrapped?: boolean | null;
   markedForExport?: boolean | null;
   monthOfFirstRegistration?: string | null;
+  /** VES v1.2.1: differs from monthOfFirstRegistration when first registered outside DVLA. */
+  monthOfFirstDvlaRegistration?: string | null;
+  /** VES v1.2.1 vehicle type approval category (e.g. M1, N1, N2). */
+  typeApproval?: string | null;
+  revenueWeight?: number | null;
   checkedAt?: string;
 };
 
@@ -85,6 +90,9 @@ export function parseDvlaVehicle(vehicle: unknown, registration: string, checked
     markedAsScrapped: typeof v.markedAsScrapped === "boolean" ? v.markedAsScrapped : null,
     markedForExport: typeof v.markedForExport === "boolean" ? v.markedForExport : null,
     monthOfFirstRegistration: str(v.monthOfFirstRegistration),
+    monthOfFirstDvlaRegistration: str(v.monthOfFirstDvlaRegistration),
+    typeApproval: str(v.typeApproval),
+    revenueWeight: typeof v.revenueWeight === "number" && Number.isFinite(v.revenueWeight) && v.revenueWeight > 0 ? v.revenueWeight : null,
     checkedAt,
   };
 }

@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { withMotMessage } from "./motErrors";
 import type {
   Job,
   JobWithRelations,
@@ -170,7 +171,7 @@ export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_
     payload.external_job_number = await generateJobNumber();
   }
   const { data, error } = await supabase.from('jobs').insert(omitPricingFields(payload)).select().single();
-  if (error) throw error;
+  if (error) throw withMotMessage(error);
   try {
     await saveJobPricing(data.id, payload);
     await logJobActivity(data.id, 'job_created', undefined, JOB_STATUS.READY_FOR_PICKUP, 'Final booking details reviewed and confirmed', true);
@@ -189,7 +190,7 @@ export async function updateJob(jobId: string, input: Partial<Job>): Promise<Job
     return getJob(jobId);
   }
   const { data, error } = await supabase.from('jobs').update(jobFields as any).eq('id', jobId).select().single();
-  if (error) throw error;
+  if (error) throw withMotMessage(error);
   await saveJobPricing(jobId, input as Record<string, unknown>);
   return withPricingOne(data as Job);
 }
@@ -223,7 +224,7 @@ export async function markJobInProgressIfUnchanged(
     .eq('id', jobId)
     .eq('updated_at', expectedUpdatedAt)
     .select('id');
-  if (error) throw error;
+  if (error) throw withMotMessage(error);
   return (data?.length ?? 0) > 0;
 }
 
