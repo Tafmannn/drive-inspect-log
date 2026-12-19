@@ -145,7 +145,9 @@ function ExpenseFormPage() {
     return () => { cancelled = true; };
   }, [DRAFT_KEY, initialJobId, legacyDraftKey, isEdit]);
 
-  const navigateBack = () => navigate(resolveBackTarget(searchParams, initialJobId ? `/expenses?jobId=${initialJobId}` : "/expenses"), { replace: true });
+  const navigateBack = () => {
+    void navigate(resolveBackTarget(searchParams, initialJobId ? `/expenses?jobId=${initialJobId}` : "/expenses"), { replace: true });
+  };
   const clearDraftAndNavigateBack = async () => {
     draftRetired.current = true;
     if (!isEdit) {
@@ -494,7 +496,7 @@ function ExpenseFormPage() {
                   <option key={j.id} value={j.id}>{j.external_job_number || j.id.slice(0, 8)} · {j.vehicle_reg || "No registration"}</option>
                 )}
               </select>
-              {jobsLoading && <p role="status">Loading jobs…</p>}
+              {jobsLoading && <output className="block">Loading jobs…</output>}
               {jobsError && <Button type="button" variant="outline" onClick={() => void searchJobs(jobSearch)}>Unable to load jobs — retry</Button>}
               {!jobsLoading && !jobsError && jobs.length === 0 && <p className="text-sm text-muted-foreground">No jobs are available.</p>}
             </Card>

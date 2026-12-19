@@ -169,7 +169,7 @@ export function InvoiceGenerator() {
   ]);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       setLoading(true);
       try {
         if (jobId) {
@@ -392,7 +392,7 @@ export function InvoiceGenerator() {
           )}
 
           {loadError && <p role="alert" className="text-destructive">Invoice data could not be loaded. Go back and retry before saving.</p>}
-          {savedInvoice && <p role="status" className="text-sm text-muted-foreground">Draft saved. Download the saved PDF below.</p>}
+          {savedInvoice && <output className="block text-sm text-muted-foreground">Draft saved. Download the saved PDF below.</output>}
           <fieldset disabled={!!savedInvoice || saving || loadError} className="space-y-4 min-w-0">
           <Card>
             <CardHeader className="pb-2 pt-4 px-4">

@@ -1,4 +1,3 @@
-import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * Compact launcher card for My Jobs.
  * Three bands: recognition, context, action.
@@ -10,6 +9,7 @@ import { UKPlate } from "@/components/UKPlate";
 import { getStatusStyle } from "@/lib/statusConfig";
 import { Phone, Navigation, ChevronRight, AlertTriangle, Sparkles, Lock } from "lucide-react";
 import type { RankedJob } from "@/lib/executionRanking";
+import { useJobActionChoices } from "@/components/JobActionChoices";
 
 interface LauncherCardProps {
   job: RankedJob;
