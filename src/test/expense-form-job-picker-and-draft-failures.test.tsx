@@ -142,14 +142,14 @@ describe("ExpenseForm job picker (global add route)", () => {
     fireEvent.change(await screen.findByLabelText("Amount (£)"), { target: { value: "9.99" } });
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
-    await screen.findByText("Expenses list");
+    expect(await screen.findByText("Expenses list")).toBeInTheDocument();
   });
 
   it("leaves straight away when nothing has been entered", async () => {
     renderForm();
     await screen.findByLabelText("Amount (£)");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    await screen.findByText("Expenses list");
+    expect(await screen.findByText("Expenses list")).toBeInTheDocument();
   });
 });
 

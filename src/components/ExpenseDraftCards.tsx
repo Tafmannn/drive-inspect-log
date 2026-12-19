@@ -3,7 +3,7 @@
  * a driver who chose "Keep Draft" can find and resume it. Drafts live only in
  * this device's storage (see expenseDraftStore), so the card says so.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FileClock, Paperclip } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -99,15 +99,25 @@ export function ExpenseDraftCards({ userId, jobId }: Readonly<{ userId?: string 
   const [drafts, setDrafts] = useState<ListedExpenseDraft[]>([]);
   const userKey = userId ?? "local";
 
+  // The draft store is read asynchronously; ignore a result that arrives after
+  // the list has unmounted rather than updating a component that is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const load = useCallback(async () => {
+    let next: ListedExpenseDraft[];
     try {
       const all = await listExpenseDrafts(userKey);
-      setDrafts(jobId ? all.filter((d) => (d.draft.jobId || d.routeJobId) === jobId) : all);
+      next = jobId ? all.filter((d) => (d.draft.jobId || d.routeJobId) === jobId) : all;
     } catch {
       // Local storage unavailable: nothing can be resumed, and the form itself
       // reports storage problems, so show no cards rather than an error here.
-      setDrafts([]);
+      next = [];
     }
+    if (mounted.current) setDrafts(next);
   }, [userKey, jobId]);
 
   useEffect(() => { void load(); }, [load]);
