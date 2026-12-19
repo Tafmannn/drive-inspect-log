@@ -5,9 +5,10 @@ import { MemoryRouter, Routes, Route, useSearchParams } from "react-router-dom";
 
 // ── Mocks: keep the test on JobDetail's own layout logic, not data plumbing.
 let mockJob: any;
+let mockActiveJobs: Array<Record<string, unknown>> = [];
 vi.mock("@/hooks/useJobs", () => ({
   useJob: () => ({ data: mockJob, isLoading: false, isError: false }),
-  useActiveJobs: () => ({ data: [] }),
+  useActiveJobs: () => ({ data: mockActiveJobs }),
   useDeleteJob: () => ({ mutateAsync: vi.fn() }),
   useAdminChangeStatus: () => ({ mutateAsync: vi.fn() }),
 }));
@@ -75,7 +76,7 @@ function renderDetail() {
 }
 
 describe("JobDetail — driver action layout", () => {
-  beforeEach(() => { mockJob = makeJob(); role.isAdmin = false; role.isSuperAdmin = false; });
+  beforeEach(() => { mockJob = makeJob(); mockActiveJobs = []; role.isAdmin = false; role.isSuperAdmin = false; });
 
   it("surfaces the fixed primary action for an active job", () => {
     renderDetail();
@@ -248,3 +249,39 @@ function ExpenseDestination() {
   const [params] = useSearchParams();
   return <p>Expenses for {params.get("jobId")}</p>;
 }
+
+describe("JobDetail — one-job-at-a-time lock", () => {
+  const inProgress = { id: "job-2", external_job_number: "AX0104", status: "pickup_in_progress", driver_id: "d1" };
+  beforeEach(() => {
+    mockJob = makeJob();
+    mockActiveJobs = [mockJob, inProgress];
+    role.isAdmin = false; role.isSuperAdmin = false;
+  });
+
+  it("blocks a driver while their other job is in progress", () => {
+    renderDetail();
+    expect(screen.getByText("Blocked — Complete Job AX0104 first")).toBeTruthy();
+    expect(screen.queryByTestId("job-primary-action-dock")).toBeNull();
+    expect(screen.queryByTestId("admin-active-lock-warning")).toBeNull();
+  });
+
+  it.each([
+    ["admin", { isAdmin: true, isSuperAdmin: false }],
+    ["super admin", { isAdmin: false, isSuperAdmin: true }],
+  ])("lets an %s continue with a warning", (_label, flags) => {
+    Object.assign(role, flags);
+    renderDetail();
+    expect(screen.queryByText(/^Blocked/)).toBeNull();
+    expect(screen.getByTestId("admin-active-lock-warning").textContent).toContain("AX0104");
+    expect(screen.getByTestId("job-primary-action-dock")).toBeTruthy();
+  });
+
+  it("keeps an aborted job blocked for admins", () => {
+    role.isSuperAdmin = true;
+    mockJob = makeJob({ status: "aborted" });
+    mockActiveJobs = [mockJob, inProgress];
+    renderDetail();
+    expect(screen.queryByTestId("job-primary-action-dock")).toBeNull();
+    expect(screen.queryByTestId("admin-active-lock-warning")).toBeNull();
+  });
+});
