@@ -36,17 +36,32 @@ describe("vehicle badge pilot", () => {
     expect(resolveVehicleBadge(" Mercedes ")?.src).toBe(assets[1]);
   });
 
-  it.each([null, "", "Rover", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])
-    ("does not guess the make for %s", make => expect(resolveVehicleBadge(make)).toBeNull());
+  it.each([null, "", "Rover", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])(
+    "does not guess the make for %s", make => expect(resolveVehicleBadge(make)).toBeNull(),
+  );
 
-  it.each([["production", "true"], ["staging", "false"], ["staging", undefined], [undefined, "true"]])
-    ("preserves the original layout for %s and %s", (env, flag) => {
+  it.each([["production", "true"], ["staging", "false"], ["staging", undefined], [undefined, "true"]])(
+    "preserves the original layout for %s and %s", (env, flag) => {
       vi.stubEnv("VITE_APP_ENV", env);
       vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", flag);
       render(<JobHeaderCard {...props} vehicleImagePath="bmw.png" />);
       expect(screen.queryByTestId("vehicle-brand-badge")).toBeNull();
       expect(screen.getByAltText("BMW X5 illustration").closest("details")).toBeNull();
-    });
+    },
+  );
+
+  it("leaves other header surfaces unchanged", () => {
+    render(<JobHeaderCard {...props} compact={false} vehicleImagePath="bmw.png" />);
+    expect(screen.queryByTestId("vehicle-brand-badge")).toBeNull();
+    expect(screen.getByAltText("BMW X5 illustration").closest("details")).toBeNull();
+  });
+
+  it("omits invalid artwork and never guesses an unknown manufacturer", () => {
+    render(<JobHeaderCard {...props} make="Rover" vehicleImagePath="../bad.png" />);
+    expect(screen.queryByText("Vehicle illustration")).toBeNull();
+    expect(screen.getByTestId("vehicle-brand-badge").querySelector("img")).toBeNull();
+    expect(screen.getByText("Rover X5")).toBeTruthy();
+  });
 
   it("preserves evidence, plate and progress when artwork fails", () => {
     render(<JobHeaderCard {...props} vehicleImagePath="bmw.png" rightSlot={<span>Evidence</span>}>Pickup</JobHeaderCard>);
@@ -70,6 +85,18 @@ describe("vehicle badge pilot", () => {
     expect(tile.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Porsche")?.src);
     view.rerender(<VehicleBrandBadge make="Rover" />);
     expect(tile.querySelector("img")).toBeNull();
+  });
+
+  it("keeps both lists unchanged when disabled", () => {
+    vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", "false");
+    const summary = deriveJobSummary({ ...job, job_date: "2026-02-10" } as unknown as Job, false);
+    render(<>
+      <AdminJobCard job={job} onView={vi.fn()} onAssign={vi.fn()} />
+      <DriverJobCard summary={summary} onCardClick={vi.fn()} onPrimaryAction={vi.fn()} />
+    </>);
+    expect(screen.queryByTestId("vehicle-brand-badge")).toBeNull();
+    expect(screen.getAllByText("BMW X5")).toHaveLength(1);
+    expect(screen.getAllByRole("img", { name: "Vehicle registration ND24 CGZ" })).toHaveLength(2);
   });
 
   it("retains admin card navigation", () => {
