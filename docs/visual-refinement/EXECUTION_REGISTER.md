@@ -203,8 +203,9 @@ Findings → fixes:
 - Deployment `dpl_GfYcvKTXLrCuhif9uD1erfqxdECy` **READY**; `/login` serves 200. Built `client` chunk verified to
   target staging (`mfedxybzajdgavzmajkl`, `appEnv: "staging"`, fail-closed check present); CSS hash identical to
   the local build of this branch. A 23-hour Vercel share link was created for the smoke test.
-- Browser smoke test on the preview: blocked, because this session's network does not allow the preview host.
-  Server-side checks above were done instead.
+- Browser smoke test on the preview, after the owner allowed the branch alias host: `/login`, `/forgot-password`
+  and 404 at 390px and 1440px all render, with 0 page errors and 0 overflow. The only Supabase host contacted was
+  `mfedxybzajdgavzmajkl` (staging).
 - PR #237 (not merged). CI on `e9a3ef23`: validate ✅, SonarCloud ✅, SonarQube ✅, conditions ✅; Retina brand
   QA `capture` ❌. Cause: the capture decoded plate images before the plates rendered, so a late plate measured
   `naturalWidth 0` (flaky: locally 1 of 2 runs failed on a different page). Fixed in `45ef40d4` by decoding

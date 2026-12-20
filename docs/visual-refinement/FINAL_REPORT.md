@@ -81,7 +81,9 @@ forced or measured here; motion uses only transform and opacity and respects red
 
 ## 10. Deployment
 
-Staging preview READY, and the built client was verified to target the staging Supabase project. Branch-scoped
+Staging preview READY, and the built client was verified to target the staging Supabase project. Browser
+smoke test on the preview (`/login`, `/forgot-password`, 404; 390px and 1440px): all render, 0 page errors,
+0 horizontal overflow, and the only Supabase host contacted was staging (`mfedxybzajdgavzmajkl`). Branch-scoped
 preview variables were copied from `deploy-preview/staging`. Production was not touched: nothing was merged
 to `main`, and no Vercel CLI or redeploy hook was used.
 
@@ -93,8 +95,6 @@ assertions unchanged.
 
 - No real iPhone, installed PWA, Android, 120Hz hardware or screen reader here. `VISUAL_QA_CHECKLIST.md` lists
   these manual checks.
-- The browser smoke test on the staging URL was blocked by this session's network; it was checked server-side
-  instead (status, assets, staging target).
 - Authenticated staging flows need a staging test account.
 - Pre-existing issues recorded, not fixed: the `/login` layout shift and the lint debt in touched files.
 
