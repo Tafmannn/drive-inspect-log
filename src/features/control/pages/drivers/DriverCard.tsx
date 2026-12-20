@@ -132,7 +132,7 @@ export function DriverCard({
           <div className="flex items-center gap-2">
             <UKPlate size="compact" reg={driver.latestJobReg} />
             <span
-              style={{ backgroundColor: statusStyle.backgroundColor, color: statusStyle.color }}
+              data-status-tone={statusStyle.tone}
               className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase leading-none"
             >
               {statusStyle.label}

@@ -72,12 +72,28 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 
 | Batch | Status | Commit |
 | --- | --- | --- |
-| 00 Discovery & baseline | done | _this commit_ |
-| 01 Design system foundation | pending | |
+| 00 Discovery & baseline | done | `eda23e6c` |
+| 01 Design system foundation | done | _B01 commit_ |
 | 02 Notifications & errors | pending | |
 | 03 Driver interface | pending | |
 | 04 Admin / super admin | pending | |
 | 05 Perf, a11y, governance, docs, staging | pending | |
+
+## Batch 01 — design system foundation (done)
+
+- Palette adopted from the plan; minimal AA adjustments: success `#087F5B`→`#066F50` (`162 90% 23%`), warning
+  `#87600F`→`#825B0D` (`40 82% 28%`). All others exact. Dark families calibrated separately (not inverted).
+- Each family (success, warning, destructive, info, **neutral** new) now has base, `-foreground`, `-soft`,
+  `-border`, `-strong`; Tailwind: `bg-success-soft`, `border-warning-border`, `text-info-strong`, … Existing class
+  names unchanged (backwards compatible).
+- `src/lib/statusTones.ts`: pure application-wide tone map (jobs, MOT, uploads, expenses, invoices, abort,
+  settlements) + `TONE_HEX` (print/PDF) + `TONE_CLASS` (theme-aware).
+- `statusConfig.getStatusStyle` now derives colours from the tone map and returns `tone`. Job badge changes:
+  NEW/READY green/blue → neutral, ASSIGNED green → info, IN PROGRESS orange-brown → info, COMPLETED purple →
+  success, ABORTED orange-brown → neutral, CANCELLED stays crimson, FAILED (unlabelled) neutral → crimson.
+- 15 on-screen badge sites switched from inline hex to `data-status-tone` (theme-aware CSS); printed POD keeps hex.
+- `StatusPill`: token tones, `size` compact/standard, `surface="dark"`, default tone icons.
+- Typography/spacing: existing type-scale tokens kept (`text-caption…display`); no indiscriminate resizing.
 
 ## Test log
 
@@ -86,6 +102,10 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 | Prior pass (pre-merge) | `npm test` | 281 files / 2806 tests passed |
 | Prior pass | `npm run typecheck`, `npm run build` | pass |
 | B00 (branch after merging `main`) | `npx vitest run` | 285 files / 2872 tests passed, 0 failed, 0 skipped |
+| B01 | `npm run typecheck` | pass |
+| B01 | `npx vitest run` | 287 files / 2921 tests passed (new: semantic-tokens-contrast 20, status-tones 29) |
+| B01 | `npx eslint` on touched files | 10 problems before and after (all pre-existing); new files clean |
+| B01 mutation check | success token set back to unadjusted 26% L | contrast test fails (4.497 < 4.5) as intended; value restored |
 
 ## Known limitations (running)
 

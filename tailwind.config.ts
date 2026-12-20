@@ -39,7 +39,10 @@ export default {
 				},
 				destructive: {
 					DEFAULT: 'hsl(var(--destructive))',
-					foreground: 'hsl(var(--destructive-foreground))'
+					foreground: 'hsl(var(--destructive-foreground))',
+					soft: 'hsl(var(--danger-soft))',
+					border: 'hsl(var(--destructive-border))',
+					strong: 'hsl(var(--destructive-strong))'
 				},
 				muted: {
 					DEFAULT: 'hsl(var(--muted))',
@@ -59,15 +62,31 @@ export default {
 				},
 				success: {
 					DEFAULT: 'hsl(var(--success))',
-					foreground: 'hsl(var(--success-foreground))'
+					foreground: 'hsl(var(--success-foreground))',
+					soft: 'hsl(var(--success-soft))',
+					border: 'hsl(var(--success-border))',
+					strong: 'hsl(var(--success-strong))'
 				},
 				warning: {
 					DEFAULT: 'hsl(var(--warning))',
-					foreground: 'hsl(var(--warning-foreground))'
+					foreground: 'hsl(var(--warning-foreground))',
+					soft: 'hsl(var(--warning-soft))',
+					border: 'hsl(var(--warning-border))',
+					strong: 'hsl(var(--warning-strong))'
 				},
 				info: {
 					DEFAULT: 'hsl(var(--info))',
-					foreground: 'hsl(var(--info-foreground))'
+					foreground: 'hsl(var(--info-foreground))',
+					soft: 'hsl(var(--info-soft))',
+					border: 'hsl(var(--info-border))',
+					strong: 'hsl(var(--info-strong))'
+				},
+				neutral: {
+					DEFAULT: 'hsl(var(--neutral))',
+					foreground: 'hsl(var(--neutral-foreground))',
+					soft: 'hsl(var(--neutral-soft))',
+					border: 'hsl(var(--neutral-border))',
+					strong: 'hsl(var(--neutral-strong))'
 				},
 				'app-header': {
 					DEFAULT: 'hsl(var(--app-header))',

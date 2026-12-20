@@ -160,7 +160,7 @@ export function ControlDrivers() {
                 {statusStyle && (
                   <span
                     className="text-[9px] font-medium px-1.5 py-0 rounded"
-                    style={{ backgroundColor: statusStyle.backgroundColor, color: statusStyle.color }}
+                    data-status-tone={statusStyle.tone}
                   >
                     {statusStyle.label}
                   </span>

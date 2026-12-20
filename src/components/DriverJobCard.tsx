@@ -106,7 +106,7 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
           {vehicle && <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground/80">{vehicle}</p>}
           <div className="flex shrink-0 flex-col items-end gap-1">
             <span
-              style={{ backgroundColor: status.backgroundColor, color: status.color }}
+              data-status-tone={status.tone}
               className="inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase leading-none tracking-wide"
             >
               {status.label}

@@ -34,15 +34,19 @@ All colors MUST be HSL.
     --accent: 260 84% 32%;
     --accent-foreground: 0 0% 100%;
 
-    /* Semantic colours are used both as solid fills with white text AND as text
-       on 10% tints of themselves, so each must clear 4.5:1 in BOTH uses.
-       2026-12 status refresh (tuned to sit with navy/cobalt, not fight it):
-         destructive #C5202B crimson (was tomato #C02B21): white 5.79, on tint 4.92
-         success     #167448 emerald (was #147B3A grass):  white 5.82, on tint 5.05
-         warning     #9B5908 amber-gold (was rust #AE5109): white 5.49, on tint 4.79
-       Script: compute with the WCAG formula; never lower these by eye. */
-    --destructive: 356 72% 45%;
-    --destructive-foreground: 210 40% 98%;
+    /* Semantic status families (docs/visual-refinement/DESIGN_SYSTEM.md).
+       Approved palette 2026-12: success #087F5B, warning #87600F, error #B42335,
+       info #245DA8, neutral #596579, each with a soft background. Each base colour
+       is used as a solid fill with white text AND as text on its soft colour and on
+       10-15% tints of itself, so every pairing must clear 4.5:1. Two values moved
+       minimally to achieve that: success 26%->23% L (#066F50), warning 29%->28% L.
+       Enforced by src/test/semantic-tokens-contrast.test.ts.
+       Each family: base (text/icon/solid), -foreground (text on solid), -soft
+       (background), -border, -strong (hover/pressed/emphasis). */
+    --destructive: 353 67% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-border: 354 60% 84%;
+    --destructive-strong: 353 70% 34%;
 
     /* Decorative dividers/cards stay light; CONTROL boundaries use --input
        (= --border-strong, 3.4:1 on white, 3.06:1 on --muted). */
@@ -53,23 +57,36 @@ All colors MUST be HSL.
        is a solid two-colour ring, >= 6.7:1 on every light surface. */
     --ring: 219 70% 39%;
 
-    --success: 152 68% 27%;
+    --success: 162 90% 23%;
     --success-foreground: 0 0% 100%;
+    --success-border: 152 40% 78%;
+    --success-strong: 162 90% 18%;
 
-    --warning: 33 90% 32%;
+    --warning: 40 82% 28%;
     --warning-foreground: 0 0% 100%;
+    --warning-border: 42 55% 74%;
+    --warning-strong: 38 85% 22%;
 
-    --info: 219 70% 39%;
+    --info: 214 65% 40%;
     --info-foreground: 0 0% 100%;
+    --info-border: 213 55% 82%;
+    --info-strong: 216 70% 32%;
 
-    /* Additive tints for future use (not consumed by Phase 1a code). */
-    --primary-soft: 215 70% 95%;
-    --success-soft: 152 50% 93%;
-    --warning-soft: 40 95% 92%;
-    --danger-soft: 356 85% 96%;
-    --info-soft: 215 70% 95%;
+    /* Routine pending / inactive / unassigned. Same family as --muted-foreground. */
+    --neutral: 218 15% 41%;
+    --neutral-foreground: 0 0% 100%;
+    --neutral-border: 214 25% 85%;
+    --neutral-strong: 218 20% 30%;
+
+    /* Soft backgrounds (approved palette). --danger-soft is the destructive family's
+       soft colour (also exposed as bg-destructive-soft). */
+    --primary-soft: 216 71% 96%;
+    --success-soft: 148 45% 94%;
+    --warning-soft: 44 73% 94%;
+    --danger-soft: 355 76% 97%;
+    --info-soft: 212 71% 96%;
     --done-soft: 250 69% 95%;
-    --neutral-soft: 214 26% 95%;
+    --neutral-soft: 214 30% 95%;
 
     /* Type scale tokens (size / line-height). Consumed via tailwind fontSize
        (text-caption, text-label, ...); existing text-[Npx] uses are NOT rewritten. */
@@ -147,8 +164,13 @@ All colors MUST be HSL.
        standalone text-destructive >= 4.5:1 on the page background. Lighten the
        red and pair it with a dark foreground (the same pattern success/warning/
        info already use): both uses now measure ~5.6:1. */
-    --destructive: 356 82% 66%;
+    /* Dark status families are calibrated separately (not inverted): lighter,
+       slightly desaturated bases that read on the navy page and on their own 16%
+       tints, paired with a dark foreground on solid fills (all >= 5.8:1). */
+    --destructive: 354 82% 69%;
     --destructive-foreground: 222.2 84% 4.9%;
+    --destructive-border: 354 45% 35%;
+    --destructive-strong: 354 85% 76%;
 
     --border: 217.2 32.6% 17.5%;
     /* Phase 1a: unchanged dark values; new tokens mirror existing dark ones so
@@ -159,7 +181,9 @@ All colors MUST be HSL.
     --input: 217 20% 42%;
     --ring: 212.7 26.8% 83.9%;
 
-    --success: 152 62% 47%;
+    --success: 158 58% 50%;
+    --success-border: 158 45% 28%;
+    --success-strong: 158 60% 60%;
     /* Dark, not white: white-on-this-green only cleared 2.40:1 (WCAG AA
        needs 4.5:1) — the green's saturation gives it far higher perceived
        luminance than its 42% HSL lightness suggests. A dark foreground
@@ -167,11 +191,20 @@ All colors MUST be HSL.
        saturated bg needs dark text" pattern) clears 7.97:1. */
     --success-foreground: 222.2 84% 4.9%;
 
-    --warning: 40 92% 56%;
+    --warning: 40 72% 62%;
     --warning-foreground: 222.2 84% 4.9%;
+    --warning-border: 40 45% 30%;
+    --warning-strong: 42 80% 70%;
 
-    --info: 217 91% 60%;
+    --info: 214 88% 68%;
     --info-foreground: 222.2 84% 4.9%;
+    --info-border: 214 45% 35%;
+    --info-strong: 214 90% 76%;
+
+    --neutral: 215 20% 65%;
+    --neutral-foreground: 222.2 84% 4.9%;
+    --neutral-border: 217 20% 30%;
+    --neutral-strong: 215 25% 78%;
 
     --primary-soft: 217 91% 60% / 0.16;
     --success-soft: 152 62% 47% / 0.16;
@@ -275,6 +308,16 @@ All colors MUST be HSL.
   #root {
     min-height: 100dvh;
   }
+}
+
+/* Status badges driven by the shared tone map (src/lib/statusTones.ts). Render
+   data-status-tone={tone}; colours follow the active theme. Utilities still win. */
+@layer components {
+  [data-status-tone="success"] { background-color: hsl(var(--success-soft)); color: hsl(var(--success)); }
+  [data-status-tone="warning"] { background-color: hsl(var(--warning-soft)); color: hsl(var(--warning)); }
+  [data-status-tone="danger"]  { background-color: hsl(var(--danger-soft));  color: hsl(var(--destructive)); }
+  [data-status-tone="info"]    { background-color: hsl(var(--info-soft));    color: hsl(var(--info)); }
+  [data-status-tone="neutral"] { background-color: hsl(var(--neutral-soft)); color: hsl(var(--neutral)); }
 }
 
 /* Gentle screen-mount entrance. Applied to route-level page containers, so it
