@@ -76,7 +76,7 @@ export function SplitLegCheck({ org, jobId, segmentId, refresh }: { org: string;
   return <div className="rounded-md border p-3 space-y-3"><h3 className="text-sm font-medium">Independent leg check</h3>
     <p className="text-xs text-muted-foreground">A split leg can't be approved for pay until someone other than the person who planned it, and other than the person who registered its handovers, checks the road miles against their own route evidence. The app doesn't look the route up for you.</p>
     <LoadState loading={legs.isLoading} error={legs.error} />
-    {leg && <div className="text-sm space-y-1"><p>Status: <strong className={leg.status === "verified" ? "text-emerald-700 dark:text-emerald-300" : "text-destructive"}>{LEG_STATUS[leg.status]}</strong></p>
+    {leg && <div className="text-sm space-y-1"><p>Status: <strong className={leg.status === "verified" ? "text-success" : "text-destructive"}>{LEG_STATUS[leg.status]}</strong></p>
       {leg.planned_road_miles && <p>Planned road miles: <strong>{leg.planned_road_miles}</strong></p>}
       {leg.verification && <p className="text-muted-foreground">Last check: {readableState(leg.verification.outcome)} at {leg.verification.confirmed_road_miles} mi on {leg.verification.verified_at.slice(0, 10)}{leg.verification.current ? "" : " (for an earlier handover proof)"}</p>}
     </div>}
@@ -110,8 +110,15 @@ export function FinanceAlertsPanel({ org, drivers }: { org: string; drivers: Dri
     {!valid && <Notice error>Choose a start date on or before the end date.</Notice>}
     <LoadState loading={valid && alerts.isLoading} error={alerts.error} />
     {alerts.data?.length ? <Table headers={["Severity", "What happened", "Driver", "Amount", "When"]}>{alerts.data.map((a: FinanceAlert, i) => <tr key={a.code + ":" + (a.entity_id ?? i)}>
-      <Cell><span className={"inline-flex rounded-full px-2.5 py-1 text-xs font-medium " + (a.severity === "high" ? "bg-destructive/10 text-destructive" : a.severity === "medium" ? "bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100" : "bg-muted text-muted-foreground")}>{a.severity === "high" ? "High" : a.severity === "medium" ? "Medium" : "Low"}</span></Cell><Cell>{ALERT_LABEL[a.code] ?? readableState(a.code)}</Cell>
+      <Cell><AlertSeverity severity={a.severity} /></Cell><Cell>{ALERT_LABEL[a.code] ?? readableState(a.code)}</Cell>
       <Cell>{driverName(drivers, a.driver_profile_id)}</Cell><Cell>{moneyAmount(a, a.amount_minor)}</Cell><Cell>{a.occurred_at.slice(0, 16).replace("T", " ")}</Cell></tr>)}</Table>
       : alerts.data && <Empty>Nothing unusual in this period.</Empty>}
   </ControlSection>;
+}
+
+function AlertSeverity({ severity }: Readonly<{ severity: FinanceAlert["severity"] }>) {
+  const base = "inline-flex rounded-full px-2.5 py-1 text-xs font-medium";
+  if (severity === "high") return <span className={base + " bg-danger-soft text-destructive"}>High</span>;
+  if (severity === "medium") return <span className={base + " bg-warning-soft text-warning"}>Medium</span>;
+  return <span className={base + " bg-muted text-muted-foreground"}>Low</span>;
 }

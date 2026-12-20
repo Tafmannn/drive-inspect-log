@@ -139,7 +139,7 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
             <RoleBadge role={user.role} />
             <AccountStatusBadge status={user.account_status} />
             {isArchived && <ArchivedBadge />}
-            {isProtected && <span className="text-xs text-amber-600">🔒 Protected</span>}
+            {isProtected && <span className="text-xs text-warning">🔒 Protected</span>}
           </div>
           <p className="text-[10px] text-muted-foreground">{user.email}</p>
         </div>
@@ -358,8 +358,8 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
 
           {/* Driver Notes */}
           <div>
-            <Label className="text-[11px]">Driver Notes</Label>
-            <Textarea className="text-xs mt-1 min-h-[50px]" value={driverForm.notes ?? ""} onChange={(e) => setDriverField("notes", e.target.value)} disabled={!canEdit} />
+            <Label htmlFor="profile-driver-notes" className="text-sm font-semibold">Driver Notes</Label>
+            <Textarea id="profile-driver-notes" className="text-sm mt-2 min-h-[100px]" value={driverForm.notes ?? ""} onChange={(e) => setDriverField("notes", e.target.value)} disabled={!canEdit} />
           </div>
 
           <Button size="sm" className="h-11 sm:h-7 text-xs" onClick={handleDriverSave} disabled={isMutating || !canEdit}>

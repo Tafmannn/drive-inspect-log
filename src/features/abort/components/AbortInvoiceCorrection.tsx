@@ -197,7 +197,7 @@ export function AbortInvoiceCorrection({
                   onChange={(event) => setAmount(event.target.value)} />
                 {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
                 {abort.agreed_price != null && Number(amount) > abort.agreed_price && (
-                  <p className="text-xs text-amber-600">This fee exceeds the original job price. Client confirmation is required.</p>
+                  <p className="text-xs text-warning">This fee exceeds the original job price. Client confirmation is required.</p>
                 )}
               </div>
               <div className="space-y-1">
@@ -220,7 +220,7 @@ export function AbortInvoiceCorrection({
                 </label>
               )}
               {activeInvoice.otherJobCount > 0 && (
-                <div className="space-y-2 rounded-lg border border-amber-400/40 bg-amber-500/5 p-3">
+                <div className="space-y-2 rounded-lg border border-warning/30 bg-warning-soft p-3">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     <AlertTriangle className="h-4 w-4" /> Multi-job invoice
                   </p>
@@ -236,7 +236,7 @@ export function AbortInvoiceCorrection({
                 </div>
               )}
               {activeInvoice.status === "paid" && (
-                <div className="space-y-2 rounded-lg border border-amber-400/40 p-3">
+                <div className="space-y-2 rounded-lg border border-warning/30 p-3">
                   <p className="text-xs">This invoice is marked paid. A full credit does not automatically refund the client or reconcile the payment.</p>
                   <label className="flex gap-2 text-sm">
                     <Checkbox checked={paidAcknowledged} disabled={correct.isPending}

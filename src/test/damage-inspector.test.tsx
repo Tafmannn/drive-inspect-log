@@ -119,9 +119,9 @@ describe("DamageInspector", () => {
   it("explicit 'no damage found' is distinct from an empty list", () => {
     render(<Harness />);
     const box = screen.getByRole("checkbox");
-    expect(box).toHaveAttribute("aria-checked", "false");
+    expect(box).not.toBeChecked();
     fireEvent.click(box);
-    expect(box).toHaveAttribute("aria-checked", "true");
+    expect(box).toBeChecked();
     expect(screen.getByText(/no damage found/)).toBeInTheDocument();
   });
 

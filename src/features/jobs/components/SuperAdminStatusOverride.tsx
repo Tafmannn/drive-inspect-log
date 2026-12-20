@@ -64,14 +64,14 @@ export function SuperAdminStatusOverride({ jobId, jobStatus }: Props) {
 
   return (
     <div
-      className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950/30"
+      className="space-y-3 rounded-lg border border-warning/30 bg-warning-soft p-3"
       data-testid="super-admin-status-override"
     >
-      <div className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
+      <div className="flex items-center gap-2 text-sm font-semibold text-warning">
         <ShieldAlert className="h-4 w-4" />
         Super admin: override status
       </div>
-      <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
+      <p className="text-xs text-warning">
         Puts this job into any status, for corrections and tests. Every change is recorded with your reason.
       </p>
 
@@ -90,7 +90,7 @@ export function SuperAdminStatusOverride({ jobId, jobStatus }: Props) {
       </div>
 
       {warnings.length > 0 && (
-        <ul className="list-disc space-y-1 pl-5 text-xs text-amber-900 dark:text-amber-200" data-testid="override-warnings">
+        <ul className="list-disc space-y-1 pl-5 text-xs text-warning" data-testid="override-warnings">
           {warnings.map((w) => <li key={w}>{w}</li>)}
         </ul>
       )}
@@ -113,7 +113,7 @@ export function SuperAdminStatusOverride({ jobId, jobStatus }: Props) {
       <Button
         type="button"
         variant="outline"
-        className="w-full min-h-[44px] rounded-lg border-amber-400"
+        className="w-full min-h-[44px] rounded-lg border-warning/30"
         disabled={!canSubmit}
         onClick={() => setConfirming(true)}
       >

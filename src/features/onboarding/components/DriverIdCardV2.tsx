@@ -65,16 +65,16 @@ export function DriverIdCard({ credential, displayStatus, photoUrl }: DriverIdCa
   const isActive = displayStatus === "active" && credential.status === "active";
   const isGrace = displayStatus === "grace" && credential.status === "active";
   let stateText = "Not authorised";
-  let statusStyle = "border-red-300/50 bg-red-600/25 text-red-100";
-  let iconStyle = "text-red-200";
+  let statusStyle = "navy-danger";
+  let iconStyle = "navy-danger-ink";
   if (isActive) {
     stateText = "Authorised / Active";
-    statusStyle = "border-emerald-300/50 bg-emerald-600/25 text-white";
-    iconStyle = "text-emerald-300";
+    statusStyle = "navy-success";
+    iconStyle = "navy-success-ink";
   } else if (isGrace) {
     stateText = "Connection lost";
-    statusStyle = "border-amber-300/60 bg-amber-600/25 text-amber-100";
-    iconStyle = "text-amber-200";
+    statusStyle = "navy-warning";
+    iconStyle = "navy-warning-ink";
   }
 
   return (
@@ -141,7 +141,7 @@ export function DriverIdCard({ credential, displayStatus, photoUrl }: DriverIdCa
         </div>
 
         <div className="mt-2 flex min-h-[46px] items-center justify-center gap-3 rounded-2xl border border-emerald-300/40 bg-gradient-to-r from-emerald-600/20 via-sky-600/10 to-emerald-500/20 px-3 py-2.5 shadow-[inset_0_0_12px_rgba(50,205,165,0.08)]">
-          <ShieldCheck className="h-6 w-6 shrink-0 text-emerald-300" />
+          <ShieldCheck className="h-6 w-6 shrink-0 navy-success-ink" />
           <span className="h-6 border-l border-emerald-100/35" />
           <span className="text-center text-[12px] font-semibold leading-snug text-white sm:text-[13px]">
             Official Axentra company ID

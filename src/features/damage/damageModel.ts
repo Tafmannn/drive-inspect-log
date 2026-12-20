@@ -27,9 +27,9 @@ export const SEVERITY_LABELS: Record<Severity, string> = {
 
 /** Severity dot colours — always paired with the text label, never colour alone. */
 export const SEVERITY_DOT: Record<Severity, string> = {
-  minor: "bg-emerald-500",
-  moderate: "bg-amber-500",
-  severe: "bg-red-600",
+  minor: "bg-success",
+  moderate: "bg-warning",
+  severe: "bg-destructive",
 };
 
 export function newId(prefix = "dmg"): string {

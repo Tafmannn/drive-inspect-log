@@ -162,9 +162,11 @@ describe("ExpenseForm — no duplicate expense on retry after a partial failure 
     await waitFor(() => expect(mockCreateExpense).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockUploadReceipt).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/Expense saved.*pending/)).toBeInTheDocument();
+    expect(screen.getByText("Receipt upload failed")).toBeVisible();
+    expect(document.querySelectorAll('button[type="submit"]')).toHaveLength(1);
     // Retry after durable checkpoint completes and button is enabled.
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry upload" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Retry upload" }));
 
     await waitFor(() => expect(mockUploadReceipt).toHaveBeenCalledTimes(2));
     expect(mockCreateExpense).toHaveBeenCalledTimes(1);
@@ -202,8 +204,60 @@ describe("Expense additional reliability", () => {
     fireEvent.change(cameraInput, { target: { files: [second] } });
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
     expect(await screen.findByText(/Expense saved.*pending/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry upload" }));
     await screen.findByText("Expenses list");
     expect(mockUploadReceipt.mock.calls.map(([arg]) => arg.file.name)).toEqual(["one.jpg", "two.jpg", "two.jpg"]);
+  });
+});
+
+describe("Expense feedback distinguishes save errors from upload failures", () => {
+  it.each([
+    [{ code: "42501" }, "Save blocked"],
+    [new Error("EXPENSE_DRAFT_CONFLICT"), "already saved"],
+    [new Error("private diagnostic"), "confirm the save"],
+  ] as const)("shows safe feedback for %s", async (failure, message) => {
+    mockCreateExpense.mockRejectedValueOnce(failure);
+    renderForm();
+    await screen.findByLabelText("Amount (£)");
+    fillRequiredFields();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent("private diagnostic");
+    expect(screen.queryByText("Retry upload")).toBeNull();
+    expect(mockUploadReceipt).not.toHaveBeenCalled();
+  });
+
+  it("blocks invalid input before any save or retry", async () => {
+    renderForm();
+    const amount = await screen.findByLabelText("Amount (£)");
+    const save = screen.getByRole("button", { name: "Save" });
+    fireEvent.click(save);
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Category required" }));
+    fillRequiredFields();
+    fireEvent.change(amount, { target: { value: "0" } });
+    fireEvent.click(save);
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Invalid amount" }));
+    fillRequiredFields();
+    fireEvent.change(screen.getByLabelText(/VAT on receipt/), { target: { value: "50" } });
+    fireEvent.click(save);
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Check the VAT amount" }));
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+  });
+
+  it("clears stale upload feedback when the last pending file is removed", async () => {
+    mockCreateExpense.mockResolvedValue({ id: "exp-1" });
+    mockUploadReceipt.mockRejectedValueOnce(new Error("offline"));
+    renderForm();
+    await screen.findByLabelText("Amount (£)");
+    fillRequiredFields();
+    const input = document.querySelector('input[capture="environment"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["x"], "one.jpg", { type: "image/jpeg" })] } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Receipt upload failed");
+    fireEvent.click(screen.getByRole("button", { name: "Remove receipt 1" }));
+    expect(screen.queryByText("Retry upload")).toBeNull();
+    expect(screen.queryByText("Receipt upload failed")).toBeNull();
+    expect(mockCreateExpense).toHaveBeenCalledTimes(1);
   });
 });

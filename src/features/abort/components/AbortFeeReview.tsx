@@ -96,7 +96,7 @@ function PendingFeeReview({ jobId, abort }: Readonly<PendingProps>) {
         <p className="text-[12px] text-destructive" role="alert">{amountProblem}</p>
       )}
       {abort.agreed_price != null && Number(amount) > abort.agreed_price && (
-        <p className="text-xs text-amber-600">
+        <p className="text-xs text-warning">
           Above the original agreed price of {money(abort.agreed_price)}. Client confirmation is required.
         </p>
       )}
@@ -206,7 +206,7 @@ function LockedFeeReview({ jobId, abort, invoiced, paid }: Readonly<Props>) {
                   onChange={(event) => setCorrectedAmount(event.target.value)} />
                 {amountProblem && <p role="alert" className="text-xs text-destructive">{amountProblem}</p>}
                 {abort.agreed_price != null && Number(correctedAmount) > abort.agreed_price && (
-                  <p className="text-xs text-amber-600">
+                  <p className="text-xs text-warning">
                     Above the original agreed price of {money(abort.agreed_price)}.
                   </p>
                 )}

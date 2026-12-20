@@ -57,7 +57,7 @@ export default function PortalInvoices() {
     setParams(next, { replace: true });
   };
 
-  const state = isLoading ? "loading" : error ? "error" : "ready";
+  const state = invoiceLoadState(isLoading, Boolean(error));
   const overdue = balance.overdueCount > 0;
   const count = (n: number) => `${n} invoice${n === 1 ? "" : "s"}`;
   let outstandingHint = "Nothing to pay";
@@ -80,12 +80,7 @@ export default function PortalInvoices() {
       />
     );
   else if (list.length === 0)
-    content = (
-      <EmptyState
-        title={filter === "unpaid" ? "Nothing to pay. You're all up to date." : "No paid invoices yet."}
-        art={filter === "unpaid" ? <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden /> : undefined}
-      />
-    );
+    content = <EmptyInvoiceFilter filter={filter} />;
   else
     content = (
       <div className={cn(portalCard, "overflow-hidden")}>
@@ -207,4 +202,16 @@ export default function PortalInvoices() {
       {content}
     </div>
   );
+}
+
+function invoiceLoadState(loading: boolean, failed: boolean) {
+  if (loading) return "loading";
+  if (failed) return "error";
+  return "ready";
+}
+
+function EmptyInvoiceFilter({ filter }: Readonly<{ filter: Filter }>) {
+  if (filter !== "unpaid") return <EmptyState title="No paid invoices yet." />;
+  return <EmptyState title="Nothing to pay. You're all up to date."
+    art={<CheckCircle2 className="h-8 w-8 text-success" aria-hidden />} />;
 }

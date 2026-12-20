@@ -17,7 +17,7 @@ import { hapticSuccess, hapticError } from "@/lib/haptics";
 import { useCreateExpense, useUpdateExpense, useUploadReceipt } from "@/hooks/useExpenses";
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import { supabase } from "@/integrations/supabase/client";
-import { Fuel, Car, CircleParking, TrainFront, Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
+import { CircleAlert, Fuel, Car, CircleParking, TrainFront, Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
 import type { Job } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
 import { loadDraft, clearDraft, draftKey } from "@/lib/autosave";
@@ -66,9 +66,15 @@ function ExpenseFormPage() {
   const [hadExtras, setHadExtras] = useState(false);
   const [receiptFiles, setReceiptFiles] = useState<PendingReceipt[]>([]);
   const [existingReceipts, setExistingReceipts] = useState<ExistingReceipt[]>([]);
+  const [receiptFailure, setReceiptFailure] = useState(false);
+  const receiptAlert = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState("");
   const [requestId, setRequestId] = useState(() => String(crypto.randomUUID()));
   const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (receiptFailure && !saving) receiptAlert.current?.scrollIntoView?.({ block: "nearest" });
+  }, [receiptFailure, saving]);
+
   const [loadingExpense, setLoadingExpense] = useState(isEdit);
   const [loadError, setLoadError] = useState(false);
   const [jobs, setJobs] = useState<Pick<Job, "id" | "external_job_number" | "vehicle_reg">[]>([]);
@@ -346,6 +352,10 @@ function ExpenseFormPage() {
 
   const handleRemoveNewReceipt = (index: number) => {
     if (submitting.current) return;
+    if (receiptFailure && receiptFiles.length === 1) {
+      setReceiptFailure(false);
+      setSaveError("");
+    }
     setReceiptFiles(prev => {
       const next = [...prev];
       const [removed] = next.splice(index, 1);
@@ -362,22 +372,19 @@ function ExpenseFormPage() {
 
   // ─── Submit ───────────────────────────────────────────
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting.current || loadError || !draftReady) return;
-    setSaveError("");
+  function validateExpense() {
     if (!jobId) {
       toast({ title: "Job is required", description: "You must select a job before saving an expense.", variant: "destructive" });
-      return;
+      return null;
     }
     if (!category) {
       toast({ title: "Category required", description: "Please select an expense category.", variant: "destructive" });
-      return;
+      return null;
     }
     const amt = Number(amount);
     if (!amt || isNaN(amt) || amt <= 0) {
       toast({ title: "Invalid amount", description: "Please enter a valid amount greater than zero.", variant: "destructive" });
-      return;
+      return null;
     }
 
     const vatNum = vatAmount.trim() === "" ? null : Number(vatAmount);
@@ -387,8 +394,33 @@ function ExpenseFormPage() {
         description: "VAT on the receipt must be less than the total amount paid.",
         variant: "destructive",
       });
-      return;
+      return null;
     }
+    return { amt, vatNum };
+  }
+
+  function reportSaveFailure(err: unknown, receiptsPending: boolean) {
+    const failure = err as { code?: string; message?: string } | null;
+    if (receiptsPending) {
+      setReceiptFailure(true);
+      setSaveError("Expense saved. Some receipts are still pending. Retry to finish uploading.");
+    } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
+      setSaveError("This draft was already saved with different details. Open the existing expense to edit it.");
+    } else if (failure?.code === "42501") {
+      setSaveError("Save blocked. Ask the office to check your job assignment and expense permissions.");
+    } else {
+      setSaveError("Couldn’t confirm the save. Check your connection and retry from this form.");
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting.current || loadError || !draftReady) return;
+    setReceiptFailure(false);
+    setSaveError("");
+    const values = validateExpense();
+    if (!values) return;
+    const { amt, vatNum } = values;
     const supplierText = supplier.trim();
     // Blank stays unsent on a new expense; on an edit a cleared value is saved as empty.
     const extras = {
@@ -433,21 +465,12 @@ function ExpenseFormPage() {
         await checkpoint();
       }
 
-      toast({ title: "Saved", description: "Expense has been saved successfully." });
+      toast({ title: "Saved", description: "Expense has been saved successfully.", variant: "success" });
       hapticSuccess();
       await clearDraftAndNavigateBack();
     } catch (err) {
       if (!isEdit && rowSaved) await checkpoint();
-      const failure = err as { code?: string; message?: string } | null;
-      if (rowSaved) {
-        setSaveError("Expense saved. Some receipts are still pending. Retry to finish uploading.");
-      } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
-        setSaveError("This draft was already saved with different details. Open the existing expense to edit it.");
-      } else if (failure?.code === "42501") {
-        setSaveError("Save blocked. Ask the office to check your job assignment and expense permissions.");
-      } else {
-        setSaveError("Couldn’t confirm the save. Check your connection and retry from this form.");
-      }
+      reportSaveFailure(err, rowSaved && remaining.length > 0);
       hapticError();
 
     } finally {
@@ -605,6 +628,19 @@ function ExpenseFormPage() {
               )}
             </Card>
 
+            {receiptFailure && (
+              <div ref={receiptAlert} role="alert" className="feedback-error flex scroll-m-24 items-start gap-3">
+                <CircleAlert aria-hidden className="h-8 w-8 shrink-0 rounded-full bg-danger-soft p-1.5 text-destructive" />
+                <div className="min-w-0 space-y-2">
+                  <p className="font-semibold">Receipt upload failed</p>
+                  <p>{saveError}</p>
+                  <Button type="submit" variant="outline" className="min-h-11 border-info text-info"
+                    disabled={saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError))}>
+                    Retry upload
+                  </Button>
+                </div>
+              </div>
+            )}
             <details className="rounded-xl border bg-card px-4">
               <summary className="cursor-pointer py-3 text-sm font-medium text-primary">Optional details</summary>
               <div className="space-y-3 pb-4">
@@ -636,13 +672,13 @@ function ExpenseFormPage() {
               </div>
               </div>
             </details>
-            {saveError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{saveError}</p>}
+            {saveError && !receiptFailure && <p role="alert" className="feedback-error border-l-4 border-l-destructive">{saveError}</p>}
             <div className="flex gap-3">
               <Button type="button" variant="outline" className="flex-1 min-h-[44px]" onClick={handleBack}>Cancel</Button>
-              <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError))}>
+              {!receiptFailure && <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError))}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                 {saving ? "Saving…" : saveError ? "Retry" : isEdit ? "Update" : "Save"}
-              </Button>
+              </Button>}
             </div>
             </fieldset>
           </form>

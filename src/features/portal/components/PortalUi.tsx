@@ -51,9 +51,9 @@ export function PortalHero({ eyebrow, title, subtitle }: { eyebrow?: string | nu
 
 const TONE = {
   blue: { chip: "bg-blue-50 text-[#1E4FA8] dark:bg-primary/15 dark:text-primary", ring: "" },
-  green: { chip: "bg-emerald-50 text-emerald-700 dark:bg-success/15 dark:text-success", ring: "" },
+  green: { chip: "bg-success-soft text-success", ring: "" },
   violet: { chip: "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300", ring: "" },
-  red: { chip: "bg-red-50 text-red-700 dark:bg-destructive/15 dark:text-destructive", ring: "border-red-200 dark:border-destructive/40" },
+  red: { chip: "bg-danger-soft text-destructive", ring: "border-destructive/30" },
 } as const;
 export type MetricTone = keyof typeof TONE;
 
@@ -95,7 +95,7 @@ export function MetricCard({
           </p>
         )}
         {state !== "loading" && (hint || state === "error") && (
-          <p className={cn("mt-1.5 text-xs leading-snug", tone === "red" ? "text-red-700 dark:text-destructive" : "text-slate-500 dark:text-muted-foreground")}>
+          <p className={cn("mt-1.5 text-xs leading-snug", tone === "red" ? "text-destructive" : "text-slate-500 dark:text-muted-foreground")}>
             {state === "error" ? "Couldn't load right now" : hint}
           </p>
         )}
@@ -193,7 +193,7 @@ export function EmptyState({
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div role="alert" className={cn(portalCard, "flex flex-col items-center gap-3 px-6 py-8 text-center")}>
-      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-700 dark:bg-destructive/15 dark:text-destructive">
+      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-danger-soft text-destructive">
         <AlertTriangle className="h-5 w-5" aria-hidden />
       </span>
       <p className="text-sm font-medium text-slate-900 dark:text-foreground">{message}</p>

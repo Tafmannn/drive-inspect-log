@@ -93,11 +93,11 @@ export const Welcome = () => {
           )}
 
           {stage === "success" && (
-            <div className="flex flex-col items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-5">
-              <CheckCircle2 className="h-8 w-8 text-emerald-400" />
+            <div className="flex flex-col items-center gap-3 rounded-lg border navy-success px-4 py-5">
+              <CheckCircle2 className="h-8 w-8 text-current" />
               <div className="text-center">
-                <p className="text-sm font-medium text-emerald-200">Password created</p>
-                <p className="text-xs text-emerald-300/70 mt-1">{portal ? "Taking you to your portal…" : "Taking you to the app…"}</p>
+                <p className="text-sm font-medium text-current">Password created</p>
+                <p className="text-xs text-current mt-1">{portal ? "Taking you to your portal…" : "Taking you to the app…"}</p>
               </div>
             </div>
           )}
@@ -108,7 +108,7 @@ export const Welcome = () => {
             </div>
           )}
           {stage === "invalid" && (
-            <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+            <div className="auth-warning">
               {linkError ??
                 "This invitation link is invalid or has expired. Please ask whoever invited you to send a new one."}
             </div>
@@ -157,7 +157,7 @@ export const Welcome = () => {
               </div>
 
               {error && (
-                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+                <div role="alert" className="auth-error">
                   {error}
                 </div>
               )}

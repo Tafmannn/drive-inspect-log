@@ -533,7 +533,7 @@ export const JobDetail = () => {
           </div>
         </Section>
         {canAdmin && !isAborted && evidenceHealth.level !== "green" && <Button variant="outline" className="w-full min-h-11 justify-between text-warning border-warning/30" onClick={() => setTab("evidence")}><span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Evidence needs attention</span><ChevronRight className="h-4 w-4" /></Button>}
-        {job.job_notes && <Section><SectionLabel>Job Notes</SectionLabel><p className="text-sm text-muted-foreground whitespace-pre-wrap">{job.job_notes}</p></Section>}
+        {job.job_notes && <Section><SectionLabel>Job Notes</SectionLabel><p className="text-sm text-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">{job.job_notes}</p></Section>}
         <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams))}><ReceiptPoundSterling className="h-4 w-4 mr-2" />Expenses{jobExpenses?.length ? ` (${jobExpenses.length})` : ""}</Button>
         {showPrimaryCta && !isAborted && <div aria-hidden className="h-[65px]" />}
         </TabsContent>
@@ -804,7 +804,13 @@ function ContactRow({
 
 function NoteStrip({ text }: { text: string }) {
   return (
-    <p className="text-xs text-muted-foreground italic pl-6 leading-snug">{text}</p>
+    <div className="flex min-w-0 gap-2 rounded-xl border border-primary/15 border-l-4 border-l-primary bg-primary-soft p-3 text-sm">
+      <FileText aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-info" />
+      <div className="min-w-0">
+        <p className="font-semibold">Driver notes</p>
+        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
+      </div>
+    </div>
   );
 }
 
@@ -857,8 +863,9 @@ function LegCard({
           Time: {timeFrom}{timeTo ? ` – ${timeTo}` : ""}
         </p>
       )}
-      {notes && <NoteStrip text={notes} />}
-      {accessNotes && <NoteStrip text={`Access: ${accessNotes}`} />}
+      {(notes || accessNotes) && (
+        <NoteStrip text={[notes, accessNotes && `Access: ${accessNotes}`].filter(Boolean).join("\n")} />
+      )}
       <div className="flex gap-2 mt-2">
         <Button
           variant="outline"
@@ -931,7 +938,7 @@ function InspectionRow({
   const handleAction = () => {
     if (warning && !dismissed) {
       setDismissed(true);
-      toast({ title: `⚠️ ${warning}`, description: "Tap again to proceed anyway." });
+      toast({ title: warning, variant: "warning", description: "Tap again to proceed anyway." });
       return;
     }
     onAction?.();
