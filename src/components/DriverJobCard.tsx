@@ -16,6 +16,8 @@ import { useJobActionChoices } from "@/components/JobActionChoices";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { VehicleBrandBadge } from "@/components/ui-kit/VehicleBrandBadge";
+import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { UKPlate } from "@/components/UKPlate";
 import { AlertTriangle, CalendarDays, ChevronRight, Navigation, Phone } from "lucide-react";
 import { getStatusStyle } from "@/lib/statusConfig";
@@ -83,6 +85,7 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
       ? { text: brainWarning, tone: "warning" as const }
       : null;
 
+  const showBadge = badgePilotEnabled();
   const vehicle = [job.vehicle_make, job.vehicle_model].filter(Boolean).join(" ");
   const pickupPlace = [job.pickup_city, summary.pickup_postcode].filter(Boolean).join(", ") || summary.pickup_address_full;
   const deliveryPlace = [job.delivery_city, summary.delivery_postcode].filter(Boolean).join(", ") || summary.delivery_address_full;
@@ -103,7 +106,15 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
       <div className="space-y-2.5 p-3">
         {/* Keep vehicle name + status aligned on mobile; the plate has its own lane. */}
         <div className="flex min-w-0 items-start justify-between gap-2">
-          {vehicle && <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground/80">{vehicle}</p>}
+          {showBadge && vehicle && <VehicleBrandBadge compact make={job.vehicle_make} />}
+          {vehicle && (
+            <p className={cn(
+              "min-w-0 flex-1 text-[13px] font-medium text-foreground/80",
+              showBadge ? "self-center break-words" : "truncate",
+            )}>
+              {vehicle}
+            </p>
+          )}
           <div className="flex shrink-0 flex-col items-end gap-1">
             <span
               style={{ backgroundColor: status.backgroundColor, color: status.color }}
