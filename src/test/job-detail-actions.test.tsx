@@ -89,6 +89,16 @@ describe("JobDetail — driver action layout", () => {
     expect(cta.compareDocumentPosition(collect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("shows the correct instructions and access details for each leg", () => {
+    mockJob = makeJob({ pickup_notes: "Collect both keys", pickup_access_notes: "Rear gate", delivery_access_notes: "Front desk" });
+    renderDetail();
+    const labels = screen.getAllByText("Driver notes");
+    expect(labels).toHaveLength(2);
+    expect(labels[0].parentElement).toHaveTextContent("Collect both keys Access: Rear gate");
+    expect(labels[1].parentElement).toHaveTextContent("Access: Front desk");
+    expect(labels[1].parentElement).not.toHaveTextContent("Collect both keys");
+  });
+
   it("gives each leg its own Contact and Navigate buttons", () => {
     renderDetail();
     expect(screen.getAllByRole("button", { name: /^contact$/i })).toHaveLength(2);

@@ -209,3 +209,55 @@ describe("Expense additional reliability", () => {
     expect(mockUploadReceipt.mock.calls.map(([arg]) => arg.file.name)).toEqual(["one.jpg", "two.jpg", "two.jpg"]);
   });
 });
+
+describe("Expense feedback distinguishes save errors from upload failures", () => {
+  it.each([
+    [{ code: "42501" }, "Save blocked"],
+    [new Error("EXPENSE_DRAFT_CONFLICT"), "already saved"],
+    [new Error("private diagnostic"), "confirm the save"],
+  ] as const)("shows safe feedback for %s", async (failure, message) => {
+    mockCreateExpense.mockRejectedValueOnce(failure);
+    renderForm();
+    await screen.findByLabelText("Amount (£)");
+    fillRequiredFields();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent("private diagnostic");
+    expect(screen.queryByText("Retry upload")).toBeNull();
+    expect(mockUploadReceipt).not.toHaveBeenCalled();
+  });
+
+  it("blocks invalid input before any save or retry", async () => {
+    renderForm();
+    const amount = await screen.findByLabelText("Amount (£)");
+    const save = screen.getByRole("button", { name: "Save" });
+    fireEvent.click(save);
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Category required" }));
+    fillRequiredFields();
+    fireEvent.change(amount, { target: { value: "0" } });
+    fireEvent.click(save);
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Invalid amount" }));
+    fillRequiredFields();
+    fireEvent.change(screen.getByLabelText(/VAT on receipt/), { target: { value: "50" } });
+    fireEvent.click(save);
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Check the VAT amount" }));
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+  });
+
+  it("clears stale upload feedback when the last pending file is removed", async () => {
+    mockCreateExpense.mockResolvedValue({ id: "exp-1" });
+    mockUploadReceipt.mockRejectedValueOnce(new Error("offline"));
+    renderForm();
+    await screen.findByLabelText("Amount (£)");
+    fillRequiredFields();
+    const input = document.querySelector('input[capture="environment"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["x"], "one.jpg", { type: "image/jpeg" })] } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Receipt upload failed");
+    fireEvent.click(screen.getByRole("button", { name: "Remove receipt 1" }));
+    expect(screen.queryByText("Retry upload")).toBeNull();
+    expect(screen.queryByText("Receipt upload failed")).toBeNull();
+    expect(mockCreateExpense).toHaveBeenCalledTimes(1);
+  });
+});
