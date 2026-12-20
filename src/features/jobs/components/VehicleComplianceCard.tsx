@@ -195,6 +195,9 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
   const autoChecked = useRef<string | null>(null);
   const currentReg = useRef(registration);
   currentReg.current = registration;
+  // A lookup that finishes after unmount must not set state (or touch a torn-down page).
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   async function refresh(reuseRecent = false) {
     if (inFlight.current) return;
     const reg = normalizeRegistration(registration);
@@ -202,13 +205,13 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
     setBusy(true); setError(""); setResult(null);
     try {
       const next = await lookupVehicle(registration, jobId ? { reuseRecent, jobId } : { reuseRecent });
-      if (normalizeRegistration(currentReg.current) !== reg) return;
+      if (!mounted.current || normalizeRegistration(currentReg.current) !== reg) return;
       const matches = !!next.registration && normalizeRegistration(next.registration) === reg;
       if (matches) { setResult(next); onResult?.(next); }
       const dvsaMatched = matches && next.motHistory?.status === "available" && normalizeRegistration(next.motHistory.registration ?? "") === reg;
       if (!matches || (!next.success && !dvsaMatched)) setError(next.error || "Vehicle lookup could not verify this registration.");
-    } catch { setError("Vehicle lookup unavailable. Try again or verify manually."); }
-    finally { inFlight.current = false; setBusy(false); }
+    } catch { if (mounted.current) setError("Vehicle lookup unavailable. Try again or verify manually."); }
+    finally { inFlight.current = false; if (mounted.current) setBusy(false); }
   }
   useEffect(() => {
     const reg = normalizeRegistration(registration);
