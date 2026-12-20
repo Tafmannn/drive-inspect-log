@@ -41,6 +41,7 @@ import {
   Smartphone,
   CheckCircle2,
   PenLine,
+  MessageSquareText,
 } from "lucide-react";
 import { useJob, useSubmitInspection } from "@/hooks/useJobs";
 import { storageService } from "@/lib/storage";
@@ -2214,18 +2215,32 @@ export const InspectionFlow = () => {
           )}
         </StepSection>
 
-        <StepSection title="Driver notes" description="Optional — anything the next person should know. Shown on the report.">
-          <div className="relative overflow-hidden rounded-xl border border-primary/15 bg-primary-soft p-1 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary">
-            <Label htmlFor="notes" className="sr-only">Notes</Label>
-            <Textarea
-              id="notes"
-              placeholder="e.g. Keys left with reception, light scuff not caused in transit…"
-              value={formState.notes}
-              onChange={(e) => updateField("notes", e.target.value)}
-              className="min-h-[96px] border-0 bg-card pl-3 text-base shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0"
-            />
+        {/* Driver notes: optional, but must read as an invitation, not small print.
+            docs/visual-refinement/DESIGN_SYSTEM.md#driver-notes */}
+        <Card className="space-y-3 rounded-2xl p-4">
+          <div className="flex items-start justify-between gap-3">
+            <Label htmlFor="notes" className="flex items-center gap-2 text-base font-semibold leading-tight">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary" aria-hidden>
+                <MessageSquareText className="h-4 w-4" />
+              </span>
+              Driver notes
+            </Label>
+            <span className="shrink-0 rounded-full border border-neutral-border bg-neutral-soft px-2 py-0.5 text-xs font-medium text-neutral">
+              Optional
+            </span>
           </div>
-        </StepSection>
+          <p id="notes-help" className="text-[13px] leading-snug text-muted-foreground">
+            Anything the next person should know. Shown on the report.
+          </p>
+          <Textarea
+            id="notes"
+            aria-describedby="notes-help"
+            placeholder="e.g. Keys left with reception, light scuff not caused in transit…"
+            value={formState.notes}
+            onChange={(e) => updateField("notes", e.target.value)}
+            className="min-h-[112px] resize-y rounded-xl border-primary/25 bg-card text-base leading-relaxed shadow-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-0"
+          />
+        </Card>
       </div>
     );
   };

@@ -74,8 +74,8 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 | --- | --- | --- |
 | 00 Discovery & baseline | done | `eda23e6c` |
 | 01 Design system foundation | done | `49197edb` |
-| 02 Notifications & errors | done | _B02 commit_ |
-| 03 Driver interface | pending | |
+| 02 Notifications & errors | done | `363fbd2f` |
+| 03 Driver interface | done | _B03 commit_ |
 | 04 Admin / super admin | pending | |
 | 05 Perf, a11y, governance, docs, staging | pending | |
 
@@ -122,6 +122,25 @@ Findings → fixes:
   "Submission sent." only after `drainOne` succeeds; local drafts already say "on this device". Queued photos
   toast now uses `info` (not success). 19 confirmed-success / local-save toasts given `success` / `info`.
 
+## Batch 03 — driver interface (done)
+
+- Driver notes (inspection, pickup + delivery): own card with cobalt icon tile, visible label **"Driver notes"**
+  (now the field's accessible name; test updated from "Notes"), "Optional" chip, helper text linked via
+  `aria-describedby` ("Shown on the report" — verified: POD prints pickup/delivery notes), 112px textarea,
+  resize-y, brand focus ring. No validation, field, limit, draft or permission change.
+- Populated notes: review step and job detail use `DriverNote` (from the earlier pass). Internal driver-profile
+  notes (`DriverProfileForm`, `UserDetailEditor`) deliberately untouched and kept separate.
+- Persistence verified by new tests: restore from saved draft shows the note; editing autosaves to
+  `axentra.draft.pickup:<job>` after the 500ms debounce.
+- Upload statuses (`QueuedSubmissionsSection`, `PhotoUploadsStatusGroup`): raw blue/indigo → `uploadTone`
+  (queued/submitting = info, will retry = warning, needs attention = crimson).
+- Digital ID info note: raw blue/slate → info tokens. The navy ID card itself is a branded artefact (exception).
+- Role badges: raw violet/blue → brand accent / primary tokens (identity, not status).
+- Expenses: no approval status is displayed anywhere today; `expenseTone` is ready for when it is.
+- After screenshots (124/124, 0 errors, 0 overflow) reviewed for job detail, driver home, uploads, digital ID in
+  light + dark: MOT card champagne, READY neutral, IN PROGRESS blue, DVLA error has an icon, dark-mode pills
+  now follow the theme. Note: fixture job order is time-of-day dependent, so home screens show different jobs.
+
 ## Test log
 
 | When | Command | Result |
@@ -134,6 +153,8 @@ Findings → fixes:
 | B01 | `npx eslint` on touched files | 10 problems before and after (all pre-existing); new files clean |
 | B02 | `npx vitest run` | 288 files / 2942 tests passed (new: notification-standard 21) |
 | B02 | `npx eslint` touched files | 37 before / 37 after (pre-existing) |
+| B03 | `npx vitest run` | 288 files / 2945 tests passed (+3 driver-notes tests) |
+| B03 | `npx eslint` touched files | 13 before / 13 after (pre-existing) |
 | B01 mutation check | success token set back to unadjusted 26% L | contrast test fails (4.497 < 4.5) as intended; value restored |
 
 ## Known limitations (running)

@@ -115,8 +115,8 @@ describe("Checklist step", () => {
     pick(group(/Wheel trims damaged/), "Yes");
     expect(screen.queryByRole("radiogroup", { name: /Alloys damaged/ })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Scuff" } });
-    expect((screen.getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Scuff");
+    fireEvent.change(screen.getByLabelText("Driver notes"), { target: { value: "Scuff" } });
+    expect((screen.getByLabelText("Driver notes") as HTMLTextAreaElement).value).toBe("Scuff");
 
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
     expect(screen.getByText("Step 3 of 6 · Photos")).toBeInTheDocument();
@@ -219,5 +219,31 @@ describe("Review step", () => {
     renderAt(6, { odometer: "1", fuelLevel: "Full" });
     expect(screen.getByText("Not stated")).toBeInTheDocument();
     expect(screen.queryByText(/None found/)).toBeNull();
+  });
+});
+
+describe("Driver notes (visual refinement)", () => {
+  it("is visibly optional, labelled and described, with a comfortable writing area", () => {
+    renderAt(2);
+    const notes = screen.getByLabelText("Driver notes") as HTMLTextAreaElement;
+    expect(notes.tagName).toBe("TEXTAREA");
+    expect(notes).not.toBeRequired();
+    expect(screen.getByText("Optional")).toBeInTheDocument();
+    expect(notes.getAttribute("aria-describedby")).toBe("notes-help");
+    expect(document.getElementById("notes-help")?.textContent).toMatch(/Shown on the report/);
+    expect(notes.className).toMatch(/min-h-\[112px\]/);
+  });
+
+  it("restores a saved note from the draft (offline / resume)", () => {
+    renderAt(2, { notes: "Keys left with reception" });
+    expect((screen.getByLabelText("Driver notes") as HTMLTextAreaElement).value).toBe("Keys left with reception");
+  });
+
+  it("autosaves an edited note into the local draft", async () => {
+    renderAt(2);
+    fireEvent.change(screen.getByLabelText("Driver notes"), { target: { value: "Light scuff, nearside rear" } });
+    await new Promise((r) => setTimeout(r, 700)); // autosave debounce is 500ms
+    const saved = JSON.parse(localStorage.getItem("axentra.draft.pickup:job-1") ?? "{}");
+    expect(saved.data?.notes).toBe("Light scuff, nearside rear");
   });
 });

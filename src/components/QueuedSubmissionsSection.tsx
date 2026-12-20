@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { TONE_CLASS, uploadTone } from "@/lib/statusTones";
 import {
   loadAllSubmissions,
   retrySubmission,
@@ -48,25 +49,25 @@ function statusMeta(status: QueuedSubmission["status"]): {
       return {
         label: "Queued",
         className:
-          "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
+          TONE_CLASS[uploadTone("queued")],
       };
     case "submitting":
       return {
         label: "Submitting…",
         className:
-          "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30",
+          TONE_CLASS[uploadTone("submitting")],
       };
     case "failed":
       return {
         label: "Will retry",
         className:
-          "bg-warning/10 text-warning border-warning/25",
+          TONE_CLASS[uploadTone("failed")],
       };
     case "failed_needs_attention":
       return {
         label: "Needs attention",
         className:
-          "bg-destructive/10 text-destructive border-destructive/20",
+          TONE_CLASS[uploadTone("failed_needs_attention")],
       };
   }
 }

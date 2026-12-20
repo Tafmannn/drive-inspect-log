@@ -33,9 +33,9 @@ export function ArchivedBadge() {
 export function RoleBadge({ role }: { role: string }) {
   const label = role === "super_admin" ? "Super Admin" : role === "admin" ? "Admin" : "Driver";
   const className = role === "super_admin"
-    ? "bg-violet-600/15 text-violet-700 border-violet-600/20"
+    ? "bg-accent/10 text-accent border-accent/20"
     : role === "admin"
-      ? "bg-blue-600/15 text-blue-700 border-blue-600/20"
+      ? "bg-primary-soft text-primary border-primary/20"
       : "bg-muted text-muted-foreground border-border";
   return (
     <Badge variant="outline" className={`text-[10px] px-1.5 py-0 font-medium ${className}`}>

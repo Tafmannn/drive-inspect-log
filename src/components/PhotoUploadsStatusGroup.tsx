@@ -3,6 +3,7 @@
 // JobUploadSummary[] the screen already loaded via getPendingUploadsByJob,
 // so it adds no extra IndexedDB reads and no new transport/queue behaviour.
 
+import { TONE_CLASS, uploadTone } from "@/lib/statusTones";
 import { AlertTriangle, ShieldAlert, Upload } from "lucide-react";
 import type { JobUploadSummary } from "@/lib/pendingUploads";
 import { summarisePhotoUploadsStatus } from "@/lib/photoUploadsStatusSummary";
@@ -22,7 +23,7 @@ export function PhotoUploadsStatusGroup({ jobs }: Props) {
       count: totals.pendingCount,
       icon: Upload,
       className:
-        "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
+        TONE_CLASS[uploadTone("pending")],
     },
     {
       key: "failed",
@@ -30,7 +31,7 @@ export function PhotoUploadsStatusGroup({ jobs }: Props) {
       count: totals.failedCount,
       icon: AlertTriangle,
       className:
-        "bg-warning/10 text-warning border-warning/25",
+        TONE_CLASS[uploadTone("failed")],
     },
     {
       key: "needs-attention",
@@ -38,7 +39,7 @@ export function PhotoUploadsStatusGroup({ jobs }: Props) {
       count: totals.needsAttentionCount,
       icon: ShieldAlert,
       className:
-        "bg-destructive/10 text-destructive border-destructive/20",
+        TONE_CLASS[uploadTone("needs_attention")],
     },
   ].filter((g) => g.count > 0);
 

@@ -90,8 +90,8 @@ export default function DriverDigitalIdV2() {
               </output>
             )}
             <DriverIdCard credential={credential} displayStatus={status} photoUrl={photoUrl} />
-            <div className="mt-5 flex items-start gap-3 rounded-2xl bg-blue-50 px-4 py-3 text-slate-700">
-              <Info className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
+            <div className="mt-5 flex items-start gap-3 rounded-2xl border border-info-border bg-info-soft px-4 py-3 text-foreground">
+              <Info className="mt-0.5 h-5 w-5 shrink-0 text-info" aria-hidden />
               <p className="text-center text-xs leading-relaxed sm:text-sm">
                 This card identifies an Axentra driver and displays the current company authorisation status.
                 It is not an independent identity or driving-licence verification.
