@@ -4,6 +4,7 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import { E2E_TEST_MODE } from "@/lib/runtimeMode";
+import { APP_BUILD } from "@/lib/buildInfo";
 
 export type LogSeverity = "info" | "warn" | "error";
 
@@ -67,6 +68,11 @@ export async function logClientEvent(
         source: source ?? "unknown",
         type: type ?? "unknown",
         org_id: orgId ?? null,
+        // Which build sent this, so errors from phones that have not taken
+        // the latest update can be told apart.
+        app_build: APP_BUILD.commit,
+        app_built_at: APP_BUILD.builtAt,
+        app_env: APP_BUILD.env,
       },
     } as any);
   } catch {

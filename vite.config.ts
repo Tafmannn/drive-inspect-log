@@ -37,7 +37,17 @@ export default defineConfig(({ mode, command, isPreview }) => {
     if (!dev.ok) throw new Error("Supabase dev-server target check failed: " + dev.errors.join("; "));
     console.log(`[supabase-target] dev server against ${dev.kind}${dev.ref ? " " + dev.ref : ""}`);
   }
+  // Stamped into the bundle so client_logs can tell which build a phone runs
+  // (see src/lib/buildInfo.ts). Vercel provides the commit and environment.
+  const appBuild = {
+    commit: process.env.VERCEL_GIT_COMMIT_SHA ?? "",
+    builtAt: command === "build" ? new Date().toISOString() : "",
+    env: process.env.VERCEL_ENV ?? "local",
+  };
   return {
+  define: {
+    __APP_BUILD__: JSON.stringify(appBuild),
+  },
   server: {
     host: "::",
     port: 8080,
