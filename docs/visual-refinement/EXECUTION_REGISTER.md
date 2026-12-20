@@ -80,7 +80,7 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 | 02 Notifications & errors | done | `363fbd2f` |
 | 03 Driver interface | done | `194ab4f7` |
 | 04 Admin / super admin | done | `7ce625fa` |
-| 05 Perf, a11y, governance, docs, staging | done (staging: see below) | _B05 commit_ |
+| 05 Perf, a11y, governance, docs, staging | done | `bb2a4ade`, `45ef40d4` |
 
 ## Batch 01 — design system foundation (done)
 
@@ -191,6 +191,24 @@ Findings → fixes:
 - **Motion:** toast and page transitions animate only transform/opacity; reduced motion removes them. 120Hz
   smoothness cannot be measured here (no high-refresh hardware) and a web app cannot force 120Hz; see
   MOTION_STANDARD.md.
+
+## Staging deployment and CI
+
+- `main` merged in again (`e9a3ef23`: #234 build stamp, #236 MOT Compliance V2), clean; 291 files / 2955 tests pass.
+- Branch-scoped Vercel **preview** variables created for `deploy-preview/axentra-visual-refinement`, copied from
+  `deploy-preview/staging` (staging URL, staging publishable key, `VITE_APP_ENV=staging`, Digital ID V2 flag).
+  Vercel only accepts branch-scoped variables for an existing branch, so the branch was first pushed at
+  `7ce625fa` (with no variables, the build check refuses any preview, so nothing could target production;
+  Vercel built nothing for that push), then fast-forwarded to `e9a3ef23`.
+- Deployment `dpl_GfYcvKTXLrCuhif9uD1erfqxdECy` **READY**; `/login` serves 200. Built `client` chunk verified to
+  target staging (`mfedxybzajdgavzmajkl`, `appEnv: "staging"`, fail-closed check present); CSS hash identical to
+  the local build of this branch. A 23-hour Vercel share link was created for the smoke test.
+- Browser smoke test on the preview: blocked, because this session's network does not allow the preview host.
+  Server-side checks above were done instead.
+- PR #237 (not merged). CI on `e9a3ef23`: validate ✅, SonarCloud ✅, SonarQube ✅, conditions ✅; Retina brand
+  QA `capture` ❌. Cause: the capture decoded plate images before the plates rendered, so a late plate measured
+  `naturalWidth 0` (flaky: locally 1 of 2 runs failed on a different page). Fixed in `45ef40d4` by decoding
+  after the plates appear, with assertions unchanged; 3 of 3 local runs pass.
 
 ## Test log
 
