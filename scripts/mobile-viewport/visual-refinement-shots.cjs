@@ -38,10 +38,15 @@ const ROUTES = [
 ];
 
 const ONLY = process.env.SHOTS_ONLY ? new Set(process.env.SHOTS_ONLY.split(",")) : null;
-const VIEWPORTS = [
-  { width: 390, height: 844, dpr: 2, mobile: true },
-  { width: 1440, height: 900, dpr: 1, mobile: false },
-];
+const ALL_VIEWPORTS = {
+  320: { width: 320, height: 640, dpr: 2, mobile: true },
+  390: { width: 390, height: 844, dpr: 2, mobile: true },
+  768: { width: 768, height: 1024, dpr: 2, mobile: true },
+  1024: { width: 1024, height: 768, dpr: 1, mobile: false },
+  1440: { width: 1440, height: 900, dpr: 1, mobile: false },
+};
+// SHOTS_WIDTHS=320,768,1024 adds the responsive sweep; default stays 390 + 1440.
+const VIEWPORTS = (process.env.SHOTS_WIDTHS || "390,1440").split(",").map((w) => ALL_VIEWPORTS[w]).filter(Boolean);
 const THEMES = (process.env.SHOTS_THEMES || "light,dark").split(",");
 
 (async () => {
@@ -71,10 +76,41 @@ const THEMES = (process.env.SHOTS_THEMES || "light,dark").split(",");
         await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(600);
-        row.metrics = await page.evaluate(() => ({
-          overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-          darkClass: document.documentElement.classList.contains("dark"),
-        }));
+        row.metrics = await page.evaluate(() => {
+          // WCAG contrast of every status pill as actually rendered (text colour vs its own background).
+          const parse = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+          const lum = ([r, g, b]) => {
+            const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+          };
+          const bgOf = (el) => {
+            for (let n = el; n; n = n.parentElement) {
+              const c = parse(getComputedStyle(n).backgroundColor);
+              if (c.length >= 3 && (c.length < 4 || c[3] > 0.99)) return c;
+              if (c.length === 4 && c[3] > 0) {
+                const under = n.parentElement ? bgOf(n.parentElement) : [255, 255, 255];
+                return [0, 1, 2].map((i) => c[i] * c[3] + under[i] * (1 - c[3]));
+              }
+            }
+            return [255, 255, 255];
+          };
+          const pills = [...document.querySelectorAll("[data-status-tone]")].filter((el) => el.offsetParent);
+          const ratios = pills.map((el) => {
+            const a = lum(parse(getComputedStyle(el).color)), b = lum(bgOf(el));
+            return { tone: el.getAttribute("data-status-tone"), text: el.textContent.trim().slice(0, 24), ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+          });
+          const unnamedButtons = [...document.querySelectorAll("button")].filter(
+            (b) => b.offsetParent && !(b.getAttribute("aria-label") || b.textContent.trim() || b.getAttribute("title") || b.getAttribute("aria-labelledby") || (b.labels && b.labels.length)),
+          ).length;
+          return {
+            overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+            darkClass: document.documentElement.classList.contains("dark"),
+            pills: ratios.length,
+            minPillContrast: ratios.length ? Math.min(...ratios.map((r) => r.ratio)) : null,
+            lowContrastPills: ratios.filter((r) => r.ratio < 4.5),
+            unnamedButtons,
+          };
+        });
         const file = `${name}__${v.width}__${theme}.png`;
         await page.screenshot({ path: path.join(OUT, file), fullPage: v.mobile });
         row.file = file;
@@ -88,6 +124,12 @@ const THEMES = (process.env.SHOTS_THEMES || "light,dark").split(",");
   }
   await browser.close();
   fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
+  const pills = results.flatMap((r) => (r.metrics?.lowContrastPills || []).map((p) => ({ ...p, at: `${r.name} ${r.width} ${r.theme}` })));
+  const checked = results.reduce((n, r) => n + (r.metrics?.pills || 0), 0);
+  console.log(`status pills checked: ${checked}; below 4.5:1: ${pills.length}`);
+  for (const p of pills.slice(0, 20)) console.log("   low contrast", p.at, p.tone, JSON.stringify(p.text), p.ratio.toFixed(2));
+  const unnamed = results.filter((r) => r.metrics?.unnamedButtons);
+  for (const r of unnamed) console.log("   unnamed buttons", r.name, r.width, r.theme, r.metrics.unnamedButtons);
   const bad = results.filter((r) => r.error || r.pageErrors.length || r.metrics?.overflowX);
   console.log(`captured ${results.filter((r) => r.file).length}/${results.length}; issues: ${bad.length}`);
   for (const r of bad) console.log(" -", r.name, r.width, r.theme, r.error || "", r.pageErrors.join(" | ").slice(0, 160), r.metrics?.overflowX ? "OVERFLOW-X" : "");

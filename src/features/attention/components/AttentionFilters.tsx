@@ -81,8 +81,8 @@ export function AttentionFilters({ filters, onChange, onRefresh, refreshing, sho
       )}
 
       {/* Refresh */}
-      <Button variant="outline" size="sm" className="h-8 ml-auto" onClick={onRefresh} disabled={refreshing}>
-        <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+      <Button variant="outline" size="sm" className="h-8 ml-auto" onClick={onRefresh} disabled={refreshing} aria-label="Refresh attention items">
+        <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "motion-safe:animate-spin" : ""}`} aria-hidden />
       </Button>
     </div>
   );

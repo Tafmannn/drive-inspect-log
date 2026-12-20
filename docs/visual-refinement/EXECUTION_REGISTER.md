@@ -40,10 +40,13 @@ done, what is outstanding and the exact commands/results. Update after every bat
 
 | Measure | Baseline `main` | After prior pass | Final |
 | --- | --- | --- | --- |
-| Raw semantic Tailwind colour classes (`red/orange/amber/yellow/green/emerald/lime/rose/teal-NNN`) | 177 | 60 | _tbd_ |
-| 6-digit hex literals in `.ts/.tsx` | 203 | 203 | _tbd_ |
-| Inline `style={{ color/background }}` | 22 | 22 | _tbd_ |
-| Radix toast calls / destructive | 265 / 154 | same | _tbd_ |
+| Raw semantic Tailwind colour classes (`red/orange/amber/yellow/green/emerald/lime/rose/teal-NNN`) | 177 | 60 | see note |
+| 6-digit hex literals in `.ts/.tsx` | 203 | 203 | 176 |
+| Inline `style={{ color/background }}` | 22 | 22 | 6 (scanner count; baseline 21 on the same regex) |
+| Radix toast calls / destructive | 265 / 154 | same | 265 / 154 |
+
+Final raw-class count with the broader family list enforced by `colour-governance.test.ts`: **222 in 29 files →
+80 in 8 files**, all justified exceptions. Full table: `VISUAL_AUDIT_REGISTER.md`.
 
 Hex literals are mostly legitimate (vehicle diagram SVG, PDF layout, brand header, finance chart palette,
 status map); each is reviewed in Batch 04/05 and either migrated or listed as an exception.
@@ -76,8 +79,8 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 | 01 Design system foundation | done | `49197edb` |
 | 02 Notifications & errors | done | `363fbd2f` |
 | 03 Driver interface | done | `194ab4f7` |
-| 04 Admin / super admin | done | _B04 commit_ |
-| 05 Perf, a11y, governance, docs, staging | pending | |
+| 04 Admin / super admin | done | `7ce625fa` |
+| 05 Perf, a11y, governance, docs, staging | done (staging: see below) | _B05 commit_ |
 
 ## Batch 01 — design system foundation (done)
 
@@ -166,6 +169,29 @@ Findings → fixes:
 - Tooling note: two Vite dev servers sharing one `node_modules/.vite` cache produced a blank page ("Invalid
   hook call"); restarting with `--force` fixed it. Environment-only, not an app defect.
 
+## Batch 05 — performance, accessibility, governance, docs (done)
+
+- **Governance:** `src/test/colour-governance.test.ts` fails on any new raw palette class, arbitrary hex class
+  or inline colour literal outside 13 justified, count-capped exceptions; it also fails when an exception is
+  no longer needed. Mutation check: adding `bg-amber-100` to `JobCard.tsx` failed the test as intended; reverted.
+- **Docs:** DESIGN_SYSTEM, STATUS_COLOUR_MAP, NOTIFICATION_STANDARD, MOTION_STANDARD, VISUAL_AUDIT_REGISTER,
+  VISUAL_QA_CHECKLIST, VISUAL_CHANGELOG in this folder; `.claude/design-engineering.md` now points at them.
+- **Responsive + accessibility sweep** (fixture data, 31 screens × 320/390/768/1024/1440 × light/dark):
+  310/310 captured, 0 page errors, 0 horizontal overflow. Rendered status-pill contrast measured in the browser
+  for every visible `data-status-tone` element: **760 pills, 0 below 4.5:1**. Icon buttons without a name:
+  Global Attention refresh button → fixed (`aria-label`, icon `aria-hidden`, spinner `motion-safe`). The two
+  other hits were checkboxes named by `<label for>` (probe false positive, probe fixed); re-check 0.
+- **Bundle (vite build, same fake env):** CSS 136.3 KB → 135.1 KB raw (23.8 → 23.8 KB gzip); JS
+  3.902 MB → 3.909 MB raw (+6.8 KB; gzip total 1.185 → 1.187 MB, +2.3 KB) for the tone map, error
+  sanitiser and toast icons. Entry chunk unchanged (2.0 KB gzip).
+- **Runtime (lab only):** production builds of `/login`, Chromium, 390px, 4× CPU throttling, 15 interleaved runs
+  each, medians: FCP 652 → 612 ms, LCP 700 → 664 ms, long tasks 2 → 2 (350 → 300 ms). Differences are within
+  run-to-run noise, so **no measurable change**. A 0.094 layout shift (login card growing once its content
+  loads) appears intermittently in **both** builds: pre-existing, not introduced here, recorded for follow-up.
+- **Motion:** toast and page transitions animate only transform/opacity; reduced motion removes them. 120Hz
+  smoothness cannot be measured here (no high-refresh hardware) and a web app cannot force 120Hz; see
+  MOTION_STANDARD.md.
+
 ## Test log
 
 | When | Command | Result |
@@ -183,12 +209,18 @@ Findings → fixes:
 | B04 | `npm run typecheck` | pass |
 | B04 | `npx vitest run` | 288 files / 2945 tests passed |
 | B04 | `npx eslint` touched files | 0 problems |
+| B05 | `npm run typecheck` | pass |
+| B05 | `npx vitest run` | 289 files / 2949 tests passed (new: colour-governance 4) |
+| B05 | `npx eslint` touched files | 1 before / 1 after (pre-existing `any` in AttentionFilters) |
+| B05 | screenshot sweep 5 widths × 2 themes | 310/310, 0 errors, 0 overflow, 760 pills ≥ 4.5:1 |
+| B05 governance mutation | raw class added to JobCard | test failed as intended; reverted |
 | B01 mutation check | success token set back to unadjusted 26% L | contrast test fails (4.497 < 4.5) as intended; value restored |
 
 ## Known limitations (running)
 
 - No physical iOS device, installed PWA or 120Hz hardware in this environment: those checks remain outstanding
   and must be done by a person. Browser automation is Chromium only.
+- Pre-existing: intermittent 0.094 CLS on `/login` (card height changes after content loads) in both builds.
 - Authenticated staging smoke tests need a staging fixture account; if unavailable, only unauthenticated screens
   are smoke-tested on staging.
 

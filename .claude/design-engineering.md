@@ -57,13 +57,15 @@ production env vars or Vercel config.
 
 ## Status colours, errors and notes (2026-12 refresh)
 
-- Status tokens only — never raw Tailwind `red-*` / `orange-*` / `amber-*` / `emerald-*` for state:
-  `success` emerald #167448 · `warning` amber-gold #9B5908 · `destructive` crimson #C5202B ·
-  `info`/`primary` cobalt. Each clears 4.5:1 as a solid fill with white text AND as text on its own
-  10% tint; re-run the WCAG maths before changing a value. Soft surfaces: `*-soft` tokens.
+- Status tokens only — never raw palette classes (`red-*`, `amber-*`, `emerald-*`, `blue-*` …) or `[#hex]`
+  classes for state; `src/test/colour-governance.test.ts` enforces this. Pick the tone from
+  `src/lib/statusTones.ts` and render it with `data-status-tone`, `TONE_CLASS` or `StatusPill`. Light values:
+  `success` #066F50 · `warning` champagne #825B0D · `destructive` crimson #B42335 · `info` #245DA8 ·
+  `neutral` #596579, each with `-soft`, `-border`, `-strong`, `-foreground`. Pending is not a warning.
+  Full reference: `docs/visual-refinement/DESIGN_SYSTEM.md` and `STATUS_COLOUR_MAP.md`.
 - Errors: `InlineError` (ui-kit). `banner` for save/load/send failures (soft red card, crimson left
   accent, icon, optional title, foreground body); `variant="field"` under a single input;
-  `surface="dark"` on the always-navy auth screens. Toasts use the same language and always appear at
-  the top (safe-area aware); destructive toasts are a card with a crimson accent, not a red slab.
+  `surface="dark"` on the always-navy auth screens. Toasts: see `docs/visual-refinement/NOTIFICATION_STANDARD.md`
+  (top placement, severity variants and timing, sanitised error text).
 - Count badges: solid `bg-destructive`, 18px, `ring-2 ring-background`, tabular numbers.
 - Optional notes a driver must read (pickup/delivery/access/job/inspection notes): `DriverNote`.
