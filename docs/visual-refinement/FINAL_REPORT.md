@@ -14,7 +14,7 @@ The change is **visual only**. No status value, money rule, MOT rule, permission
 feature flag was changed, and no toast message was removed.
 
 **Verdict: ready for owner review and staging sign-off; not yet production-ready.** Before merging, a person
-should check it on a real iPhone (PWA) and on Android, and the Retina brand QA check must pass on the PR's latest commit.
+should check it on a real iPhone (PWA) and on Android. All CI checks pass on the PR.
 
 ## 2. Repository
 
@@ -85,8 +85,9 @@ Staging preview READY, and the built client was verified to target the staging S
 preview variables were copied from `deploy-preview/staging`. Production was not touched: nothing was merged
 to `main`, and no Vercel CLI or redeploy hook was used.
 
-CI on PR #237: validate, SonarCloud and SonarQube pass. Retina brand QA failed on a pre-existing race in its
-capture script. That is fixed in `45ef40d4` with the assertions unchanged, and CI is re-running.
+CI on PR #237 (`cdf0b530`): validate, SonarCloud, SonarQube, Retina brand QA and conditions all pass. Retina
+brand QA first failed on a pre-existing race in its capture script; that is fixed in `45ef40d4` with the
+assertions unchanged.
 
 ## 11. Limitations
 
