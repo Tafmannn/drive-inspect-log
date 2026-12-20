@@ -61,7 +61,14 @@ describe("vehicle badge pilot", () => {
     "does not guess the make for %s", make => expect(resolveVehicleBadge(make)).toBeNull(),
   );
 
-  it.each([["production", "true"], ["staging", "false"], ["staging", undefined], [undefined, "true"]])(
+  it("shows badges by default in production", () => {
+    vi.stubEnv("VITE_APP_ENV", "production");
+    vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", undefined);
+    render(<JobHeaderCard {...props} />);
+    expect(screen.getByTestId("vehicle-brand-badge")).toBeTruthy();
+  });
+
+  it.each([["production", "false"], ["staging", "false"], ["staging", undefined], [undefined, "true"]])(
     "preserves the original layout for %s and %s", (env, flag) => {
       vi.stubEnv("VITE_APP_ENV", env);
       vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", flag);
