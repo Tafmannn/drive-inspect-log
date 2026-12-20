@@ -73,8 +73,8 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 | Batch | Status | Commit |
 | --- | --- | --- |
 | 00 Discovery & baseline | done | `eda23e6c` |
-| 01 Design system foundation | done | _B01 commit_ |
-| 02 Notifications & errors | pending | |
+| 01 Design system foundation | done | `49197edb` |
+| 02 Notifications & errors | done | _B02 commit_ |
 | 03 Driver interface | pending | |
 | 04 Admin / super admin | pending | |
 | 05 Perf, a11y, governance, docs, staging | pending | |
@@ -95,6 +95,33 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 - `StatusPill`: token tones, `size` compact/standard, `surface="dark"`, default tone icons.
 - Typography/spacing: existing type-scale tokens kept (`text-caption…display`); no indiscriminate resizing.
 
+## Batch 02 — notifications and errors (done)
+
+Findings → fixes:
+- `TOAST_LIMIT = 1`: any new toast instantly replaced the current one, so errors could vanish under the next
+  message. → limit 3, newest nearest the top edge; dismissed toasts leave state after 1s (was ~16 min).
+- Every toast auto-dismissed at Radix's 5s default. → severity durations (`TOAST_DURATION`): default/success 4s,
+  info 5s, warning 7s, error 8s, progress/offline/critical until dismissed or updated. Callers' explicit
+  `duration` still wins.
+- No duplicate guard. → an identical open toast (same variant + title + description) is not stacked again.
+- 14 toasts showed raw `error.message` (DB/network/runtime text), plus composed messages that embed raw text.
+  → `src/lib/userFacingError.ts`: `toUserMessage` / `sanitizeErrorText` replace only technical clauses
+  (connection / session / permission / server wording) and keep app-written recovery guidance. Original
+  text goes to `console.warn`. **Decision:** not written to `client_logs`, to avoid new production DB writes.
+  Bug found by tests and fixed: "Receipt upload failed" matched the Safari network text "load failed".
+- Close button hidden until hover and unlabelled. → permanently visible, `aria-label="Dismiss notification"`.
+- Variants added: success, info, warning, destructive, progress, offline, critical; tinted icon container;
+  only `critical` has a tinted surface. Errors/warnings/offline announce assertively, routine news politely.
+- Placement: one top placement on every device, `env(safe-area-inset-top)` aware; top-right ≤420px from `sm`.
+  Rationale: the bottom of the screen holds the bottom nav, sticky primary CTAs and the keyboard. Known
+  trade-off: a toast can briefly overlap the page header or the top of the full-screen signature editor.
+- Sonner: mounted but unused (0 callers). Kept, restyled to the same standard (top-right, safe-area offset,
+  semantic borders, close button). No migration.
+- Behaviour audit: no toasts fire on merely opening a screen (7 `useEffect`-adjacent hits all user-triggered).
+  Success toasts checked: expense "Saved" fires only after the row and every receipt upload; queued resend
+  "Submission sent." only after `drainOne` succeeds; local drafts already say "on this device". Queued photos
+  toast now uses `info` (not success). 19 confirmed-success / local-save toasts given `success` / `info`.
+
 ## Test log
 
 | When | Command | Result |
@@ -105,6 +132,8 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 | B01 | `npm run typecheck` | pass |
 | B01 | `npx vitest run` | 287 files / 2921 tests passed (new: semantic-tokens-contrast 20, status-tones 29) |
 | B01 | `npx eslint` on touched files | 10 problems before and after (all pre-existing); new files clean |
+| B02 | `npx vitest run` | 288 files / 2942 tests passed (new: notification-standard 21) |
+| B02 | `npx eslint` touched files | 37 before / 37 after (pre-existing) |
 | B01 mutation check | success token set back to unadjusted 26% L | contrast test fails (4.497 < 4.5) as intended; value restored |
 
 ## Known limitations (running)

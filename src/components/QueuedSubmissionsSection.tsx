@@ -125,7 +125,7 @@ export function QueuedSubmissionsSection() {
     setBusyId(id);
     try {
       await retrySubmission(id);
-      toast({ title: "Submission sent." });
+      toast({ title: "Submission sent.", variant: "success" });
     } catch (e) {
       const msg = formatErrorMessage(e);
       toast({

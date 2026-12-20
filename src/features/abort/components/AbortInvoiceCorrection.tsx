@@ -103,7 +103,7 @@ export function AbortInvoiceCorrection({
       await defer.mutateAsync({ invoiceId: activeInvoice.id, reason: reason.trim(), abortId: abort.id,
         revisedFee: Number(amount), expectedFee: abort.approved_amount, clientConfirmed });
       setOpen(false);
-      toast({ title: "Correction saved for review", description: "No credit note or fee change has been made." });
+      toast({ title: "Correction saved for review", description: "No credit note or fee change has been made.", variant: "success" });
     } catch (error) {
       toast({ title: "Correction not saved", description: abortErrorMessage(error), variant: "destructive" });
     }

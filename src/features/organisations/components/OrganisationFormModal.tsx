@@ -52,7 +52,7 @@ export function OrganisationFormModal({ open, onOpenChange }: Props) {
     },
     onSuccess: (org) => {
       qc.invalidateQueries({ queryKey: ["organisations"] });
-      toast({ title: "Organisation created" });
+      toast({ title: "Organisation created", variant: "success" });
       onOpenChange(false);
       setName(""); setContactEmail(""); setContactName("");
       navigate(`/super-admin/orgs/${org.id}/complete?created=1`);

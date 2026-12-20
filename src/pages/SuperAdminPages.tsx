@@ -97,7 +97,7 @@ export function SuperAdminOrgs() {
     setCreating(true);
     try {
       await createOrganisation(newName.trim());
-      toast({ title: "Organisation created" });
+      toast({ title: "Organisation created", variant: "success" });
       setNewName(""); setShowCreate(false); load();
     } catch (e: any) {
       toast({ title: "Failed", description: e.message, variant: "destructive" });

@@ -341,7 +341,7 @@ export function InvoiceGenerator() {
       }
       if (error) throw error;
       setSavedInvoice(inv);
-      toast({ title: "Invoice saved ✓", description: `${inv.invoiceNumber} saved as draft` });
+      toast({ title: "Invoice saved", description: `${inv.invoiceNumber} saved as draft`, variant: "success" });
     } catch (e) {
       toast({ title: "Save failed", description: String(e), variant: "destructive" });
     } finally {

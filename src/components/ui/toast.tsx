@@ -16,7 +16,7 @@ const ToastViewport = React.forwardRef<
     className={cn(
       // One placement on every device: top (top-right from sm), clear of the
       // notch / Dynamic Island, the bottom nav and sticky bottom CTAs.
-      "fixed inset-x-0 top-0 z-[100] flex max-h-screen w-full flex-col-reverse gap-2 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:left-auto sm:right-0 sm:px-4 sm:pt-[max(1rem,env(safe-area-inset-top))] md:max-w-[420px]",
+      "fixed inset-x-0 top-0 z-[100] flex max-h-screen w-full flex-col gap-2 overflow-hidden px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:left-auto sm:right-0 sm:px-4 sm:pt-[max(1rem,env(safe-area-inset-top))] md:max-w-[420px]",
       className
     )}
     {...props}
@@ -25,15 +25,22 @@ const ToastViewport = React.forwardRef<
 ToastViewport.displayName = ToastPrimitives.Viewport.displayName
 
 const toastVariants = cva(
-  "group pointer-events-auto relative flex w-full items-start justify-between gap-3 overflow-hidden rounded-xl border py-3.5 pl-4 pr-10 shadow-[var(--shadow-alert)] transition-[transform,opacity] duration-200 ease-out data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2 data-[state=open]:duration-200 motion-reduce:data-[state=open]:slide-in-from-top-0",
+  "group pointer-events-auto relative flex w-full items-start justify-between gap-3 overflow-hidden rounded-xl border py-3 pl-3 pr-11 shadow-[var(--shadow-alert)] transition-[transform,opacity] duration-200 ease-out data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2 data-[state=open]:duration-200 motion-reduce:data-[state=open]:slide-in-from-top-0",
   {
     variants: {
       variant: {
+        // One structure for every severity (docs/visual-refinement/NOTIFICATION_STANDARD.md):
+        // neutral elevated card, subtle semantic border, tinted icon (Toaster),
+        // title + readable message, permanent close. Only "critical" earns a
+        // tinted surface; nothing is a solid red slab.
         default: "border-border bg-card text-foreground",
-        // Calm card + crimson accent and icon, not a solid red slab: readable,
-        // on-brand, and the same language as InlineError.
-        destructive:
-          "destructive group border-destructive/20 bg-card text-foreground before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-destructive",
+        success: "success group border-success-border bg-card text-foreground",
+        info: "info group border-info-border bg-card text-foreground",
+        warning: "warning group border-warning-border bg-card text-foreground",
+        destructive: "destructive group border-destructive-border bg-card text-foreground",
+        progress: "progress group border-info-border bg-card text-foreground",
+        offline: "offline group border-neutral-border bg-card text-foreground",
+        critical: "critical group border-destructive/40 bg-danger-soft text-foreground",
       },
     },
     defaultVariants: {
@@ -79,14 +86,15 @@ const ToastClose = React.forwardRef<
   <ToastPrimitives.Close
     ref={ref}
     className={cn(
-      // Always visible on touch screens (no hover to reveal it there).
-      "absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-foreground/50 opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+      // Permanently visible: no hover-to-reveal (touch screens have no hover).
+      "absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-foreground/55 transition-colors duration-100 hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       className
     )}
     toast-close=""
+    aria-label="Dismiss notification"
     {...props}
   >
-    <X className="h-4 w-4" />
+    <X className="h-4 w-4" aria-hidden />
   </ToastPrimitives.Close>
 ))
 ToastClose.displayName = ToastPrimitives.Close.displayName
@@ -97,7 +105,7 @@ const ToastTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <ToastPrimitives.Title
     ref={ref}
-    className={cn("text-sm font-semibold leading-snug group-[.destructive]:text-destructive", className)}
+    className={cn("text-sm font-semibold leading-snug group-[.critical]:text-destructive", className)}
     {...props}
   />
 ))

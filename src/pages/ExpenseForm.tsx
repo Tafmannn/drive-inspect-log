@@ -434,7 +434,7 @@ function ExpenseFormPage() {
         await checkpoint();
       }
 
-      toast({ title: "Saved", description: "Expense has been saved successfully." });
+      toast({ title: "Saved", description: "Expense has been saved successfully.", variant: "success" });
       hapticSuccess();
       await clearDraftAndNavigateBack();
     } catch (err) {

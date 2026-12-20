@@ -483,7 +483,7 @@ export const InspectionFlow = () => {
       setFormState(prev => ({ ...prev, ...fields, damages: mergeRestoredDamages(prev.damages, fields.damages) }));
       const restoredStep = restoreInspectionStep(type, _currentStep, _stepOrderVersion);
       if (restoredStep !== null) setCurrentStep(restoredStep);
-      toast({ title: "Draft restored." });
+      toast({ title: "Draft restored.", variant: "info" });
     }
     markSessionActive();
     setShowDraftPrompt(false);
@@ -1323,6 +1323,7 @@ export const InspectionFlow = () => {
         toast({
           title: `${pendingCount} photo${pendingCount > 1 ? "s" : ""} queued for upload`,
           description: "They'll upload automatically in the background.",
+          variant: "info",
         });
       }
 

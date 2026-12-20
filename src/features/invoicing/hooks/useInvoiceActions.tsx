@@ -419,7 +419,7 @@ export function useInvoiceActions(
       await deferInvoiceCorrection({ invoiceId: inv.id, reason: reason.trim() });
       setCancelTarget(null);
       void queryClient.invalidateQueries({ queryKey: ["invoicing", "corrections"] });
-      toast({ title: "Correction saved for review", description: "The original invoice and balances are unchanged." });
+      toast({ title: "Correction saved for review", description: "The original invoice and balances are unchanged.", variant: "success" });
     }, "Could not save correction");
   };
 

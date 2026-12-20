@@ -84,7 +84,7 @@ export function DocumentsUploader({ orgId, relatedType, relatedId, slots }: Prop
           file_url: urlData?.publicUrl || path,
         });
       if (insErr) throw insErr;
-      toast({ title: "Document uploaded" });
+      toast({ title: "Document uploaded", variant: "success" });
       await load();
     } catch (e) {
       toast({ title: "Upload failed", description: String((e as Error).message ?? e), variant: "destructive" });
