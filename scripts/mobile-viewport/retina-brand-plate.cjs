@@ -63,8 +63,9 @@ async function check(browser, v, routes, customer) {
       const header = page.locator("[data-axentra-brand-row]");
       await header.first().waitFor({ timeout: 15000 });
       await page.evaluate(() => document.fonts.ready);
-      await page.locator("[data-testid=axentra-uk-plate] img, [data-axentra-brand-row] img").evaluateAll(imgs => Promise.all(imgs.map(img => img.decode().catch(() => {}))));
       if (requiredPlate) await page.locator("[data-testid=axentra-uk-plate]").first().waitFor({ timeout: 12000 });
+      // Decode after the plates exist: a plate rendered after the header would otherwise be measured undecoded (naturalWidth 0).
+      await page.locator("[data-testid=axentra-uk-plate] img, [data-axentra-brand-row] img").evaluateAll(imgs => Promise.all(imgs.map(img => img.decode().catch(() => {}))));
       const metrics = await page.evaluate(() => {
         const rows = [...document.querySelectorAll("[data-axentra-brand-row]")];
         const row = rows[0], bounds = row.getBoundingClientRect();
