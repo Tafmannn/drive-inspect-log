@@ -1,8 +1,8 @@
 # Metallic badge pilot
 
-Staging only. Covers the UK top 20 marques by January–November 2026 new car registrations plus Porsche. [SMMT car registrations](https://www.smmt.co.uk/vehicle-data/car-registrations/). The four WebPs are internal design concepts. The 17 SVGs use the Axentra UK review pack's paths, trimmed view boxes, layered highlights, outlines and selected enamel backings. Manufacturer artwork and permitted commercial use still require review before public release.
+Covers the UK top 20 marques by January–November 2026 new car registrations plus Porsche. [SMMT car registrations](https://www.smmt.co.uk/vehicle-data/car-registrations/). The four WebPs are internal design concepts. The 17 SVGs use the Axentra UK review pack's paths, trimmed view boxes, layered highlights, outlines and selected enamel backings. Manufacturer artwork and permitted commercial use still require review before public release.
 
-Enable with VITE_APP_ENV=staging and VITE_VEHICLE_BADGES_ENABLED=true. Disable by removing the opt-in and rebuilding. Refresh installed clients after a build. Inline assets travel with the enabled code for offline display. No logo requests go to third parties.
+Enabled by default in production builds. Set VITE_VEHICLE_BADGES_ENABLED=false and rebuild to disable. Staging requires VITE_VEHICLE_BADGES_ENABLED=true. Refresh installed clients after a build. Inline assets travel with the enabled code for offline display. No logo requests go to third parties.
 
 Review the compact job header, driver and admin cards, unknown and missing makes, and the original plate, evidence, illustration and actions. Check offline use and installed iOS before any production rollout.
 
