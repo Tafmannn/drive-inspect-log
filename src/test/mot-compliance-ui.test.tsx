@@ -165,7 +165,7 @@ describe("lookup view and redaction", () => {
 
 describe("MOT error messages", () => {
   it("maps each gate to a plain-English message", () => {
-    expect(motErrorMessage({ message: "MOT_COMPLIANCE_BLOCKED", details: JSON.stringify({ gate: "driver_assignment" }) })).toMatch(/driver cannot be assigned/);
+    expect(motErrorMessage({ message: "MOT_COMPLIANCE_BLOCKED", details: JSON.stringify({ gate: "driver_assignment" }) })).toMatch(/driver cannot be assigned.*fresh vehicle check/);
     expect(motErrorMessage({ message: "MOT_COMPLIANCE_BLOCKED", details: JSON.stringify({ gate: "movement" }) })).toMatch(/cannot be moved/);
     expect(motErrorMessage({ message: "MOT_COMPLIANCE_BLOCKED", details: "not json" })).toMatch(/does not allow this yet/);
     expect(motErrorMessage({ message: "duplicate key" })).toBeNull();

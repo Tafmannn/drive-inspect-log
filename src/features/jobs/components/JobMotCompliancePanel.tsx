@@ -1,7 +1,7 @@
 // Admin-only MOT Compliance V2 panel for a job: the stored decision with its evidence, the
 // vehicle's MOT category, and the evidence-backed resolution of review-only results. The database
 // decides everything shown here and refuses anything not allowed (no generic override exists).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldCheck, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,11 +30,18 @@ export function JobMotCompliancePanel({ jobId, refreshKey = 0, canEdit = true }:
   const [resolving, setResolving] = useState(false);
   const [savingCategory, setSavingCategory] = useState(false);
 
+  // Only the latest request may update state, and never after unmount: a slow response
+  // must not overwrite a newer one (or touch a torn-down page).
+  const requestSeq = useRef(0);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
+    const current = () => mounted.current && requestSeq.current === seq;
     setLoading(true); setError("");
-    try { setRaw(await fetchJobMotCompliance(jobId)); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load MOT compliance."); }
-    finally { setLoading(false); }
+    try { const next = await fetchJobMotCompliance(jobId); if (current()) setRaw(next); }
+    catch (e) { if (current()) setError(e instanceof Error ? e.message : "Could not load MOT compliance."); }
+    finally { if (current()) setLoading(false); }
   }, [jobId]);
   useEffect(() => { void load(); }, [load, refreshKey]);
 

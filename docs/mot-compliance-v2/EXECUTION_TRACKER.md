@@ -2,7 +2,7 @@
 
 - Rule version: `mot-v2.2026-12-19`
 - Branch: `claude/kind-hawking-clw8jj`. This branch does not deploy automatically.
-- Production release: **done 2026-12-19 in shadow mode**, with the super admin's explicit approval (migrations, `vehicle-lookup`, merge of PR #235). Enforcement is **not** active and needs a separate approval.
+- Production release: done 2026-12-19 in shadow mode (PR #235). **Enforcement switched on 2026-12-20** with the super admin's explicit approval, after the `20261219130000` gate fix. Staging is also in enforce mode.
 
 | Batch | Scope | Status | Evidence |
 |---|---|---|---|
@@ -28,7 +28,5 @@
 8. MOT administrative data is not added to POD documents.
 
 ## Open items
-- No authenticated end-to-end lookup on staging: no staging test user credentials were available, and none were invented.
 - Fixed during staging: driver `jobCompliance` now carries `audience: "driver"`. Without it, drivers saw admin labels.
-- Production release done in shadow mode (see `PRODUCTION_READINESS_REPORT.md` section 7). Enforce activation: **awaiting a separate super admin approval** after the shadow period.
-- Production DVSA/DVLA secrets were not inspected; the first real lookup will show whether DVSA is configured (`PROVIDER_NOT_CONFIGURED` otherwise).
+- Closed 2026-12-20: production DVSA and DVLA are configured (function logs `dvsa=available dvla=available`; real evidence rows from DVSA). Authenticated end-to-end lookup done on staging (temporary admin, since disabled) and by real staff in production. Enforcement on. See `PRODUCTION_READINESS_REPORT.md` section 8.

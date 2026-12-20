@@ -10,8 +10,8 @@ const ERROR_TEXT: Record<string, string> = {
   JOB_NOT_FOUND: "Job not found.",
 };
 const GATE_TEXT: Record<string, string> = {
-  dispatch: "This job cannot be dispatched until MOT compliance is satisfied.",
-  driver_assignment: "A driver cannot be assigned until MOT compliance is satisfied.",
+  dispatch: "This job cannot be dispatched until MOT compliance is satisfied. Open the job to run a fresh vehicle check (checks count for 24 hours), then try again.",
+  driver_assignment: "A driver cannot be assigned until MOT compliance is satisfied. Open the job to run a fresh vehicle check (checks count for 24 hours), then try again.",
   movement: "The vehicle cannot be moved until MOT compliance is satisfied. Contact admin.",
   changed_circumstances: "This change needs a current MOT check that covers the new details.",
 };
