@@ -13,7 +13,7 @@
   - A failed refresh is logged separately and never resets the timestamp.
   - Adverse evidence wins over positive evidence.
   - DVLA-only evidence never overrides recent adverse DVSA evidence.
-- **Enforced in the database for every path.** A trigger on `jobs` gates driver assignment, dispatch, movement (`in_transit`, `delivery_in_progress`) and changes of vehicle or dates on a dispatched job. This covers the app, bulk updates, Sheets sync and direct API calls, for every role.
+- **Enforced in the database for every path.** A trigger on `jobs` gates driver assignment, dispatch, movement (`in_transit`, or reaching `delivery_in_progress` without a recorded collection) and changes of vehicle or dates on a dispatched job. Collection is recorded, never refused, so the condition evidence reaches the server: an unresolved decision at `pickup_complete` raises a critical `collection_hold` alert and the driver sees "Do not drive — contact admin". Reaching the delivery inspection while a hold is open raises a critical `delivery_during_hold` alert (`20261219130000`). This covers the app, bulk updates, Sheets sync and direct API calls, for every role.
   - Drafts always save.
   - Collection and delivery are never blocked, so condition evidence is always captured. Instead they raise critical admin alerts.
   - Jobs are never completed or aborted by this system.
@@ -119,3 +119,23 @@ Target verified by `list_projects` before each step: production `lynkvfduzqdyvlz
 | Front end | PR #235 merged into `main` (normal pipeline) |
 
 Not done: enforcement, any change to secrets, and an authenticated end-to-end lookup in production.
+
+## 8. Enforcement (2026-12-20)
+
+Approved by the super admin ("do the enforcement and address everything still open").
+
+**Gate fix first (`20261219130000_mot_compliance_v2_delivery_arrival.sql`).** Production history shows the real flow `ready_for_pickup → pickup_in_progress → pickup_complete → delivery_in_progress → pod_ready`. `delivery_in_progress` is set (best effort) when the driver opens the delivery inspection at the destination, so gating it as "movement" refused nothing useful and only hid the delivery from the status. It is now recorded, and if a collection hold is open it raises a critical `delivery_during_hold` alert at once. `in_transit`, and reaching delivery without a recorded collection, are still gated. Dispatch, driver assignment and changed-circumstance gates are unchanged. Collection stays recorded-not-refused by design (the condition evidence must reach the server); an unresolved decision at `pickup_complete` raises a critical `collection_hold` and the driver sees "Do not drive — contact admin". Local SQL test: passes with the fix and fails without it; rollback round trip passes.
+
+| Step | Result |
+|---|---|
+| Staging migration | `20261219130000` applied (guarded on tip) |
+| Staging authenticated end-to-end | Temporary staging admin (password generated and hashed locally, never in SQL or logs). Sign-in → `vehicle-lookup` → DVSA answered `not_found` (synthetic registration) → evidence and attempt rows recorded → job decision `VEHICLE_NOT_FOUND`. User banned and suspended afterwards |
+| Staging enforce | Mode `enforce`. Via the REST API as that admin: assignment refused (`MOT_COMPLIANCE_BLOCKED`, gate `driver_assignment`); admin resolution with evidence → `allowed_with_warning`; same assignment then succeeded. Test resolution revoked and job unassigned afterwards |
+| Production DVSA/DVLA | Configured: function logs `dvla=available dvsa=available`; first real evidence rows (by a super admin) are DVSA `valid` and DVSA new-vehicle `exempt`, both `allowed` |
+| Production migration | `20261219130000` applied (guarded on tip). Gate and incident function definitions are byte-identical to staging |
+| Production active jobs | `pickup_complete` (no check yet; its next step, the delivery inspection, is not gated), `pickup_in_progress` (allowed), `ready_for_pickup` (allowed). None stranded |
+| Production mode | `MOT_COMPLIANCE_V2_MODE = "enforce"` |
+
+**What enforcement means day to day.** Assigning a driver or dispatching needs a passing check from the last 24 hours. Opening a job runs a check automatically, so the usual fix is to open the job and retry; the refusal message now says so. A DVSA outage with no reliable evidence from the last 24 hours means "review required" (fail closed, as approved). Expired MOTs cannot be overridden.
+
+**Back to shadow (no deploy needed):** `UPDATE public.app_settings SET value = '"shadow"' WHERE key = 'MOT_COMPLIANCE_V2_MODE';`

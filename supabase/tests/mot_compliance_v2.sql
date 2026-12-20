@@ -219,14 +219,23 @@ SELECT pg_temp.check(EXISTS (SELECT 1 FROM public.mot_compliance_alerts WHERE jo
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.as_user('b7c00000-0000-0000-0000-000000000002');
 SELECT pg_temp.expect_error($$UPDATE public.jobs SET status = 'in_transit' WHERE id = (SELECT v FROM ids WHERE k='held')$$, 'MOT_COMPLIANCE_BLOCKED');
-SELECT pg_temp.expect_error($$UPDATE public.jobs SET status = 'delivery_in_progress' WHERE id = (SELECT v FROM ids WHERE k='held')$$, 'MOT_COMPLIANCE_BLOCKED');
 SELECT pg_temp.as_user('b7c00000-0000-0000-0000-000000000001');
 SELECT pg_temp.expect_error($$UPDATE public.jobs SET status = 'in_transit' WHERE id = (SELECT v FROM ids WHERE k='held')$$, 'MOT_COMPLIANCE_BLOCKED');
 RESET ROLE;
--- The job is neither completed nor aborted by the hold; the delivery record is accepted and escalated.
+-- The job is neither completed nor aborted by the hold.
 SELECT pg_temp.check((SELECT status FROM public.jobs WHERE id = (SELECT v FROM ids WHERE k='held')) = 'pickup_complete', 'hold does not change status');
+-- Arrival at delivery (driver opens the delivery inspection) is recorded and escalated at once, not refused.
+UPDATE public.jobs SET status = 'delivery_in_progress' WHERE id = (SELECT v FROM ids WHERE k='held');
+SELECT pg_temp.check((SELECT status FROM public.jobs WHERE id = (SELECT v FROM ids WHERE k='held')) = 'delivery_in_progress', 'delivery arrival recorded during hold');
+SELECT pg_temp.check(EXISTS (SELECT 1 FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='held') AND kind = 'delivery_during_hold' AND severity = 'critical' AND resolved_at IS NULL), 'delivery arrival during hold escalated');
 UPDATE public.jobs SET status = 'pod_ready' WHERE id = (SELECT v FROM ids WHERE k='held');
-SELECT pg_temp.check(EXISTS (SELECT 1 FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='held') AND kind = 'delivery_during_hold'), 'delivery during hold escalated');
+SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='held') AND kind = 'delivery_during_hold' AND resolved_at IS NULL) = 1, 'delivery escalation deduplicated');
+-- Reaching delivery without a recorded collection is still a movement gate.
+INSERT INTO ids VALUES ('skip', pg_temp.job('SKIP1'));
+SELECT pg_temp.evidence('SKIP1', 'valid', 'allowed', current_date + 200, interval '1 hour');
+UPDATE public.jobs SET driver_id = 'd7c00000-0000-0000-0000-000000000001', status = 'assigned' WHERE id = (SELECT v FROM ids WHERE k='skip');
+SELECT pg_temp.evidence('SKIP1', 'expired', 'blocked', current_date - 1, interval '1 minute', ARRAY['MOT_EXPIRED']);
+SELECT pg_temp.expect_error($$UPDATE public.jobs SET status = 'delivery_in_progress' WHERE id = (SELECT v FROM ids WHERE k='skip')$$, 'MOT_COMPLIANCE_BLOCKED');
 
 -- ── Alerts: thresholds, dedupe, supersession ─────────────────────────
 SELECT public.refresh_mot_compliance_alerts();

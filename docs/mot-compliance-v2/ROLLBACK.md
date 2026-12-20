@@ -25,9 +25,9 @@ To restore the gate, re-run the trigger and cron sections of
 `supabase/migrations/20261219120000_mot_compliance_v2.sql`. Every statement is idempotent.
 
 The full scripted rollback lives in `supabase/rollback/` and runs newest first:
-`20261219120200_…review_fixes.down.sql`, then `20261219120100_…search_path.down.sql`, then
+`20261219130000_…delivery_arrival.down.sql`, then `20261219120200_…review_fixes.down.sql`, then `20261219120100_…search_path.down.sql`, then
 `20261219120000_mot_compliance_v2.down.sql`. It also revokes client access to the MOT RPCs. It keeps
-every table, row, append-only guard and `jobs.mot_use_category`. To restore, re-apply the three
+every table, row, append-only guard and `jobs.mot_use_category`. To restore, re-apply the four
 migrations in order. This round trip passes the full MOT SQL test locally.
 
 ## 3. Front end / Edge Function
