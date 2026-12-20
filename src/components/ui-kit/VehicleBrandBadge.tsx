@@ -15,8 +15,8 @@ export function VehicleBrandBadge({ make, compact }: Props) {
     <span
       aria-hidden="true"
       data-testid="vehicle-brand-badge"
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-slate-200 bg-white text-slate-500 ${
-        compact ? "size-11 rounded-lg" : "size-[54px] rounded-xl"
+      className={`inline-flex shrink-0 items-center justify-center text-slate-500 ${
+        compact ? "size-11" : "size-[54px]"
       }`}
     >
       {badge && badge.src !== failed ? (
@@ -26,8 +26,8 @@ export function VehicleBrandBadge({ make, compact }: Props) {
           alt=""
           draggable={false}
           decoding="async"
-          className="aspect-square object-contain"
-          style={{ width: badge.width + "%" }}
+          className="aspect-square max-w-none shrink-0 object-contain"
+          style={{ width: badge.width + "%", clipPath: badge.clipPath, transform: badge.transform }}
           onError={() => setFailed(badge.src)}
         />
       ) : <CarFront className="size-5" />}
