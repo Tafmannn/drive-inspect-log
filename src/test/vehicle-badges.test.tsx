@@ -127,3 +127,27 @@ describe("vehicle badge pilot", () => {
     expect(view).toHaveBeenCalledOnce();
   });
 });
+
+describe("metallic pilot vectors", () => {
+  const artwork = import.meta.glob("../assets/badge-pilot/*.svg", {
+    query: "?raw", import: "default", eager: true,
+  }) as Record<string, string>;
+
+  it("keeps all 17 vector assets self-contained and valid", () => {
+    expect(Object.keys(artwork)).toHaveLength(17);
+    for (const [file, source] of Object.entries(artwork)) {
+      const doc = new DOMParser().parseFromString(source, "image/svg+xml");
+      expect(doc.documentElement.localName, file).toBe("svg");
+      expect(doc.querySelector("script, image, foreignObject, filter, style"), file).toBeNull();
+      expect(doc.querySelector("path"), file).toBeTruthy();
+      for (const ref of doc.querySelectorAll("use")) {
+        const link = ref.getAttribute("xlink:href") ?? ref.getAttribute("href") ?? "";
+        expect(link, file).toMatch(/^#p\d+$/);
+        expect(doc.getElementById(link.slice(1)), file).toBeTruthy();
+      }
+      for (const [, id] of source.matchAll(/url\(#([\w-]+)\)/g)) {
+        expect(doc.getElementById(id), file).toBeTruthy();
+      }
+    }
+  });
+});

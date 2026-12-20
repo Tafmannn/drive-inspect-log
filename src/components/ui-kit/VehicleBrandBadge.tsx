@@ -26,7 +26,7 @@ export function VehicleBrandBadge({ make, compact }: Props) {
           alt=""
           draggable={false}
           decoding="async"
-          className={`aspect-square max-w-none shrink-0 object-contain ${"darkClass" in badge ? badge.darkClass : ""}`}
+          className="aspect-square max-w-none shrink-0 object-contain"
           style={{ width: badge.width + "%", clipPath: badge.clipPath, transform: badge.transform }}
           onError={() => setFailed(badge.src)}
         />

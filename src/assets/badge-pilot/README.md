@@ -1,10 +1,20 @@
 # Metallic badge pilot
 
-Staging only. Covers the UK top 20 marques by January–November 2026 new car registrations plus Porsche. [SMMT car registrations](https://www.smmt.co.uk/vehicle-data/car-registrations/). The four WebPs are internal design concepts. The 17 SVGs use the Axentra UK review pack's paths, trimmed view boxes and pilot gradient finishes. Manufacturer artwork and permitted commercial use still require review before public release.
+Staging only. Covers the UK top 20 marques by January–November 2026 new car registrations plus Porsche. [SMMT car registrations](https://www.smmt.co.uk/vehicle-data/car-registrations/). The four WebPs are internal design concepts. The 17 SVGs use the Axentra UK review pack's paths, trimmed view boxes, layered highlights, outlines and selected enamel backings. Manufacturer artwork and permitted commercial use still require review before public release.
 
 Enable with VITE_APP_ENV=staging and VITE_VEHICLE_BADGES_ENABLED=true. Disable by removing the opt-in and rebuilding. Refresh installed clients after a build. Inline assets travel with the enabled code for offline display. No logo requests go to third parties.
 
 Review the compact job header, driver and admin cards, unknown and missing makes, and the original plate, evidence, illustration and actions. Check offline use and installed iOS before any production rollout.
+
+## V2 artwork review
+
+The four WebP concepts are unchanged. All 17 SVGs use transparent outer canvases and local fragment references. Avoid theme inversion. Check the compact 44px and regular 54px slots in both themes. Keep the adjacent make text visible, particularly for JAECOO whose wide lettering occupies about five CSS pixels vertically at compact size.
+
+The colour treatments, backing plates and highlights are custom design studies, not current manufacturer masters. In particular, review the interpretation of the MG, VW, Škoda and Vauxhall backgrounds, the Nissan and Volvo bars and the Peugeot shield before release.
+
+- Cardog (Ford, Kia, Volvo) and vehiclespecs (Audi, BYD, Hyundai, JAECOO, MINI, Nissan, Peugeot, Renault, Tesla, Toyota, Volkswagen) have MIT project notices below. The vehiclespecs notice explicitly excludes logo images from its MIT licence and describes them as identification and reference material.
+- Simple Icons (MG, Škoda, Vauxhall) has the CC0 notice below. See the [project disclaimer](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md).
+- The pack has no record of manufacturer sign-off on these treatments. Check the relevant owner's usage terms and approved artwork individually before public rollout. No approval is inferred from the project licences.
 
 ## SVG sources
 

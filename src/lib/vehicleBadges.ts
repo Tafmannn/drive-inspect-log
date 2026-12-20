@@ -31,28 +31,31 @@ export function badgePilotEnabled() {
 // The pilot WebPs have opaque 256px canvases. Mask their outer edges and
 // compensate for the different amounts of whitespace around each emblem.
 const roundMask = "ellipse(39.5% 40.5% at 50% 51%)";
-function vector(src: string, width = 98, darkClass = "dark:invert dark:hue-rotate-180") {
-  return { src, width, darkClass, clipPath: "none", transform: "none" };
+
+// The SVGs include their own edge highlights and shadows. Keep the same
+// finishes in both themes and size the visible mark within the existing slot.
+function vector(src: string, width: number) {
+  return { src, width, clipPath: "none", transform: "none" };
 }
 
 const badges = {
-  volkswagen: vector(volkswagen, 82),
-  kia: vector(kia),
-  audi: vector(audi),
-  mg: vector(mg, 82, "dark:brightness-150"),
-  ford: vector(ford, 98, ""),
-  toyota: vector(toyota),
-  skoda: vector(skoda, 83),
-  vauxhall: vector(vauxhall, 82, "dark:brightness-150"),
-  byd: vector(byd, 98, "dark:brightness-150"),
-  hyundai: vector(hyundai),
-  jaecoo: vector(jaecoo),
-  nissan: vector(nissan, 94),
-  peugeot: vector(peugeot, 88),
-  volvo: vector(volvo, 84),
-  renault: vector(renault, 87),
-  mini: vector(mini, 98, ""),
-  tesla: vector(tesla, 84, "dark:brightness-150"),
+  volkswagen: vector(volkswagen, 87),
+  kia: vector(kia, 100),
+  audi: vector(audi, 100),
+  mg: vector(mg, 86),
+  ford: vector(ford, 100),
+  toyota: vector(toyota, 99),
+  skoda: vector(skoda, 86),
+  vauxhall: vector(vauxhall, 86),
+  byd: vector(byd, 100),
+  hyundai: vector(hyundai, 100),
+  jaecoo: vector(jaecoo, 100),
+  nissan: vector(nissan, 98),
+  peugeot: vector(peugeot, 92),
+  volvo: vector(volvo, 88),
+  renault: vector(renault, 91),
+  mini: vector(mini, 100),
+  tesla: vector(tesla, 86),
   bmw: { src: bmw, width: 100, clipPath: roundMask, transform: "translateY(-1%)" },
   landrover: {
     src: landRover, width: 103, clipPath: "ellipse(46.5% 28% at 48.5% 52%)",
