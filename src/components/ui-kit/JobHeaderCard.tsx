@@ -77,24 +77,21 @@ export function JobHeaderCard({
         <UKPlate size="standard" reg={vehicleReg} variant={plateVariant} />
       </div>
       <div className="flex gap-3 items-center min-w-0">
-        {showBadge ? <VehicleBrandBadge make={make} /> : (
-          <VehicleCatalogueImage key={vehicleImagePath ?? "none"} path={vehicleImagePath} label={[make, model].filter(Boolean).join(" ")} className="w-24 shrink-0" />
-        )}
+        <VehicleCatalogueImage key={vehicleImagePath ?? "none"} path={vehicleImagePath} label={[make, model].filter(Boolean).join(" ")} className="w-24 shrink-0" />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-sm font-semibold leading-snug break-words">{[make, model].filter(Boolean).join(" ") || "Vehicle details unavailable"}</p>
+          <p className="text-sm font-semibold leading-snug break-words">
+            {showBadge && make && (
+              <span className="mr-2 inline-flex align-middle [&>span]:size-8">
+                <VehicleBrandBadge compact make={make} />
+              </span>
+            )}
+            {[make, model].filter(Boolean).join(" ") || "Vehicle details unavailable"}
+          </p>
           {(colour || year) && <p className="text-xs text-muted-foreground">{[colour, year].filter(Boolean).join(" · ")}</p>}
           {client && <p className="text-xs text-muted-foreground break-words">{client}</p>}
           {rightSlot}
         </div>
       </div>
-      {showBadge && vehicleImagePath && (
-        <VehicleCatalogueImage
-          key={vehicleImagePath}
-          path={vehicleImagePath}
-          label={[make, model].filter(Boolean).join(" ")}
-          collapsible
-        />
-      )}
       {clientEmail && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer min-h-11 flex items-center">Customer contact</summary><p className="break-all pt-1">{clientEmail}</p></details>}
       {children}
     </Card>
