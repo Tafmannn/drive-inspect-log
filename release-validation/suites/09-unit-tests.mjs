@@ -29,6 +29,11 @@ export default {
         ? `${passed} passed${failed ? `, ${failed} failed` : ""}`
         : tail(out, 8);
 
+    if (!(r.ok && !failed) && process.env.CI) {
+      // The HTML/JSON reports are artifacts; also print the tail to the job log so a failure with
+      // every test passing (unhandled error, worker crash, non-zero exit) is diagnosable from CI.
+      console.log(`\n[09] vitest exit code=${r.code} signal=${r.signal} error=${r.error}; last lines:\n${tail(out, 60)}\n`);
+    }
     return {
       checks: [
         r.ok && !failed
