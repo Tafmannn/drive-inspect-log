@@ -11,6 +11,8 @@
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { VehicleBrandBadge } from "@/components/ui-kit/VehicleBrandBadge";
+import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { UKPlate } from "@/components/UKPlate";
 import { StatusPill } from "@/components/ui-kit";
 import { getStatusStyle } from "@/lib/statusConfig";
@@ -26,6 +28,8 @@ export interface AdminJobRow {
   id: string;
   external_job_number: string | null;
   vehicle_reg: string;
+  vehicle_make?: string | null;
+  vehicle_model?: string | null;
   status: string;
   pickup_city: string;
   pickup_postcode: string;
@@ -91,6 +95,13 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
         </div>
         <UKPlate size="compact" reg={job.vehicle_reg} />
       </div>
+
+      {badgePilotEnabled() && job.vehicle_make && (
+        <div className="flex min-w-0 items-center gap-2 px-3 pb-2">
+          <VehicleBrandBadge compact make={job.vehicle_make} />
+          <span className="min-w-0 break-words text-sm font-medium">{[job.vehicle_make, job.vehicle_model].filter(Boolean).join(" ")}</span>
+        </div>
+      )}
 
       {/* ── DRIVER OVERLAY ── */}
       <div className="px-3 pb-1.5">

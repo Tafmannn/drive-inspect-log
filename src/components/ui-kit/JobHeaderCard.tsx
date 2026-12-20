@@ -11,6 +11,8 @@
 import type { ReactNode } from "react";
 import { Building } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { VehicleBrandBadge } from "@/components/ui-kit/VehicleBrandBadge";
+import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { UKPlate } from "@/components/UKPlate";
 import { VehicleCatalogueImage } from "./VehicleCatalogueImage";
 
@@ -67,6 +69,7 @@ export function JobHeaderCard({
   className,
   compact = false,
 }: JobHeaderCardProps) {
+  const showBadge = compact && badgePilotEnabled();
   if (compact) return (
     <Card className={`p-3 rounded-xl bg-card border border-border space-y-2 min-w-0 ${className ?? ""}`}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -74,7 +77,9 @@ export function JobHeaderCard({
         <UKPlate size="standard" reg={vehicleReg} variant={plateVariant} />
       </div>
       <div className="flex gap-3 items-center min-w-0">
-        <VehicleCatalogueImage key={vehicleImagePath ?? "none"} path={vehicleImagePath} label={[make, model].filter(Boolean).join(" ")} className="w-24 shrink-0" />
+        {showBadge ? <VehicleBrandBadge make={make} /> : (
+          <VehicleCatalogueImage key={vehicleImagePath ?? "none"} path={vehicleImagePath} label={[make, model].filter(Boolean).join(" ")} className="w-24 shrink-0" />
+        )}
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="text-sm font-semibold leading-snug break-words">{[make, model].filter(Boolean).join(" ") || "Vehicle details unavailable"}</p>
           {(colour || year) && <p className="text-xs text-muted-foreground">{[colour, year].filter(Boolean).join(" · ")}</p>}
@@ -82,6 +87,14 @@ export function JobHeaderCard({
           {rightSlot}
         </div>
       </div>
+      {showBadge && vehicleImagePath && (
+        <VehicleCatalogueImage
+          key={vehicleImagePath}
+          path={vehicleImagePath}
+          label={[make, model].filter(Boolean).join(" ")}
+          collapsible
+        />
+      )}
       {clientEmail && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer min-h-11 flex items-center">Customer contact</summary><p className="break-all pt-1">{clientEmail}</p></details>}
       {children}
     </Card>

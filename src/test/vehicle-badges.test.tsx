@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { JobHeaderCard } from "@/components/ui-kit/JobHeaderCard";
+import { VehicleBrandBadge } from "@/components/ui-kit/VehicleBrandBadge";
+import { AdminJobCard } from "@/components/AdminJobCard";
+import { DriverJobCard } from "@/components/DriverJobCard";
+import { deriveJobSummary } from "@/lib/driverJobSummary";
+import type { Job } from "@/lib/types";
+import { resolveVehicleBadge } from "@/lib/vehicleBadges";
+
+const props = {
+  compact: true, jobRef: "AX0124", vehicleReg: "ND24 CGZ", make: "BMW", model: "X5",
+  status: { label: "Assigned", backgroundColor: "#fff", color: "#000" },
+};
+const job = {
+  id: "pilot", external_job_number: props.jobRef, vehicle_reg: props.vehicleReg,
+  vehicle_make: "BMW", vehicle_model: "X5", driver_id: null, resolvedDriverName: null,
+  pickup_city: "Leeds", pickup_postcode: "LS1", delivery_city: "York", delivery_postcode: "YO1",
+  updated_at: "2026-02-10T12:00:00Z", status: "assigned",
+};
+
+describe("vehicle badge pilot", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_APP_ENV", "staging");
+    vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", "true");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("maps exact aliases, keeping all four marks distinct", () => {
+    const assets = ["B.M.W.", "Mercedes–Benz", "land rover", "PORSCHE"].map(
+      make => resolveVehicleBadge(make)?.src
+    );
+    expect(assets.every(Boolean)).toBe(true);
+    expect(new Set(assets).size).toBe(4);
+    expect(resolveVehicleBadge(" Mercedes ")?.src).toBe(assets[1]);
+  });
+
+  it.each([null, "", "Rover", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])
+    ("does not guess the make for %s", make => expect(resolveVehicleBadge(make)).toBeNull());
+
+  it.each([["production", "true"], ["staging", "false"], ["staging", undefined], [undefined, "true"]])
+    ("preserves the original layout for %s and %s", (env, flag) => {
+      vi.stubEnv("VITE_APP_ENV", env);
+      vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", flag);
+      render(<JobHeaderCard {...props} vehicleImagePath="bmw.png" />);
+      expect(screen.queryByTestId("vehicle-brand-badge")).toBeNull();
+      expect(screen.getByAltText("BMW X5 illustration").closest("details")).toBeNull();
+    });
+
+  it("preserves evidence, plate and progress when artwork fails", () => {
+    render(<JobHeaderCard {...props} vehicleImagePath="bmw.png" rightSlot={<span>Evidence</span>}>Pickup</JobHeaderCard>);
+    const image = screen.getByAltText("BMW X5 illustration");
+    fireEvent.click(screen.getByText("Vehicle illustration"));
+    expect(image.closest("details")?.open).toBe(true);
+    fireEvent.error(image);
+    expect(screen.queryByText("Vehicle illustration")).toBeNull();
+    expect(screen.getByTestId("vehicle-brand-badge")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Vehicle registration ND24 CGZ" })).toBeTruthy();
+    expect(screen.getByText("Evidence")).toBeTruthy();
+    expect(screen.getByText("Pickup")).toBeTruthy();
+  });
+
+  it("retains a neutral fallback and recovers on a different make", () => {
+    const view = render(<VehicleBrandBadge make="BMW" />);
+    const tile = screen.getByTestId("vehicle-brand-badge");
+    fireEvent.error(tile.querySelector("img")!);
+    expect(tile.querySelector("svg")).toBeTruthy();
+    view.rerender(<VehicleBrandBadge make="Porsche" />);
+    expect(tile.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Porsche")?.src);
+    view.rerender(<VehicleBrandBadge make="Rover" />);
+    expect(tile.querySelector("img")).toBeNull();
+  });
+
+  it("retains admin card navigation", () => {
+    const view = vi.fn();
+    render(<AdminJobCard job={job} onView={view} onAssign={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("vehicle-brand-badge"));
+    expect(view).toHaveBeenCalledWith(job);
+  });
+
+  it("retains driver card navigation", () => {
+    const view = vi.fn();
+    const summary = deriveJobSummary({ ...job, job_date: "2026-02-10" } as unknown as Job, false);
+    render(<DriverJobCard summary={summary} onCardClick={view} onPrimaryAction={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("vehicle-brand-badge"));
+    expect(view).toHaveBeenCalledOnce();
+  });
+});

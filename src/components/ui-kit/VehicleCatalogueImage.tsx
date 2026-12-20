@@ -17,16 +17,17 @@ interface VehicleCatalogueImageProps {
   /** Used for alt text, e.g. "BMW X5". */
   label?: string;
   className?: string;
+  collapsible?: boolean;
 }
 
-export function VehicleCatalogueImage({ path, label, className }: VehicleCatalogueImageProps) {
+export function VehicleCatalogueImage({ path, label, className, collapsible }: VehicleCatalogueImageProps) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const url = vehicleCatalogueImageUrl(path);
 
   if (!url || failed) return null;
 
-  return (
+  const image = (
     <div
       data-testid="vehicle-catalogue-image"
       className={`relative overflow-hidden rounded-xl aspect-[21/9] bg-gradient-to-b from-muted/70 via-muted/40 to-muted/10 ${className ?? ""}`}
@@ -50,5 +51,12 @@ export function VehicleCatalogueImage({ path, label, className }: VehicleCatalog
         }`}
       />
     </div>
+  );
+  if (!collapsible) return image;
+  return (
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer py-3 min-h-11">Vehicle illustration</summary>
+      {image}
+    </details>
   );
 }
