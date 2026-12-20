@@ -372,23 +372,19 @@ function ExpenseFormPage() {
 
   // ─── Submit ───────────────────────────────────────────
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting.current || loadError || !draftReady) return;
-    setReceiptFailure(false);
-    setSaveError("");
+  function validateExpense() {
     if (!jobId) {
       toast({ title: "Job is required", description: "You must select a job before saving an expense.", variant: "destructive" });
-      return;
+      return null;
     }
     if (!category) {
       toast({ title: "Category required", description: "Please select an expense category.", variant: "destructive" });
-      return;
+      return null;
     }
     const amt = Number(amount);
     if (!amt || isNaN(amt) || amt <= 0) {
       toast({ title: "Invalid amount", description: "Please enter a valid amount greater than zero.", variant: "destructive" });
-      return;
+      return null;
     }
 
     const vatNum = vatAmount.trim() === "" ? null : Number(vatAmount);
@@ -398,8 +394,33 @@ function ExpenseFormPage() {
         description: "VAT on the receipt must be less than the total amount paid.",
         variant: "destructive",
       });
-      return;
+      return null;
     }
+    return { amt, vatNum };
+  }
+
+  function reportSaveFailure(err: unknown, receiptsPending: boolean) {
+    const failure = err as { code?: string; message?: string } | null;
+    if (receiptsPending) {
+      setReceiptFailure(true);
+      setSaveError("Expense saved. Some receipts are still pending. Retry to finish uploading.");
+    } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
+      setSaveError("This draft was already saved with different details. Open the existing expense to edit it.");
+    } else if (failure?.code === "42501") {
+      setSaveError("Save blocked. Ask the office to check your job assignment and expense permissions.");
+    } else {
+      setSaveError("Couldn’t confirm the save. Check your connection and retry from this form.");
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting.current || loadError || !draftReady) return;
+    setReceiptFailure(false);
+    setSaveError("");
+    const values = validateExpense();
+    if (!values) return;
+    const { amt, vatNum } = values;
     const supplierText = supplier.trim();
     // Blank stays unsent on a new expense; on an edit a cleared value is saved as empty.
     const extras = {
@@ -449,17 +470,7 @@ function ExpenseFormPage() {
       await clearDraftAndNavigateBack();
     } catch (err) {
       if (!isEdit && rowSaved) await checkpoint();
-      const failure = err as { code?: string; message?: string } | null;
-      if (rowSaved && remaining.length) {
-        setReceiptFailure(true);
-        setSaveError("Expense saved. Some receipts are still pending. Retry to finish uploading.");
-      } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
-        setSaveError("This draft was already saved with different details. Open the existing expense to edit it.");
-      } else if (failure?.code === "42501") {
-        setSaveError("Save blocked. Ask the office to check your job assignment and expense permissions.");
-      } else {
-        setSaveError("Couldn’t confirm the save. Check your connection and retry from this form.");
-      }
+      reportSaveFailure(err, rowSaved && remaining.length > 0);
       hapticError();
 
     } finally {

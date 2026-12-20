@@ -1,4 +1,3 @@
-import { NotebookPen } from "lucide-react";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
 import { DriverMotBanner } from "@/features/jobs/components/DriverMotBanner";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
@@ -40,6 +39,7 @@ import {
   Users,
   Smartphone,
   CheckCircle2,
+  NotebookPen,
   PenLine,
 } from "lucide-react";
 import { useJob, useSubmitInspection } from "@/hooks/useJobs";
@@ -1654,12 +1654,11 @@ export const InspectionFlow = () => {
                     className="aspect-[4/3] w-full rounded-xl border object-cover"
                   />
                   {darkPhotoKeys.has(pt.key) && (
-                    <span
-                      role="status"
+                    <output
                       className="absolute inset-x-0 bottom-0 rounded-b bg-warning-soft px-1 py-1 text-center text-xs font-semibold text-warning"
                     >
                       Too dark — retake
-                    </span>
+                    </output>
                   )}
                 </div>
               ) : (

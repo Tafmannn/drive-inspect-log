@@ -110,8 +110,15 @@ export function FinanceAlertsPanel({ org, drivers }: { org: string; drivers: Dri
     {!valid && <Notice error>Choose a start date on or before the end date.</Notice>}
     <LoadState loading={valid && alerts.isLoading} error={alerts.error} />
     {alerts.data?.length ? <Table headers={["Severity", "What happened", "Driver", "Amount", "When"]}>{alerts.data.map((a: FinanceAlert, i) => <tr key={a.code + ":" + (a.entity_id ?? i)}>
-      <Cell><span className={"inline-flex rounded-full px-2.5 py-1 text-xs font-medium " + (a.severity === "high" ? "bg-destructive/10 text-destructive" : a.severity === "medium" ? "bg-warning-soft text-warning" : "bg-muted text-muted-foreground")}>{a.severity === "high" ? "High" : a.severity === "medium" ? "Medium" : "Low"}</span></Cell><Cell>{ALERT_LABEL[a.code] ?? readableState(a.code)}</Cell>
+      <Cell><AlertSeverity severity={a.severity} /></Cell><Cell>{ALERT_LABEL[a.code] ?? readableState(a.code)}</Cell>
       <Cell>{driverName(drivers, a.driver_profile_id)}</Cell><Cell>{moneyAmount(a, a.amount_minor)}</Cell><Cell>{a.occurred_at.slice(0, 16).replace("T", " ")}</Cell></tr>)}</Table>
       : alerts.data && <Empty>Nothing unusual in this period.</Empty>}
   </ControlSection>;
+}
+
+function AlertSeverity({ severity }: Readonly<{ severity: FinanceAlert["severity"] }>) {
+  const base = "inline-flex rounded-full px-2.5 py-1 text-xs font-medium";
+  if (severity === "high") return <span className={base + " bg-danger-soft text-destructive"}>High</span>;
+  if (severity === "medium") return <span className={base + " bg-warning-soft text-warning"}>Medium</span>;
+  return <span className={base + " bg-muted text-muted-foreground"}>Low</span>;
 }

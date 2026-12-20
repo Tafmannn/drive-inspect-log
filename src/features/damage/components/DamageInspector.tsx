@@ -264,11 +264,7 @@ export function DamageInspector(props: DamageInspectorProps) {
   );
 
   const [edgeL, edgeR] = EDGE_LABELS[view];
-  const sourceLabel =
-    resolution.source === "job" ? "from job"
-    : resolution.source === "catalogue" ? "from catalogue"
-    : resolution.source === "model" ? "from make & model"
-    : "chosen manually";
+  const sourceLabel = bodySourceLabel(resolution.source);
 
   return (
     <div className="space-y-4">
@@ -367,27 +363,7 @@ export function DamageInspector(props: DamageInspectorProps) {
             )}
           </div>
 
-          {/* Selection / guidance */}
-          {selected ? (
-            <div className="mt-2 flex items-center gap-3 rounded-2xl bg-primary/[0.07] p-2.5 pl-3">
-              <PanelGlyph className="h-5 w-5 shrink-0 text-primary" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{panelLabel(selected)}</p>
-                <p className="text-xs text-muted-foreground">
-                  {ukSide(selected) ? `${ukSide(selected)} · ` : ""}Tap again to move the pin
-                </p>
-              </div>
-              {!wide && (
-                <Button type="button" className="h-11 shrink-0 gap-1.5 rounded-xl" onClick={() => openNew(selected, pending)}>
-                  <MapPin className="h-4 w-4" /> Add damage
-                </Button>
-              )}
-            </div>
-          ) : (
-            <p className="mx-auto mt-2 flex w-fit items-center gap-2 rounded-full bg-muted/70 px-3 py-1.5 text-xs text-muted-foreground">
-              <Info className="h-3.5 w-3.5" /> Tap a panel to record damage
-            </p>
-          )}
+          <SelectionGuidance selected={selected} wide={wide} onAdd={id => openNew(id, pending)} />
 
           {lastDeleted && (
             <div className="mt-2 flex items-center justify-between rounded-xl border px-3 py-2 text-sm">
@@ -406,76 +382,9 @@ export function DamageInspector(props: DamageInspectorProps) {
         )}
       </div>
 
-      {/* Recorded damages */}
-      {damages.length > 0 ? (
-        <section className="rounded-3xl border bg-card shadow-sm">
-          <button type="button" className="flex w-full items-center justify-between px-4 py-3" onClick={() => setListOpen((o) => !o)} aria-expanded={listOpen}>
-            <h3 className="text-lg font-bold tracking-tight">Recorded damages ({damages.length})</h3>
-            <ChevronUp className={cn("h-5 w-5 transition-transform", !listOpen && "rotate-180")} />
-          </button>
-          {listOpen && (
-            <ul className="divide-y border-t">
-              {damages.map((d, i) => {
-                const thumb = d.photos?.[0]?.previewUrl;
-                const photoCount = damagePhotoFiles(d).length;
-                return (
-                  <li key={d.tempId}>
-                    <button type="button" onClick={() => openExisting(d.tempId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50">
-                      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white", d.severity === "severe" ? "bg-destructive text-destructive-foreground" : "bg-primary")}>
-                        {i + 1}
-                      </span>
-                      <span className="h-14 w-16 shrink-0 overflow-hidden rounded-xl border bg-muted">
-                        {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" /> : null}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold">{damageLabel(d)}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                          <span className="truncate">{d.damageTypes.join(", ") || "—"}</span>
-                          {d.severity && (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-                              <span className={cn("h-2 w-2 rounded-full", SEVERITY_DOT[d.severity])} aria-hidden />
-                              {SEVERITY_LABELS[d.severity]}
-                            </span>
-                          )}
-                          <span className="text-xs">{photoCount} photo{photoCount === 1 ? "" : "s"}</span>
-                          {!d.panelId && <span className="text-xs text-warning">Not linked to a panel</span>}
-                        </span>
-                      </span>
-                      <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      ) : (
-        <section className="rounded-3xl border border-dashed bg-card p-5 text-center">
-          <p className="font-semibold">No damage recorded</p>
-          <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
-            Tap a vehicle panel to record any scratches, dents or other damage.
-          </p>
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={noDamageConfirmed}
-            onClick={() => onNoDamageConfirmedChange(!noDamageConfirmed)}
-            className={cn(
-              "mx-auto mt-4 flex min-h-[48px] w-full max-w-sm items-center gap-3 rounded-2xl border px-4 text-left text-sm font-medium transition-colors",
-              noDamageConfirmed ? "border-success bg-success-soft text-success" : "hover:bg-muted",
-            )}
-          >
-            <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border", noDamageConfirmed && "border-success bg-success text-success-foreground")}>
-              {noDamageConfirmed && <Check className="h-4 w-4" />}
-            </span>
-            {noDamageConfirmed ? (
-              <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4" /> I've checked the vehicle — no damage found</span>
-            ) : (
-              "I've checked the whole vehicle and found no damage"
-            )}
-          </button>
-        </section>
-      )}
+      <RecordedDamageSummary damages={damages} noDamageConfirmed={noDamageConfirmed}
+        onNoDamageConfirmedChange={onNoDamageConfirmedChange} openExisting={openExisting}
+        listOpen={listOpen} toggleList={() => setListOpen(o => !o)} />
 
       {inspectionType === "delivery" && referenceDamages.length > 0 && (
         <section className="rounded-3xl border bg-muted/30 p-4">
@@ -553,5 +462,120 @@ function BodyTypePicker({
         </Button>
       )}
     </section>
+  );
+}
+
+function bodySourceLabel(source: BodyTypeResolution["source"]) {
+  if (source === "job") return "from job";
+  if (source === "catalogue") return "from catalogue";
+  if (source === "model") return "from make & model";
+  return "chosen manually";
+}
+
+function RecordedDamageSummary({
+  damages, listOpen, toggleList, openExisting, noDamageConfirmed, onNoDamageConfirmedChange,
+}: Readonly<Pick<DamageInspectorProps, "damages" | "noDamageConfirmed" | "onNoDamageConfirmedChange"> & {
+  listOpen: boolean;
+  toggleList: () => void;
+  openExisting: (id: string) => void;
+}>) {
+  return (
+    <>
+      {damages.length > 0 ? (
+        <section className="rounded-3xl border bg-card shadow-sm">
+          <button type="button" className="flex w-full items-center justify-between px-4 py-3" onClick={toggleList} aria-expanded={listOpen}>
+            <h3 className="text-lg font-bold tracking-tight">Recorded damages ({damages.length})</h3>
+            <ChevronUp className={cn("h-5 w-5 transition-transform", !listOpen && "rotate-180")} />
+          </button>
+          {listOpen && (
+            <ul className="divide-y border-t">
+              {damages.map((d, i) => {
+                const thumb = d.photos?.[0]?.previewUrl;
+                const photoCount = damagePhotoFiles(d).length;
+                return (
+                  <li key={d.tempId}>
+                    <button type="button" onClick={() => openExisting(d.tempId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50">
+                      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white", d.severity === "severe" ? "bg-destructive text-destructive-foreground" : "bg-primary")}>
+                        {i + 1}
+                      </span>
+                      <span className="h-14 w-16 shrink-0 overflow-hidden rounded-xl border bg-muted">
+                        {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" /> : null}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{damageLabel(d)}</span>
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                          <span className="truncate">{d.damageTypes.join(", ") || "—"}</span>
+                          {d.severity && (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+                              <span className={cn("h-2 w-2 rounded-full", SEVERITY_DOT[d.severity])} aria-hidden />
+                              {SEVERITY_LABELS[d.severity]}
+                            </span>
+                          )}
+                          <span className="text-xs">{photoCount} photo{photoCount === 1 ? "" : "s"}</span>
+                          {!d.panelId && <span className="text-xs text-warning">Not linked to a panel</span>}
+                        </span>
+                      </span>
+                      <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <section className="rounded-3xl border border-dashed bg-card p-5 text-center">
+          <p className="font-semibold">No damage recorded</p>
+          <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
+            Tap a vehicle panel to record any scratches, dents or other damage.
+          </p>
+          <label
+            className={cn(
+              "mx-auto mt-4 flex cursor-pointer focus-within:ring-2 focus-within:ring-ring min-h-[48px] w-full max-w-sm items-center gap-3 rounded-2xl border px-4 text-left text-sm font-medium transition-colors",
+              noDamageConfirmed ? "border-success bg-success-soft text-success" : "hover:bg-muted",
+            )}
+          >
+            <input type="checkbox" className="sr-only" checked={noDamageConfirmed}
+              onChange={event => onNoDamageConfirmedChange(event.currentTarget.checked)} />
+            <span aria-hidden className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border", noDamageConfirmed && "border-success bg-success text-success-foreground")}>
+              {noDamageConfirmed && <Check className="h-4 w-4" />}
+            </span>
+            {noDamageConfirmed ? (
+              <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4" /> I've checked the vehicle — no damage found</span>
+            ) : (
+              "I've checked the whole vehicle and found no damage"
+            )}
+          </label>
+        </section>
+      )}
+    </>
+  );
+}
+
+function SelectionGuidance({ selected, wide, onAdd }: Readonly<{
+  selected: string | null;
+  wide: boolean;
+  onAdd: (id: string) => void;
+}>) {
+  if (!selected) return (
+    <p className="mx-auto mt-2 flex w-fit items-center gap-2 rounded-full bg-muted/70 px-3 py-1.5 text-xs text-muted-foreground">
+      <Info className="h-3.5 w-3.5" /> Tap a panel to record damage
+    </p>
+  );
+  return (
+    <div className="mt-2 flex items-center gap-3 rounded-2xl bg-primary/[0.07] p-2.5 pl-3">
+      <PanelGlyph className="h-5 w-5 shrink-0 text-primary" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold">{panelLabel(selected)}</p>
+        <p className="text-xs text-muted-foreground">
+          {ukSide(selected) ? `${ukSide(selected)} · ` : ""}Tap again to move the pin
+        </p>
+      </div>
+      {!wide && (
+        <Button type="button" className="h-11 shrink-0 gap-1.5 rounded-xl" onClick={() => onAdd(selected)}>
+          <MapPin className="h-4 w-4" /> Add damage
+        </Button>
+      )}
+    </div>
   );
 }

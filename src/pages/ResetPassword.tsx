@@ -33,6 +33,98 @@ export const ResetPassword = () => {
     }
   };
 
+  function renderResetState() {
+    if (success) return (
+      <div className="flex flex-col items-center gap-3 rounded-lg border navy-success px-4 py-5">
+        <CheckCircle2 className="h-8 w-8 text-current" />
+        <div className="text-center">
+          <p className="text-sm font-medium text-current">Password updated</p>
+          <p className="text-xs text-current mt-1">Redirecting to sign in…</p>
+        </div>
+      </div>
+    );
+    if (hasSession === null) return (
+      <div className="flex flex-col items-center gap-3 py-6">
+        <Loader2 className="h-6 w-6 animate-spin text-slate-300" />
+        <p className="text-xs text-slate-400">Verifying your reset link…</p>
+      </div>
+    );
+    if (hasSession === false) return (
+      <div className="space-y-4">
+        <div className="auth-warning">
+          {linkError ||
+            "This reset link is invalid or has already been used. Password reset links only work once — please request a new one."}
+        </div>
+        <Button
+          type="button"
+          onClick={() => navigate("/forgot-password")}
+          className="w-full min-h-[44px] text-[0.95rem] font-medium bg-gradient-to-b from-[#1678d6] to-[#0b5da0] hover:from-[#1b80e3] hover:to-[#0c66ad] text-white rounded-lg shadow-[0_12px_30px_rgba(12,107,191,0.45)]"
+        >
+          Request a new reset link
+        </Button>
+      </div>
+    );
+    return (
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="space-y-3.5">
+          <div className="space-y-1.5">
+            <Label htmlFor="new-password" className="text-xs text-slate-400">
+              New password
+            </Label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+              <Input
+                id="new-password"
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                className="min-h-[44px] pl-9 bg-[#0d1f3f]/60 border-[#1e3f6e]/70 rounded-lg text-slate-100 placeholder:text-slate-500 focus:border-[#0c6bbf] focus:ring-[#0c6bbf]/40"
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="confirm-password" className="text-xs text-slate-400">
+              Confirm password
+            </Label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+              <Input
+                id="confirm-password"
+                type="password"
+                placeholder="••••••••"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                className="min-h-[44px] pl-9 bg-[#0d1f3f]/60 border-[#1e3f6e]/70 rounded-lg text-slate-100 placeholder:text-slate-500 focus:border-[#0c6bbf] focus:ring-[#0c6bbf]/40"
+              />
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <div role="alert" className="auth-error">
+            {error}
+          </div>
+        )}
+
+        <Button
+          type="submit"
+          disabled={loading}
+          className="w-full min-h-[44px] text-[0.95rem] font-medium bg-gradient-to-b from-[#1678d6] to-[#0b5da0] hover:from-[#1b80e3] hover:to-[#0c66ad] text-white rounded-lg shadow-[0_12px_30px_rgba(12,107,191,0.45)] hover:-translate-y-[1px] transition-all"
+        >
+          {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+          Update password
+        </Button>
+      </form>
+    );
+  }
+
   return (
     <div
       className="min-h-screen flex items-center justify-center"
@@ -64,92 +156,7 @@ export const ResetPassword = () => {
             </div>
           </div>
 
-          {success ? (
-            <div className="flex flex-col items-center gap-3 rounded-lg border navy-success px-4 py-5">
-              <CheckCircle2 className="h-8 w-8 text-current" />
-              <div className="text-center">
-                <p className="text-sm font-medium text-current">Password updated</p>
-                <p className="text-xs text-current mt-1">Redirecting to sign in…</p>
-              </div>
-            </div>
-          ) : hasSession === null ? (
-            <div className="flex flex-col items-center gap-3 py-6">
-              <Loader2 className="h-6 w-6 animate-spin text-slate-300" />
-              <p className="text-xs text-slate-400">Verifying your reset link…</p>
-            </div>
-          ) : hasSession === false ? (
-            <div className="space-y-4">
-              <div className="auth-warning">
-                {linkError ||
-                  "This reset link is invalid or has already been used. Password reset links only work once — please request a new one."}
-              </div>
-              <Button
-                type="button"
-                onClick={() => navigate("/forgot-password")}
-                className="w-full min-h-[44px] text-[0.95rem] font-medium bg-gradient-to-b from-[#1678d6] to-[#0b5da0] hover:from-[#1b80e3] hover:to-[#0c66ad] text-white rounded-lg shadow-[0_12px_30px_rgba(12,107,191,0.45)]"
-              >
-                Request a new reset link
-              </Button>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="space-y-3.5">
-                <div className="space-y-1.5">
-                  <Label htmlFor="new-password" className="text-xs text-slate-400">
-                    New password
-                  </Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-                    <Input
-                      id="new-password"
-                      type="password"
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      minLength={6}
-                      autoComplete="new-password"
-                      className="min-h-[44px] pl-9 bg-[#0d1f3f]/60 border-[#1e3f6e]/70 rounded-lg text-slate-100 placeholder:text-slate-500 focus:border-[#0c6bbf] focus:ring-[#0c6bbf]/40"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirm-password" className="text-xs text-slate-400">
-                    Confirm password
-                  </Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-                    <Input
-                      id="confirm-password"
-                      type="password"
-                      placeholder="••••••••"
-                      value={confirm}
-                      onChange={(e) => setConfirm(e.target.value)}
-                      required
-                      minLength={6}
-                      autoComplete="new-password"
-                      className="min-h-[44px] pl-9 bg-[#0d1f3f]/60 border-[#1e3f6e]/70 rounded-lg text-slate-100 placeholder:text-slate-500 focus:border-[#0c6bbf] focus:ring-[#0c6bbf]/40"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {error && (
-                <div role="alert" className="auth-error">
-                  {error}
-                </div>
-              )}
-
-              <Button
-                type="submit"
-                disabled={loading}
-                className="w-full min-h-[44px] text-[0.95rem] font-medium bg-gradient-to-b from-[#1678d6] to-[#0b5da0] hover:from-[#1b80e3] hover:to-[#0c66ad] text-white rounded-lg shadow-[0_12px_30px_rgba(12,107,191,0.45)] hover:-translate-y-[1px] transition-all"
-              >
-                {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Update password
-              </Button>
-            </form>
-          )}
+          {renderResetState()}
         </div>
       </div>
     </div>

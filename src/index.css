@@ -365,7 +365,7 @@ All colors MUST be HSL.
   }
   .auth-error, .navy-danger {
     color: hsl(353 100% 89%);
-    background: hsl(353 67% 42% / 0.14);
+    background: hsl(343 33% 19%);
     border-color: hsl(353 88% 73% / 0.32);
   }
   .auth-warning {
