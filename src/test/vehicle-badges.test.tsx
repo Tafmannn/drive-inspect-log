@@ -76,11 +76,19 @@ describe("vehicle badge pilot", () => {
     expect(screen.getByText("Rover X5")).toBeTruthy();
   });
 
+  it("adds the Ford badge without shortening the vehicle details", () => {
+    render(<JobHeaderCard {...props} make="Ford" model="TRANSIT CUSTOM 280LIMITD EBLUE"
+      colour="Grey" year={2023} client="Revillo Automotive" />);
+    const title = screen.getByText("Ford TRANSIT CUSTOM 280LIMITD EBLUE");
+    expect(title.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Ford")?.src);
+    expect(screen.getByText("Grey · 2023")).toBeTruthy();
+    expect(screen.getByText("Revillo Automotive")).toBeTruthy();
+  });
+
   it("preserves evidence, plate and progress when artwork fails", () => {
     render(<JobHeaderCard {...props} vehicleImagePath="bmw.png" rightSlot={<span>Evidence</span>}>Pickup</JobHeaderCard>);
     const image = screen.getByAltText("BMW X5 illustration");
-    fireEvent.click(screen.getByText("Vehicle illustration"));
-    expect(image.closest("details")?.open).toBe(true);
+    expect(image.closest("details")).toBeNull();
     fireEvent.error(image);
     expect(screen.queryByText("Vehicle illustration")).toBeNull();
     expect(screen.getByTestId("vehicle-brand-badge")).toBeTruthy();
