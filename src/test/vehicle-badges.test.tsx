@@ -42,6 +42,14 @@ describe("vehicle badge pilot", () => {
       "Škoda", "Vauxhall", "BYD", "Hyundai", "Jaecoo", "Nissan", "Peugeot", "Volvo",
       "Renault", "Land Rover", "MINI", "Tesla", "Porsche",
     ];
+    expect(makes).toHaveLength(21);
+    for (const make of makes) {
+      const view = render(<JobHeaderCard {...props} make={make} />);
+      const image = view.getByTestId("vehicle-brand-badge").querySelector("img")!;
+      expect(parseFloat(image.style.width)).toBeCloseTo(resolveVehicleBadge(make)!.width * 1.1);
+      expect(view.getByText(make + " X5")).toBeTruthy();
+      view.unmount();
+    }
     const sources = makes.map(make => resolveVehicleBadge(make)?.src);
     expect(sources.every(Boolean)).toBe(true);
     expect(new Set(sources).size).toBe(makes.length);
