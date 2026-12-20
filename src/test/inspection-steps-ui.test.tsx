@@ -115,8 +115,11 @@ describe("Checklist step", () => {
     pick(group(/Wheel trims damaged/), "Yes");
     expect(screen.queryByRole("radiogroup", { name: /Alloys damaged/ })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Scuff" } });
-    expect((screen.getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Scuff");
+    const notes = screen.getByRole("textbox", { name: "Driver notes" });
+    expect(notes).toHaveAccessibleDescription("Optional");
+    expect(notes).not.toBeRequired();
+    fireEvent.change(notes, { target: { value: "Scuff" } });
+    expect(notes).toHaveValue("Scuff");
 
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
     expect(screen.getByText("Step 3 of 6 · Photos")).toBeInTheDocument();
