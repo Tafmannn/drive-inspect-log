@@ -12,9 +12,9 @@ const CARD_GRADIENT =
   "linear-gradient(180deg, #0b1c3f 0%, #071431 55%, #040c22 100%)";
 
 const LICENCE_STATUS_STYLE: Record<string, string> = {
-  valid: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  expiring: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  expired: "bg-red-500/15 text-red-300 border-red-500/30",
+  valid: "navy-success",
+  expiring: "navy-warning",
+  expired: "navy-danger",
   unknown: "bg-white/10 text-white/60 border-white/20",
 };
 

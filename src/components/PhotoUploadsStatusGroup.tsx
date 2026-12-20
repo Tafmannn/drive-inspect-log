@@ -22,7 +22,7 @@ export function PhotoUploadsStatusGroup({ jobs }: Props) {
       count: totals.pendingCount,
       icon: Upload,
       className:
-        "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
+        "bg-info-soft text-info border-info/25",
     },
     {
       key: "failed",
@@ -30,7 +30,7 @@ export function PhotoUploadsStatusGroup({ jobs }: Props) {
       count: totals.failedCount,
       icon: AlertTriangle,
       className:
-        "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30",
+        "bg-warning-soft text-warning border-warning/30",
     },
     {
       key: "needs-attention",
@@ -38,7 +38,7 @@ export function PhotoUploadsStatusGroup({ jobs }: Props) {
       count: totals.needsAttentionCount,
       icon: ShieldAlert,
       className:
-        "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30",
+        "bg-danger-soft text-destructive border-destructive/30",
     },
   ].filter((g) => g.count > 0);
 

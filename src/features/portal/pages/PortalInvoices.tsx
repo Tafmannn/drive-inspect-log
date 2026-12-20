@@ -83,7 +83,7 @@ export default function PortalInvoices() {
     content = (
       <EmptyState
         title={filter === "unpaid" ? "Nothing to pay. You're all up to date." : "No paid invoices yet."}
-        art={filter === "unpaid" ? <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden /> : undefined}
+        art={filter === "unpaid" ? <CheckCircle2 className="h-8 w-8 text-success" aria-hidden /> : undefined}
       />
     );
   else

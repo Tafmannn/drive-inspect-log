@@ -61,7 +61,7 @@ export function MovementCard({ job, back }: { job: PortalJobSummary; back: strin
         {!finished && (
           <div className="mt-3">
             {stage === "issue" ? (
-              <p className="flex items-start gap-1.5 text-[13px] text-red-700 dark:text-destructive">
+              <p className="flex items-start gap-1.5 text-[13px] text-destructive">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {STAGE_NEXT.issue}
               </p>
             ) : (
@@ -75,7 +75,7 @@ export function MovementCard({ job, back }: { job: PortalJobSummary; back: strin
           <p className="flex min-w-0 items-center gap-1.5 text-[13px] text-slate-600 dark:text-muted-foreground">
             {stage === "delivered" ? (
               <>
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
                 <span className="truncate">Delivered {fmtDate(job.completed_at)}</span>
               </>
             ) : stage === "cancelled" || stage === "aborted" ? (

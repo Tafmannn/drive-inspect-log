@@ -162,9 +162,11 @@ describe("ExpenseForm — no duplicate expense on retry after a partial failure 
     await waitFor(() => expect(mockCreateExpense).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockUploadReceipt).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/Expense saved.*pending/)).toBeInTheDocument();
+    expect(screen.getByText("Receipt upload failed")).toBeVisible();
+    expect(document.querySelectorAll('button[type="submit"]')).toHaveLength(1);
     // Retry after durable checkpoint completes and button is enabled.
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry upload" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Retry upload" }));
 
     await waitFor(() => expect(mockUploadReceipt).toHaveBeenCalledTimes(2));
     expect(mockCreateExpense).toHaveBeenCalledTimes(1);
@@ -202,7 +204,7 @@ describe("Expense additional reliability", () => {
     fireEvent.change(cameraInput, { target: { files: [second] } });
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
     expect(await screen.findByText(/Expense saved.*pending/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry upload" }));
     await screen.findByText("Expenses list");
     expect(mockUploadReceipt.mock.calls.map(([arg]) => arg.file.name)).toEqual(["one.jpg", "two.jpg", "two.jpg"]);
   });

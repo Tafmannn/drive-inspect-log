@@ -1,3 +1,4 @@
+import { NotebookPen } from "lucide-react";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
 import { DriverMotBanner } from "@/features/jobs/components/DriverMotBanner";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
@@ -482,7 +483,7 @@ export const InspectionFlow = () => {
       setFormState(prev => ({ ...prev, ...fields, damages: mergeRestoredDamages(prev.damages, fields.damages) }));
       const restoredStep = restoreInspectionStep(type, _currentStep, _stepOrderVersion);
       if (restoredStep !== null) setCurrentStep(restoredStep);
-      toast({ title: "Draft restored." });
+      toast({ title: "Draft restored.", variant: "success" });
     }
     markSessionActive();
     setShowDraftPrompt(false);
@@ -1655,7 +1656,7 @@ export const InspectionFlow = () => {
                   {darkPhotoKeys.has(pt.key) && (
                     <span
                       role="status"
-                      className="absolute inset-x-0 bottom-0 rounded-b bg-amber-500 px-1 py-0.5 text-center text-[11px] font-medium text-black"
+                      className="absolute inset-x-0 bottom-0 rounded-b bg-warning-soft px-1 py-1 text-center text-xs font-semibold text-warning"
                     >
                       Too dark — retake
                     </span>
@@ -1978,7 +1979,7 @@ export const InspectionFlow = () => {
             {formState.notes && (
               <div className="text-xs">
                 <span className="font-medium">Notes:</span>{" "}
-                <span className="text-muted-foreground">{formState.notes}</span>
+                <span className="whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{formState.notes}</span>
               </div>
             )}
           </Card>
@@ -2025,7 +2026,7 @@ export const InspectionFlow = () => {
             {savedPickup.notes && (
               <div className="text-xs">
                 <span className="font-medium">Notes:</span>{" "}
-                <span className="text-muted-foreground">{savedPickup.notes}</span>
+                <span className="whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{savedPickup.notes}</span>
               </div>
             )}
           </details>
@@ -2218,18 +2219,24 @@ export const InspectionFlow = () => {
           )}
         </StepSection>
 
-        <StepSection title="Notes">
+        <Card className="space-y-3 rounded-2xl p-4">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="notes" className="flex items-center gap-2 text-base font-semibold">
+              <NotebookPen aria-hidden className="h-5 w-5 text-info" /> Driver notes
+            </Label>
+            <span id="notes-optional" className="text-sm text-muted-foreground">Optional</span>
+          </div>
           <div>
-            <Label htmlFor="notes" className="sr-only">Notes</Label>
             <Textarea
               id="notes"
-              placeholder="Anything else worth recording (optional)"
+              aria-describedby="notes-optional"
+              placeholder="Anything else worth recording?"
               value={formState.notes}
               onChange={(e) => updateField("notes", e.target.value)}
-              className="min-h-[88px] text-base"
+              className="min-h-[112px] text-base leading-6"
             />
           </div>
-        </StepSection>
+        </Card>
       </div>
     );
   };

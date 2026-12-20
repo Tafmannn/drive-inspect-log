@@ -62,11 +62,11 @@ export const ForgotPassword = () => {
 
           {sent ? (
             <div className="space-y-4">
-              <div className="flex flex-col items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-5">
-                <CheckCircle2 className="h-8 w-8 text-emerald-400" />
+              <div className="flex flex-col items-center gap-3 rounded-lg border navy-success px-4 py-5">
+                <CheckCircle2 className="h-8 w-8 text-current" />
                 <div className="text-center">
-                  <p className="text-sm font-medium text-emerald-200">Check your inbox</p>
-                  <p className="text-xs text-emerald-300/70 mt-1">
+                  <p className="text-sm font-medium text-current">Check your inbox</p>
+                  <p className="text-xs text-current mt-1">
                     We sent a password reset link to <span className="font-semibold">{email}</span>.
                   </p>
                 </div>
@@ -97,7 +97,7 @@ export const ForgotPassword = () => {
               </div>
 
               {error && (
-                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+                <div role="alert" className="auth-error">
                   {error}
                 </div>
               )}
