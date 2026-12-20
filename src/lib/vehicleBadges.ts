@@ -1,5 +1,3 @@
-// Staging concepts only. A build-time gate keeps the pilot independent of
-// network access and out of production, even if the opt-in is set there.
 import bmw from "@/assets/badge-pilot/bmw.webp?inline";
 import landRover from "@/assets/badge-pilot/land-rover.webp?inline";
 import mercedes from "@/assets/badge-pilot/mercedes-benz.webp?inline";
@@ -24,8 +22,10 @@ import mini from "@/assets/badge-pilot/mini.svg?inline";
 import tesla from "@/assets/badge-pilot/tesla.svg?inline";
 
 export function badgePilotEnabled() {
-  return import.meta.env.VITE_APP_ENV === "staging" &&
-    import.meta.env.VITE_VEHICLE_BADGES_ENABLED === "true";
+  const env = import.meta.env.VITE_APP_ENV;
+  const flag = import.meta.env.VITE_VEHICLE_BADGES_ENABLED;
+  if (env === "staging") return flag === "true";
+  return flag !== "false" && (env === "production" || (!env && import.meta.env.PROD));
 }
 
 // The pilot WebPs have opaque 256px canvases. Mask their outer edges and
