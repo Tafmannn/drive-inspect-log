@@ -2,6 +2,10 @@ import { useState } from "react";
 import { CarFront } from "lucide-react";
 import { resolveVehicleBadge } from "@/lib/vehicleBadges";
 
+// Axentra standard: enlarge the artwork inside the existing layout slot.
+// Keep each manufacturer's optical sizing and mask intact.
+const BADGE_SCALE = 1.1;
+
 interface Props {
   make?: string | null;
   compact?: boolean;
@@ -27,7 +31,11 @@ export function VehicleBrandBadge({ make, compact }: Props) {
           draggable={false}
           decoding="async"
           className="aspect-square max-w-none shrink-0 object-contain"
-          style={{ width: badge.width + "%", clipPath: badge.clipPath, transform: badge.transform }}
+          style={{
+            width: Math.round(badge.width * BADGE_SCALE * 10) / 10 + "%",
+            clipPath: badge.clipPath,
+            transform: badge.transform,
+          }}
           onError={() => setFailed(badge.src)}
         />
       ) : <CarFront className="size-5" />}
