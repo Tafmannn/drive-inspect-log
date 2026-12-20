@@ -5,6 +5,24 @@ import landRover from "@/assets/badge-pilot/land-rover.webp?inline";
 import mercedes from "@/assets/badge-pilot/mercedes-benz.webp?inline";
 import porsche from "@/assets/badge-pilot/porsche.webp?inline";
 
+import volkswagen from "@/assets/badge-pilot/volkswagen.svg?inline";
+import kia from "@/assets/badge-pilot/kia.svg?inline";
+import audi from "@/assets/badge-pilot/audi.svg?inline";
+import mg from "@/assets/badge-pilot/mg.svg?inline";
+import ford from "@/assets/badge-pilot/ford.svg?inline";
+import toyota from "@/assets/badge-pilot/toyota.svg?inline";
+import skoda from "@/assets/badge-pilot/skoda.svg?inline";
+import vauxhall from "@/assets/badge-pilot/vauxhall.svg?inline";
+import byd from "@/assets/badge-pilot/byd.svg?inline";
+import hyundai from "@/assets/badge-pilot/hyundai.svg?inline";
+import jaecoo from "@/assets/badge-pilot/jaecoo.svg?inline";
+import nissan from "@/assets/badge-pilot/nissan.svg?inline";
+import peugeot from "@/assets/badge-pilot/peugeot.svg?inline";
+import volvo from "@/assets/badge-pilot/volvo.svg?inline";
+import renault from "@/assets/badge-pilot/renault.svg?inline";
+import mini from "@/assets/badge-pilot/mini.svg?inline";
+import tesla from "@/assets/badge-pilot/tesla.svg?inline";
+
 export function badgePilotEnabled() {
   return import.meta.env.VITE_APP_ENV === "staging" &&
     import.meta.env.VITE_VEHICLE_BADGES_ENABLED === "true";
@@ -13,7 +31,28 @@ export function badgePilotEnabled() {
 // The pilot WebPs have opaque 256px canvases. Mask their outer edges and
 // compensate for the different amounts of whitespace around each emblem.
 const roundMask = "ellipse(39.5% 40.5% at 50% 51%)";
+function vector(src: string, width = 98, darkClass = "dark:invert dark:hue-rotate-180") {
+  return { src, width, darkClass, clipPath: "none", transform: "none" };
+}
+
 const badges = {
+  volkswagen: vector(volkswagen, 82),
+  kia: vector(kia),
+  audi: vector(audi),
+  mg: vector(mg, 82, "dark:brightness-150"),
+  ford: vector(ford, 98, ""),
+  toyota: vector(toyota),
+  skoda: vector(skoda, 83),
+  vauxhall: vector(vauxhall, 82, "dark:brightness-150"),
+  byd: vector(byd, 98, "dark:brightness-150"),
+  hyundai: vector(hyundai),
+  jaecoo: vector(jaecoo),
+  nissan: vector(nissan, 94),
+  peugeot: vector(peugeot, 88),
+  volvo: vector(volvo, 84),
+  renault: vector(renault, 87),
+  mini: vector(mini, 98, ""),
+  tesla: vector(tesla, 84, "dark:brightness-150"),
   bmw: { src: bmw, width: 100, clipPath: roundMask, transform: "translateY(-1%)" },
   landrover: {
     src: landRover, width: 103, clipPath: "ellipse(46.5% 28% at 48.5% 52%)",
@@ -29,12 +68,9 @@ const badges = {
 export function resolveVehicleBadge(make?: string | null) {
   const key = (make ?? "").normalize("NFKD").replace(/\p{M}/gu, "")
     .toLowerCase().trim().replace(/[\s.\u2010-\u2015-]+/g, "");
-  switch (key) {
-    case "mercedes": return badges.mercedesbenz;
-    case "bmw":
-    case "landrover":
-    case "mercedesbenz":
-    case "porsche": return badges[key];
-    default: return null;
-  }
+  if (key === "mercedes") return badges.mercedesbenz;
+  if (key === "vw") return badges.volkswagen;
+  return Object.prototype.hasOwnProperty.call(badges, key)
+    ? badges[key as keyof typeof badges]
+    : null;
 }

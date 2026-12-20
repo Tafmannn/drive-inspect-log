@@ -36,7 +36,20 @@ describe("vehicle badge pilot", () => {
     expect(resolveVehicleBadge(" Mercedes ")?.src).toBe(assets[1]);
   });
 
-  it.each([null, "", "Rover", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])(
+  it("covers the November 2026 UK YTD top 20 plus Porsche with distinct artwork", () => {
+    const makes = [
+      "Volkswagen", "Kia", "BMW", "Audi", "MG", "Ford", "Mercedes-Benz", "Toyota",
+      "Škoda", "Vauxhall", "BYD", "Hyundai", "Jaecoo", "Nissan", "Peugeot", "Volvo",
+      "Renault", "Land Rover", "MINI", "Tesla", "Porsche",
+    ];
+    const sources = makes.map(make => resolveVehicleBadge(make)?.src);
+    expect(sources.every(Boolean)).toBe(true);
+    expect(new Set(sources).size).toBe(makes.length);
+    expect(resolveVehicleBadge(" V.W. ")).toEqual(resolveVehicleBadge("Volkswagen"));
+    expect(resolveVehicleBadge("SKODA")).toEqual(resolveVehicleBadge("Škoda"));
+  });
+
+  it.each(["VW Golf", "Audi A3", "__proto__", null, "", "Rover", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])(
     "does not guess the make for %s", make => expect(resolveVehicleBadge(make)).toBeNull(),
   );
 
