@@ -109,7 +109,7 @@ export const Welcome = () => {
             </div>
           )}
           {stage === "invalid" && (
-            <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+            <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
               {linkError ??
                 "This invitation link is invalid or has expired. Please ask whoever invited you to send a new one."}
             </div>

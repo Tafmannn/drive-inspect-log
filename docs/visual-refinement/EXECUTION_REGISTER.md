@@ -75,8 +75,8 @@ Screenshots are local artefacts (not committed); see "Visual regression findings
 | 00 Discovery & baseline | done | `eda23e6c` |
 | 01 Design system foundation | done | `49197edb` |
 | 02 Notifications & errors | done | `363fbd2f` |
-| 03 Driver interface | done | _B03 commit_ |
-| 04 Admin / super admin | pending | |
+| 03 Driver interface | done | `194ab4f7` |
+| 04 Admin / super admin | done | _B04 commit_ |
 | 05 Perf, a11y, governance, docs, staging | pending | |
 
 ## Batch 01 — design system foundation (done)
@@ -141,6 +141,31 @@ Findings → fixes:
   light + dark: MOT card champagne, READY neutral, IN PROGRESS blue, DVLA error has an icon, dark-mode pills
   now follow the theme. Note: fixture job order is time-of-day dependent, so home screens show different jobs.
 
+## Batch 04 — admin, super admin and customer portal (done)
+
+- Command Center KPIs aligned to the status map (display only; counts, queries and links unchanged):
+  - Jobs page: **Unassigned** crimson → neutral (an unassigned job is routine, not an error); **POD review**
+    amber → info (a routine queue). Stale >24h stays warning, evidence gaps stay crimson.
+  - Overview: **In transit** amber → info (in transit is blue in the map); **Unassigned** amber → neutral.
+- Finance indicators checked against the map: invoice paid = green, overdue = crimson, due today = amber,
+  sent = blue, draft/cancelled = neutral (InvoiceList, PortalInvoiceBadge already conform). Expense receipt
+  warnings (missing receipt, receipts not uploaded) are genuine warnings and stay amber. No money logic touched.
+- Customer portal: 21 hard-coded `#1E4FA8` classes plus `blue-50` → `primary` / `primary-soft` tokens; the
+  invoices metric chip violet → brand accent. Before/after captures (fixture "many" scenario, 390 + 1440) are
+  visually equivalent, as intended; dark mode now follows the theme. The decorative SVG illustration keeps
+  its literal hex (justified exception).
+- Digital ID page: grace-period (amber) and revoked (red) raw notes → warning / danger tokens; the
+  "company contact number not configured" admin note → `text-warning`.
+- Auth pages on the navy surface (Welcome, Reset password): yellow notice → amber, matching the dark-surface
+  palette used by `StatusPill surface="dark"` and `InlineError surface="dark"` (justified dark-surface
+  exception, like the emerald success panels there).
+- Permissions/roles: no permission indicator uses status colour; role badges were handled in B03.
+- Attention Center: critical/high filters use destructive tokens; medium renders as a grey secondary chip and
+  low as an outline chip (verified in the super-attention capture), so routine items are not over-alarmed.
+  No change needed.
+- Tooling note: two Vite dev servers sharing one `node_modules/.vite` cache produced a blank page ("Invalid
+  hook call"); restarting with `--force` fixed it. Environment-only, not an app defect.
+
 ## Test log
 
 | When | Command | Result |
@@ -155,6 +180,9 @@ Findings → fixes:
 | B02 | `npx eslint` touched files | 37 before / 37 after (pre-existing) |
 | B03 | `npx vitest run` | 288 files / 2945 tests passed (+3 driver-notes tests) |
 | B03 | `npx eslint` touched files | 13 before / 13 after (pre-existing) |
+| B04 | `npm run typecheck` | pass |
+| B04 | `npx vitest run` | 288 files / 2945 tests passed |
+| B04 | `npx eslint` touched files | 0 problems |
 | B01 mutation check | success token set back to unadjusted 26% L | contrast test fails (4.497 < 4.5) as intended; value restored |
 
 ## Known limitations (running)

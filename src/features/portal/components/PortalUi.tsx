@@ -50,9 +50,9 @@ export function PortalHero({ eyebrow, title, subtitle }: { eyebrow?: string | nu
 /* ── Metric cards ─────────────────────────────────────────────────────── */
 
 const TONE = {
-  blue: { chip: "bg-blue-50 text-[#1E4FA8] dark:bg-primary/15 dark:text-primary", ring: "" },
+  blue: { chip: "bg-primary-soft text-primary dark:bg-primary/15", ring: "" },
   green: { chip: "bg-success/10 text-success dark:bg-success/15", ring: "" },
-  violet: { chip: "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300", ring: "" },
+  violet: { chip: "bg-accent/10 text-accent dark:bg-accent/15", ring: "" },
   red: { chip: "bg-destructive/10 text-destructive dark:bg-destructive/15", ring: "border-destructive/25 dark:border-destructive/40" },
 } as const;
 export type MetricTone = keyof typeof TONE;
@@ -81,7 +81,7 @@ export function MetricCard({
   className?: string;
 }) {
   const body = (
-    <div className={cn(portalCard, "flex h-full items-start gap-3 p-3.5 sm:p-4", TONE[tone].ring, to && "transition-colors hover:border-[#1E4FA8]/40")}>
+    <div className={cn(portalCard, "flex h-full items-start gap-3 p-3.5 sm:p-4", TONE[tone].ring, to && "transition-colors hover:border-primary/40")}>
       <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", TONE[tone].chip)}>
         <Icon className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
       </span>
@@ -103,7 +103,7 @@ export function MetricCard({
     </div>
   );
   return to ? (
-    <Link to={to} className={cn("block rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4FA8] focus-visible:ring-offset-2", className)}>
+    <Link to={to} className={cn("block rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2", className)}>
       {body}
     </Link>
   ) : (
@@ -142,9 +142,9 @@ export function SegmentedTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4FA8]",
+              "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
               active
-                ? "bg-white text-[#1E4FA8] shadow-[0_1px_2px_rgb(15_23_42/0.08),0_1px_6px_-2px_rgb(15_23_42/0.1)] dark:bg-card dark:text-primary"
+                ? "bg-white text-primary shadow-[0_1px_2px_rgb(15_23_42/0.08),0_1px_6px_-2px_rgb(15_23_42/0.1)] dark:bg-card dark:text-primary"
                 : "text-slate-600 hover:text-slate-900 dark:text-muted-foreground dark:hover:text-foreground",
             )}
           >
@@ -153,7 +153,7 @@ export function SegmentedTabs<T extends string>({
               <span
                 className={cn(
                   "min-w-5 rounded-full px-1.5 text-[11px] font-semibold leading-5 tabular-nums",
-                  active ? "bg-blue-50 text-[#1E4FA8] dark:bg-primary/15 dark:text-primary" : "bg-slate-200/70 text-slate-600 dark:bg-background dark:text-muted-foreground",
+                  active ? "bg-primary-soft text-primary dark:bg-primary/15" : "bg-slate-200/70 text-slate-600 dark:bg-background dark:text-muted-foreground",
                 )}
               >
                 {o.count}

@@ -245,11 +245,11 @@ export function ControlOverview() {
 
   const kpiItems = [
     { label: "Ready to Dispatch", value: kpis?.readyToDispatch, icon: Send, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
-    { label: "In Transit", value: kpis?.inTransit, icon: Truck, variant: "warning" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
+    { label: "In Transit", value: kpis?.inTransit, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
     { label: "Exceptions", value: highSevCount, icon: AlertTriangle, variant: highSevCount > 0 ? "destructive" as const : "default" as const, loading: attentionLoading, onClick: scrollToAttention, ariaLabel: `Exceptions: ${highSevCount}. Jump to attention queue.` },
     { label: "POD Review", value: kpis?.podReview, icon: ClipboardCheck, variant: "default" as const, loading: kpisLoading, href: "/control/pod-review" },
     { label: "Completed Today", value: kpis?.completedToday, icon: CheckCircle, variant: "success" as const, loading: kpisLoading, href: "/control/jobs?view=completed" },
-    { label: "Unassigned", value: kpis?.unassigned, icon: UserX, variant: kpis?.unassigned ? "warning" as const : "default" as const, loading: kpisLoading, href: "/control/jobs?view=unassigned" },
+    { label: "Unassigned", value: kpis?.unassigned, icon: UserX, variant: "default" as const, loading: kpisLoading, href: "/control/jobs?view=unassigned" },
     { label: "Stale (>24h)", value: kpis?.stale, icon: Clock, variant: kpis?.stale ? "warning" as const : "default" as const, loading: kpisLoading, href: "/control/jobs?view=stale" },
   ];
 

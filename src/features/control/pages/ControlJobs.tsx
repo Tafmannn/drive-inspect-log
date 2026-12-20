@@ -178,10 +178,10 @@ export function ControlJobs() {
 
   const missingEvidenceCount = queues.data?.missingEvidence.length;
   const kpiItems = [
-    { label: "Unassigned", value: kpis?.unassigned, icon: UserX, variant: kpis?.unassigned ? ("destructive" as const) : ("default" as const), loading: kpisLoading, onClick: () => setView("unassigned") },
+    { label: "Unassigned", value: kpis?.unassigned, icon: UserX, variant: "default" as const, loading: kpisLoading, onClick: () => setView("unassigned") },
     { label: "Stale (>24h)", value: kpis?.stale, icon: Clock, variant: kpis?.stale ? ("warning" as const) : ("default" as const), loading: kpisLoading, onClick: () => setView("stale") },
     { label: "Evidence gaps", value: missingEvidenceCount, icon: ImageOff, variant: missingEvidenceCount ? ("destructive" as const) : ("default" as const), loading: queues.isLoading, onClick: () => setView("evidence") },
-    { label: "POD Review", value: kpis?.podReview, icon: ClipboardCheck, variant: "warning" as const, loading: kpisLoading, onClick: () => setView("review") },
+    { label: "POD Review", value: kpis?.podReview, icon: ClipboardCheck, variant: "info" as const, loading: kpisLoading, onClick: () => setView("review") },
     { label: "Active", value: kpis?.active, icon: Truck, variant: "info" as const, loading: kpisLoading, onClick: () => setView("active") },
     { label: "Total jobs", value: kpis?.total, icon: LayoutList, variant: "default" as const, loading: kpisLoading, onClick: () => setView("all") },
   ];

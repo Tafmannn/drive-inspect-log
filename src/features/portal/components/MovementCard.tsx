@@ -16,7 +16,7 @@ function RoutePoint({ kind, value }: { kind: "From" | "To"; value: string }) {
         aria-hidden
         className={cn(
           "h-2.5 w-2.5 shrink-0 rounded-full border-2",
-          kind === "From" ? "border-[#1E4FA8] bg-white dark:bg-card" : "border-[#1E4FA8] bg-[#1E4FA8]",
+          kind === "From" ? "border-primary bg-white dark:bg-card" : "border-primary bg-primary",
         )}
       />
       <p className="min-w-0 truncate text-sm text-slate-900 dark:text-foreground">
@@ -39,9 +39,9 @@ export function MovementCard({ job, back }: { job: PortalJobSummary; back: strin
     <Link
       to={`/portal/jobs/${job.id}`}
       state={{ back }}
-      className="group block h-full rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4FA8] focus-visible:ring-offset-2"
+      className="group block h-full rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
     >
-      <article className={cn(portalCard, "flex h-full flex-col p-4 transition-[border-color,box-shadow] duration-150 group-hover:border-[#1E4FA8]/35 group-active:scale-[0.995] motion-reduce:transform-none")}>
+      <article className={cn(portalCard, "flex h-full flex-col p-4 transition-[border-color,box-shadow] duration-150 group-hover:border-primary/35 group-active:scale-[0.995] motion-reduce:transform-none")}>
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <UKPlate reg={job.vehicle_reg} size="standard" />
@@ -89,7 +89,7 @@ export function MovementCard({ job, back }: { job: PortalJobSummary; back: strin
               <span className="truncate">Date to be confirmed</span>
             )}
           </p>
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-medium text-[#1E4FA8] dark:text-primary">
+          <span className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-medium text-primary dark:text-primary">
             {stage === "delivered" ? "Condition report" : "View movement"}
             <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden />
           </span>

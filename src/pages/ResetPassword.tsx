@@ -80,7 +80,7 @@ export const ResetPassword = () => {
             </div>
           ) : hasSession === false ? (
             <div className="space-y-4">
-              <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+              <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
                 {linkError ||
                   "This reset link is invalid or has already been used. Password reset links only work once — please request a new one."}
               </div>

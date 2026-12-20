@@ -71,7 +71,7 @@ export default function PortalInvoices() {
     content = (
       <EmptyState
         art={
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/10 text-accent dark:bg-accent/15">
             <FileText className="h-6 w-6" aria-hidden />
           </span>
         }
@@ -197,7 +197,7 @@ export default function PortalInvoices() {
             type="button"
             onClick={exportCsv}
             disabled={list.length === 0}
-            className="ml-auto inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-[#1E4FA8] hover:bg-blue-50 disabled:pointer-events-none disabled:opacity-40 dark:text-primary dark:hover:bg-primary/10"
+            className="ml-auto inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-primary hover:bg-primary-soft disabled:pointer-events-none disabled:opacity-40 dark:text-primary dark:hover:bg-primary/10"
           >
             <Download className="h-4 w-4" aria-hidden /> Download CSV
           </button>
