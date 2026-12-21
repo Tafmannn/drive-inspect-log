@@ -20,7 +20,6 @@ import {
   ControlHeader,
   ControlSection,
 } from "../../control/components/shared/ControlShell";
-import { KpiStrip, type KpiItem } from "../../control/components/shared/KpiStrip";
 import { FilterBar } from "../../control/components/shared/FilterBar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,9 +77,6 @@ import {
   FileText,
   ReceiptPoundSterling as Receipt,
   CalendarIcon,
-  PoundSterling,
-  Hash,
-  Truck,
   CheckCircle2,
   Building2,
   Loader2,
@@ -597,36 +593,6 @@ export function InvoicePrepScreen() {
     : null;
   const createdPack = usePackState(createdRecord?.id);
 
-  // KPIs
-  const kpis: KpiItem[] = [
-    {
-      label: "Selected Jobs",
-      value: selectedJobs.length,
-      icon: Truck,
-      variant: selectedJobs.length > 0 ? "info" : "default",
-    },
-    {
-      label: "Transport",
-      value: fmtGbp(draft.transportTotal),
-      icon: PoundSterling,
-      variant: "default",
-    },
-    {
-      label: "Expenses",
-      value: fmtGbp(draft.expensesTotal),
-      icon: Receipt,
-      variant: draft.expensesTotal > 0 ? "info" : "default",
-    },
-    ...(vatRegistered
-      ? [{ label: `VAT (${draft.vatRate}%)`, value: fmtGbp(draft.vatAmount), icon: Hash, variant: "default" as const }]
-      : []),
-    {
-      label: "Total",
-      value: fmtGbp(draft.total),
-      icon: PoundSterling,
-      variant: draft.total > 0 ? "success" : "default",
-    },
-  ];
 
   return (
     <ControlShell>
@@ -1043,7 +1009,9 @@ export function InvoicePrepScreen() {
             </WarningCallout>
           )}
 
-          <KpiStrip items={kpis} className={vatRegistered ? "grid-cols-2 lg:grid-cols-5" : "grid-cols-2 lg:grid-cols-4"} />
+          <div className="rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium">
+            {selectedJobs.length} {selectedJobs.length === 1 ? "job" : "jobs"} selected
+          </div>
 
           {/* Step 4: Invoice preview */}
           <ControlSection title="4. Invoice Preview" description="One line per job: transport plus its ticked expenses">
@@ -1155,10 +1123,6 @@ export function InvoicePrepScreen() {
               {/* Info strip + actions */}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-1">
-                    <FileText className="h-3.5 w-3.5" />
-                    {selectedJobs.length} job{selectedJobs.length !== 1 ? "s" : ""}
-                  </div>
                   <div className="flex items-center gap-1">
                     <Receipt className="h-3.5 w-3.5" />
                     {draft.expenseLines.length} expense{draft.expenseLines.length !== 1 ? "s" : ""}

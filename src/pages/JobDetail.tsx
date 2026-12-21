@@ -435,7 +435,7 @@ export const JobDetail = () => {
           </TabsList>
           <TabsContent value="overview" className="space-y-3">
         {compactCompliance && (
-          <VehicleComplianceCard compact autoCheck key={complianceKey} detailsOpen={detailsOpen}
+          <VehicleComplianceCard compact allowDetails={canAdmin} autoCheck key={complianceKey} detailsOpen={detailsOpen}
             onDetailsChange={open => setDetailsFor(open ? complianceKey : null)} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
         )}
         {canAdmin && MOT_ACTIVE_STATUSES.has(job.status) && (
@@ -465,7 +465,7 @@ export const JobDetail = () => {
         {/* ── NEXT STEP — the primary action, surfaced at the top ── */}
         {!isAborted && (
         <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs">
+          {(isBlocked || isReviewOnly || !showPrimaryCta) && <div className="flex items-center gap-2 text-xs">
             {isBlocked ? (
               <AlertTriangle className="h-4 w-4 text-muted-foreground shrink-0" />
             ) : (
@@ -478,7 +478,7 @@ export const JobDetail = () => {
                   ? (execEval.reason || "Awaiting review")
                   : `Next: ${primaryCta.label}`}
             </span>
-          </div>
+          </div>}
           {adminOverridesActiveLock && (
             <p data-testid="admin-active-lock-warning" className="text-[13px] text-warning">
               This driver still has Job {execEval.activeJobRef} in progress. You can continue as an admin.

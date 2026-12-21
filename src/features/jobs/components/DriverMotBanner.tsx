@@ -6,7 +6,7 @@ import { XCircle } from "lucide-react";
 import { fetchJobMotCompliance } from "../api/motCompliance";
 import { viewFromJobDecision, isMovementAllowed, type MotView } from "../lib/motView";
 
-export function DriverMotBanner({ jobId, refreshKey = 0 }: Readonly<{ jobId: string; refreshKey?: number }>) {
+export function DriverMotBanner({ jobId, refreshKey = 0, lookupStop = false }: Readonly<{ jobId: string; refreshKey?: number; lookupStop?: boolean }>) {
   const [view, setView] = useState<MotView | null>(null);
   useEffect(() => {
     let live = true;
@@ -14,7 +14,7 @@ export function DriverMotBanner({ jobId, refreshKey = 0 }: Readonly<{ jobId: str
     return () => { live = false; };
   }, [jobId, refreshKey]);
   // Shadow mode records decisions without enforcing them, so drivers are not instructed until enforcement is on.
-  if (!view || isMovementAllowed(view) || view.mode !== "enforce") return null;
+  if (!lookupStop && (!view || isMovementAllowed(view) || view.mode !== "enforce")) return null;
   return <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-destructive">
     <XCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
     <div className="space-y-0.5">
