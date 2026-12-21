@@ -42,7 +42,7 @@ import {
   PenLine,
 } from "lucide-react";
 import { useJob, useSubmitInspection } from "@/hooks/useJobs";
-import { storageService } from "@/lib/storage";
+import { uploadInspectionSignatures } from "@/lib/uploadInspectionSignatures";
 import {
   stagePendingUpload,
   promoteSubmissionSession,
@@ -832,78 +832,56 @@ export const InspectionFlow = () => {
     setSubmitStorageFailure(null);
 
     try {
-      // ── 0) Server-safe idempotency pre-check ──
-      // If the inspection of this type is already committed for the
-      // CURRENT run (not a prior reopened run), short-circuit. This
-      // protects against duplicate submits across refreshes / multiple
-      // tabs / device-resume races that the in-memory mutex can't see.
-      try {
-        const fresh = await api.getJob(jobId);
-        const alreadySubmitted =
-          (type === "pickup" && fresh.has_pickup_inspection === true) ||
-          (type === "delivery" && fresh.has_delivery_inspection === true);
-        if (alreadySubmitted) {
-          toast({
-            title: `${type === "pickup" ? "Pickup" : "Delivery"} already submitted.`,
-            description: "Returning you to the job.",
-          });
-          if (dk) clearDraft(dk);
-          if (jobId) { void clearPhotoDraft(type, jobId); clearSignatureDrafts(type, jobId); }
-          try { sessionStorage.removeItem(sessionKey); } catch { /* ignore */ }
-          setSubmitting(false);
-          submitInFlight.current = false;
-          // replace: true — the draft is gone, so this route shouldn't stay
-          // on the back stack (back would otherwise reopen a blank form).
-          navigate(`/jobs/${jobId}${window.location.search}`, { replace: true });
-          return;
-        }
-      } catch {
-        // Pre-check is a defence-in-depth optimisation. If it fails
-        // (offline / RLS edge), fall through — the server RPC will
-        // still raise INSPECTION_ALREADY_SUBMITTED for blocking statuses.
-      }
-      // ── 1) Capture signature File objects (no upload yet) ──
-      // We always capture the Files first so that if we end up enqueuing
-      // for offline submit, the raw signature blobs can be persisted to
-      // IndexedDB and uploaded later by the queue drainer.
-      let driverSigUrl: string | null = null;
-      let customerSigUrl: string | null = null;
-
-      const driverFile = driverSigFile ?? (driverSignature ? await signatureToFile(driverSignature, "driver.png") : null);
-      const customerFile = customerSigFile ?? (customerSignature ? await signatureToFile(customerSignature, "customer.png") : null);
-
-      // If we know we're offline, skip the signature upload attempt
-      // entirely — we'll enqueue the blobs and the queue drainer will
-      // upload them once connectivity returns.
-      const startedOffline = typeof navigator !== "undefined" && navigator.onLine === false;
-
-      if (!startedOffline) {
+      const returnIfAlreadySubmitted = async () => {
+        // ── 0) Server-safe idempotency pre-check ──
+        // If the inspection of this type is already committed for the
+        // CURRENT run (not a prior reopened run), short-circuit. This
+        // protects against duplicate submits across refreshes / multiple
+        // tabs / device-resume races that the in-memory mutex can't see.
         try {
-          if (driverFile) {
-            const result = await storageService.uploadImage(
-              driverFile,
-              "jobs/" + jobId + "/signatures/" + type + "/driver"
-            );
-            driverSigUrl = result.url;
+          const fresh = await api.getJob(jobId);
+          const alreadySubmitted =
+            (type === "pickup" && fresh.has_pickup_inspection === true) ||
+            (type === "delivery" && fresh.has_delivery_inspection === true);
+          if (alreadySubmitted) {
+            toast({
+              title: `${type === "pickup" ? "Pickup" : "Delivery"} already submitted.`,
+              description: "Returning you to the job.",
+            });
+            if (dk) clearDraft(dk);
+            if (jobId) { void clearPhotoDraft(type, jobId); clearSignatureDrafts(type, jobId); }
+            try { sessionStorage.removeItem(sessionKey); } catch { /* ignore */ }
+            setSubmitting(false);
+            submitInFlight.current = false;
+            // replace: true — the draft is gone, so this route shouldn't stay
+            // on the back stack (back would otherwise reopen a blank form).
+            navigate(`/jobs/${jobId}${window.location.search}`, { replace: true });
+            return true;
           }
-          if (customerFile) {
-            const result = await storageService.uploadImage(
-              customerFile,
-              "jobs/" + jobId + "/signatures/" + type + "/customer"
-            );
-            customerSigUrl = result.url;
-          }
-        } catch (sigErr) {
-          // Network drop during signature upload → fall through to the
-          // offline-enqueue path below (we still need to stage photos
-          // first, then enqueue with the un-uploaded sig blobs).
-          if (!isNetworkError(sigErr)) {
-            throw sigErr;
-          }
-          driverSigUrl = null;
-          customerSigUrl = null;
+        } catch {
+          // Pre-check is a defence-in-depth optimisation. If it fails
+          // (offline / RLS edge), fall through — the server RPC will
+          // still raise INSPECTION_ALREADY_SUBMITTED for blocking statuses.
         }
-      }
+        return false;
+      };
+      if (await returnIfAlreadySubmitted()) return;
+      const prepareSignatures = async () => {
+        // ── 1) Capture signature File objects (no upload yet) ──
+        // We always capture the Files first so that if we end up enqueuing
+        // for offline submit, the raw signature blobs can be persisted to
+        // IndexedDB and uploaded later by the queue drainer.
+
+        const driverFile = driverSigFile ?? (driverSignature ? await signatureToFile(driverSignature, "driver.png") : null);
+        const customerFile = customerSigFile ?? (customerSignature ? await signatureToFile(customerSignature, "customer.png") : null);
+
+        const startedOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+        const { driverSigUrl, customerSigUrl, needsRetry } = await uploadInspectionSignatures(
+          jobId!, type, driverFile, customerFile, startedOffline,
+        );
+        return { driverFile, customerFile, driverSigUrl, customerSigUrl, needsRetry };
+      };
+      const { driverFile, customerFile, driverSigUrl, customerSigUrl, needsRetry } = await prepareSignatures();
 
       // ── 2) Build damage items payload ──
       const damageItemsPayload = buildDamageItemsPayload(formState.damages);
@@ -923,10 +901,8 @@ export const InspectionFlow = () => {
         clientDamageId?: string;
       };
       const queued: QueuedHandle[] = [];
-      const submissionSessionId =
-        (typeof crypto !== "undefined" && "randomUUID" in crypto)
-          ? crypto.randomUUID()
-          : `sess-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const submissionSessionId = globalThis.crypto.randomUUID?.() ??
+        `sess-${Date.now()}-${globalThis.crypto.getRandomValues(new Uint32Array(4)).join("-")}`;
 
       const failPreflight = (err: unknown, queuedSoFar: number) => {
         const failure = logStorageSubmitFailure(err, {
@@ -956,109 +932,120 @@ export const InspectionFlow = () => {
       const damageClientIdOrderAll: string[] = damageClientIds(formState.damages.length, submissionSessionId);
       const damageClientId = (i: number) => damageClientIdOrderAll[i];
 
-      try {
-        // ── PRE-FLIGHT QUOTA ESTIMATE ───────────────────────────────
-        // If the device reports too little free storage to hold the
-        // photos we're about to stage, fail up-front with a clear
-        // "device full" card instead of failing partway through the
-        // loop. Budget ~3 MB per photo (post-compression headroom).
+      const stageInspectionPhotos = async () => {
         try {
-          const damageCount = formState.damages.reduce((n, d) => n + damagePhotoFiles(d).length, 0);
-          const stdCount = PHOTO_TYPES_BY_INSPECTION[type].filter(
-            (pt) => !!formState.standardPhotos[pt.key],
-          ).length;
-          const totalPhotos = damageCount + stdCount;
-          if (
-            totalPhotos > 0 &&
-            typeof navigator !== "undefined" &&
-            navigator.storage &&
-            typeof navigator.storage.estimate === "function"
-          ) {
-            const est = await navigator.storage.estimate();
-            const free = (est.quota ?? 0) - (est.usage ?? 0);
-            const budget = totalPhotos * 3 * 1024 * 1024;
-            if (est.quota && free < budget) {
-              const err = new Error(
-                `Device storage is full (free ${Math.round(
-                  free / 1024 / 1024,
-                )} MB, need ~${Math.round(budget / 1024 / 1024)} MB)`,
-              );
-              (err as any).name = "QuotaExceededError";
-              failPreflight(err, 0);
-              return;
+          const checkStorageBudget = async () => {
+            // ── PRE-FLIGHT QUOTA ESTIMATE ───────────────────────────────
+            // If the device reports too little free storage to hold the
+            // photos we're about to stage, fail up-front with a clear
+            // "device full" card instead of failing partway through the
+            // loop. Budget ~3 MB per photo (post-compression headroom).
+            try {
+              const damageCount = formState.damages.reduce((n, d) => n + damagePhotoFiles(d).length, 0);
+              const stdCount = PHOTO_TYPES_BY_INSPECTION[type].filter(
+                (pt) => !!formState.standardPhotos[pt.key],
+              ).length;
+              const totalPhotos = damageCount + stdCount;
+              if (
+                totalPhotos > 0 &&
+                typeof navigator !== "undefined" &&
+                navigator.storage &&
+                typeof navigator.storage.estimate === "function"
+              ) {
+                const est = await navigator.storage.estimate();
+                const free = (est.quota ?? 0) - (est.usage ?? 0);
+                const budget = totalPhotos * 3 * 1024 * 1024;
+                if (est.quota && free < budget) {
+                  const err = new Error(
+                    `Device storage is full (free ${Math.round(
+                      free / 1024 / 1024,
+                    )} MB, need ~${Math.round(budget / 1024 / 1024)} MB)`,
+                  );
+                  (err as any).name = "QuotaExceededError";
+                  failPreflight(err, 0);
+                  return false;
+                }
+              }
+            } catch {
+              // Estimate is best-effort. If it throws, fall through to the
+              // staging loop and let real errors surface there.
             }
-          }
-        } catch {
-          // Estimate is best-effort. If it throws, fall through to the
-          // staging loop and let real errors surface there.
-        }
+            return true;
+          };
+          if (!(await checkStorageBudget())) return false;
 
-        const queueRunId: string | null = (job as any)?.current_run_id ?? null;
+          const queueRunId: string | null = (job as any)?.current_run_id ?? null;
 
 
-        // Damage photos — every close-up of a damage shares that damage's
-        // clientDamageId, so several photos link to one damage_items row.
-        for (let i = 0; i < formState.damages.length; i++) {
-          const clientDamageId = damageClientId(i);
-          for (const file of damagePhotoFiles(formState.damages[i])) {
+          const stageDamagePhotos = async () => {
+            // Damage photos — every close-up of a damage shares that damage's
+            // clientDamageId, so several photos link to one damage_items row.
+            for (let i = 0; i < formState.damages.length; i++) {
+              const clientDamageId = damageClientId(i);
+              for (const file of damagePhotoFiles(formState.damages[i])) {
+                const clientPhotoId = newClientId();
+                const item = await stagePendingUpload(file, {
+                  submissionSessionId,
+                  clientPhotoId,
+                  clientDamageId,
+                  jobId,
+                  inspectionType: type,
+                  photoType: "damage_close_up",
+                  label: null,
+                  runId: queueRunId,
+                });
+                queued.push({ id: item.id, kind: "damage", index: i, clientPhotoId, clientDamageId });
+              }
+            }
+          };
+          await stageDamagePhotos();
+          // Standard photos
+          for (const pt of photoTypes) {
+            const file = formState.standardPhotos[pt.key];
+            if (!file) continue;
+            // Evidence v2 owns this photo (durably saved + uploading since
+            // capture time) — never double-stage it through the legacy queue.
+            if (v2StandardKeys.current.has(pt.key)) continue;
             const clientPhotoId = newClientId();
             const item = await stagePendingUpload(file, {
               submissionSessionId,
               clientPhotoId,
-              clientDamageId,
               jobId,
               inspectionType: type,
-              photoType: "damage_close_up",
+              photoType: pt.key,
               label: null,
               runId: queueRunId,
             });
-            queued.push({ id: item.id, kind: "damage", index: i, clientPhotoId, clientDamageId });
+            queued.push({ id: item.id, kind: "standard", index: 0, clientPhotoId });
           }
+          // Additional photos
+          for (let i = 0; i < formState.additionalPhotos.length; i++) {
+            const ap = formState.additionalPhotos[i];
+            // Evidence v2 owns this photo — skip legacy staging (see above).
+            if (v2AdditionalIds.current.has(ap.tempId)) continue;
+            const photoKey = type === "pickup" ? "pickup_other" : "delivery_other";
+            const clientPhotoId = newClientId();
+            const item = await stagePendingUpload(ap.file, {
+              submissionSessionId,
+              clientPhotoId,
+              jobId,
+              inspectionType: type,
+              photoType: photoKey,
+              label: ap.label,
+              runId: queueRunId,
+            });
+            queued.push({ id: item.id, kind: "additional", index: i, clientPhotoId });
+          }
+        } catch (err) {
+          // Hard rollback of the entire session — no survivors.
+          try { await discardSubmissionSession(submissionSessionId); } catch { /* best-effort */ }
+          failPreflight(err, queued.length);
+          setSubmitting(false);
+          return false;
         }
-        // Standard photos
-        for (const pt of photoTypes) {
-          const file = formState.standardPhotos[pt.key];
-          if (!file) continue;
-          // Evidence v2 owns this photo (durably saved + uploading since
-          // capture time) — never double-stage it through the legacy queue.
-          if (v2StandardKeys.current.has(pt.key)) continue;
-          const clientPhotoId = newClientId();
-          const item = await stagePendingUpload(file, {
-            submissionSessionId,
-            clientPhotoId,
-            jobId,
-            inspectionType: type,
-            photoType: pt.key,
-            label: null,
-            runId: queueRunId,
-          });
-          queued.push({ id: item.id, kind: "standard", index: 0, clientPhotoId });
-        }
-        // Additional photos
-        for (let i = 0; i < formState.additionalPhotos.length; i++) {
-          const ap = formState.additionalPhotos[i];
-          // Evidence v2 owns this photo — skip legacy staging (see above).
-          if (v2AdditionalIds.current.has(ap.tempId)) continue;
-          const photoKey = type === "pickup" ? "pickup_other" : "delivery_other";
-          const clientPhotoId = newClientId();
-          const item = await stagePendingUpload(ap.file, {
-            submissionSessionId,
-            clientPhotoId,
-            jobId,
-            inspectionType: type,
-            photoType: photoKey,
-            label: ap.label,
-            runId: queueRunId,
-          });
-          queued.push({ id: item.id, kind: "additional", index: i, clientPhotoId });
-        }
-      } catch (err) {
-        // Hard rollback of the entire session — no survivors.
-        try { await discardSubmissionSession(submissionSessionId); } catch { /* best-effort */ }
-        failPreflight(err, queued.length);
-        setSubmitting(false);
-        return;
-      }
+        return true;
+      };
+      if (!(await stageInspectionPhotos())) return;
 
       // ── 4) Build the RPC payload (used by both online RPC and the offline queue) ──
       const inspPayload = buildInspectionPayload(type, formState, {
@@ -1107,246 +1094,262 @@ export const InspectionFlow = () => {
         });
       };
 
-      // ── 4a) OFFLINE / NETWORK-DROP SHORT-CIRCUIT ──
-      // If the device is offline (either at submit time or because the
-      // signature upload above caught a network error and zeroed the
-      // URLs), don't even attempt the RPC — enqueue and return.
-      const offlineNow =
-        typeof navigator !== "undefined" && navigator.onLine === false;
-      if (offlineNow || (startedOffline && !driverSigUrl && !customerSigUrl)) {
-        await enqueueAndExit("offline");
-        return;
-      }
-
-      // ── 4b) Submit inspection metadata atomically (RPC writes 1 transaction) ──
-      let submitResultTyped: { inspectionId: string; damageItemIds: string[]; submissionSessionId?: string | null };
-      try {
-        const submitResult = await submitMutation.mutateAsync({
-          jobId,
-          type,
-          inspectionPayload: inspPayload as any,
-          damageItems: damageItemsPayload as any,
-          submissionSessionId,
-        });
-        submitResultTyped = submitResult as typeof submitResultTyped;
-      } catch (rpcErr) {
-        // Network drop during the RPC → enqueue and return. The RPC is
-        // idempotent on submission_session_id, so even if the server
-        // *did* commit before the response was lost, the drain replay
-        // will return the existing inspection id and we'll promote
-        // photos correctly.
-        if (isNetworkError(rpcErr)) {
-          await enqueueAndExit("network_drop");
+      const submitOrQueue = async () => {
+        // Never submit names without their signatures, even after a quick reconnect.
+        const offlineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+        if (offlineNow || needsRetry) {
+          await enqueueAndExit(offlineNow ? "offline" : "network_drop");
           return;
         }
-        // Non-network failure (RLS, validation, INSPECTION_ALREADY_SUBMITTED,
-        // missing org_id, type-check, etc.).
-        //
-        // SAFETY: we MUST NOT discard the staged evidence here. The driver
-        // has already completed the inspection — throwing it away because
-        // the server rejected the payload would force them to redo the
-        // entire walk-around. Instead we enqueue the submission with the
-        // exact error attached, then mark it `failed_needs_attention` so
-        // the auto-drainer leaves it alone and the driver can manually
-        // retry from Pending Uploads after the underlying issue is fixed.
-        const errorMessage =
-          rpcErr instanceof Error ? rpcErr.message : String(rpcErr);
 
-        logStorageSubmitFailure(rpcErr, {
-          jobId: jobId!,
-          inspectionType: type,
-          queuedSoFar: queued.length,
-          submissionSessionId,
-          phase: "submit_rpc",
-        });
-
+        // ── 4b) Submit inspection metadata atomically (RPC writes 1 transaction) ──
+        let submitResultTyped: { inspectionId: string; damageItemIds: string[]; submissionSessionId?: string | null };
         try {
-          const damageClientIdOrder: string[] = damageClientIdOrderAll;
-
-          const driverBlob: Blob | null =
-            driverSigUrl ? null : (driverFile ?? null);
-          const customerBlob: Blob | null =
-            customerSigUrl ? null : (customerFile ?? null);
-
-          const queuedEntry = await enqueueSubmission({
-            submissionSessionId,
-            jobId: jobId!,
-            jobNumber: job?.external_job_number ?? null,
-            vehicleReg: job?.vehicle_reg ?? null,
-            inspectionType: type,
-            runId: ((job as any)?.current_run_id ?? null) as string | null,
+          const submitResult = await submitMutation.mutateAsync({
+            jobId,
+            type,
             inspectionPayload: inspPayload as any,
             damageItems: damageItemsPayload as any,
-            driverSignatureBlob: driverBlob,
-            customerSignatureBlob: customerBlob,
-            driverSignatureUrl: driverSigUrl,
-            customerSignatureUrl: customerSigUrl,
-            damageClientIdOrder,
+            submissionSessionId,
           });
+          submitResultTyped = submitResult as typeof submitResultTyped;
+        } catch (rpcErr) {
+          // Network drop during the RPC → enqueue and return. The RPC is
+          // idempotent on submission_session_id, so even if the server
+          // *did* commit before the response was lost, the drain replay
+          // will return the existing inspection id and we'll promote
+          // photos correctly.
+          if (isNetworkError(rpcErr)) {
+            await enqueueAndExit("network_drop");
+            return;
+          }
+          const retainFailedSubmission = async () => {
+            // Non-network failure (RLS, validation, INSPECTION_ALREADY_SUBMITTED,
+            // missing org_id, type-check, etc.).
+            //
+            // SAFETY: we MUST NOT discard the staged evidence here. The driver
+            // has already completed the inspection — throwing it away because
+            // the server rejected the payload would force them to redo the
+            // entire walk-around. Instead we enqueue the submission with the
+            // exact error attached, then mark it `failed_needs_attention` so
+            // the auto-drainer leaves it alone and the driver can manually
+            // retry from Pending Uploads after the underlying issue is fixed.
+            const errorMessage =
+              rpcErr instanceof Error ? rpcErr.message : String(rpcErr);
 
-          // Immediately mark as needs-attention so the auto-drainer
-          // doesn't pick it up and burn retries on a deterministic
-          // failure. The driver retries manually from Pending Uploads.
-          await markSubmissionNeedsAttention(queuedEntry.id, errorMessage);
-        } catch (queueErr) {
-          // If even the local IDB enqueue fails we have nowhere to
-          // park the evidence — surface the original RPC error AND
-          // the queue write error and leave staged photos in place
-          // (do NOT discard) so a later session can still attempt to
-          // recover them.
-          const queueMsg =
-            queueErr instanceof Error ? queueErr.message : String(queueErr);
-          toast({
-            title: "Submission failed and could not be saved offline.",
-            description: `${errorMessage} (queue: ${queueMsg}). Your photos are still saved on this device — please try again before clearing the app.`,
-            variant: "destructive",
-          });
-          hapticError();
-          setSubmitting(false);
+            logStorageSubmitFailure(rpcErr, {
+              jobId: jobId!,
+              inspectionType: type,
+              queuedSoFar: queued.length,
+              submissionSessionId,
+              phase: "submit_rpc",
+            });
+
+            try {
+              const damageClientIdOrder: string[] = damageClientIdOrderAll;
+
+              const driverBlob: Blob | null =
+                driverSigUrl ? null : (driverFile ?? null);
+              const customerBlob: Blob | null =
+                customerSigUrl ? null : (customerFile ?? null);
+
+              const queuedEntry = await enqueueSubmission({
+                submissionSessionId,
+                jobId: jobId!,
+                jobNumber: job?.external_job_number ?? null,
+                vehicleReg: job?.vehicle_reg ?? null,
+                inspectionType: type,
+                runId: ((job as any)?.current_run_id ?? null) as string | null,
+                inspectionPayload: inspPayload as any,
+                damageItems: damageItemsPayload as any,
+                driverSignatureBlob: driverBlob,
+                customerSignatureBlob: customerBlob,
+                driverSignatureUrl: driverSigUrl,
+                customerSignatureUrl: customerSigUrl,
+                damageClientIdOrder,
+              });
+
+              // Immediately mark as needs-attention so the auto-drainer
+              // doesn't pick it up and burn retries on a deterministic
+              // failure. The driver retries manually from Pending Uploads.
+              await markSubmissionNeedsAttention(queuedEntry.id, errorMessage);
+            } catch (queueErr) {
+              // If even the local IDB enqueue fails we have nowhere to
+              // park the evidence — surface the original RPC error AND
+              // the queue write error and leave staged photos in place
+              // (do NOT discard) so a later session can still attempt to
+              // recover them.
+              const queueMsg =
+                queueErr instanceof Error ? queueErr.message : String(queueErr);
+              toast({
+                title: "Submission failed and could not be saved offline.",
+                description: `${errorMessage} (queue: ${queueMsg}). Your photos are still saved on this device — please try again before clearing the app.`,
+                variant: "destructive",
+              });
+              hapticError();
+              setSubmitting(false);
+              return;
+            }
+
+            const jobRef = job?.external_job_number?.trim() || "ref pending";
+            toast({
+              title: `Submission failed for job ${jobRef}.`,
+              description:
+                `${errorMessage} — your inspection and photos are saved. Open Pending Uploads to retry once the issue is fixed.`,
+              variant: "destructive",
+            });
+            hapticError();
+            if (dk) clearDraft(dk);
+            if (jobId) { void clearPhotoDraft(type, jobId); clearSignatureDrafts(type, jobId); }
+            try { sessionStorage.removeItem(sessionKey); } catch { /* ignore */ }
+            // replace: true — draft is gone; don't leave a blank form on the
+            // back stack.
+            navigate(`/jobs/${jobId}${window.location.search}`, { replace: true });
+            return;
+          };
+          await retainFailedSubmission();
           return;
         }
 
-        const jobRef = job?.external_job_number?.trim() || "ref pending";
-        toast({
-          title: `Submission failed for job ${jobRef}.`,
-          description:
-            `${errorMessage} — your inspection and photos are saved. Open Pending Uploads to retry once the issue is fixed.`,
-          variant: "destructive",
-        });
-        hapticError();
+        const inspectionId: string | null = submitResultTyped?.inspectionId ?? null;
+        const damageItemIds: string[] = submitResultTyped?.damageItemIds ?? [];
+        return { inspectionId, damageItemIds };
+      };
+      const submitted = await submitOrQueue();
+      if (!submitted) return;
+      const { inspectionId, damageItemIds } = submitted;
+
+      const linkInspectionEvidence = async () => {
+        // ── 4b) HARD-REQUIRED linkage patch + promote staged → ready.
+        //     If either step fails we invoke the server-side rollback RPC so
+        //     no committed-but-unlinked inspection survives. We distinguish
+        //     between rollback-success and rollback-failure: the user must
+        //     never be told "safely reverted" if the rollback itself failed.
+        try {
+          if (!inspectionId) throw new Error("Submit RPC returned no inspectionId");
+          const damageIdMap: Record<string, string> = {};
+          for (const q of queued) {
+            if (q.kind === "damage" && q.clientDamageId) {
+              const serverId = damageItemIds[q.index];
+              if (serverId) damageIdMap[q.clientDamageId] = serverId;
+            }
+          }
+          const promoted = await promoteSubmissionSession(submissionSessionId, {
+            inspectionId,
+            damageIdMap,
+          });
+          if (promoted.promoted !== queued.length) {
+            // Log the mismatch for monitoring but do NOT auto-rollback — a
+            // transient IDB read race can cause a count discrepancy without
+            // any real data loss. Photos are staged and will upload; the
+            // inspection row is committed. Auto-rollback here would archive
+            // a legitimately completed inspection.
+            void logClientEvent("linkage_promote_mismatch", "warn", {
+              jobId,
+              source: "storage",
+              type: "upload",
+              context: {
+                submissionSessionId,
+                promoted: promoted.promoted,
+                queued: queued.length,
+              },
+            });
+            toast({
+              title: "Some photos may need manual retry.",
+              description: "Your inspection was submitted. Check Pending Uploads if any photos are missing.",
+            });
+          }
+        } catch (patchErr) {
+          const recoverLinkageFailure = async () => {
+            // Always discard local staged items first — they must never upload.
+            try { await discardSubmissionSession(submissionSessionId); } catch { /* ignore */ }
+
+            logStorageSubmitFailure(patchErr, {
+              jobId: jobId!,
+              inspectionType: type,
+              queuedSoFar: queued.length,
+              submissionSessionId,
+              phase: "linkage_patch",
+            });
+
+            // Compensating rollback: archive the just-committed inspection +
+            // damage rows. We MUST distinguish success from failure so the
+            // user message stays honest.
+            let rollbackOk = false;
+            try {
+              await api.rollbackInspectionSubmission(
+                jobId,
+                submissionSessionId,
+                "client_linkage_patch_failed",
+              );
+              rollbackOk = true;
+            } catch (rbErr) {
+              logStorageSubmitFailure(rbErr, {
+                jobId: jobId!,
+                inspectionType: type,
+                queuedSoFar: queued.length,
+                submissionSessionId,
+                phase: "rollback_rpc",
+              });
+            }
+
+            if (rollbackOk) {
+              toast({
+                title: "Submission was safely reverted.",
+                description:
+                  "Evidence linkage failed after submit. The inspection has been rolled back so nothing was committed without proof. Please try again.",
+                variant: "destructive",
+              });
+            } else {
+              toast({
+                title: "Automatic recovery failed.",
+                description:
+                  "The inspection submitted but its evidence could not be linked, and automatic rollback also failed. Please contact admin support before retrying.",
+                variant: "destructive",
+              });
+            }
+            hapticError();
+            setSubmitting(false);
+          };
+          await recoverLinkageFailure();
+          return false;
+        }
+        return true;
+      };
+      if (!(await linkInspectionEvidence())) return;
+
+      const finishSubmission = () => {
+        const pendingCount = queued.length;
+        if (pendingCount > 0) {
+          toast({
+            title: `${pendingCount} photo${pendingCount > 1 ? "s" : ""} queued for upload`,
+            description: "They'll upload automatically in the background.",
+          });
+        }
+
+        // ── 5) Immediately trigger background retry (best-effort) ──
+        import("@/lib/retryOrchestrator")
+          .then((m) => m.triggerRetry("manual"))
+          .catch(() => {});
+
+        // Delivery submitted = a POD is now waiting for review. Tell the
+        // org's admins (best-effort; can't fail the submission).
+        if (type === "delivery" && jobId) notifyPodSubmitted(jobId);
+
         if (dk) clearDraft(dk);
         if (jobId) { void clearPhotoDraft(type, jobId); clearSignatureDrafts(type, jobId); }
         try { sessionStorage.removeItem(sessionKey); } catch { /* ignore */ }
-        // replace: true — draft is gone; don't leave a blank form on the
-        // back stack.
-        navigate(`/jobs/${jobId}${window.location.search}`, { replace: true });
-        return;
-      }
-
-      const inspectionId: string | null = submitResultTyped?.inspectionId ?? null;
-      const damageItemIds: string[] = submitResultTyped?.damageItemIds ?? [];
-
-      // ── 4b) HARD-REQUIRED linkage patch + promote staged → ready.
-      //     If either step fails we invoke the server-side rollback RPC so
-      //     no committed-but-unlinked inspection survives. We distinguish
-      //     between rollback-success and rollback-failure: the user must
-      //     never be told "safely reverted" if the rollback itself failed.
-      try {
-        if (!inspectionId) throw new Error("Submit RPC returned no inspectionId");
-        const damageIdMap: Record<string, string> = {};
-        for (const q of queued) {
-          if (q.kind === "damage" && q.clientDamageId) {
-            const serverId = damageItemIds[q.index];
-            if (serverId) damageIdMap[q.clientDamageId] = serverId;
-          }
-        }
-        const promoted = await promoteSubmissionSession(submissionSessionId, {
-          inspectionId,
-          damageIdMap,
+        // Submit committed + evidence linked — show the completion moment
+        // (delivery completion = the job is done). Its onDone runs the
+        // replace-navigation: back should return to wherever the driver was
+        // before this form, not reopen a blank pickup/delivery form. The
+        // success haptic fires inside SuccessMoment.
+        setSuccessMoment({
+          variant: type === "delivery" ? "delivery-completed" : "completed",
+          dest: `/jobs/${jobId}${window.location.search}`,
         });
-        if (promoted.promoted !== queued.length) {
-          // Log the mismatch for monitoring but do NOT auto-rollback — a
-          // transient IDB read race can cause a count discrepancy without
-          // any real data loss. Photos are staged and will upload; the
-          // inspection row is committed. Auto-rollback here would archive
-          // a legitimately completed inspection.
-          void logClientEvent("linkage_promote_mismatch", "warn", {
-            jobId,
-            source: "storage",
-            type: "upload",
-            context: {
-              submissionSessionId,
-              promoted: promoted.promoted,
-              queued: queued.length,
-            },
-          });
-          toast({
-            title: "Some photos may need manual retry.",
-            description: "Your inspection was submitted. Check Pending Uploads if any photos are missing.",
-          });
-        }
-      } catch (patchErr) {
-        // Always discard local staged items first — they must never upload.
-        try { await discardSubmissionSession(submissionSessionId); } catch { /* ignore */ }
-
-        logStorageSubmitFailure(patchErr, {
-          jobId: jobId!,
-          inspectionType: type,
-          queuedSoFar: queued.length,
-          submissionSessionId,
-          phase: "linkage_patch",
-        });
-
-        // Compensating rollback: archive the just-committed inspection +
-        // damage rows. We MUST distinguish success from failure so the
-        // user message stays honest.
-        let rollbackOk = false;
-        try {
-          await api.rollbackInspectionSubmission(
-            jobId,
-            submissionSessionId,
-            "client_linkage_patch_failed",
-          );
-          rollbackOk = true;
-        } catch (rbErr) {
-          logStorageSubmitFailure(rbErr, {
-            jobId: jobId!,
-            inspectionType: type,
-            queuedSoFar: queued.length,
-            submissionSessionId,
-            phase: "rollback_rpc",
-          });
-        }
-
-        if (rollbackOk) {
-          toast({
-            title: "Submission was safely reverted.",
-            description:
-              "Evidence linkage failed after submit. The inspection has been rolled back so nothing was committed without proof. Please try again.",
-            variant: "destructive",
-          });
-        } else {
-          toast({
-            title: "Automatic recovery failed.",
-            description:
-              "The inspection submitted but its evidence could not be linked, and automatic rollback also failed. Please contact admin support before retrying.",
-            variant: "destructive",
-          });
-        }
-        hapticError();
-        setSubmitting(false);
-        return;
-      }
-
-      const pendingCount = queued.length;
-      if (pendingCount > 0) {
-        toast({
-          title: `${pendingCount} photo${pendingCount > 1 ? "s" : ""} queued for upload`,
-          description: "They'll upload automatically in the background.",
-        });
-      }
-
-      // ── 5) Immediately trigger background retry (best-effort) ──
-      import("@/lib/retryOrchestrator")
-        .then((m) => m.triggerRetry("manual"))
-        .catch(() => {});
-
-      // Delivery submitted = a POD is now waiting for review. Tell the
-      // org's admins (best-effort; can't fail the submission).
-      if (type === "delivery" && jobId) notifyPodSubmitted(jobId);
-
-      if (dk) clearDraft(dk);
-      if (jobId) { void clearPhotoDraft(type, jobId); clearSignatureDrafts(type, jobId); }
-      try { sessionStorage.removeItem(sessionKey); } catch { /* ignore */ }
-      // Submit committed + evidence linked — show the completion moment
-      // (delivery completion = the job is done). Its onDone runs the
-      // replace-navigation: back should return to wherever the driver was
-      // before this form, not reopen a blank pickup/delivery form. The
-      // success haptic fires inside SuccessMoment.
-      setSuccessMoment({
-        variant: type === "delivery" ? "delivery-completed" : "completed",
-        dest: `/jobs/${jobId}${window.location.search}`,
-      });
+      };
+      finishSubmission();
     } catch {
       const label = type === "pickup" ? "Pickup" : "Delivery";
       toast({

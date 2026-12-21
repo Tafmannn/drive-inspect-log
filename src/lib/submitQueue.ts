@@ -543,6 +543,10 @@ async function drainOne(entry: QueuedSubmission): Promise<void> {
     customer_signature_url: customerSignatureUrl ?? entry.inspectionPayload.customer_signature_url ?? null,
   };
 
+  if (!inspectionPayload.driver_signature_url?.trim() || !inspectionPayload.customer_signature_url?.trim()) {
+    throw new Error("Missing driver or customer signature. Inspection retained for review.");
+  }
+
   const { data, error } = await (supabase as any).rpc("submit_inspection", {
     p_job_id: entry.jobId,
     p_type: entry.inspectionType,
