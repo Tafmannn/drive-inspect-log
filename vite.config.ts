@@ -7,6 +7,9 @@ import { checkDevServerTarget, checkSupabaseTarget } from "./src/lib/supabaseTar
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, command, isPreview }) => {
+  const badgeEnv = loadEnv(mode, process.cwd(), "VITE_");
+  const useBadgeExtension = badgeEnv.VITE_APP_ENV === "staging" &&
+    badgeEnv.VITE_VEHICLE_BADGES_ENABLED === "true";
   // Fail the build (not just the page) when the target project is wrong — e.g.
   // a staging branch whose own variables are missing would otherwise silently
   // fall back to the committed production .env.
@@ -79,6 +82,11 @@ export default defineConfig(({ mode, command, isPreview }) => {
   ].filter(Boolean),
   resolve: {
     alias: {
+      // Workbox precaches every emitted WebP, including unused imports.
+      // Omit the extension module entirely outside the opted-in staging build.
+      ...(!useBadgeExtension && mode !== "test" ? {
+        "@/lib/badgeExtensionAssets": path.resolve(__dirname, "./src/lib/noBadgeExtension.ts"),
+      } : {}),
       "@": path.resolve(__dirname, "./src"),
     },
     dedupe: ["react", "react-dom"],
