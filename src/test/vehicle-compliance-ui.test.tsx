@@ -225,14 +225,14 @@ describe("compact job workspace compliance", () => {
     lookup.mockResolvedValue({ success: false, registration: "AB21CDE", dvlaStatus: "unavailable",
       motHistory: { status: "available", registration: "AB21CDE", checkedAt: new Date().toISOString(),
         tests: [{ completedDate: "2026-01-01", result: "PASSED", expiryDate: "2099-01-01", mileage: null, unit: null, defects: [] }] } });
-    render(<VehicleComplianceCard registration="AB21CDE" compact autoCheck />);
-    const details = await screen.findByRole("button", { name: /MOT valid · DVSA/i });
-    expect(screen.getByRole("button", { name: /Road tax · Unverified/ })).toBeVisible();
+    render(<VehicleComplianceCard registration="AB21CDE" compact allowDetails autoCheck />);
+    const details = await screen.findByRole("button", { name: /MOT Valid.*Road Tax · Unverified/i });
+    expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByText("Review required")).toBeNull();
     fireEvent.click(details);
     expect(screen.getByText("Valid")).toBeVisible();
     expect(lookup).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Hide compliance details" }));
-    expect(screen.getByRole("button", { name: /MOT valid · DVSA/i })).toBeVisible();
+    expect(screen.getByRole("button", { name: /MOT Valid.*Road Tax · Unverified/i })).toBeVisible();
   });
 });

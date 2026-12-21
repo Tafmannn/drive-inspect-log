@@ -162,8 +162,8 @@ function SignerCard({
  * step's other inputs never remount. Values are passed through unchanged.
  */
 function ChoiceChips({
-  label, value, options, onChange, idPrefix, required, columns,
-}: {
+  label, value, options, onChange, idPrefix, required, columns, hideLabel,
+}: Readonly<{
   label: string;
   value: string;
   options: readonly string[];
@@ -171,12 +171,13 @@ function ChoiceChips({
   idPrefix: string;
   required?: boolean;
   /** fixed column count for short option sets (e.g. Yes/No/N/A) */
+  hideLabel?: boolean;
   columns?: 2 | 3 | 5;
-}) {
+}>) {
   const grid = columns === 2 ? "grid grid-cols-2" : columns === 3 ? "grid grid-cols-3" : columns === 5 ? "grid grid-cols-5" : "flex flex-wrap";
   return (
     <div>
-      <p id={`label-${idPrefix}`} className="mb-2 text-sm font-medium text-foreground">
+      <p id={`label-${idPrefix}`} className={hideLabel ? "sr-only" : "mb-2 text-sm font-medium text-foreground"}>
         {label}{required ? " *" : ""}
       </p>
       <div role="radiogroup" aria-labelledby={`label-${idPrefix}`} className={`${grid} gap-2`}>
@@ -229,7 +230,7 @@ const STEP_NAMES: Record<InspectionType, string[]> = {
 
 export const InspectionFlow = () => {
   const navigate = useNavigate();
-  const { canUseGallery, user } = useAuth();
+  const { canUseGallery, user, isAdmin, isSuperAdmin } = useAuth();
   const [motRefresh, setMotRefresh] = useState(0);
   const { jobId, inspectionType } = useParams<{
     jobId: string;
@@ -1570,11 +1571,11 @@ export const InspectionFlow = () => {
           </div>
         </div>
       </StepSection>
-      {type === "pickup" && job && <DriverMotBanner jobId={job.id} refreshKey={motRefresh} />}
-      {type === "pickup" && job && <VehicleComplianceCard autoCheck key={job.id + ":" + job.vehicle_reg} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} collectionMiles={formState.odometer} />}
-      <StepSection title="Fuel / charge level">
+      {type === "pickup" && job && (isAdmin || isSuperAdmin) && <DriverMotBanner jobId={job.id} refreshKey={motRefresh} />}
+      {type === "pickup" && job && <VehicleComplianceCard compact allowDetails={!!(isAdmin || isSuperAdmin)} autoCheck key={job.id + ":" + job.vehicle_reg} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} collectionMiles={formState.odometer} />}
+      <StepSection title="Fuel / charge level *">
         <ChoiceChips
-          label="Fuel level"
+          label="Fuel level" hideLabel
           required
           idPrefix="fuel"
           columns={5}
@@ -2218,18 +2219,18 @@ export const InspectionFlow = () => {
           )}
         </StepSection>
 
-        <StepSection title="Notes">
+        <Card className="space-y-2 rounded-2xl border-primary/20 bg-primary/5 p-4">
+          <Label htmlFor="notes" className="text-base font-semibold">Driver notes <span className="font-normal text-muted-foreground">(optional)</span></Label>
           <div>
-            <Label htmlFor="notes" className="sr-only">Notes</Label>
             <Textarea
               id="notes"
-              placeholder="Anything else worth recording (optional)"
+              placeholder="Anything else worth recording?"
               value={formState.notes}
               onChange={(e) => updateField("notes", e.target.value)}
-              className="min-h-[88px] text-base"
+              className="min-h-[88px] bg-card text-base"
             />
           </div>
-        </StepSection>
+        </Card>
       </div>
     );
   };

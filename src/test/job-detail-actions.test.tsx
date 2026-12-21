@@ -82,7 +82,7 @@ describe("JobDetail — driver action layout", () => {
     renderDetail();
     const cta = screen.getByRole("button", { name: /start pickup/i });
     expect(cta).toBeTruthy();
-    expect(screen.getByText(/next: start pickup/i)).toBeTruthy();
+    expect(screen.queryByText(/next: start pickup/i)).toBeNull();
     expect(screen.getByTestId("job-primary-action-dock")).toContainElement(cta);
     // The next-step action precedes the route in keyboard navigation order.
     const collect = screen.getByText("Collect From");
