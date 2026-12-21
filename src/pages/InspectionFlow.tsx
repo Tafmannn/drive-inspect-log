@@ -901,14 +901,8 @@ export const InspectionFlow = () => {
         clientDamageId?: string;
       };
       const queued: QueuedHandle[] = [];
-      const createSessionId = () => {
-        return (
-          (typeof crypto !== "undefined" && "randomUUID" in crypto)
-            ? crypto.randomUUID()
-            : `sess-${Date.now()}-${crypto.getRandomValues(new Uint32Array(4)).join("-")}`
-        );
-      };
-      const submissionSessionId = createSessionId();
+      const submissionSessionId = globalThis.crypto.randomUUID?.() ??
+        `sess-${Date.now()}-${globalThis.crypto.getRandomValues(new Uint32Array(4)).join("-")}`;
 
       const failPreflight = (err: unknown, queuedSoFar: number) => {
         const failure = logStorageSubmitFailure(err, {
