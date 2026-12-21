@@ -30,7 +30,7 @@ function ApplyCredits({org,driver,currency,exponent,reason,done}:{org:string;dri
  const args={p_org_id:org,p_driver_profile_id:driver,p_currency:currency,p_currency_exponent:exponent,p_reason:reason};
  const invalid=!/^[A-Z]{3}$/.test(currency)||!reason.trim();
  return <div className="rounded-md border p-3 space-y-2 text-sm">
- <p>Unused correction credit must be applied before cash is recorded against a settlement. Advances normally offset later settlements; apply them now only if that is what was agreed. Uses the reason entered below.</p>
+ <p>Unused correction or negative-period credit must be applied before cash is recorded against a settlement. Advances normally offset later settlements; apply them now only if that is what was agreed. Uses the reason entered below.</p>
  <ActionButton busy={action.busy} disabled={invalid} onClick={()=>void action.run(JSON.stringify(args),async id=>{setApplied(null);const r=await payRpc("driver_pay_apply_available_credits",{...args,p_request_id:id});setApplied(r.applied_minor);},"Available credit applied. No money sent.")}>Apply available credit</ActionButton>
  {applied!==null&&<p>Credit applied: <strong>{moneyAmount({currency,currency_exponent:exponent},applied)}</strong></p>}
  <ActionFeedback action={action}/>
