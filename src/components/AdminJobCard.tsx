@@ -11,7 +11,7 @@
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { VehicleBrandBadge } from "@/components/ui-kit/VehicleBrandBadge";
+import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
 import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { UKPlate } from "@/components/UKPlate";
 import { StatusPill } from "@/components/ui-kit";
@@ -30,6 +30,10 @@ export interface AdminJobRow {
   vehicle_reg: string;
   vehicle_make?: string | null;
   vehicle_model?: string | null;
+  vehicle_colour?: string | null;
+  vehicle_year?: string | number | null;
+  client_company?: string | null;
+  client_name?: string | null;
   status: string;
   pickup_city: string;
   pickup_postcode: string;
@@ -96,10 +100,16 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
         <UKPlate size="compact" reg={job.vehicle_reg} />
       </div>
 
-      {badgePilotEnabled() && job.vehicle_make && (
-        <div className="flex min-w-0 items-center gap-2 px-3 pb-2">
-          <VehicleBrandBadge compact make={job.vehicle_make} />
-          <span className="min-w-0 break-words text-sm font-medium">{[job.vehicle_make, job.vehicle_model].filter(Boolean).join(" ")}</span>
+      {badgePilotEnabled() && (job.vehicle_make || job.vehicle_model) && (
+        <div className="min-w-0 px-3 pb-2">
+          <VehicleIdentity
+            make={job.vehicle_make}
+            model={job.vehicle_model}
+            colour={job.vehicle_colour}
+            year={job.vehicle_year}
+            client={job.client_company || job.client_name}
+            showBadge
+          />
         </div>
       )}
 

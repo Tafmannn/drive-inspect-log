@@ -149,7 +149,9 @@ describe("vehicle badge pilot", () => {
   it("preserves evidence, plate and progress when artwork fails", () => {
     render(<JobHeaderCard {...props} vehicleImagePath="bmw.png" rightSlot={<span>Evidence</span>}>Pickup</JobHeaderCard>);
     const image = screen.getByAltText("BMW X5 illustration");
-    expect(image.closest("details")).toBeNull();
+    expect(image.closest("details")?.open).toBe(false);
+    fireEvent.click(screen.getByText("Vehicle illustration"));
+    expect(image.closest("details")?.open).toBe(true);
     fireEvent.error(image);
     expect(screen.queryByText("Vehicle illustration")).toBeNull();
     expect(screen.getByTestId("vehicle-brand-badge")).toBeTruthy();
@@ -179,6 +181,15 @@ describe("vehicle badge pilot", () => {
     expect(screen.queryByTestId("vehicle-brand-badge")).toBeNull();
     expect(screen.getAllByText("BMW X5")).toHaveLength(1);
     expect(screen.getAllByRole("img", { name: "Vehicle registration ND24 CGZ" })).toHaveLength(2);
+  });
+
+  it("shows full make, model, colour, year and company on the admin list", () => {
+    render(<AdminJobCard job={{ ...job, vehicle_colour: "Grey", vehicle_year: "2023",
+      client_company: "Demo Motors", client_name: "Contact" }} onView={vi.fn()} onAssign={vi.fn()} />);
+    expect(screen.getByText("BMW X5")).toBeTruthy();
+    expect(screen.getByText("Grey · 2023")).toBeTruthy();
+    expect(screen.getByText("Demo Motors")).toBeTruthy();
+    expect(screen.queryByText("Contact")).toBeNull();
   });
 
   it("retains admin card navigation", () => {

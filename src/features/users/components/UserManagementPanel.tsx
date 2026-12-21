@@ -14,15 +14,16 @@ import { UserDetailEditor } from "./UserDetailEditor";
 import { CreateUserModal } from "./CreateUserModal";
 
 interface UserManagementPanelProps {
+  initialCreate?: boolean;
   /** Rendered above the list/detail, receives the "back to list" action when a user is open. */
   renderHeader?: (state: { selectedUserId: string | null; backToList: () => void }) => ReactNode;
   /** Optional frame around the list/detail (e.g. a Control section card). */
   wrap?: (content: ReactNode) => ReactNode;
 }
 
-export function UserManagementPanel({ renderHeader, wrap = (c) => c }: UserManagementPanelProps) {
+export function UserManagementPanel({ initialCreate = false, renderHeader, wrap = (c) => c }: Readonly<UserManagementPanelProps>) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(initialCreate);
   const backToList = () => setSelectedUserId(null);
 
   return (
