@@ -42,7 +42,7 @@ import {
   PenLine,
 } from "lucide-react";
 import { useJob, useSubmitInspection } from "@/hooks/useJobs";
-import { storageService } from "@/lib/storage";
+import { uploadInspectionSignatures } from "@/lib/uploadInspectionSignatures";
 import {
   stagePendingUpload,
   promoteSubmissionSession,
@@ -866,48 +866,14 @@ export const InspectionFlow = () => {
       // We always capture the Files first so that if we end up enqueuing
       // for offline submit, the raw signature blobs can be persisted to
       // IndexedDB and uploaded later by the queue drainer.
-      let driverSigUrl: string | null = null;
-      let customerSigUrl: string | null = null;
 
       const driverFile = driverSigFile ?? (driverSignature ? await signatureToFile(driverSignature, "driver.png") : null);
       const customerFile = customerSigFile ?? (customerSignature ? await signatureToFile(customerSignature, "customer.png") : null);
 
-      if (!driverFile?.size || !customerFile?.size) {
-        throw new Error("Could not prepare both signatures. Please check and sign again before submitting.");
-      }
-
-      // If we know we're offline, skip the signature upload attempt
-      // entirely — we'll enqueue the blobs and the queue drainer will
-      // upload them once connectivity returns.
       const startedOffline = typeof navigator !== "undefined" && navigator.onLine === false;
-
-      if (!startedOffline) {
-        try {
-          if (driverFile) {
-            const result = await storageService.uploadImage(
-              driverFile,
-              "jobs/" + jobId + "/signatures/" + type + "/driver"
-            );
-            driverSigUrl = result.url?.trim() || null;
-          }
-          if (customerFile) {
-            const result = await storageService.uploadImage(
-              customerFile,
-              "jobs/" + jobId + "/signatures/" + type + "/customer"
-            );
-            customerSigUrl = result.url?.trim() || null;
-          }
-        } catch (sigErr) {
-          // Network drop during signature upload → fall through to the
-          // offline-enqueue path below (we still need to stage photos
-          // first, then enqueue with the un-uploaded sig blobs).
-          if (!isNetworkError(sigErr)) {
-            throw sigErr;
-          }
-          // Keep any confirmed upload. Missing URLs force durable queueing
-          // even if navigator.onLine stays true throughout the failure.
-        }
-      }
+      const { driverSigUrl, customerSigUrl, needsRetry } = await uploadInspectionSignatures(
+        jobId!, type, driverFile, customerFile, startedOffline,
+      );
 
       // ── 2) Build damage items payload ──
       const damageItemsPayload = buildDamageItemsPayload(formState.damages);
@@ -1113,8 +1079,8 @@ export const InspectionFlow = () => {
 
       // Never submit names without their signatures, even after a quick reconnect.
       const offlineNow = typeof navigator !== "undefined" && navigator.onLine === false;
-      if (offlineNow || !driverSigUrl || !customerSigUrl) {
-        await enqueueAndExit(offlineNow || startedOffline ? "offline" : "network_drop");
+      if (offlineNow || needsRetry) {
+        await enqueueAndExit(offlineNow ? "offline" : "network_drop");
         return;
       }
 
