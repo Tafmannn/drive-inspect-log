@@ -79,7 +79,7 @@ function useCreateShortcut() {
   const [open] = useState(() => location.state?.openCreate === true);
   useEffect(() => {
     if (location.state?.openCreate) {
-      navigate(location.pathname + location.search + location.hash, {
+      void navigate(location.pathname + location.search + location.hash, {
         replace: true, state: { ...location.state, openCreate: false },
       });
     }

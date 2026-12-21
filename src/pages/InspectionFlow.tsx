@@ -163,7 +163,7 @@ function SignerCard({
  */
 function ChoiceChips({
   label, value, options, onChange, idPrefix, required, columns, hideLabel,
-}: {
+}: Readonly<{
   label: string;
   value: string;
   options: readonly string[];
@@ -173,7 +173,7 @@ function ChoiceChips({
   /** fixed column count for short option sets (e.g. Yes/No/N/A) */
   hideLabel?: boolean;
   columns?: 2 | 3 | 5;
-}) {
+}>) {
   const grid = columns === 2 ? "grid grid-cols-2" : columns === 3 ? "grid grid-cols-3" : columns === 5 ? "grid grid-cols-5" : "flex flex-wrap";
   return (
     <div>

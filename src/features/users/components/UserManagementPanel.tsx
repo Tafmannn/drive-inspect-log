@@ -21,7 +21,7 @@ interface UserManagementPanelProps {
   wrap?: (content: ReactNode) => ReactNode;
 }
 
-export function UserManagementPanel({ initialCreate = false, renderHeader, wrap = (c) => c }: UserManagementPanelProps) {
+export function UserManagementPanel({ initialCreate = false, renderHeader, wrap = (c) => c }: Readonly<UserManagementPanelProps>) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(initialCreate);
   const backToList = () => setSelectedUserId(null);

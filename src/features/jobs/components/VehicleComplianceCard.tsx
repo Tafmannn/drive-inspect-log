@@ -257,7 +257,7 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
         <button type="button" className={rowClass} aria-expanded={false} onClick={() => setExpanded(true)}>
           {row}<ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
-      ) : <div className={rowClass} role="status">{row}</div>}
+      ) : <output className={rowClass}>{row}</output>}
       {!allowDetails && jobId && <DriverMotBanner jobId={jobId} refreshKey={result ? 1 : 0}
         lookupStop={!checking && matched && view.mode !== "shadow" && (blocked || view.movementDecision === "review_required" || stop.length > 0)} />}
       {!checking && allowDetails && <>
@@ -275,6 +275,6 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
     </div>
     {compact && <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setExpanded(false)}>Hide compliance details</Button>}
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-    {busy || waiting ? <p role="status" className="text-xs text-muted-foreground">Checking MOT and Road Tax…</p> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
+    {busy || waiting ? <output className="block text-xs text-muted-foreground">Checking MOT and Road Tax…</output> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
   </section>;
 }
