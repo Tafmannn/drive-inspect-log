@@ -905,7 +905,7 @@ export const InspectionFlow = () => {
         return (
           (typeof crypto !== "undefined" && "randomUUID" in crypto)
             ? crypto.randomUUID()
-            : `sess-${Date.now()}-${Math.random().toString(36).slice(2)}`
+            : `sess-${Date.now()}-${crypto.getRandomValues(new Uint32Array(4)).join("-")}`
         );
       };
       const submissionSessionId = createSessionId();
@@ -983,25 +983,28 @@ export const InspectionFlow = () => {
           const queueRunId: string | null = (job as any)?.current_run_id ?? null;
 
 
-          // Damage photos — every close-up of a damage shares that damage's
-          // clientDamageId, so several photos link to one damage_items row.
-          for (let i = 0; i < formState.damages.length; i++) {
-            const clientDamageId = damageClientId(i);
-            for (const file of damagePhotoFiles(formState.damages[i])) {
-              const clientPhotoId = newClientId();
-              const item = await stagePendingUpload(file, {
-                submissionSessionId,
-                clientPhotoId,
-                clientDamageId,
-                jobId,
-                inspectionType: type,
-                photoType: "damage_close_up",
-                label: null,
-                runId: queueRunId,
-              });
-              queued.push({ id: item.id, kind: "damage", index: i, clientPhotoId, clientDamageId });
+          const stageDamagePhotos = async () => {
+            // Damage photos — every close-up of a damage shares that damage's
+            // clientDamageId, so several photos link to one damage_items row.
+            for (let i = 0; i < formState.damages.length; i++) {
+              const clientDamageId = damageClientId(i);
+              for (const file of damagePhotoFiles(formState.damages[i])) {
+                const clientPhotoId = newClientId();
+                const item = await stagePendingUpload(file, {
+                  submissionSessionId,
+                  clientPhotoId,
+                  clientDamageId,
+                  jobId,
+                  inspectionType: type,
+                  photoType: "damage_close_up",
+                  label: null,
+                  runId: queueRunId,
+                });
+                queued.push({ id: item.id, kind: "damage", index: i, clientPhotoId, clientDamageId });
+              }
             }
-          }
+          };
+          await stageDamagePhotos();
           // Standard photos
           for (const pt of photoTypes) {
             const file = formState.standardPhotos[pt.key];
