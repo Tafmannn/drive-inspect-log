@@ -30,7 +30,7 @@ export function VehicleBrandBadge({ make, compact }: Props) {
           alt=""
           draggable={false}
           decoding="async"
-          className="aspect-square max-w-none shrink-0 object-contain"
+          className="aspect-square max-w-none shrink-0 object-contain drop-shadow-[0_0_0.5px_rgba(15,23,42,0.55)] dark:drop-shadow-[0_0_0.7px_rgba(255,255,255,0.8)]"
           style={{
             width: Math.round(badge.width * BADGE_SCALE * 10) / 10 + "%",
             clipPath: badge.clipPath,

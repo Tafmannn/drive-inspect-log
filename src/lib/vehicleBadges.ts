@@ -1,3 +1,4 @@
+import { makeKey } from "./vehicleDisplay";
 import { expansion } from "@/lib/badgeExtensionAssets";
 import bmw from "@/assets/badge-pilot/bmw.webp?no-inline";
 import landRover from "@/assets/badge-pilot/land-rover.webp?no-inline";
@@ -50,7 +51,7 @@ const badges = {
   vauxhall: vector(vauxhall, 86),
   byd: vector(byd, 100),
   hyundai: vector(hyundai, 100),
-  jaecoo: vector(jaecoo, 100),
+  jaecoo: vector(jaecoo, 106),
   nissan: vector(nissan, 98),
   peugeot: vector(peugeot, 92),
   volvo: vector(volvo, 88),
@@ -72,7 +73,7 @@ const badges = {
 const extraMakes = new Map<string, readonly [string, number]>([
   ["chery", ["chery", 98]],
   ["cupra", ["cupra", 90]],
-  ["omoda", ["omoda", 100]],
+  ["omoda", ["omoda", 108]],
   ["citroen", ["citroen", 87]],
   ["dacia", ["dacia", 96]],
   ["mazda", ["mazda", 93]],
@@ -93,12 +94,12 @@ const extraMakes = new Map<string, readonly [string, number]>([
   ["changan", ["changan", 89]],
   ["alpine", ["alpine", 96]],
   ["xpeng", ["xpeng", 94]],
-  ["lepas", ["lepas", 100]],
+  ["lepas", ["lepas", 106]],
   ["aion", ["aion", 85]],
   ["kgm", ["kgm", 96]],
-  ["genesis", ["genesis", 100]],
+  ["genesis", ["genesis", 108]],
   ["abarth", ["abarth", 86]],
-  ["ds", ["ds", 86]],
+  ["dsautomobiles", ["ds", 86]],
   ["ineos", ["ineos", 100]],
   ["maxus", ["maxus", 94]],
   ["isuzu", ["isuzu", 100]],
@@ -110,7 +111,7 @@ const extraMakes = new Map<string, readonly [string, number]>([
   ["denza", ["denza", 84]],
   ["levc", ["levc", 97]],
   ["ssangyong", ["ssangyong", 96]],
-  ["astonmartin", ["aston-martin", 100]],
+  ["astonmartin", ["aston-martin", 107]],
   ["bentley", ["bentley", 100]],
   ["ferrari", ["ferrari", 87]],
   ["lamborghini", ["lamborghini", 86]],
@@ -122,22 +123,13 @@ const extraMakes = new Map<string, readonly [string, number]>([
   ["fisker", ["fisker", 86]],
 ]);
 
-const aliases = new Map([
-  ["dsautomobiles", "ds"], ["greatwallmotor", "gwm"], ["greatwallmotors", "gwm"],
-  ["kgmobility", "kgm"], ["londonelectricvehiclecompany", "levc"],
-  ["ssangyongmotor", "ssangyong"], ["ineosautomotive", "ineos"],
-]);
-
 export function resolveVehicleBadge(make?: string | null) {
-  const key = (make ?? "").normalize("NFKD").replace(/\p{M}/gu, "")
-    .toLowerCase().trim().replace(/[\s.\u2010-\u2015-]+/g, "");
-  if (key === "mercedes") return badges.mercedesbenz;
-  if (key === "vw") return badges.volkswagen;
+  const key = makeKey(make);
   if (Object.prototype.hasOwnProperty.call(badges, key)) {
     return badges[key as keyof typeof badges];
   }
   if (import.meta.env.VITE_APP_ENV !== "staging" || !badgePilotEnabled()) return null;
-  const entry = extraMakes.get(aliases.get(key) ?? key);
+  const entry = extraMakes.get(key);
   if (!entry) return null;
   const [slug, width] = entry;
   const src = expansion[`../assets/badge-extension/${slug}.webp`];

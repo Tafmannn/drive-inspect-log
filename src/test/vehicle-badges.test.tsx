@@ -39,7 +39,7 @@ describe("vehicle badge pilot", () => {
   it("covers the November 2026 UK YTD top 20 plus Porsche with distinct artwork", () => {
     const makes = [
       "Volkswagen", "Kia", "BMW", "Audi", "MG", "Ford", "Mercedes-Benz", "Toyota",
-      "Škoda", "Vauxhall", "BYD", "Hyundai", "Jaecoo", "Nissan", "Peugeot", "Volvo",
+      "Škoda", "Vauxhall", "BYD", "Hyundai", "JAECOO", "Nissan", "Peugeot", "Volvo",
       "Renault", "Land Rover", "MINI", "Tesla", "Porsche",
     ];
     expect(makes).toHaveLength(21);
@@ -140,8 +140,8 @@ describe("vehicle badge pilot", () => {
   it("adds the Ford badge without shortening the vehicle details", () => {
     render(<JobHeaderCard {...props} make="Ford" model="TRANSIT CUSTOM 280LIMITD EBLUE"
       colour="Grey" year={2023} client="Revillo Automotive" />);
-    const title = screen.getByText("Ford TRANSIT CUSTOM 280LIMITD EBLUE");
-    expect(title.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Ford")?.src);
+    const title = screen.getByText("Ford Transit Custom 280LIMITD EBLUE");
+    expect(title.closest("p")?.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Ford")?.src);
     expect(screen.getByText("Grey · 2023")).toBeTruthy();
     expect(screen.getByText("Revillo Automotive")).toBeTruthy();
   });

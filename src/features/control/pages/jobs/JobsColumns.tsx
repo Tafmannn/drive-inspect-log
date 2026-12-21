@@ -1,3 +1,5 @@
+import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
+import { badgePilotEnabled } from "@/lib/vehicleBadges";
 /**
  * Column definitions for the Jobs dispatch table.
  * Extracted from ControlJobs to keep the page file slim.
@@ -6,7 +8,7 @@ import type { CompactColumn } from "../../components/shared/CompactTable";
 import type { JobControlRow } from "../../hooks/useControlJobsData";
 import { UKPlate } from "@/components/UKPlate";
 import { Button } from "@/components/ui/button";
-import { getStatusStyle } from "@/lib/statusConfig";
+import { dispatchStatus } from "@/features/jobs/selectors";
 import { getWorkflowBrain } from "@/lib/workflowBrain";
 import {
   Eye, UserPlus, ClipboardCheck, ReceiptPoundSterling as Receipt,
@@ -46,13 +48,15 @@ export function buildJobColumns(actions: JobsColumnActions): CompactColumn<JobCo
     {
       key: "vehicle",
       header: "Vehicle",
-      className: "w-[130px]",
+      className: "w-[164px]",
       render: (r) => (
         <div className="flex flex-col gap-0.5">
           <UKPlate size="table" reg={r.vehicle_reg} />
-          <span className="text-[10px] text-muted-foreground truncate">
-            {[r.vehicle_make, r.vehicle_model].filter(Boolean).join(" ")}
-          </span>
+          {(r.vehicle_make || r.vehicle_model) && (
+            <div className="w-40 [&_p]:text-xs">
+              <VehicleIdentity make={r.vehicle_make} model={r.vehicle_model} showBadge={badgePilotEnabled()} />
+            </div>
+          )}
         </div>
       ),
     },
@@ -73,8 +77,8 @@ export function buildJobColumns(actions: JobsColumnActions): CompactColumn<JobCo
       header: "Driver",
       className: "w-[120px]",
       render: (r) =>
-        r.resolvedDriverName ? (
-          <span className="text-xs text-foreground">{r.resolvedDriverName}</span>
+        !isUnassigned(r) ? (
+          <span className="text-xs text-foreground">{r.resolvedDriverName?.trim() || r.driver_name?.trim() || "Driver linked"}</span>
         ) : (
           <span className="inline-flex items-center gap-0.5 text-xs font-medium text-warning">
             <AlertTriangle className="h-3 w-3" />
@@ -103,7 +107,7 @@ export function buildJobColumns(actions: JobsColumnActions): CompactColumn<JobCo
       header: "Status",
       className: "w-[120px]",
       render: (r) => {
-        const s = getStatusStyle(r.status);
+        const s = dispatchStatus(r);
         const stale = isJobStale(r);
         // Same workflow-health signal the mobile card shows.
         const brain = getWorkflowBrain({ job: r as never });
@@ -169,7 +173,7 @@ export function buildJobColumns(actions: JobsColumnActions): CompactColumn<JobCo
             onClick={(e) => { e.stopPropagation(); actions.onAssign(r); }}
           >
             <UserPlus className="h-3 w-3 mr-0.5" />
-            {r.resolvedDriverName ? "Reassign" : "Assign"}
+            {!isUnassigned(r) ? "Reassign" : "Assign"}
           </Button>
 
           {canReviewPod(r) && (

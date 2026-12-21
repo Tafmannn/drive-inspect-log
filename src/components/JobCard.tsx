@@ -1,3 +1,5 @@
+import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
+import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * Driver Job Card — Canonical Operational Primitive
@@ -28,6 +30,7 @@ export interface JobCardRoute {
 }
 
 export interface JobCardProps {
+  vehicle?: { make?: string | null; model?: string | null; colour?: string | null; year?: string | null };
   /** Vehicle registration */
   reg: string;
   /** Human-friendly job ref e.g. "AX0042" */
@@ -109,6 +112,7 @@ function mapsUrl(address: string): string {
 
 export const JobCard = ({
   reg,
+  vehicle,
   jobRef,
   status,
   route,
@@ -158,6 +162,12 @@ export const JobCard = ({
           <UKPlate size="compact" reg={reg} />
         </div>
       </div>
+
+      {vehicle && (vehicle.make || vehicle.model) && badgePilotEnabled() && (
+        <div className="px-4 pb-2">
+          <VehicleIdentity {...vehicle} showBadge />
+        </div>
+      )}
 
       {/* ── ROUTE ── */}
       <div className="px-4 pb-2 space-y-1.5">

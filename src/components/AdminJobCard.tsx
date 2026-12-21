@@ -15,7 +15,7 @@ import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
 import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { UKPlate } from "@/components/UKPlate";
 import { StatusPill } from "@/components/ui-kit";
-import { getStatusStyle } from "@/lib/statusConfig";
+import { dispatchStatus } from "@/features/jobs/selectors";
 import { getWorkflowBrain } from "@/lib/workflowBrain";
 import { isJobStale, isUnassigned, canReviewPod, canAddExpense } from "@/features/control/pages/jobs/jobsUtils";
 import {
@@ -41,6 +41,7 @@ export interface AdminJobRow {
   delivery_postcode: string;
   updated_at: string;
   resolvedDriverName: string | null;
+  driver_name?: string | null;
   has_pickup_inspection?: boolean;
   has_delivery_inspection?: boolean;
   driver_id: string | null;
@@ -60,7 +61,7 @@ export interface AdminJobCardProps {
 // ── Component ────────────────────────────────────────────────────────
 
 export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }: AdminJobCardProps) {
-  const statusStyle = getStatusStyle(job.status);
+  const statusStyle = dispatchStatus(job);
   const stale = isJobStale(job);
   const unassigned = isUnassigned(job);
   const showPod = canReviewPod(job);
@@ -121,7 +122,7 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 text-[11px] text-foreground">
-            <User className="h-3 w-3 text-muted-foreground" /> {job.resolvedDriverName}
+            <User className="h-3 w-3 text-muted-foreground" /> {job.resolvedDriverName?.trim() || job.driver_name?.trim() || "Driver linked"}
           </span>
         )}
       </div>

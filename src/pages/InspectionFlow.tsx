@@ -1,3 +1,5 @@
+import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
+import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
 import { DriverMotBanner } from "@/features/jobs/components/DriverMotBanner";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
@@ -906,7 +908,7 @@ export const InspectionFlow = () => {
       }
 
       // ── 2) Build damage items payload ──
-      const damageItemsPayload = buildDamageItemsPayload(formState.damages);
+      const damageItemsPayload = buildDamageItemsPayload(formState.damages) as Parameters<typeof enqueueSubmission>[0]["damageItems"];
 
       // ── 3) PRE-FLIGHT: stage ALL photos to IndexedDB BEFORE submitting the
       //     inspection. Items are written in state="staged" so the upload
@@ -983,7 +985,7 @@ export const InspectionFlow = () => {
                   free / 1024 / 1024,
                 )} MB, need ~${Math.round(budget / 1024 / 1024)} MB)`,
               );
-              (err as any).name = "QuotaExceededError";
+              err.name = "QuotaExceededError";
               failPreflight(err, 0);
               return;
             }
@@ -993,7 +995,7 @@ export const InspectionFlow = () => {
           // staging loop and let real errors surface there.
         }
 
-        const queueRunId: string | null = (job as any)?.current_run_id ?? null;
+        const queueRunId: string | null = (job as { current_run_id?: string | null })?.current_run_id ?? null;
 
 
         // Damage photos — every close-up of a damage shares that damage's
@@ -1085,9 +1087,9 @@ export const InspectionFlow = () => {
           jobNumber: job?.external_job_number ?? null,
           vehicleReg: job?.vehicle_reg ?? null,
           inspectionType: type,
-          runId: ((job as any)?.current_run_id ?? null) as string | null,
-          inspectionPayload: inspPayload as any,
-          damageItems: damageItemsPayload as any,
+          runId: ((job as { current_run_id?: string | null })?.current_run_id ?? null) as string | null,
+          inspectionPayload: inspPayload,
+          damageItems: damageItemsPayload,
           driverSignatureBlob: driverBlob,
           customerSignatureBlob: customerBlob,
           driverSignatureUrl: driverSigUrl,
@@ -1124,8 +1126,8 @@ export const InspectionFlow = () => {
         const submitResult = await submitMutation.mutateAsync({
           jobId,
           type,
-          inspectionPayload: inspPayload as any,
-          damageItems: damageItemsPayload as any,
+          inspectionPayload: inspPayload,
+          damageItems: damageItemsPayload,
           submissionSessionId,
         });
         submitResultTyped = submitResult as typeof submitResultTyped;
@@ -1174,9 +1176,9 @@ export const InspectionFlow = () => {
             jobNumber: job?.external_job_number ?? null,
             vehicleReg: job?.vehicle_reg ?? null,
             inspectionType: type,
-            runId: ((job as any)?.current_run_id ?? null) as string | null,
-            inspectionPayload: inspPayload as any,
-            damageItems: damageItemsPayload as any,
+            runId: ((job as { current_run_id?: string | null })?.current_run_id ?? null) as string | null,
+            inspectionPayload: inspPayload,
+            damageItems: damageItemsPayload,
             driverSignatureBlob: driverBlob,
             customerSignatureBlob: customerBlob,
             driverSignatureUrl: driverSigUrl,
@@ -2302,7 +2304,12 @@ export const InspectionFlow = () => {
       />
 
       {currentStep === 1 && job.vehicle_reg && (
-        <div className="px-4 pt-3 flex justify-center">
+        <div className="px-4 pt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          {badgePilotEnabled() && (job.vehicle_make || job.vehicle_model) && (
+            <div className="min-w-0 flex-auto">
+              <VehicleIdentity make={job.vehicle_make} model={job.vehicle_model} showBadge />
+            </div>
+          )}
           <UKPlate size="compact" reg={job.vehicle_reg} />
         </div>
       )}
