@@ -144,3 +144,13 @@ describe("submitQueue — stranded 'submitting' recovery (WORKFLOW-005 class)", 
     expect(remaining.find((q) => q.id === entry.id)).toBeUndefined();
   });
 });
+
+describe("signature evidence during replay", () => {
+  it.each(["driverSignatureUrl", "customerSignatureUrl"] as const)("retains the submission without %s", async key => {
+    const entry = await enqueueSubmission(baseArgs({ [key]: null }));
+    await drainSubmitQueue();
+    expect(mockRpc).not.toHaveBeenCalled();
+    const retained = (await loadAllSubmissions()).find(row => row.id === entry.id);
+    expect(retained?.lastError).toMatch(/signature/i);
+  });
+});
