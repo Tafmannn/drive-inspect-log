@@ -60,6 +60,15 @@ export function JobMotCompliancePanel({ jobId, refreshKey = 0, canEdit = true, c
       !view.needsRefresh && !notices.length && !error && !resolving && !savingCategory &&
       view.mode === "enforce") return null;
 
+  // A warning must remain visible, but technical fields stay behind the status row.
+  if (collapseClear && view && !error && !resolving && !savingCategory) {
+    return <aside role="alert" className="rounded-xl border border-border bg-card p-3 space-y-1">
+      <StatusPill tone={decisionTone(view)}>{decisionText(view)}</StatusPill>
+      {view.mode === "shadow" && <p className="text-xs">Monitoring only — not yet enforced</p>}
+      {notices.map(n => <p key={n.code ?? n.message} className={n.severity === "stop" ? "text-xs font-semibold text-destructive" : "text-xs"}>{n.message}</p>)}
+      {view.needsRefresh && <p className="text-xs">Open the status row to refresh the vehicle check.</p>}
+    </aside>;
+  }
   return <section className="rounded-xl border border-border bg-card p-3 space-y-3 min-w-0" aria-label="MOT compliance (admin)">
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-sm font-semibold flex items-center gap-2"><ShieldCheck className="h-4 w-4" aria-hidden="true" />MOT compliance</h2>

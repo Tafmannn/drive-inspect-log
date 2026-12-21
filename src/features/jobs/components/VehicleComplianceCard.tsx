@@ -250,7 +250,7 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
         <Icon className="size-4 shrink-0" aria-hidden="true" />
         {checking ? "Checking MOT…" : mot[view.motStatus]}
       </span>
-      <span className="min-w-0 flex-1 break-words border-l border-border pl-2">Road Tax · {checking ? "Checking…" : tax || "Unverified"}</span>
+      <span className={`min-w-0 flex-1 break-words border-l border-border pl-2 ${taxTone(tax) === "warn" ? "text-warning" : ""}`}>Road Tax · {checking ? "Checking…" : tax || "Unverified"}</span>
     </>;
     return <section aria-label="Vehicle compliance" className="space-y-2">
       {allowDetails ? (
@@ -275,6 +275,6 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
     </div>
     {compact && <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setExpanded(false)}>Hide compliance details</Button>}
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-    {busy || waiting ? <p role="status" className="text-xs text-muted-foreground">Checking MOT and road tax…</p> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
+    {busy || waiting ? <p role="status" className="text-xs text-muted-foreground">Checking MOT and Road Tax…</p> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
   </section>;
 }

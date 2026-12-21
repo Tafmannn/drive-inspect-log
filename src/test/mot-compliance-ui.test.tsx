@@ -40,7 +40,9 @@ describe("admin MOT panel", () => {
   it.each([expired, review])("keeps exceptions visible when collapsed ($mot_status)", async decision => {
     rpc.mockResolvedValue({ data: decision, error: null });
     render(<JobMotCompliancePanel jobId="j1" collapseClear />);
-    expect(await screen.findByText("First MOT due")).toBeTruthy();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText("First MOT due")).toBeNull();
+    if (decision === expired) expect(screen.getByText("Blocked — do not dispatch or move")).toBeVisible();
   });
 
   it("shows the approved exemption wording and the first MOT due date for admins", async () => {
