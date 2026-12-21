@@ -140,6 +140,7 @@ export const JobDetail = () => {
   const deleteJob = useDeleteJob();
   const changeStatus = useAdminChangeStatus();
   const canAdmin = isAdmin || isSuperAdmin;
+  const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const [motRefresh, setMotRefresh] = useState(0);
   const canViewPod = useCanViewPod();
 
@@ -371,8 +372,12 @@ export const JobDetail = () => {
       });
 
 
+  const compactCompliance = ["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status);
+  const complianceKey = `${job.id}:${job.vehicle_reg}`;
+  const detailsOpen = detailsFor === complianceKey;
   return (
     <div className="min-h-screen bg-background pb-20">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top,0px)] bg-[#101F3D]" />
       <AppHeader title={`Job ${jobRef}`} showBack onBack={goBack}>
         {!canAdmin && abortEligible && (
           <Button type="button" variant="outline" size="icon" className="h-11 w-11"
@@ -429,11 +434,12 @@ export const JobDetail = () => {
             {["overview", "evidence", ...(canAdmin ? ["finance"] : [])].map(value => <TabsTrigger key={value} value={value} className="flex-1 min-h-11 px-2 capitalize data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-lg">{value}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="overview" className="space-y-3">
-        {(["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status)) && (
-          <VehicleComplianceCard compact autoCheck key={`${job.id}:${job.vehicle_reg}`} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
+        {compactCompliance && (
+          <VehicleComplianceCard compact autoCheck key={complianceKey} detailsOpen={detailsOpen}
+            onDetailsChange={open => setDetailsFor(open ? complianceKey : null)} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
         )}
         {canAdmin && MOT_ACTIVE_STATUSES.has(job.status) && (
-          <JobMotCompliancePanel key={`mot:${job.id}:${job.vehicle_reg}`} jobId={job.id} refreshKey={motRefresh} />
+          <JobMotCompliancePanel key={`mot:${job.id}:${job.vehicle_reg}`} jobId={job.id} refreshKey={motRefresh} collapseClear={compactCompliance && !detailsOpen} />
         )}
 
         {/* ── 2. ALERT STRIP ── */}

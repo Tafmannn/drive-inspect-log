@@ -23,7 +23,7 @@ function Row({ label, value }: Readonly<{ label: string; value: string | null | 
   return <div className="min-w-0"><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className="text-xs font-medium break-words">{value || "Not recorded"}</dd></div>;
 }
 
-export function JobMotCompliancePanel({ jobId, refreshKey = 0, canEdit = true }: Readonly<{ jobId: string; refreshKey?: number; canEdit?: boolean }>) {
+export function JobMotCompliancePanel({ jobId, refreshKey = 0, canEdit = true, collapseClear = false }: Readonly<{ jobId: string; refreshKey?: number; collapseClear?: boolean; canEdit?: boolean }>) {
   const [raw, setRaw] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -54,6 +54,12 @@ export function JobMotCompliancePanel({ jobId, refreshKey = 0, canEdit = true }:
     finally { setSavingCategory(false); }
   }
 
+  // Keep server decisions mounted and surface all exceptions above the fold.
+  if (collapseClear && view?.movementDecision === "allowed" &&
+      (view.motStatus === "valid" || view.motStatus === "exempt") &&
+      !view.needsRefresh && !notices.length && !error && !resolving && !savingCategory &&
+      view.mode === "enforce") return null;
+
   return <section className="rounded-xl border border-border bg-card p-3 space-y-3 min-w-0" aria-label="MOT compliance (admin)">
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-sm font-semibold flex items-center gap-2"><ShieldCheck className="h-4 w-4" aria-hidden="true" />MOT compliance</h2>
@@ -73,7 +79,7 @@ export function JobMotCompliancePanel({ jobId, refreshKey = 0, canEdit = true }:
       {view.needsRefresh && <p className="text-xs text-muted-foreground">Run a vehicle check on this job to record fresh evidence. Checks can be relied on for 24 hours.</p>}
       <dl className="grid grid-cols-2 gap-2">
         <Row label="Certificate expiry" value={ukDisplayDate(view.certificateExpiry)} />
-        <Row label="Legal cover ends (end of day)" value={ukDisplayDate(view.coverUntil)} />
+        <Row label={view.motStatus === "exempt" ? "Axentra MOT cutoff (end of day)" : "Legal cover ends (end of day)"} value={ukDisplayDate(view.coverUntil)} />
         <Row label="First MOT due" value={ukDisplayDate(view.firstMotDueDate)} />
         <Row label="First registered" value={ukDisplayDate(view.firstRegistrationDate)} />
         <Row label="Source" value={view.source} />

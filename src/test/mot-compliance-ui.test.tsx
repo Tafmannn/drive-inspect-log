@@ -29,6 +29,20 @@ const expired = { ...base, movement_decision: "blocked", mot_status: "expired", 
 beforeEach(() => { rpc.mockReset(); update.mockReset(); vi.mocked(lookupVehicle).mockReset(); });
 
 describe("admin MOT panel", () => {
+  it("collapses a clear admin decision and restores its details on demand", async () => {
+    rpc.mockResolvedValue({ data: exempt, error: null });
+    const card = render(<JobMotCompliancePanel jobId="j1" collapseClear />);
+    await waitFor(() => expect(card.container.querySelector("section")).toBeNull());
+    card.rerender(<JobMotCompliancePanel jobId="j1" />);
+    expect(screen.getByText("Axentra MOT cutoff (end of day)")).toBeTruthy();
+  });
+
+  it.each([expired, review])("keeps exceptions visible when collapsed ($mot_status)", async decision => {
+    rpc.mockResolvedValue({ data: decision, error: null });
+    render(<JobMotCompliancePanel jobId="j1" collapseClear />);
+    expect(await screen.findByText("First MOT due")).toBeTruthy();
+  });
+
   it("shows the approved exemption wording and the first MOT due date for admins", async () => {
     rpc.mockResolvedValue({ data: exempt, error: null });
     render(<JobMotCompliancePanel jobId="j1" />);

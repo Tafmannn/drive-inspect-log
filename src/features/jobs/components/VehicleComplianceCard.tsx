@@ -185,9 +185,14 @@ export function CompactVehicleStatus({ registration, result }: Readonly<{ regist
   </div>;
 }
 
-export function VehicleComplianceCard({ registration, earliestDelivery, collectionMiles, autoCheck = false, compact = false, jobId, onResult }: Readonly<{ registration: string; earliestDelivery?: string | null; collectionMiles?: string; autoCheck?: boolean; compact?: boolean; /** Binds the check to a job so the server records evidence and returns the job decision. */ jobId?: string; onResult?: (result: VehicleLookupResult) => void }>) {
+export function VehicleComplianceCard({ registration, earliestDelivery, collectionMiles, autoCheck = false, compact = false, detailsOpen, onDetailsChange, jobId, onResult }: Readonly<{ registration: string; earliestDelivery?: string | null; collectionMiles?: string; autoCheck?: boolean; compact?: boolean; detailsOpen?: boolean; onDetailsChange?: (open: boolean) => void; /** Binds the check to a job so the server records evidence and returns the job decision. */ jobId?: string; onResult?: (result: VehicleLookupResult) => void }>) {
   const online = useOnlineStatus();
-  const [expanded, setExpanded] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const expanded = detailsOpen ?? localOpen;
+  const setExpanded = (open: boolean) => {
+    setLocalOpen(open);
+    onDetailsChange?.(open);
+  };
   const [result, setResult] = useState<VehicleLookupResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
