@@ -81,7 +81,7 @@ export function JobHeaderCard({
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="text-sm font-semibold leading-snug break-words">
             {showBadge && make && (
-              <span className="mr-2 inline-flex align-middle [&>span]:size-8">
+              <span className="mr-2 inline-flex align-middle py-[3px] [&>span]:size-8">
                 <VehicleBrandBadge compact make={make} />
               </span>
             )}

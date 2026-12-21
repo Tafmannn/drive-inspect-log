@@ -61,6 +61,52 @@ describe("vehicle badge pilot", () => {
     "does not guess the make for %s", make => expect(resolveVehicleBadge(make)).toBeNull(),
   );
 
+  const additions = [
+    "Chery", "CUPRA", "OMODA", "Citroën", "Dacia",
+    "Mazda", "Suzuki", "Honda", "Geely", "Leapmotor",
+    "SEAT", "Lexus", "Polestar", "Jeep", "Fiat",
+    "Jaguar", "Mitsubishi", "Alfa Romeo", "Subaru", "smart",
+    "Changan", "Alpine", "XPENG", "LEPAS", "AION",
+    "KGM", "Genesis", "Abarth", "DS Automobiles", "INEOS",
+    "MAXUS", "Isuzu", "IVECO", "MAN", "GWM",
+    "Skywell", "Chevrolet", "Denza", "LEVC", "SsangYong",
+    "Aston Martin", "Bentley", "Ferrari", "Lamborghini", "McLaren",
+    "Rolls-Royce", "Maserati", "Lotus", "Saab", "Fisker",
+  ];
+
+  it("maps 50 extra staging makes to distinct local badge URLs", () => {
+    const sources = additions.map(make => resolveVehicleBadge(make)?.src);
+    expect(new Set(sources).size).toBe(50);
+    for (const src of sources) expect(src).toMatch(/^\/.*\.webp(?:\?|$)/);
+    for (const make of ["DS", "Citroen", "Alfa-Romeo", "Rolls Royce", "K.G.M.", "Great Wall Motor"]) {
+      expect(resolveVehicleBadge(make)).toBeTruthy();
+    }
+    expect(resolveVehicleBadge("KGM")?.src).not.toBe(resolveVehicleBadge("SsangYong")?.src);
+    expect(resolveVehicleBadge("Honda Civic")).toBeNull();
+  });
+
+  it("retains existing marks and isolates additions from production and disabled builds", () => {
+    vi.stubEnv("VITE_APP_ENV", "production");
+    expect(resolveVehicleBadge("Ford")).toBeTruthy();
+    expect(additions.every(make => !resolveVehicleBadge(make))).toBe(true);
+    vi.stubEnv("VITE_APP_ENV", "staging");
+    vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", "false");
+    expect(resolveVehicleBadge("Citroën")).toBeNull();
+  });
+
+  it.each(additions)("renders %s in both sizes and falls back on a failed load", make => {
+    const view = render(<VehicleBrandBadge make={make} />);
+    const slot = view.getByTestId("vehicle-brand-badge");
+    expect(slot.classList.contains("size-[54px]")).toBe(true);
+    view.rerender(<VehicleBrandBadge compact make={make} />);
+    expect(slot.classList.contains("size-11")).toBe(true);
+    const img = slot.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe(resolveVehicleBadge(make)?.src);
+    fireEvent.error(img);
+    expect(slot.querySelector("svg")).toBeTruthy();
+    view.unmount();
+  });
+
   it("shows badges by default in production", () => {
     vi.stubEnv("VITE_APP_ENV", "production");
     vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", undefined);
