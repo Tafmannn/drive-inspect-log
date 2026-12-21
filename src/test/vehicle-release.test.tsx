@@ -60,3 +60,19 @@ describe("dispatch assignment display", () => {
     expect(dispatchStatus({...row,driver_id:"example"}).label).toBe("ASSIGNED");
   });
 });
+
+describe("mobile job card layout", () => {
+  it("keeps the contact disclosure operable when a long title wraps", async () => {
+    const { JobHeaderCard } = await import("@/components/ui-kit/JobHeaderCard");
+    const view = render(<JobHeaderCard compact jobRef="AX0103" vehicleReg="LV73 NJK"
+      make="Ford" model="TRANSIT CUSTOM 280LIMITD EBLUE" clientEmail="demo@example.test"
+      status={{ label: "READY", backgroundColor: "#fff", color: "#111" }} />);
+    const summary = view.getByText("Customer contact");
+    expect(view.getByText("Ready for pickup")).toBeTruthy();
+    summary.click();
+    expect(summary.closest("details")?.open).toBe(true);
+    expect(view.getByText("demo@example.test")).toBeTruthy();
+    summary.click();
+    expect(summary.closest("details")?.open).toBe(false);
+  });
+});

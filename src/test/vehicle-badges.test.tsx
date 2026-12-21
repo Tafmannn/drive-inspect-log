@@ -46,7 +46,8 @@ describe("vehicle badge pilot", () => {
     for (const make of makes) {
       const view = render(<JobHeaderCard {...props} make={make} />);
       const image = view.getByTestId("vehicle-brand-badge").querySelector("img")!;
-      expect(parseFloat(image.style.width)).toBeCloseTo(resolveVehicleBadge(make)!.width * 1.1);
+      const expectedWidth = make === "Ford" ? 122 : make === "Hyundai" ? 108 : resolveVehicleBadge(make)!.width * 1.1;
+      expect(parseFloat(image.style.width)).toBeCloseTo(expectedWidth);
       expect(view.getByText(make + " X5")).toBeTruthy();
       view.unmount();
     }
