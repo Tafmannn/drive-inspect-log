@@ -78,7 +78,10 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
   return (
     <Card
       className="job-surface rounded-[14px] p-0 border border-border overflow-hidden cursor-pointer active:bg-muted/50 transition-colors"
-      onClick={() => onView(job)}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("[data-job-footer]")) return;
+        onView(job);
+      }}
     >
       {/* ── HEADER: status + reg + ref ── */}
       <div className="flex items-center justify-between gap-1.5 px-3.5 pt-3.5 pb-1.5">
@@ -204,7 +207,7 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
         )}
       </div>
       {footer && (
-        <div className="px-3.5 pb-3 -mt-1" onClick={(e) => e.stopPropagation()}>
+        <div data-job-footer className="px-3.5 pb-3 -mt-1">
           {footer}
         </div>
       )}

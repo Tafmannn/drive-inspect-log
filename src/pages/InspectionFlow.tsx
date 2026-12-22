@@ -230,6 +230,25 @@ const STEP_NAMES: Record<InspectionType, string[]> = {
   delivery: ["Odometer & Fuel", "Photos", "Vehicle Damage", "Signatures", "Review"],
 };
 
+function InspectionVehicleHeader({ step, registration, make, model }: Readonly<{
+  step: number;
+  registration?: string | null;
+  make?: string | null;
+  model?: string | null;
+}>) {
+  if (step !== 1 || !registration) return null;
+  return (
+    <div className="px-4 pt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+      {badgePilotEnabled() && (make || model) && (
+        <div className="min-w-0 flex-auto">
+          <VehicleIdentity make={make} model={model} showBadge />
+        </div>
+      )}
+      <UKPlate size="compact" reg={registration} />
+    </div>
+  );
+}
+
 export const InspectionFlow = () => {
   const navigate = useNavigate();
   const { canUseGallery, user, isAdmin, isSuperAdmin } = useAuth();
@@ -2306,16 +2325,12 @@ export const InspectionFlow = () => {
         onBack={() => navigate(`/jobs/${jobId}${window.location.search}`)}
       />
 
-      {currentStep === 1 && job.vehicle_reg && (
-        <div className="px-4 pt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          {badgePilotEnabled() && (job.vehicle_make || job.vehicle_model) && (
-            <div className="min-w-0 flex-auto">
-              <VehicleIdentity make={job.vehicle_make} model={job.vehicle_model} showBadge />
-            </div>
-          )}
-          <UKPlate size="compact" reg={job.vehicle_reg} />
-        </div>
-      )}
+      <InspectionVehicleHeader
+        step={currentStep}
+        registration={job.vehicle_reg}
+        make={job.vehicle_make}
+        model={job.vehicle_model}
+      />
 
       <div className="px-4 pt-2">
         <div

@@ -193,6 +193,16 @@ describe("vehicle badge pilot", () => {
     expect(screen.queryByText("Contact")).toBeNull();
   });
 
+  it("allows footer actions without opening the admin card", () => {
+    const view = vi.fn();
+    const resolve = vi.fn();
+    render(<AdminJobCard job={job} onView={view} onAssign={vi.fn()}
+      footer={<button onClick={resolve}>Mark resolved</button>} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
+    expect(resolve).toHaveBeenCalledOnce();
+    expect(view).not.toHaveBeenCalled();
+  });
+
   it("retains admin card navigation", () => {
     const view = vi.fn();
     render(<AdminJobCard job={job} onView={view} onAssign={vi.fn()} />);

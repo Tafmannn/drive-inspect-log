@@ -10,7 +10,7 @@ interface VehicleIdentityProps {
   showBadge: boolean;
 }
 
-export function VehicleIdentity({ make, model, colour, year, client, showBadge }: VehicleIdentityProps) {
+export function VehicleIdentity({ make, model, colour, year, client, showBadge }: Readonly<VehicleIdentityProps>) {
   const name = vehicleDisplayName(make, model);
   const details = [colour?.trim(), year?.toString().trim()].filter(Boolean).join(" · ");
   const withBadge = showBadge && !!make?.trim();
