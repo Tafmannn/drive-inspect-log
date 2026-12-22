@@ -1,3 +1,5 @@
+import { moneyTotals } from "../financeFormat";
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -106,9 +108,13 @@ export function LockedSettlements({org,drivers,refresh,resolveDay}:Props & {reso
  const query=useQuery({queryKey:["driver-pay",org,"locked",driver],queryFn:()=>payRpc("driver_pay_list_locked_settlements",{p_org_id:org,p_driver_profile_id:driver||null})});
  const chosen=query.data?.find(s=>s.id===selected);
  return <ControlSection title="Approved and locked settlements" description="Original obligations remain immutable. Cash and credits are tracked separately.">
- <UrgentForm org={org} drivers={drivers} refresh={refresh}/><div className="mt-3"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/></div>
+ {query.data&&<PaySummary kind="settlements" label="Remaining to pay" value={moneyTotals(query.data.map(s=>({...s,gross_minor:s.due_minor})))}>
+   Locked settlements · Includes held balances
+ </PaySummary>}
+ <div className="mt-3"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/></div>
  <LoadState loading={query.isLoading} error={query.error}/>
  {query.data?.length?<Table headers={["Driver","Period / type","Gross","Outstanding","Status","Review"]}>{query.data.map(s=><tr key={s.id}><Cell>{driverName(drivers,s.driver_profile_id)}</Cell><Cell>{settlementLabel(s)}</Cell><Cell>{formatMinor(s)}</Cell><Cell>{moneyAmount(s,s.due_minor)}</Cell><Cell><Status value={s.has_hold?"held:source_changed":s.payment_status}/></Cell><Cell><Button size="sm" variant="outline" onClick={()=>setSelected(s.id)}>Inspect locked settlement</Button></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No approved settlements.</Empty>}
+ <UrgentForm org={org} drivers={drivers} refresh={refresh}/>
  {chosen&&<LockedDetail resolveDay={resolveDay} key={chosen.id} org={org} s={chosen} refresh={refresh}/>}
  </ControlSection>;
 }

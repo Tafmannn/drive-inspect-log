@@ -1,3 +1,4 @@
+import { PaySummary } from "./PaySummary";
 import { useAction } from "../usePayAction";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import type { Json } from "@/integrations/supabase/types";
-import { payRpc,type Driver } from "../workspaceApi";
+import { driverName,payRpc,type Driver } from "../workspaceApi";
 import { ActionButton,ActionFeedback,Cell,DriverSelect,Empty,Field,LoadState,ReasonFields,selectClass,Table,TextInput } from "./PayShared";
 
 const kinds={
@@ -66,6 +67,9 @@ function AgreementForm({org,driver,refresh}:{org:string;driver:string;refresh:()
 export function AgreementsPanel({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
  const [driver,setDriver]=useState("");
  const query=useQuery({queryKey:["driver-pay",org,"agreements",driver],enabled:!!driver,queryFn:()=>payRpc("driver_pay_list_agreement_versions",{p_org_id:org,p_driver_profile_id:driver})});
- return <div className="space-y-4"><ControlSection title="Agreement history"><DriverSelect drivers={drivers} value={driver} onChange={setDriver}/>{driver&&<><LoadState loading={query.isLoading} error={query.error}/><div className="mt-3">{query.data?.length?<Table headers={["Version","Effective from","Cycle","Currency","Verified reference","Terms"]}>{query.data.map(a=><tr key={a.id}><Cell>{a.version_no}</Cell><Cell>{new Date(a.effective_from).toLocaleString("en-GB",{timeZone:"Europe/London"})}</Cell><Cell>{a.settlement_cycle}</Cell><Cell>{a.currency}</Cell><Cell>{a.verified_reference}</Cell><Cell><details><summary className="cursor-pointer text-sm text-primary">Inspect terms</summary><pre className="whitespace-pre-wrap break-all text-xs max-w-[420px] mt-2">{JSON.stringify(a.rules,null,2)}</pre></details></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No verified agreement. Earnings are blocked until a rate is locked.</Empty>}</div></>}</ControlSection>
+ return <div className="space-y-4"><PaySummary kind="agreements" label="Driver agreements" value={driver ? driverName(drivers,driver) : "Select a driver"}>
+ {driver&&query.data ? query.data.length+" agreement versions" : "Review rates and effective dates"}
+ </PaySummary>
+ <ControlSection title="Agreement history"><DriverSelect drivers={drivers} value={driver} onChange={setDriver}/>{driver&&<><LoadState loading={query.isLoading} error={query.error}/><div className="mt-3">{query.data?.length?<Table headers={["Version","Effective from","Cycle","Currency","Verified reference","Terms"]}>{query.data.map(a=><tr key={a.id}><Cell>{a.version_no}</Cell><Cell>{new Date(a.effective_from).toLocaleString("en-GB",{timeZone:"Europe/London"})}</Cell><Cell>{a.settlement_cycle}</Cell><Cell>{a.currency}</Cell><Cell>{a.verified_reference}</Cell><Cell><details><summary className="cursor-pointer text-sm text-primary">Inspect terms</summary><pre className="whitespace-pre-wrap break-all text-xs max-w-[420px] mt-2">{JSON.stringify(a.rules,null,2)}</pre></details></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No verified agreement. Earnings are blocked until a rate is locked.</Empty>}</div></>}</ControlSection>
  {driver&&<AgreementForm key={driver} org={org} driver={driver} refresh={refresh}/>}</div>;
 }
