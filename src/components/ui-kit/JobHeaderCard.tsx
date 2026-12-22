@@ -9,9 +9,9 @@
  * re-import status logic.
  */
 import type { ReactNode } from "react";
-import { Building } from "lucide-react";
+import { Building, ChevronDown } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { VehicleBrandBadge } from "@/components/ui-kit/VehicleBrandBadge";
+import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
 import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { UKPlate } from "@/components/UKPlate";
 import { VehicleCatalogueImage } from "./VehicleCatalogueImage";
@@ -71,28 +71,35 @@ export function JobHeaderCard({
 }: JobHeaderCardProps) {
   const showBadge = compact && badgePilotEnabled();
   if (compact) return (
-    <Card className={`p-3 rounded-xl bg-card border border-border space-y-2 min-w-0 ${className ?? ""}`}>
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span style={{ backgroundColor: status.backgroundColor, color: status.color }} className="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold">{status.label === "READY" ? "Ready for pickup" : status.label}</span>
+    <Card className={`job-surface p-3.5 ${clientEmail && !children ? "pb-0.5" : ""} rounded-[14px] bg-card border border-border space-y-2 min-w-0 ${className ?? ""}`}>
+      <div className="flex items-center justify-between gap-1 flex-wrap">
+        <span style={status.label === "READY" ? undefined : { backgroundColor: status.backgroundColor, color: status.color }}
+          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${status.label === "READY" ? "job-ready" : ""}`}>
+          {status.label === "READY" ? "Ready for pickup" : status.label}
+        </span>
         <UKPlate size="standard" reg={vehicleReg} variant={plateVariant} />
       </div>
       <div className="flex gap-3 items-center min-w-0">
-        <VehicleCatalogueImage key={vehicleImagePath ?? "none"} path={vehicleImagePath} label={[make, model].filter(Boolean).join(" ")} className="w-24 shrink-0" />
+        {!showBadge && (
+          <VehicleCatalogueImage key={vehicleImagePath ?? "none"} path={vehicleImagePath} label={[make, model].filter(Boolean).join(" ")} className="w-24 shrink-0" />
+        )}
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-sm font-semibold leading-snug break-words">
-            {showBadge && make && (
-              <span className="mr-2 inline-flex align-middle [&>span]:size-8">
-                <VehicleBrandBadge compact make={make} />
-              </span>
-            )}
-            {[make, model].filter(Boolean).join(" ") || "Vehicle details unavailable"}
-          </p>
-          {(colour || year) && <p className="text-xs text-muted-foreground">{[colour, year].filter(Boolean).join(" · ")}</p>}
-          {client && <p className="text-xs text-muted-foreground break-words">{client}</p>}
+          <VehicleIdentity {...{ make, model, colour, year, client, showBadge }} />
           {rightSlot}
         </div>
       </div>
-      {clientEmail && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer min-h-11 flex items-center">Customer contact</summary><p className="break-all pt-1">{clientEmail}</p></details>}
+      {showBadge && vehicleImagePath && (
+        <VehicleCatalogueImage key={vehicleImagePath} path={vehicleImagePath} label={[make, model].filter(Boolean).join(" ")} collapsible />
+      )}
+      {clientEmail && (
+        <details className="group border-t border-border text-[13px] font-medium">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between text-primary font-semibold">
+            Customer contact
+            <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
+          </summary>
+          <p className="break-all pb-3 text-muted-foreground">{clientEmail}</p>
+        </details>
+      )}
       {children}
     </Card>
   );

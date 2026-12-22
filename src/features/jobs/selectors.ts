@@ -14,6 +14,7 @@
  * Pure functions only — no React, no Supabase. Easily unit-testable.
  */
 import {
+  getStatusStyle,
   ACTIVE_STATUSES,
   PENDING_STATUSES,
   TERMINAL_STATUSES,
@@ -35,7 +36,7 @@ export interface DriverNameInput {
 /**
  * Resolve a driver display name from a Supabase row that joined driver_profiles.
  * Preference order: profile.display_name → profile.full_name → legacy driver_name.
- * Returns null when no name can be determined (treat as unassigned).
+ * A linked driver can have no visible name. Check driver_id separately.
  */
 export function resolveDriverName(row: DriverNameInput): string | null {
   const profile = row.driver_profiles;
@@ -52,6 +53,8 @@ export interface DispatchJob {
   has_pickup_inspection?: boolean;
   has_delivery_inspection?: boolean;
   resolvedDriverName?: string | null;
+  driver_name?: string | null;
+  driver_id?: string | null;
 }
 
 export function isActive(status: string): boolean {
@@ -70,7 +73,15 @@ export function isJobStale(row: DispatchJob): boolean {
 }
 
 export function isUnassigned(row: DispatchJob): boolean {
-  return !row.resolvedDriverName;
+  return !row.driver_id && !row.resolvedDriverName?.trim() && !row.driver_name?.trim();
+}
+
+// A stale "assigned" status is not proof of a live driver link.
+export function dispatchStatus(row: DispatchJob) {
+  if (row.status === "assigned" && isUnassigned(row)) {
+    return { ...getStatusStyle("incomplete"), label: "Check assignment" };
+  }
+  return getStatusStyle(row.status);
 }
 
 export function isMissingEvidence(row: DispatchJob): boolean {

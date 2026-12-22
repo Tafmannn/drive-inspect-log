@@ -47,7 +47,7 @@ export function useAdminJobQueues() {
       const { data, error } = await supabase
         .from("jobs")
         .select(
-          "id, external_job_number, vehicle_reg, vehicle_make, vehicle_model, status, driver_id, driver_name, pickup_city, pickup_postcode, delivery_city, delivery_postcode, job_date, updated_at, priority, completed_at, client_company, client_name, has_pickup_inspection, has_delivery_inspection, driver_profiles(display_name, full_name)"
+          "id, external_job_number, vehicle_reg, vehicle_make, vehicle_model, vehicle_colour, vehicle_year, status, driver_id, driver_name, pickup_city, pickup_postcode, delivery_city, delivery_postcode, job_date, updated_at, priority, completed_at, client_company, client_name, has_pickup_inspection, has_delivery_inspection, driver_profiles(display_name, full_name)"
         )
         .eq("is_hidden", false)
         .order("updated_at", { ascending: false })
@@ -56,8 +56,9 @@ export function useAdminJobQueues() {
       if (error) throw error;
 
       // Resolve driver names using the shared selector
-      const rows: AdminJobRow[] = (data ?? []).map((r: any) => ({
+      const rows: AdminJobRow[] = (data ?? []).map((r) => ({
         ...r,
+        status: r.status as JobControlRow["status"],
         driver_profiles: undefined, // strip join artifact
         resolvedDriverName: resolveDriverName(r),
       }));
@@ -74,7 +75,6 @@ export function useAdminJobQueues() {
           queues.missingEvidence = queues.missingEvidence.filter((j) => !dismissed.has(j.id));
         }
       } catch (e) {
-        // eslint-disable-next-line no-console
         console.warn("[useAdminJobQueues] could not load evidence acks", e);
       }
 

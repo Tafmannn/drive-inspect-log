@@ -44,6 +44,7 @@ export const CompletedJobs = () => {
             key={job.id}
             jobRef={job.external_job_number?.trim() || "ref pending"}
             reg={job.vehicle_reg}
+            vehicle={{ make: job.vehicle_make, model: job.vehicle_model, colour: job.vehicle_colour, year: job.vehicle_year }}
             status={job.status}
             route={{
               pickupAddress: [job.pickup_address_line1, job.pickup_city, job.pickup_postcode].filter(Boolean).join(', '),

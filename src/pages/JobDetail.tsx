@@ -40,7 +40,8 @@ import { useState, useEffect } from "react";
 import { createQrConfirmation, getQrConfirmationsForJob, buildQrUrl, type QrConfirmation } from "@/lib/qrApi";
 import { QrDisplayModal } from "@/components/QrDisplayModal";
 import { useAuth } from "@/context/AuthContext";
-import { getStatusStyle, JOB_STATUS } from "@/lib/statusConfig";
+import { dispatchStatus } from "@/features/jobs/selectors";
+import { JOB_STATUS } from "@/lib/statusConfig";
 import { logClientEvent } from "@/lib/logger";
 import { isJobLockedForDriver, lockedJobHeading } from "@/lib/driverJobAccess";
 import { DriverJobLocked } from "@/components/DriverJobLocked";
@@ -172,12 +173,12 @@ export const JobDetail = () => {
     setPhotosLoading(true);
 
     const resolveWithRetry = async () => {
-      const allPhotos = job.photos as any[];
-      const failed: any[] = [];
+      const allPhotos = job.photos;
+      const failed: typeof allPhotos = [];
 
       // First pass
       await Promise.all(
-        allPhotos.map(async (p: any) => {
+        allPhotos.map(async (p) => {
           try {
             const resolved = await resolveMediaUrlAsync(p.url);
             if (!cancelled && resolved) {
@@ -199,7 +200,7 @@ export const JobDetail = () => {
         });
         await new Promise(r => setTimeout(r, 2000));
         await Promise.all(
-          failed.map(async (p: any) => {
+          failed.map(async (p) => {
             try {
               const resolved = await resolveMediaUrlAsync(p.url);
               if (!cancelled && resolved) {
@@ -237,8 +238,8 @@ export const JobDetail = () => {
       await deleteJob.mutateAsync(jobId);
       toast({ title: "Job deleted" });
       navigate("/jobs", { replace: true });
-    } catch (e: any) {
-      toast({ title: "Delete failed", description: e.message, variant: "destructive" });
+    } catch (e) {
+      toast({ title: "Delete failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     }
   };
 
@@ -247,7 +248,7 @@ export const JobDetail = () => {
     try {
       await changeStatus.mutateAsync({ jobId, newStatus });
       toast({ title: `Status changed to ${newStatus.replace(/_/g, " ")}` });
-    } catch (e: any) {
+    } catch (e) {
       toast({ title: "Status change failed", description: abortErrorMessage(e), variant: "destructive" });
       throw e;
     }
@@ -321,7 +322,7 @@ export const JobDetail = () => {
   }
 
   const jobRef = job.external_job_number?.trim() || "ref pending";
-  const statusStyle = getStatusStyle(job.status);
+  const statusStyle = dispatchStatus(job);
   const currentTab = tab === "finance" && !canAdmin ? "overview" : tab;
   const pickupInspection = job.inspections.find((i) => i.type === "pickup");
   const deliveryInspection = job.inspections.find((i) => i.type === "delivery");
@@ -367,8 +368,8 @@ export const JobDetail = () => {
   const evidenceHealth = evaluateEvidenceHealth({
         ...requirements,
         currentRunId: (job as { current_run_id?: string | null }).current_run_id ?? null,
-        photos: (job.photos as any[]) ?? [],
-        inspections: (job.inspections as any[]) ?? [],
+        photos: (job.photos) ?? [],
+        inspections: (job.inspections) ?? [],
       });
 
 
@@ -628,39 +629,39 @@ export const JobDetail = () => {
               )}
               <PhotoViewer
                 title="Collection"
-                totalExpected={job.photos.filter((p: any) => p.type.startsWith("pickup_")).length}
+                totalExpected={job.photos.filter((p) => p.type.startsWith("pickup_")).length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type.startsWith("pickup_"))
-                  .map((p: any) => ({
+                  .filter((p) => p.type.startsWith("pickup_"))
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || p.type.replace("pickup_", "").replace(/_/g, " "),
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
               <PhotoViewer
                 title="Delivery"
-                totalExpected={job.photos.filter((p: any) => p.type.startsWith("delivery_")).length}
+                totalExpected={job.photos.filter((p) => p.type.startsWith("delivery_")).length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type.startsWith("delivery_"))
-                  .map((p: any) => ({
+                  .filter((p) => p.type.startsWith("delivery_"))
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || p.type.replace("delivery_", "").replace(/_/g, " "),
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
               <PhotoViewer
                 title="Damage"
-                totalExpected={job.photos.filter((p: any) => p.type === "damage_close_up").length}
+                totalExpected={job.photos.filter((p) => p.type === "damage_close_up").length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type === "damage_close_up")
-                  .map((p: any) => ({
+                  .filter((p) => p.type === "damage_close_up")
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || "Damage",
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
             </Section>
           )}
