@@ -1,10 +1,10 @@
 # UK badge expansion
 
-These 50 design studies extend the 21 existing makes in staging. They are enabled only when VITE_APP_ENV is staging and VITE_VEHICLE_BADGES_ENABLED is true. Production builds substitute an empty URL map to keep the files out of the PWA cache. No change to existing database records is required. A missing make or broken image uses the neutral car icon.
+The 50 additional makes follow the same visibility settings as the original 21. Production builds include all 71 by default, including builds without VITE_APP_ENV. Staging requires VITE_VEHICLE_BADGES_ENABLED=true. Set VITE_VEHICLE_BADGES_ENABLED=false and rebuild to hide badges and exclude the extra WebPs from the service worker. No vehicle records change. Unknown makes and failed loads retain the neutral car icon.
 
 Each WebP is a transparent render up to 192 pixels across. The supplied UK pack provides the original shapes. Some marks use only their symbol to remain recognisable in the inline 32 px job header. Examples include CUPRA, Dacia, Leapmotor, XPENG, Jaguar, Skywell and McLaren. The metallic finishes and crops are for review. Always display the stored make with its badge.
 
-Review artwork and permissions for each make before any production rollout. See the [existing source notices](../badge-pilot/README.md) for Cardog, vehiclespecs and Simple Icons. The vehiclespecs licence excludes the logos themselves. The source inventory below records asset origins and does not establish manufacturer approval.
+Individual artwork permissions remain unverified. See the [existing source notices](../badge-pilot/README.md) for Cardog, vehiclespecs and Simple Icons. The vehiclespecs licence excludes the logos themselves. The source inventory below records asset origins and does not establish manufacturer approval.
 
 ## Source inventory
 
