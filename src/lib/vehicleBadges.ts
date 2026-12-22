@@ -1,3 +1,4 @@
+import { vehicleBadgesEnabled } from "./badgePolicy";
 import { makeKey } from "./vehicleDisplay";
 import { expansion } from "@/lib/badgeExtensionAssets";
 import bmw from "@/assets/badge-pilot/bmw.webp?no-inline";
@@ -24,10 +25,11 @@ import mini from "@/assets/badge-pilot/mini.svg?no-inline";
 import tesla from "@/assets/badge-pilot/tesla.svg?no-inline";
 
 export function badgePilotEnabled() {
-  const env = import.meta.env.VITE_APP_ENV;
-  const flag = import.meta.env.VITE_VEHICLE_BADGES_ENABLED;
-  if (env === "staging") return flag === "true";
-  return flag !== "false" && (env === "production" || (!env && import.meta.env.PROD));
+  return vehicleBadgesEnabled(
+    import.meta.env.VITE_APP_ENV,
+    import.meta.env.VITE_VEHICLE_BADGES_ENABLED,
+    import.meta.env.PROD,
+  );
 }
 
 // The pilot WebPs have opaque 256px canvases. Mask their outer edges and
@@ -128,7 +130,7 @@ export function resolveVehicleBadge(make?: string | null) {
   if (Object.prototype.hasOwnProperty.call(badges, key)) {
     return badges[key as keyof typeof badges];
   }
-  if (import.meta.env.VITE_APP_ENV !== "staging" || !badgePilotEnabled()) return null;
+  if (!badgePilotEnabled()) return null;
   const entry = extraMakes.get(key);
   if (!entry) return null;
   const [slug, width] = entry;
