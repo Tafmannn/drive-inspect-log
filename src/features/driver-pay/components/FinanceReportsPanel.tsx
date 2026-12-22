@@ -1,3 +1,5 @@
+import { moneyTotals } from "../financeFormat";
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -49,6 +51,9 @@ function ReconciliationPanel({org,drivers}:{org:string;drivers:Driver[]}) {
  const [driver,setDriver]=useState("");
  const query=useQuery({queryKey:["driver-pay",org,"finance-reconciliation",driver],queryFn:()=>payRpc("driver_pay_reconcile_finance",{p_org_id:org,p_driver_profile_id:driver||null})});
  return <ControlSection title="Ledger reconciliation" description="Signed approved obligations less net cash must equal outstanding balances less remaining credits, separately by currency.">
+ {query.data&&<PaySummary kind="reports" label="Outstanding balances" value={moneyTotals(query.data.map(r=>({...r,gross_minor:r.outstanding_minor})))}>
+   {query.data.length} reconciliation records
+ </PaySummary>}
  <DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={query.isLoading} error={query.error}/>
  {query.data?.length?<Table headers={["Driver","Obligations","Net external cash","Outstanding","Available credit","Difference"]}>{query.data.map(r=><tr key={r.driver_profile_id+r.currency+r.currency_exponent}><Cell>{driverName(drivers,r.driver_profile_id)}</Cell><Cell>{moneyAmount(r,r.obligations_minor)}</Cell><Cell>{moneyAmount(r,r.cash_minor)}</Cell><Cell>{moneyAmount(r,r.outstanding_minor)}</Cell><Cell>{moneyAmount(r,r.available_credit_minor)}</Cell><Cell>{r.difference_minor==="0"?<span className="text-emerald-700 dark:text-emerald-400">Balanced</span>:<strong className="text-destructive">{moneyAmount(r,r.difference_minor)}</strong>}</Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No balances to reconcile.</Empty>}
  </ControlSection>;
