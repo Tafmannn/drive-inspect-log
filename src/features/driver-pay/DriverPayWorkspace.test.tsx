@@ -148,7 +148,7 @@ describe("driver pay workspace",()=>{
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_expense",expect.objectContaining({p_fingerprint:"expense-hash",p_expense_id:expense.id}));
  });
  it("previews a settlement with exceptions, saves a revision and inspects history without paying",async()=>{
-  renderWorkspace();await openTab("Settlements");await screen.findByText("Cutoff: 2026-12-01");
+  renderWorkspace();await openTab("Settlements");await screen.findByText("Cutoff: 01/12/2026");
   const section=screen.getByText("Prepare settlement draft").closest("section")!;
   fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});
   change("Period start","2026-12-07");click("Review draft");await screen.findByText("Draft source set reviewed.");
@@ -326,7 +326,7 @@ describe("Batch 03 draft automation",()=>{
 });
 
 it("reviews and explicitly approves final leaver reconciliation",async()=>{
- renderWorkspace();await openTab("Final settlement");await screen.findByText("2026-12-16");
+ renderWorkspace();await openTab("Final settlement");await screen.findByText("16/12/2026");
  change("Driver",driver.id);change("Verified last service date","2026-12-16");click("Review final settlement");
  await screen.findByText("Final reconciliation reviewed.");
  change("Evidence / agreement reference","Verified departure");change("Reason","Last service reconciled");
@@ -469,7 +469,7 @@ it("shows missing mapping, then prevents a package review until one is verified"
 });
 it("shows issued handoffs and downloads only the saved package",async()=>{
  mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_list_accounting_packages"?[{...packageFixture,handoff:{handed_off_on:"2026-12-16",external_reference:"EXTERNAL-1"}}]:responses[name]??{},error:null}));
- renderWorkspace();await openTab("Reports");await screen.findByText(/External handoff recorded: 2026-12-16/);
+ renderWorkspace();await openTab("Reports");await screen.findByText(/External handoff recorded: 16\/12\/2026/);
  expect(screen.queryByRole("button",{name:"Confirm external handoff"})).not.toBeInTheDocument();
  const create=vi.fn((_blob:Blob)=> "blob:fixture"),revoke=vi.fn();
  vi.stubGlobal("URL",class extends URL {static createObjectURL=create;static revokeObjectURL=revoke;});const anchor=vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(()=>{});

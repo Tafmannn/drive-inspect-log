@@ -368,7 +368,7 @@ export function SuperAdminAudit() {
               <div key={log.id} className="rounded-xl border border-border bg-card px-3 py-2.5">
                 <div className="flex items-center gap-2 mb-0.5">
                   <Badge variant="outline" className="text-[10px] font-mono uppercase">{log.action}</Badge>
-                  <span className="text-[10px] text-muted-foreground">{new Date(log.created_at).toLocaleString()}</span>
+                  <span className="text-[10px] text-muted-foreground">{new Date(log.created_at).toLocaleString("en-GB")}</span>
                 </div>
                 <p className="text-xs text-muted-foreground truncate">
                   {log.performed_by_email}
@@ -412,7 +412,7 @@ export function SuperAdminErrors() {
                 <div className="flex items-center gap-2 mb-0.5">
                   <Badge variant={log.severity === "error" ? "destructive" : "secondary"} className="text-xs">{log.severity}</Badge>
                   <span className="text-xs font-mono text-muted-foreground">{log.event}</span>
-                  <span className="text-[10px] text-muted-foreground ml-auto">{new Date(log.created_at).toLocaleString()}</span>
+                  <span className="text-[10px] text-muted-foreground ml-auto">{new Date(log.created_at).toLocaleString("en-GB")}</span>
                 </div>
                 <p className="text-xs text-muted-foreground truncate">{log.message ?? "—"}</p>
               </div>

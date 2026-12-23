@@ -5,6 +5,7 @@
  * Each field exists to answer: what vehicle, what next, what constraint, why this order.
  */
 
+import { ukDate } from "@/lib/formatDisplay";
 import type { Job } from "./types";
 import { isOperationallyClosed } from "./statusConfig";
 import { dayLabel, ukToday } from "./collectionDate";
@@ -303,7 +304,7 @@ function deriveConstraints(job: Job): Constraint[] {
   if (job.earliest_delivery_date) {
     list.push({
       kind: "do_not_deliver_before",
-      label: `Do not deliver before ${job.earliest_delivery_date}`,
+      label: `Do not deliver before ${ukDate(job.earliest_delivery_date)}`,
     });
   }
 

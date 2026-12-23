@@ -17,6 +17,7 @@
  *   - created_at
  */
 
+import { ukDate } from "@/lib/formatDisplay";
 import type { Job } from "./types";
 import { dayLabel, ukToday } from "./collectionDate";
 import { JOB_STATUS, TERMINAL_STATUSES, isOperationallyClosed } from "./statusConfig";
@@ -184,7 +185,7 @@ function executionReason(cls: ExecutionClass, job: Job, execEval: ExecutableEval
     case "eligible_due_now":
       if (!COLLECTED_STATUSES.includes(job.status) && job.job_date && job.job_date < today) return `Collection was due ${dayLabel(job.job_date, today)}`;
       if (job.pickup_time_from) return `Pickup from ${job.pickup_time_from}`;
-      if (job.earliest_delivery_date) return `Deliver by ${job.earliest_delivery_date}`;
+      if (job.earliest_delivery_date) return `Deliver by ${ukDate(job.earliest_delivery_date)}`;
       return "Due today";
     case "eligible_due_later":
       return "Next recommended";

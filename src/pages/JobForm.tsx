@@ -30,6 +30,7 @@ import { jobSourceOptions, resolveJobSourceForSave } from "@/lib/jobSource";
 import type { VehicleLookupResult } from "@/lib/vehicleLookupApi";
 import { JobVehicleLookup } from "@/features/jobs/components/JobVehicleLookup";
 import { isFeatureEnabled } from "@/lib/featureFlags";
+import { ukDate } from "@/lib/formatDisplay";
 import { dayLabel, ukToday } from "@/lib/collectionDate";
 import { saveDraft, loadDraft, clearDraft, draftKey } from "@/lib/autosave";
 import { hapticSuccess, hapticError } from "@/lib/haptics";
@@ -1061,8 +1062,8 @@ export const JobForm = () => {
       ["Registration", snapshot.vehicle_reg], ["Make", getEffectiveMake()], ["Model", getEffectiveModel()],
       ["Colour", snapshot.vehicle_colour], ["Year", snapshot.vehicle_year], ["Body type", BODY_TYPE_LABELS[bodyType as keyof typeof BODY_TYPE_LABELS]],
     ],
-    pickup: [["Collection date", dayLabel(snapshot.job_date) ? `${dayLabel(snapshot.job_date)} (${snapshot.job_date.split("-").reverse().join("/")})` : undefined], ...reviewAddress("pickup")],
-    delivery: [...reviewAddress("delivery"), ["Earliest delivery", snapshot.earliest_delivery_date]],
+    pickup: [["Collection date", dayLabel(snapshot.job_date) ? `${dayLabel(snapshot.job_date)} (${ukDate(snapshot.job_date)})` : undefined], ...reviewAddress("pickup")],
+    delivery: [...reviewAddress("delivery"), ["Earliest delivery", ukDate(snapshot.earliest_delivery_date)]],
     operations: [
       ["Route", routeSummary()], ["Driver", selectedDriverName || "Unassigned — assign later"],
       ...(canEditPricing ? [
@@ -1404,11 +1405,13 @@ export const JobForm = () => {
             <h3 className="font-semibold text-lg">{title}</h3>
             {isPickup && (
             <div>
-              <Label htmlFor="job_date" className="text-sm font-medium">
+              <Label htmlFor="job_date_text" className="text-sm font-medium">
                 Collection date{isEdit ? "" : " *"}
               </Label>
               <Input
                 {...fieldA11y("job_date")}
+                // The visible box needs an id that differs from the hidden field's name, or namedItem() finds both.
+                id="job_date_text"
                 name="job_date"
                 type="date"
                 defaultValue={existingJob?.job_date ?? ""}
@@ -1635,11 +1638,13 @@ export const JobForm = () => {
             </OptionalFields>
             {!isPickup && (
             <div>
-              <Label htmlFor="earliest_delivery_date" className="text-sm font-medium">
+              <Label htmlFor="earliest_delivery_date_text" className="text-sm font-medium">
                 Earliest Delivery Date
               </Label>
               <Input
                 {...fieldA11y("earliest_delivery_date")}
+                // The visible box needs an id that differs from the hidden field's name, or namedItem() finds both.
+                id="earliest_delivery_date_text"
                 name="earliest_delivery_date"
                 type="date"
                 defaultValue={

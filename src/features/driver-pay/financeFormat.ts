@@ -1,3 +1,4 @@
+import { ukDate } from "@/lib/formatDisplay";
 import type { Json } from "@/integrations/supabase/types";
 import { formatMinor, readableState, type LockedSettlement, type Money } from "./workspaceApi";
 
@@ -39,7 +40,7 @@ export function downloadFinanceCsv(filename:string, rows:readonly (readonly (str
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
-export function settlementLabel(s:LockedSettlement) { return s.period ? s.period.starts_on+" – "+s.period.ends_before+" (exclusive)" : readableState(s.kind)+" · "+s.approved_at.slice(0,10); }
+export function settlementLabel(s:LockedSettlement) { return s.period ? ukDate(s.period.starts_on)+" – "+ukDate(s.period.ends_before)+" (exclusive)" : readableState(s.kind)+" · "+ukDate(s.approved_at); }
 
 // Keep each denomination separate. An unavailable amount must never become zero.
 export function moneyTotals(rows:Money[]) {

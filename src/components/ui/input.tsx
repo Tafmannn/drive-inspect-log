@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { DateInput } from "@/components/ui/date-input"
 
 type InputProps = React.ComponentProps<"input">
 
@@ -22,6 +23,8 @@ function defaultKeyboard(type: InputProps["type"], step: InputProps["step"]): In
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, type, inputMode, ...props }, ref) => {
+    // Browsers show dates in the computer's region format; ours always read DD/MM/YYYY.
+    if (type === "date") return <DateInput ref={ref} className={className} {...props} />
     return (
       <input
         type={type}

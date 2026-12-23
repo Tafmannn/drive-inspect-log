@@ -20,12 +20,17 @@ describe("Mobile keyboard hints on the shared Input", () => {
     expect(screen.getByLabelText("Field")).toHaveAttribute("type", type);
   });
 
-  it.each(["text", "date", "time", "password", "file", "checkbox", "range"])(
+  it.each(["text", "time", "password", "file", "checkbox", "range"])(
     "leaves native %s controls unchanged", (type) => {
       render(<Input aria-label="Field" type={type} />);
       expect(screen.getByLabelText("Field")).not.toHaveAttribute("inputmode");
     },
   );
+
+  it("uses the number pad for UK dates", () => {
+    render(<Input aria-label="Field" type="date" />);
+    expect(screen.getByLabelText("Field")).toHaveAttribute("inputmode", "numeric");
+  });
 
   it("preserves explicit field hints and native numeric constraints", () => {
     render(<Input aria-label="Price" type="number" inputMode="decimal" min={0} max={500} step={1} defaultValue="15" />);
