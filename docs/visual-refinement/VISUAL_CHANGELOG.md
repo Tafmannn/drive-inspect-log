@@ -33,6 +33,12 @@ money, MOT rule, permission, RLS, schema or feature-flag change.
   is now "Invoice saved".
 - Navy-tinted layered shadows for cards, headers and notifications; font smoothing on.
 
+- Merged with main's V2 job cards and dark theme: main's layout and logic kept, colour layer from this work.
+  Dark theme uses V2 lightness with the calmer hues. READY stays neutral (owner decision); the unused
+  green `.job-ready` rule was removed.
+- Critical toast sits on an opaque card base so the translucent dark soft red never shows the page through.
+- The staging badge gallery's demo READY label uses the neutral tone instead of hard-coded white/black.
+
 ## Not changed
 
 - Status values, labels, transitions and admin overrides.
