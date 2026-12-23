@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { claimAutomaticRecovery, isStaleAppError, recoverStaleApp } from "@/lib/staleAppRecovery";
 
 const container = document.getElementById("root");
 if (!container) {
@@ -24,7 +25,7 @@ function BootFailure({ error }: { error: unknown }) {
         </pre>
         <button
           type="button"
-          onClick={() => window.location.reload()}
+          onClick={() => (isStaleAppError(error) ? void recoverStaleApp() : window.location.reload())}
           className="min-h-11 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
         >
           Reload
@@ -63,6 +64,10 @@ async function bootstrap() {
     );
   } catch (error) {
     console.error("Axentra startup failed", error);
+    if (isStaleAppError(error) && claimAutomaticRecovery()) {
+      await recoverStaleApp();
+      return;
+    }
     root.render(
       <React.StrictMode>
         <BootFailure error={error} />

@@ -14,13 +14,22 @@
  * The push / notificationclick handlers land here in the push PR.
  */
 import {
+  addPlugins,
   precacheAndRoute,
   cleanupOutdatedCaches,
   createHandlerBoundToURL,
 } from "workbox-precaching";
 import { registerRoute, NavigationRoute } from "workbox-routing";
 
+import { isUsableAppFile } from "./lib/precacheGuard";
+
 declare let self: ServiceWorkerGlobalScope;
+
+// The server answers a missing file with the home page (SPA rewrite). If a
+// deploy lands while this worker is installing, that page would be saved in
+// place of an app file and break it for good. Refuse it: the install fails
+// and the browser tries again later with the newer version.
+addPlugins([{ cacheWillUpdate: async ({ request, response }) => (isUsableAppFile(request.url, response) ? response : null) }]);
 
 // Injected at build time by vite-plugin-pwa (injectManifest).
 precacheAndRoute(self.__WB_MANIFEST);
