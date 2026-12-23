@@ -427,19 +427,10 @@ All colors MUST be HSL.
   .job-surface .job-secondary:hover {
     background-color: hsl(var(--primary) / .08);
   }
-  .job-ready {
-    color: #116b43;
-    background-color: #e1f4e9;
-  }
-  .dark .job-ready {
-    color: #a1f1c9;
-    background-color: #143f39;
-  }
   @container (max-width: 322px) {
     .job-actions:has(> button:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .job-actions:has(> button:nth-child(4)) > button { width: 100%; }
     .job-surface .axentra-uk-plate--standard { --axentra-plate-width: 138px; }
-    .job-surface .job-ready { padding-inline: 6px; }
     .job-surface .job-action { gap: 4px; padding-inline: 4px; }
   }
 }
