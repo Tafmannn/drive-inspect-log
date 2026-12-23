@@ -76,6 +76,7 @@ END $$;
 -- Historical Batch 05 ledger arithmetic only; restore old functions inside
 -- this rollback-only transaction, never on a hosted database. Batch 06 source
 -- guards are exercised by driver_pay_01_earnings and the real HTTP suite.
+\ir ../rollback/20261221200000_driver_pay_06g_negative_period_credit_netting.down.sql
 \ir ../rollback/20261219110000_driver_pay_06_payment_credit_guard.down.sql
 \ir ../rollback/20261219100500_driver_pay_06_revision_history.down.sql
 \ir ../rollback/20261219095300_driver_pay_06_linked_guarantees.down.sql

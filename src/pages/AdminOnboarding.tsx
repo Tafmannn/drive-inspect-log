@@ -96,6 +96,7 @@ function OnboardingList({
         const docSlots = getDocSlots(r);
         return (
           <button
+            type="button"
             key={r.id}
             className="w-full text-left p-4 rounded-xl border border-border bg-card space-y-2 active:bg-muted/50 transition-colors"
             onClick={() => onSelect(r.id)}

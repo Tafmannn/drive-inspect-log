@@ -4,6 +4,7 @@
  * Uses domain event invalidation for mutation coherence.
  */
 import { useState, useMemo, useEffect } from "react";
+import { withMotMessage } from "@/lib/motErrors";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { invalidateForEvent } from "@/lib/mutationEvents";
@@ -199,7 +200,7 @@ export function AssignDriverModal({
           driver_name: displayName,
         } as any)
         .eq("id", jobId);
-      if (error) throw error;
+      if (error) throw withMotMessage(error);
       return displayName;
     },
     onSuccess: (displayName) => {
@@ -330,6 +331,7 @@ export function AssignDriverModal({
               const rank = rankIndexByDriverId.get(driver.id);
               return (
                 <button
+                  type="button"
                   key={driver.id}
                   disabled={isMutating || (!isCurrentDriver && !eligibility.eligible)}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-left transition-colors

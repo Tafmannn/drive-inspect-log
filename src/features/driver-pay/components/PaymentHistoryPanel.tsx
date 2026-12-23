@@ -1,3 +1,5 @@
+import { moneyTotals } from "../financeFormat";
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -30,7 +32,7 @@ function ApplyCredits({org,driver,currency,exponent,reason,done}:{org:string;dri
  const args={p_org_id:org,p_driver_profile_id:driver,p_currency:currency,p_currency_exponent:exponent,p_reason:reason};
  const invalid=!/^[A-Z]{3}$/.test(currency)||!reason.trim();
  return <div className="rounded-md border p-3 space-y-2 text-sm">
- <p>Unused correction credit must be applied before cash is recorded against a settlement. Advances normally offset later settlements; apply them now only if that is what was agreed. Uses the reason entered below.</p>
+ <p>Unused correction or negative-period credit must be applied before cash is recorded against a settlement. Advances normally offset later settlements; apply them now only if that is what was agreed. Uses the reason entered below.</p>
  <ActionButton busy={action.busy} disabled={invalid} onClick={()=>void action.run(JSON.stringify(args),async id=>{setApplied(null);const r=await payRpc("driver_pay_apply_available_credits",{...args,p_request_id:id});setApplied(r.applied_minor);},"Available credit applied. No money sent.")}>Apply available credit</ActionButton>
  {applied!==null&&<p>Credit applied: <strong>{moneyAmount({currency,currency_exponent:exponent},applied)}</strong></p>}
  <ActionFeedback action={action}/>
@@ -97,6 +99,9 @@ function CashHistory({org,drivers,refresh}:Props) {
  const chosen=payments.find(p=>p.id===selected);
  const exportRows=()=>downloadFinanceCsv("driver-payment-history.csv",[["Driver","Payment date","Bank reference","Currency","Exponent","Amount minor","Advance minor","Reversed on"],...payments.map(p=>[driverName(drivers,p.driver_profile_id),p.paid_on,p.bank_reference,p.currency,p.currency_exponent,p.amount_minor,p.advance_minor,p.reversal?.reversed_on??""])]);
  return <ControlSection title="Payment history" description="Filter by actual cash date. This internal report includes bank references and driver names.">
+ {query.data&&from&&to&&from<=to&&<PaySummary kind="payments" label="Bank transfers recorded" value={moneyTotals(payments.filter(p=>!p.reversal).map(p=>({...p,gross_minor:p.amount_minor})))}>
+   Selected payment dates · Reversed transfers excluded
+ </PaySummary>}
  <div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/><Field label="Payment date from"><Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field><Field label="Payment date to"><Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field></div>
  <LoadState loading={query.isLoading} error={query.error}/>
  {payments.length>0?<><Button variant="outline" className="my-3" onClick={exportRows}>Export payment history CSV</Button><Table headers={["Driver","Cash date","Reference","Total","Advance","Status","Review"]}>{payments.map(p=><tr key={p.id}><Cell>{driverName(drivers,p.driver_profile_id)}</Cell><Cell>{p.paid_on}</Cell><Cell>{p.bank_reference}</Cell><Cell>{formatMinor(p)}</Cell><Cell>{moneyAmount(p,p.advance_minor)}</Cell><Cell><Status value={p.reversal?"reversed":"recorded"}/></Cell><Cell><Button size="sm" variant="outline" onClick={()=>setSelected(p.id)}>Inspect transfer</Button></Cell></tr>)}</Table></>:!query.isLoading&&!query.error&&<Empty>No payments in this filter.</Empty>}
@@ -109,4 +114,4 @@ function CreditHistory({org,drivers}:Props) {
  {query.data?.length?<Table headers={["Driver","Origin","Original credit","Available to offset"]}>{query.data.map(c=><tr key={c.id}><Cell>{driverName(drivers,c.driver_profile_id)}</Cell><Cell><Status value={c.source_kind}/></Cell><Cell>{formatMinor(c)}</Cell><Cell>{moneyAmount(c,c.remaining_minor)}</Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No recorded credits.</Empty>}
  </ControlSection>;
 }
-export function PaymentHistoryPanel(props:Props) {return <div className="space-y-4"><RecordPayment {...props}/><CashHistory {...props}/><CreditHistory {...props}/></div>;}
+export function PaymentHistoryPanel(props:Props) {return <div className="space-y-4"><CashHistory {...props}/><RecordPayment {...props}/><CreditHistory {...props}/></div>;}

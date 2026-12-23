@@ -1,3 +1,4 @@
+import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * My Jobs — Decision-optimized driver launcher.
  * Uses DriverJobSummary model for each card.
@@ -9,11 +10,11 @@ import { useNavigate } from "react-router-dom";
 import { Plus, Truck, Phone, Navigation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DashboardSkeleton } from "@/components/DashboardSkeleton";
-import { DriverJobCard, mapsUrl } from "@/components/DriverJobCard";
+import { DriverJobCard } from "@/components/DriverJobCard";
 import { SwipeableRow, type SwipeAction } from "@/components/SwipeableRow";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { PushOptIn } from "@/components/PushOptIn";
-import { OfflineListState } from "@/components/OfflineListState";
+import { ListLoadError } from "@/components/ListLoadError";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { DeviationPrompt } from "@/components/DeviationPrompt";
 import { type DriverJobSummary } from "@/lib/driverJobSummary";
@@ -24,6 +25,7 @@ import { RoleScope } from "@/components/ui-kit";
 
 export const JobList = () => {
   const navigate = useNavigate();
+  const choices = useJobActionChoices();
   const { user, isAdmin, isSuperAdmin } = useAuth();
   const { summaries, isLoading, isError, refetch, isDriverOnly } = useDriverJobSummaries();
   const online = useOnlineStatus();
@@ -91,11 +93,11 @@ export const JobList = () => {
         {isLoading && <DashboardSkeleton />}
 
         {/* A failed fetch while offline is NOT an empty list — say so. */}
-        {!isLoading && summaries.length === 0 && isError && !online && (
-          <OfflineListState noun="jobs" />
+        {!isLoading && summaries.length === 0 && isError && (
+          <ListLoadError noun="jobs" online={online} onRetry={refetch} />
         )}
 
-        {!isLoading && summaries.length === 0 && !(isError && !online) && (
+        {!isLoading && summaries.length === 0 && !isError && (
           <div className="text-center py-12 space-y-4">
             <Truck className="w-12 h-12 mx-auto text-muted-foreground stroke-[1.5]" />
             <div className="space-y-1">
@@ -125,7 +127,7 @@ export const JobList = () => {
               icon: <Phone className="h-4 w-4" />,
               className: "bg-success",
               onAction: () => {
-                window.location.href = `tel:${summary.current_contact_phone}`;
+                choices.contact(summary.current_contact_phone);
               },
             },
             {
@@ -133,10 +135,10 @@ export const JobList = () => {
               icon: <Navigation className="h-4 w-4" />,
               className: "bg-primary",
               onAction: () => {
-                window.open(mapsUrl(summary.nav_address), "_blank", "noopener,noreferrer");
+                choices.navigate(summary.nav_address);
               },
             },
-          ];
+          ].filter(action => action.label === "Call" ? !!summary.current_contact_phone : !!summary.nav_address);
           return (
             <SwipeableRow key={summary.job_id} actions={swipeActions} className="mb-3 rounded-2xl">
               <DriverJobCard
@@ -150,6 +152,7 @@ export const JobList = () => {
       </div>
       </PullToRefresh>
 
+      {choices.dialog}
       {deviation && (
         <DeviationPrompt
           open={!!deviation}

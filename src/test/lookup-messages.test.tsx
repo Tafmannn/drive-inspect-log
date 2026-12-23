@@ -3,6 +3,7 @@
  * What the person creating a job is told when the postcode or company lookup
  * misbehaves, so an outage never reads the same as "no match".
  */
+import { clearDraft, draftKey } from "@/lib/autosave";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
@@ -188,6 +189,9 @@ describe("company box on the job form", () => {
 });
 
 describe("Find Address on the new-job form", () => {
+  // A slower run can autosave the previous example and open the resume dialog.
+  beforeEach(() => clearDraft(draftKey("newJob", "create")));
+
   function renderForm() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     render(

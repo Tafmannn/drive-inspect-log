@@ -18,8 +18,8 @@ import {
 } from "@/features/control/hooks/useSuperAdminControlData";
 import {
   Building2, Users, Truck, ScrollText, AlertCircle,
-  UserPlus, Settings, ChevronRight, Shield, Briefcase,
-  Plus, Eye,
+  UserPlus, Settings, ChevronRight, Shield,
+  Plus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +44,7 @@ export function KpiPill({
 
   return (
     <button
+      type="button"
       onClick={onClick}
       className={cn(
         "flex flex-col items-center gap-1 rounded-xl border p-3 min-w-0 flex-1 transition-colors active:bg-muted/50",
@@ -194,7 +195,7 @@ function ControlActions() {
         <Button
           variant="outline"
           className="h-auto py-3 flex-col gap-1 text-xs"
-          onClick={() => navigate("/super-admin/orgs")}
+          onClick={() => navigate("/super-admin/orgs", { state: { openCreate: true } })}
         >
           <Plus className="h-4 w-4" />
           Create Organisation
@@ -202,26 +203,10 @@ function ControlActions() {
         <Button
           variant="outline"
           className="h-auto py-3 flex-col gap-1 text-xs"
-          onClick={() => navigate("/super-admin/users")}
+          onClick={() => navigate("/super-admin/users", { state: { openCreate: true } })}
         >
           <UserPlus className="h-4 w-4" />
           Create User
-        </Button>
-        <Button
-          variant="outline"
-          className="h-auto py-3 flex-col gap-1 text-xs"
-          onClick={() => navigate("/super-admin/attention")}
-        >
-          <Eye className="h-4 w-4" />
-          Review Exceptions
-        </Button>
-        <Button
-          variant="outline"
-          className="h-auto py-3 flex-col gap-1 text-xs"
-          onClick={() => navigate("/super-admin/audit")}
-        >
-          <ScrollText className="h-4 w-4" />
-          Inspect Audit Log
         </Button>
       </div>
     </section>
@@ -237,24 +222,6 @@ function PlatformManagement() {
     <section>
       <h3 className="text-sm font-semibold text-foreground mb-2">Platform Management</h3>
       <div className="grid grid-cols-2 gap-3">
-        <DashboardCard
-          icon={<Building2 className="w-5 h-5 stroke-[2]" />}
-          title="Organisations"
-          subtitle="Create & manage tenants"
-          onClick={() => navigate("/super-admin/orgs")}
-        />
-        <DashboardCard
-          icon={<UserPlus className="w-5 h-5 stroke-[2]" />}
-          title="Users"
-          subtitle="Roles & access"
-          onClick={() => navigate("/super-admin/users")}
-        />
-        <DashboardCard
-          icon={<Briefcase className="w-5 h-5 stroke-[2]" />}
-          title="Jobs Monitor"
-          subtitle="All platform jobs"
-          onClick={() => navigate("/super-admin/jobs")}
-        />
         <DashboardCard
           icon={<AlertCircle className="w-5 h-5 stroke-[2]" />}
           title="Errors"

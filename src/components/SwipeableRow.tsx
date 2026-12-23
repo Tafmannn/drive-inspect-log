@@ -35,8 +35,10 @@ export function SwipeableRow({ actions, children, className }: SwipeableRowProps
   const justDragged = useRef(false);
 
   const maxOffset = actions.length * ACTION_WIDTH;
+  const actionsRevealed = maxOffset > 0 && offset >= maxOffset && !dragging;
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!maxOffset) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     pointerId.current = e.pointerId;
     startX.current = e.clientX;
@@ -90,11 +92,12 @@ export function SwipeableRow({ actions, children, className }: SwipeableRowProps
 
   return (
     <div className={cn("relative rounded-lg overflow-hidden", className)}>
-      <div className="absolute inset-y-0 right-0 flex" style={{ width: maxOffset }}>
+      <div className="absolute inset-y-0 right-0 flex" aria-hidden={!actionsRevealed} style={{ width: maxOffset, pointerEvents: actionsRevealed ? "auto" : "none" }}>
         {actions.map((action) => (
           <button
             key={action.label}
             type="button"
+            tabIndex={actionsRevealed ? 0 : -1}
             onClick={() => {
               setOffset(0);
               action.onAction();

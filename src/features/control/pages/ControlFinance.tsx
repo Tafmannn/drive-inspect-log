@@ -1,3 +1,4 @@
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Finance — /control/finance
  * The one expense screen for admins and the owner, on every screen size.
@@ -96,8 +97,8 @@ export function ControlFinance() {
   };
 
   const filter: FinanceFilter = useMemo(() => ({ search, receipt: receiptFilter }), [search, receiptFilter]);
-  const { data: rows, isLoading } = useControlFinanceData(filter);
-  const { data: kpis, isLoading: kpisLoading } = useFinanceKpis();
+  const { data: rows, isLoading, isError, refetch } = useControlFinanceData(filter);
+  const { data: kpis, isLoading: kpisLoading, isError: kpisError, refetch: refetchKpis } = useFinanceKpis();
 
   const handleExport = async () => {
     setExporting(true);
@@ -179,6 +180,7 @@ export function ControlFinance() {
       render: (r) =>
         r.job_number || r.job_reg ? (
           <button
+            type="button"
             className="text-xs text-primary hover:underline truncate block max-w-[110px]"
             onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${r.job_id}?from=${FROM}`); }}
           >
@@ -277,12 +279,13 @@ export function ControlFinance() {
         <ViewChips options={RECEIPT_OPTIONS} value={receiptFilter} onChange={setReceiptFilter} ariaLabel="Receipt filter" />
       </div>
 
+      {kpisError && <ListLoadError noun="expense totals" onRetry={refetchKpis} />}
       <ControlSection
         title="Expenses"
         description={`${rows?.length ?? 0} expenses matching current filters`}
         flush
       >
-        <ResponsiveList<FinanceRow>
+        {isError && !rows ? <ListLoadError noun="expenses" onRetry={refetch} /> : <ResponsiveList<FinanceRow>
           rows={rows ?? []}
           columns={columns}
           loading={isLoading}
@@ -295,7 +298,7 @@ export function ControlFinance() {
               onJob={row.job_number || row.job_reg ? () => navigate(`/jobs/${row.job_id}?from=${FROM}`) : undefined}
             />
           )}
-        />
+        />}
       </ControlSection>
 
       {breakdownEverOpened && (

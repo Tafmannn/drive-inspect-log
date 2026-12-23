@@ -64,8 +64,8 @@ export function useDeleteExpense() {
 export function useUploadReceipt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ expenseId, file }: { expenseId: string; file: File }) =>
-      expApi.uploadReceipt(expenseId, file),
+    mutationFn: ({ expenseId, file, receiptId }: { expenseId: string; file: File; receiptId?: string }) =>
+      expApi.uploadReceipt(expenseId, file, receiptId),
     onSuccess: () => invalidateForEvent(qc, 'expense_changed'),
   });
 }

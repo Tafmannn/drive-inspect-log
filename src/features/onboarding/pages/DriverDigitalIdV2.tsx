@@ -65,7 +65,7 @@ export default function DriverDigitalIdV2() {
         {!isLoading && !showCard && (
           <div role="alert" className="rounded-2xl border border-border bg-card px-5 py-8 text-center shadow-sm">
             <StatusIcon className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-            <h1 className="text-base font-semibold">{statusHeading}</h1>
+            <h2 className="text-base font-semibold">{statusHeading}</h2>
             <p className="mt-2 text-sm text-muted-foreground">{statusMessage}</p>
             {error && isAdminView && <p className="mt-2 break-words text-xs text-destructive">{error}</p>}
             {!revoked && (
@@ -99,7 +99,7 @@ export default function DriverDigitalIdV2() {
             </div>
 
             {isAdminView && isAdmin && (
-              <DigitalIdAdminTools credential={credential} onChanged={refresh} />
+              <DigitalIdAdminTools key={credential.credential_id} credential={credential} onChanged={refresh} />
             )}
 
             {isAdminView && isAdmin && !credential.company_phone && (

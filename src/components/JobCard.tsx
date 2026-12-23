@@ -1,3 +1,6 @@
+import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
+import { badgePilotEnabled } from "@/lib/vehicleBadges";
+import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * Driver Job Card — Canonical Operational Primitive
  *
@@ -27,6 +30,7 @@ export interface JobCardRoute {
 }
 
 export interface JobCardProps {
+  vehicle?: { make?: string | null; model?: string | null; colour?: string | null; year?: string | null };
   /** Vehicle registration */
   reg: string;
   /** Human-friendly job ref e.g. "AX0042" */
@@ -103,14 +107,12 @@ function mapsUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
 
-function mapsNavUrl(address: string): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
-}
 
 // ── Component ────────────────────────────────────────────────────────
 
 export const JobCard = ({
   reg,
+  vehicle,
   jobRef,
   status,
   route,
@@ -132,6 +134,7 @@ export const JobCard = ({
   // Determine which phone to show as secondary action
   const activePhone = activeStep === "delivery" ? route.deliveryPhone : route.pickupPhone;
   // Navigate destination = current active leg
+  const choices = useJobActionChoices();
   const navAddress = activeStep === "delivery" ? route.deliveryAddress : route.pickupAddress;
 
   return (
@@ -159,6 +162,12 @@ export const JobCard = ({
           <UKPlate size="compact" reg={reg} />
         </div>
       </div>
+
+      {vehicle && (vehicle.make || vehicle.model) && badgePilotEnabled() && (
+        <div className="px-4 pb-2">
+          <VehicleIdentity {...vehicle} showBadge />
+        </div>
+      )}
 
       {/* ── ROUTE ── */}
       <div className="px-4 pb-2 space-y-1.5">
@@ -236,7 +245,7 @@ export const JobCard = ({
             className="h-[44px] w-[44px] shrink-0"
             onClick={(e) => {
               e.stopPropagation();
-              window.open(`tel:${activePhone}`);
+              choices.contact(activePhone);
             }}
             aria-label="Call contact"
           >
@@ -252,7 +261,7 @@ export const JobCard = ({
             className="h-[44px] w-[44px] shrink-0"
             onClick={(e) => {
               e.stopPropagation();
-              window.open(mapsNavUrl(navAddress), "_blank");
+              choices.navigate(navAddress);
             }}
             aria-label="Navigate"
           >
@@ -261,6 +270,7 @@ export const JobCard = ({
         )}
       </div>
       )}
+      {choices.dialog}
     </Card>
   );
 };

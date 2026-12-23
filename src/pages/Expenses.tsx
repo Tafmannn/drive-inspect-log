@@ -12,9 +12,12 @@ import { useDriverGate } from "@/hooks/useDriverGate";
 import { useAuth } from "@/context/AuthContext";
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import { DashboardSkeleton } from "@/components/DashboardSkeleton";
-import { OfflineListState } from "@/components/OfflineListState";
+import { ListLoadError } from "@/components/ListLoadError";
+import { ExpenseDraftCards } from "@/components/ExpenseDraftCards";
+import { UKPlate } from "@/components/UKPlate";
+import { formatGbp } from "@/lib/formatDisplay";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { Plus, ReceiptPoundSterling as Receipt, Filter, ArrowLeft, ExternalLink, Paperclip } from "lucide-react";
+import { ChevronRight, Plus, ReceiptPoundSterling as Receipt, Filter, ArrowLeft, ExternalLink, Paperclip } from "lucide-react";
 
 const DATE_RANGES = [
   { label: "Today", value: "today" },
@@ -36,7 +39,7 @@ export const Expenses = () => {
   const [searchParams] = useSearchParams();
   const scopedJobId = searchParams.get("jobId") || "";
   const isScoped = Boolean(scopedJobId);
-  const { isAdmin, isSuperAdmin } = useAuth();
+  const { isAdmin, isSuperAdmin, user } = useAuth();
   const gate = useDriverGate();
 
   const [dateRange, setDateRange] = useState("30");
@@ -44,7 +47,7 @@ export const Expenses = () => {
   const [showFilters, setShowFilters] = useState(false);
 
   const { data: scopedJob } = useJob(scopedJobId);
-  const { data: scopedExpenses, isLoading: scopedLoading, isError: scopedError } =
+  const { data: scopedExpenses, isLoading: scopedLoading, isError: scopedError, refetch: refetchScoped } =
     useJobExpenses(scopedJobId);
 
   const isDriverOnly = gate.isDriverOnly;
@@ -60,7 +63,7 @@ export const Expenses = () => {
         dateFrom: getDateFrom(dateRange),
         category: categoryFilter !== "all" ? categoryFilter : undefined,
       };
-  const { data: globalExpenses, isLoading: globalLoading, isError: globalError } =
+  const { data: globalExpenses, isLoading: globalLoading, isError: globalError, refetch: refetchGlobal } =
     useExpenses(globalFilters);
   const { data: totals } = useExpenseTotals();
 
@@ -71,12 +74,12 @@ export const Expenses = () => {
   const isError = isScoped ? scopedError : globalError;
   const online = useOnlineStatus();
   // A failed fetch while offline is NOT "no expenses".
-  const offlineEmpty = isError && !online;
+  const refetch = isScoped ? refetchScoped : refetchGlobal;
 
-  const fmt = (n: number) => `£${n.toFixed(2)}`;
+  const fmt = formatGbp;
 
-  const jobRef = scopedJob?.external_job_number || scopedJobId.slice(0, 8);
-  const pageTitle = isScoped ? `Expenses for Job ${jobRef}` : "Expenses";
+  const jobRef = scopedJob?.external_job_number?.trim() || "Ref pending";
+  const pageTitle = isScoped ? "Job expenses" : "Expenses";
 
   const handleBack = () => {
     const fromParam = resolveBackTarget(searchParams, "");
@@ -90,20 +93,20 @@ export const Expenses = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen bg-background pb-[calc(6rem+env(safe-area-inset-bottom))]">
       <AppHeader title={pageTitle} showBack onBack={handleBack} />
 
       <div className="p-4 space-y-4 max-w-lg lg:max-w-3xl mx-auto page-enter">
         {/* Scoped mode banner */}
         {isScoped && scopedJob && (
-          <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-[13px] font-mono">{jobRef}</Badge>
-                <span className="text-[13px] text-muted-foreground">{scopedJob.vehicle_reg}</span>
+          <div className="p-4 rounded-2xl bg-card border space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="text-sm font-medium">{jobRef}</Badge>
+                <UKPlate reg={scopedJob.vehicle_reg} size="compact" />
               </div>
-              <span className="text-[11px] text-muted-foreground">
-                {scopedJob.pickup_city} → {scopedJob.delivery_city}
+              <span className="text-xs text-muted-foreground">
+                {[scopedJob.pickup_city, scopedJob.delivery_city].filter(Boolean).join(" → ")}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -111,7 +114,7 @@ export const Expenses = () => {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-xs h-7 px-2 text-muted-foreground"
+                  className="text-xs min-h-11 px-2 text-muted-foreground"
                   onClick={() => navigate("/expenses")}
                 >
                   <ExternalLink className="h-3 w-3 mr-1" /> View all expenses
@@ -120,7 +123,7 @@ export const Expenses = () => {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-xs h-7 px-2 text-muted-foreground"
+                className="text-xs min-h-11 px-2 text-muted-foreground"
                 onClick={() => navigate(`/jobs/${scopedJobId}`)}
               >
                 <ArrowLeft className="h-3 w-3 mr-1" /> Back to job
@@ -129,17 +132,32 @@ export const Expenses = () => {
           </div>
         )}
 
+        {isScoped && !isError && scopedExpenses && (
+          <section className="rounded-2xl border bg-card p-4" aria-label="Expense summary">
+            <p className="text-sm text-muted-foreground">Total logged</p>
+            <p className="text-3xl font-semibold tabular-nums tracking-tight">
+              {fmt(scopedExpenses.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0) / 100)}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{scopedExpenses.length} logged · {scopedExpenses.filter(item => item.receipts.length === 0).length} without a receipt</p>
+          </section>
+        )}
+        {isScoped && (
+          <Button className="min-h-12 w-full gap-2" onClick={() => navigate(`/expenses/new?jobId=${scopedJobId}`)}>
+            <Plus className="h-5 w-5" />Add expense
+          </Button>
+        )}
+
         {/* Totals — global mode, admin only (org-wide) */}
         {!isScoped && !isDriverOnly && (
           <div className="grid grid-cols-3 gap-3">
             {[
-              { label: "Today", value: totals?.today ?? 0 },
-              { label: "This Week", value: totals?.thisWeek ?? 0 },
-              { label: "This Month", value: totals?.thisMonth ?? 0 },
+              { label: "Today", value: totals?.today },
+              { label: "This Week", value: totals?.thisWeek },
+              { label: "This Month", value: totals?.thisMonth },
             ].map(t => (
               <div key={t.label} className="p-3 rounded-xl bg-card border border-border text-center">
                 <p className="text-[13px] text-muted-foreground uppercase tracking-wide">{t.label}</p>
-                <p className="text-base font-semibold text-foreground tabular-nums">{fmt(t.value)}</p>
+                <p className="text-base font-semibold text-foreground tabular-nums">{t.value == null ? "—" : fmt(t.value)}</p>
               </div>
             ))}
           </div>
@@ -151,7 +169,7 @@ export const Expenses = () => {
             <p className="text-[13px] text-muted-foreground uppercase tracking-wide">
               Your spend · {DATE_RANGES.find(r => r.value === dateRange)?.label ?? ""}
             </p>
-            <p className="text-lg font-semibold text-foreground tabular-nums">{fmt(driverTotal)}</p>
+            <p className="text-lg font-semibold text-foreground tabular-nums">{globalExpenses ? fmt(driverTotal) : "—"}</p>
           </div>
         )}
 
@@ -193,16 +211,19 @@ export const Expenses = () => {
           </>
         )}
 
+        {/* Drafts kept on this phone ("Keep Draft"), resumable */}
+        <ExpenseDraftCards userId={user?.id} jobId={scopedJobId || undefined} />
+
         {/* List — scoped job, admin global, or a driver's own expenses */}
         {(
           <>
             {isLoading && <DashboardSkeleton />}
 
-            {!isLoading && (!expenses || expenses.length === 0) && offlineEmpty && (
-              <OfflineListState noun="expenses" />
+            {!isLoading && (!expenses || expenses.length === 0) && isError && (
+              <ListLoadError noun="expenses" online={online} onRetry={refetch} />
             )}
 
-            {!isLoading && (!expenses || expenses.length === 0) && !offlineEmpty && (
+            {!isLoading && (!expenses || expenses.length === 0) && !isError && (
               <div className="text-center py-12">
                 <Receipt className="w-12 h-12 mx-auto text-muted-foreground mb-3 stroke-[2]" />
                 <p className="text-sm text-muted-foreground">
@@ -227,26 +248,23 @@ export const Expenses = () => {
                     }
                   }}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-base font-semibold text-foreground tabular-nums">{fmt(Number(e.amount))}</span>
-                    <div className="flex items-center gap-1.5">
-                      {hasReceipts ? (
-                        <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
-                          <Paperclip className="h-3 w-3" /> {e.receipts.length}
-                        </span>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px] text-warning border-warning/30 px-1.5 py-0">
-                          No receipt
-                        </Badge>
-                      )}
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{e.category}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>{new Date(e.date).toLocaleDateString("en-GB")}</span>
+                        {hasReceipts ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Paperclip className="h-3 w-3" />{e.receipts.length} {e.receipts.length === 1 ? "receipt" : "receipts"}
+                          </span>
+                        ) : <span>No receipt</span>}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Badge variant="secondary" className="text-[11px]">{e.category}</Badge>
-                    <span className="text-xs text-muted-foreground">{new Date(e.date).toLocaleDateString("en-GB")}</span>
+                    <span className="text-base font-semibold tabular-nums">{fmt(Number(e.amount))}</span>
+                    <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </div>
                   {e.label && (
-                    <p className="text-[11px] text-muted-foreground truncate">{e.label}</p>
+                    <p className="text-xs text-muted-foreground truncate">{e.label}</p>
                   )}
                 </div>
               );
@@ -257,19 +275,6 @@ export const Expenses = () => {
               <p className="text-xs text-muted-foreground text-center pt-1">
                 To add an expense, open the relevant job and tap “Expenses”.
               </p>
-            )}
-
-            {/* FAB */}
-            {isScoped && (
-              <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40">
-                <Button
-                  size="lg"
-                  className="rounded-full shadow-lg h-14 w-14 p-0 min-h-[44px] min-w-[44px]"
-                  onClick={() => navigate(`/expenses/new?jobId=${scopedJobId}`)}
-                >
-                  <Plus className="w-6 h-6 stroke-[2]" />
-                </Button>
-              </div>
             )}
 
             {/* Admin FAB for global mode */}

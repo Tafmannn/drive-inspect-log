@@ -1,3 +1,4 @@
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -36,6 +37,7 @@ function FinalForm({org,drivers,refresh}:Props) {
 export function FinalSettlementPanel({org,drivers,refresh}:Props) {
  const history=useQuery({queryKey:["driver-pay",org,"final-reviews"],queryFn:()=>payRpc("driver_pay_list_final_reviews",{p_org_id:org})});
  return <ControlSection title="Leaver / final settlement" description="Review approved unallocated earnings and reimbursements through a closed last service date, even before the regular cycle ends. Pause automatic drafts first. This does not deactivate the driver or automatically pay or collect a balance.">
+ {history.data&&<PaySummary kind="final" label="Final reconciliations" value={history.data.length}>Check earnings, expenses and prior balances before approval.</PaySummary>}
  <FinalForm org={org} drivers={drivers} refresh={refresh}/>
  <LoadState loading={history.isLoading} error={history.error}/>
  {history.data?.length?<Table headers={["Driver","Last service date","Approved","Additional obligation"]}>{history.data.map(f=><tr key={f.id}><Cell>{driverName(drivers,f.driver_profile_id)}</Cell><Cell>{f.last_service_date}</Cell><Cell>{f.approved_at.slice(0,10)}</Cell><Cell>{f.settlement_id?"Locked":"None"}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No final reconciliations.</Empty>}

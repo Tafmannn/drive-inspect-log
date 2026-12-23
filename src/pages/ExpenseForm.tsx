@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { resolveBackTarget } from "@/lib/navigationUtils";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AppHeader } from "@/components/AppHeader";
 import { FormSkeleton } from "@/components/skeletons";
@@ -16,30 +17,44 @@ import { hapticSuccess, hapticError } from "@/lib/haptics";
 import { useCreateExpense, useUpdateExpense, useUploadReceipt } from "@/hooks/useExpenses";
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
+import { Fuel, Car, CircleParking, TrainFront, Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
 import type { Job } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
-import { saveDraft, loadDraft, clearDraft, draftKey } from "@/lib/autosave";
+import { loadDraft, clearDraft, draftKey } from "@/lib/autosave";
+import { useInAppCamera } from "@/hooks/useInAppCamera";
+import { readExpenseDraft, writeExpenseDraft, deleteExpenseDraft, restoreExpenseFiles, type ExpenseDraft } from "@/lib/expenseDraftStore";
+import { UKPlate } from "@/components/UKPlate";
 import { ocrReceipt } from "@/lib/visionApi";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 
+type PendingReceipt = { id: string; file: File; preview: string };
 type ExistingReceipt = { id: string; url: string };
 
 export const ExpenseForm = () => {
+  const { user } = useAuth();
+  const { expenseId } = useParams();
+  const [params] = useSearchParams();
+  return <ExpenseFormPage key={`${user?.id ?? "local"}:${expenseId ?? "new"}:${params.get("jobId") ?? ""}`} />;
+};
+
+function ExpenseFormPage() {
   const navigate = useNavigate();
-  const { canUseGallery } = useAuth();
+  const { canUseGallery, user } = useAuth();
+  // Android can kill the page while its camera app is open, losing the photo.
+  const { intercept: interceptCamera, camera } = useInAppCamera("Phone camera");
   const { expenseId } = useParams();
   const [searchParams] = useSearchParams();
   const initialJobId = searchParams.get("jobId") || "";
   const [jobId, setJobId] = useState(initialJobId);
 
   const isEdit = Boolean(expenseId);
-  const DRAFT_KEY = draftKey("expense", initialJobId);
+  const legacyDraftKey = draftKey("expense", initialJobId);
+  const DRAFT_KEY = draftKey("expense", (user?.id ?? "local") + ":" + initialJobId);
 
-  const [job, setJob] = useState<Job | null>(null);
+  const [job, setJob] = useState<Pick<Job, "vehicle_reg" | "external_job_number" | "pickup_city" | "delivery_city"> | null>(null);
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -52,17 +67,32 @@ export const ExpenseForm = () => {
   const [supplier, setSupplier] = useState("");
   const [vatAmount, setVatAmount] = useState("");
   const [hadExtras, setHadExtras] = useState(false);
-  const [receiptFiles, setReceiptFiles] = useState<{ file: File; preview: string }[]>([]);
+  const [receiptFiles, setReceiptFiles] = useState<PendingReceipt[]>([]);
   const [existingReceipts, setExistingReceipts] = useState<ExistingReceipt[]>([]);
+  const [saveError, setSaveError] = useState("");
+  const [requestId, setRequestId] = useState(() => String(crypto.randomUUID()));
   const [saving, setSaving] = useState(false);
   const [loadingExpense, setLoadingExpense] = useState(isEdit);
+  const [loadError, setLoadError] = useState(false);
+  const [jobs, setJobs] = useState<Pick<Job, "id" | "external_job_number" | "vehicle_reg">[]>([]);
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [jobsError, setJobsError] = useState(false);
+  const [jobSearch, setJobSearch] = useState("");
+  const jobSearchVersion = useRef(0);
+  const [selectedJob, setSelectedJob] = useState<Pick<Job, "id" | "external_job_number" | "vehicle_reg"> | null>(null);
+  const [draftReady, setDraftReady] = useState(isEdit);
+  const [draftBusy, setDraftBusy] = useState(false);
   const [showDraftDialog, setShowDraftDialog] = useState(false);
   const [scanning, setScanning] = useState(false);
   // WORKFLOW-007: if the expense row is created but a later receipt upload
   // fails, retrying handleSubmit must resume (upload remaining receipts to
   // the already-created row) rather than create a second expense record.
   const [createdExpenseId, setCreatedExpenseId] = useState<string | null>(null);
-  const [receiptsUploadedCount, setReceiptsUploadedCount] = useState(0);
+  const submitting = useRef(false);
+  const receiptRef = useRef(receiptFiles);
+  receiptRef.current = receiptFiles;
+  const draftQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const draftRetired = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
@@ -72,48 +102,127 @@ export const ExpenseForm = () => {
 
   // ─── Autosave ─────────────────────────────────────────
 
-  interface DraftData {
-    jobId: string;
-    category: string;
-    amount: string;
-    date: string;
-    time: string;
-    label: string;
-    notes: string;
-  }
+  const draftData = useMemo<ExpenseDraft>(() => ({ requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId }), [requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId]);
+  const saveDraftNow = useCallback((data: ExpenseDraft, files: PendingReceipt[]) => {
+    const pending = draftQueue.current.catch(() => {}).then(() => writeExpenseDraft(DRAFT_KEY, data, files));
+    draftQueue.current = pending;
+    return pending;
+  }, [DRAFT_KEY]);
 
-  const saveDraftNow = useCallback(() => {
-    if (isEdit) return;
-    const draft: DraftData = { jobId, category, amount, date, time, label, notes };
-    saveDraft(DRAFT_KEY, draft);
-  }, [jobId, category, amount, date, time, label, notes, isEdit, DRAFT_KEY]);
+  useEffect(() => {
+    if (isEdit || !draftReady || saving || draftBusy || draftRetired.current) return;
+    const timer = setTimeout(() => {
+      if (draftRetired.current) return;
+      void saveDraftNow(draftData, receiptFiles).catch(() => {
+        toast({ title: "Expense draft not saved", description: "Local storage is unavailable. Keep this page open until you can save.", variant: "destructive" });
+      });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [draftData, receiptFiles, isEdit, draftReady, saving, draftBusy, saveDraftNow]);
 
   useEffect(() => {
     if (isEdit) return;
-    const t = setTimeout(saveDraftNow, 1500);
-    return () => clearTimeout(t);
-  }, [saveDraftNow, isEdit]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        // Only migrate a legacy job-scoped draft; never restore global data
+        // belonging to an unknown previous account.
+        const draft = await readExpenseDraft(DRAFT_KEY) ??
+          (initialJobId ? loadDraft<ExpenseDraft>(legacyDraftKey)?.data : undefined);
+        if (cancelled || !draft || (initialJobId && draft.jobId !== initialJobId)) return;
+        if (draft.requestId) setRequestId(draft.requestId);
+        setJobId(draft.jobId);
+        setCategory(draft.category);
+        setAmount(draft.amount);
+        setDate(draft.date);
+        setTime(draft.time);
+        setLabel(draft.label);
+        setNotes(draft.notes);
+        setSupplier(draft.supplier ?? "");
+        setVatAmount(draft.vatAmount ?? "");
+        setCreatedExpenseId(draft.createdExpenseId ?? null);
+        setReceiptFiles(restoreExpenseFiles(draft).map(receipt => ({ ...receipt, preview: URL.createObjectURL(receipt.file) })));
+      } catch {
+        if (!cancelled) toast({ title: "Could not restore draft", description: "Local expense storage is unavailable.", variant: "destructive" });
+      } finally {
+        if (!cancelled) setDraftReady(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [DRAFT_KEY, initialJobId, legacyDraftKey, isEdit]);
 
-  // Load draft on mount for new expenses
-  useEffect(() => {
-    if (isEdit) return;
-    const draft = loadDraft<DraftData>(DRAFT_KEY);
-    if (draft?.data && draft.data.jobId === jobId) {
-      setCategory(draft.data.category);
-      setAmount(draft.data.amount);
-      setDate(draft.data.date);
-      setTime(draft.data.time);
-      setLabel(draft.data.label);
-      setNotes(draft.data.notes);
-    }
-  }, [DRAFT_KEY, jobId, isEdit]);
-
-  const clearDraftAndNavigateBack = () => {
-    if (!isEdit) clearDraft(DRAFT_KEY);
-    // replace: true — draft is gone (submitted or discarded), so back
-    // shouldn't reopen a blank/stale expense form.
-    navigate(jobId ? `/expenses?jobId=${jobId}` : "/expenses", { replace: true });
+  const navigateBack = () => {
+    void navigate(resolveBackTarget(searchParams, initialJobId ? `/expenses?jobId=${initialJobId}` : "/expenses"), { replace: true });
   };
+  const clearDraftAndNavigateBack = async () => {
+    draftRetired.current = true;
+    if (!isEdit) {
+      await draftQueue.current.catch(() => {});
+      // Never report an expense as unsaved solely because local cleanup failed.
+      await deleteExpenseDraft(DRAFT_KEY).catch(() => {});
+      clearDraft(legacyDraftKey);
+    }
+    navigateBack();
+  };
+
+  const keepDraft = async () => {
+    setDraftBusy(true);
+    // Stop any delayed autosave from overwriting the explicit snapshot.
+    draftRetired.current = true;
+    try {
+      await saveDraftNow(draftData, receiptFiles);
+      clearDraft(legacyDraftKey);
+      toast({ title: "Draft kept on this phone", description: "Find it at the top of Expenses to resume." });
+      navigateBack();
+    } catch {
+      draftRetired.current = false;
+      toast({ title: "Could not keep draft", description: "Your details and receipts are still here. Retry or save the expense.", variant: "destructive" });
+    } finally { setDraftBusy(false); }
+  };
+
+  // The global add route needs a job selector; RLS applies to this query.
+  const searchJobs = useCallback(async (term: string) => {
+    const version = ++jobSearchVersion.current;
+    setJobsLoading(true);
+    setJobsError(false);
+    try {
+      let query = supabase.from("jobs")
+        .select("id, external_job_number, vehicle_reg")
+        .eq("is_hidden", false)
+        .order("created_at", { ascending: false });
+      // PostgREST filter syntax is not user input: only allow reference/plate
+      // characters before interpolating the search fragment.
+      const text = term.trim().replace(/[^a-zA-Z0-9 -]/g, "");
+      if (text) query = query.or(`external_job_number.ilike.%${text}%,vehicle_reg.ilike.%${text}%`);
+      const { data, error } = await query.limit(100);
+      if (error) throw error;
+      if (version === jobSearchVersion.current) setJobs(data ?? []);
+    } catch {
+      if (version === jobSearchVersion.current) setJobsError(true);
+    } finally {
+      if (version === jobSearchVersion.current) setJobsLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (isEdit || initialJobId) return;
+    const timer = window.setTimeout(() => void searchJobs(jobSearch), 250);
+    return () => { clearTimeout(timer); ++jobSearchVersion.current; };
+  }, [isEdit, initialJobId, searchJobs, jobSearch]);
+
+  useEffect(() => {
+    if (isEdit || initialJobId || !jobId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data, error } = await supabase.from("jobs").select("id, external_job_number, vehicle_reg").eq("id", jobId).single();
+        if (error || !data) throw error ?? new Error("Job not found");
+        if (!cancelled) setSelectedJob(data);
+      } catch {
+        if (!cancelled) setSelectedJob(null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isEdit, initialJobId, jobId]);
 
   // ─── Load Job & Existing Expense ──────────────────────
 
@@ -123,10 +232,10 @@ export const ExpenseForm = () => {
       if (initialJobId) {
         const { data } = await supabase
           .from("jobs")
-          .select("*")
+          .select("external_job_number, vehicle_reg, pickup_city, delivery_city")
           .eq("id", initialJobId)
           .single();
-        setJob(data as Job | null);
+        setJob(data);
       }
 
       if (!expenseId) return;
@@ -137,7 +246,8 @@ export const ExpenseForm = () => {
         .eq("id", expenseId)
         .single();
 
-      if (error) {
+      if (error || !expense) {
+        setLoadError(true);
         console.error("Failed to load expense", error);
         toast({
           title: "Error",
@@ -163,13 +273,13 @@ export const ExpenseForm = () => {
         if (expense.job_id) {
           setJobId(expense.job_id);
           // Also load the associated job if not already loaded
-          if (!initialJobId) {
+          if (initialJobId !== expense.job_id) {
             const { data: jobData } = await supabase
               .from("jobs")
-              .select("*")
+              .select("external_job_number, vehicle_reg, pickup_city, delivery_city")
               .eq("id", expense.job_id)
               .single();
-            setJob(jobData as Job | null);
+            setJob(jobData);
           }
         }
       }
@@ -201,12 +311,12 @@ export const ExpenseForm = () => {
     loadJobAndExpense();
   }, [expenseId, initialJobId]);
 
-  const handleFileSelect = (files: FileList | null) => {
-    if (!files) return;
-    const newFiles: { file: File; preview: string }[] = [];
+  const handleFileSelect = (files: Iterable<File> | null) => {
+    if (!files || submitting.current) return;
+    const newFiles: PendingReceipt[] = [];
     for (const file of Array.from(files)) {
       const preview = URL.createObjectURL(file);
-      newFiles.push({ file, preview });
+      newFiles.push({ id: crypto.randomUUID(), file, preview });
     }
     setReceiptFiles(prev => [...prev, ...newFiles]);
 
@@ -220,10 +330,10 @@ export const ExpenseForm = () => {
     try {
       const result = await ocrReceipt(file);
       if (result) {
-        if (result.amount && !amount) setAmount(String(result.amount));
-        if (result.date && date === new Date().toISOString().slice(0, 10)) setDate(result.date);
-        if (result.vendor && !label) setLabel(result.vendor);
-        if (result.vendor && !supplier) setSupplier(result.vendor);
+        if (result.amount) setAmount(current => current || String(result.amount));
+        if (result.date) setDate(current => current === new Date().toISOString().slice(0, 10) ? result.date || current : current);
+        if (result.vendor) setLabel(current => current || result.vendor || "");
+        if (result.vendor) setSupplier(current => current || result.vendor || "");
       }
     } catch (err) {
       console.error("OCR failed", err);
@@ -238,6 +348,7 @@ export const ExpenseForm = () => {
   };
 
   const handleRemoveNewReceipt = (index: number) => {
+    if (submitting.current) return;
     setReceiptFiles(prev => {
       const next = [...prev];
       const [removed] = next.splice(index, 1);
@@ -248,14 +359,16 @@ export const ExpenseForm = () => {
 
   useEffect(() => {
     return () => {
-      receiptFiles.forEach(r => URL.revokeObjectURL(r.preview));
+      receiptRef.current.forEach(r => URL.revokeObjectURL(r.preview));
     };
-  }, [receiptFiles]);
+  }, []);
 
   // ─── Submit ───────────────────────────────────────────
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting.current || loadError || !draftReady) return;
+    setSaveError("");
     if (!jobId) {
       toast({ title: "Job is required", description: "You must select a job before saving an expense.", variant: "destructive" });
       return;
@@ -286,84 +399,83 @@ export const ExpenseForm = () => {
       ...(vatNum != null || hadExtras ? { vat_amount: vatNum } : {}),
     };
 
+    submitting.current = true;
     setSaving(true);
     // Hoisted so the catch block below can tell whether the expense row
     // itself was created during THIS call (state updates from setCreatedExpenseId
     // wouldn't be visible yet via the closure at this point).
-    let expenseCreatedThisAttempt = createdExpenseId !== null;
-    try {
-      if (isEdit && expenseId) {
-        await updateExpense.mutateAsync({
-          id: expenseId,
-          date,
-          time: time || null,
-          amount: amt,
-          category,
-          label: label || null,
-          notes: notes || null,
-          ...extras,
+    let expenseIdToUse = isEdit ? expenseId : createdExpenseId;
+    let rowSaved = false;
+    let remaining = [...receiptFiles];
+    const checkpoint = async () => {
+      if (!isEdit) {
+        await saveDraftNow({ ...draftData, createdExpenseId: expenseIdToUse }, remaining).catch(() => {
+          toast({ title: "Receipt retry state not saved locally", description: "Keep this page open until all receipts are saved.", variant: "destructive" });
         });
+      }
+    };
+    try {
+      const details = { date, time: time || null, amount: amt, category, label: label || null, notes: notes || null, ...extras };
+      if (expenseIdToUse) {
+        await updateExpense.mutateAsync({ id: expenseIdToUse, ...details });
       } else {
-        // Resume onto the already-created row if a prior submit created the
-        // expense but failed partway through receipt uploads — do not create
-        // a second expense record for the same click-again.
-        let expenseIdToUse = createdExpenseId;
-        if (!expenseIdToUse) {
-          const created = await createExpense.mutateAsync({
-            job_id: jobId,
-            date,
-            time: time || null,
-            amount: amt,
-            category,
-            label: label || null,
-            notes: notes || null,
-            ...extras,
-          });
-          expenseIdToUse = created.id;
-          expenseCreatedThisAttempt = true;
-          setCreatedExpenseId(created.id);
-          clearDraft(DRAFT_KEY);
-        }
-
-        for (let i = receiptsUploadedCount; i < receiptFiles.length; i++) {
-          await uploadReceipt.mutateAsync({ expenseId: expenseIdToUse, file: receiptFiles[i].file });
-          setReceiptsUploadedCount(i + 1);
-        }
+        await checkpoint();
+        const created = await createExpense.mutateAsync({ requestId, job_id: jobId, ...details });
+        expenseIdToUse = created.id;
+        setCreatedExpenseId(created.id);
+      }
+      rowSaved = true;
+      if (remaining.length) await checkpoint();
+      // Remove each successfully uploaded file from the pending list. A retry
+      // only uploads files that remain, in either create or edit mode.
+      for (const receipt of receiptFiles) {
+        await uploadReceipt.mutateAsync({ expenseId: expenseIdToUse!, file: receipt.file, receiptId: receipt.id });
+        URL.revokeObjectURL(receipt.preview);
+        remaining = remaining.filter(r => r !== receipt);
+        setReceiptFiles(remaining);
+        await checkpoint();
       }
 
       toast({ title: "Saved", description: "Expense has been saved successfully." });
       hapticSuccess();
-      clearDraftAndNavigateBack();
+      await clearDraftAndNavigateBack();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Unknown error";
-      console.error("Failed to save expense", msg, err);
-      toast({
-        title: "Save failed",
-        description: expenseCreatedThisAttempt
-          ? "Your expense was saved, but a receipt failed to upload. Tap Save again to retry."
-          : (msg || "We couldn't save this expense. Please try again."),
-        variant: "destructive",
-      });
+      if (!isEdit && rowSaved) await checkpoint();
+      const failure = err as { code?: string; message?: string } | null;
+      if (rowSaved) {
+        setSaveError("Expense saved. Some receipts are still pending. Retry to finish uploading.");
+      } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
+        setSaveError("This draft was already saved with different details. Open the existing expense to edit it.");
+      } else if (failure?.code === "42501") {
+        setSaveError("Save blocked. Ask the office to check your job assignment and expense permissions.");
+      } else {
+        setSaveError("Couldn’t confirm the save. Check your connection and retry from this form.");
+      }
       hapticError();
+
+    } finally {
+      submitting.current = false;
       setSaving(false);
     }
   };
 
   const handleBack = () => {
+    if (submitting.current || draftBusy) return;
+    if (isEdit && receiptFiles.length) { setShowDraftDialog(true); return; }
     if (!isEdit) {
-      const hasDraftChanges = category || amount || notes || receiptFiles.length > 0 || label;
+      const hasDraftChanges = category || amount || notes || receiptFiles.length > 0 || label || supplier || vatAmount || createdExpenseId || (jobId && !initialJobId);
       if (hasDraftChanges) {
         setShowDraftDialog(true);
         return;
       }
     }
-    clearDraftAndNavigateBack();
+    void clearDraftAndNavigateBack();
   };
 
-  if (loadingExpense) {
+  if (loadingExpense || !draftReady) {
     return (
       <div className="min-h-screen flex flex-col">
-        <AppHeader title={isEdit ? "Edit Expense" : "New Expense"} onBack={handleBack} />
+        <AppHeader title={isEdit ? "Edit Expense" : "New Expense"} showBack onBack={handleBack} />
         <main className="flex-1">
           <FormSkeleton fields={4} />
         </main>
@@ -374,25 +486,60 @@ export const ExpenseForm = () => {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <AppHeader title={isEdit ? "Edit Expense" : "New Expense"} onBack={handleBack} />
+      <AppHeader title={isEdit ? "Edit Expense" : "New Expense"} showBack onBack={handleBack} />
       <main className="flex-1 overflow-y-auto pb-24">
         <div className="max-w-lg lg:max-w-3xl mx-auto p-4 space-y-4">
+          {loadError && <Card role="alert" className="p-4 space-y-3">
+            <p>Unable to load this expense. No changes have been saved.</p>
+            <Button type="button" variant="outline" onClick={() => window.location.reload()}>Try again</Button>
+          </Card>}
+          {!isEdit && !initialJobId && (
+            <Card className="p-4 space-y-2">
+              <Label htmlFor="expense-job-search">Find a job</Label>
+              <Input id="expense-job-search" value={jobSearch} onChange={e => setJobSearch(e.target.value)} placeholder="Search reference or registration" disabled={!!createdExpenseId || saving} />
+              <Label htmlFor="expense-job">Job (required)</Label>
+              <select id="expense-job" className="w-full min-h-11 rounded-md border border-input bg-background px-3 text-base" value={jobId} disabled={jobsLoading || !!createdExpenseId || saving} onChange={e => { setSelectedJob(jobs.find(j => j.id === e.target.value) ?? null); setJobId(e.target.value); }}>
+                <option value="">Select job</option>
+                {selectedJob?.id === jobId && !jobs.some(j => j.id === jobId) && <option value={jobId}>{selectedJob.external_job_number?.trim() || "Unnumbered job"} · {selectedJob.vehicle_reg}</option>}
+                {jobs.map(j =>
+                  <option key={j.id} value={j.id}>{j.external_job_number?.trim() || "Unnumbered job"} · {j.vehicle_reg || "No registration"}</option>
+                )}
+              </select>
+              {jobsLoading && <output className="block">Loading jobs…</output>}
+              {jobsError && <Button type="button" variant="outline" onClick={() => void searchJobs(jobSearch)}>Unable to load jobs — retry</Button>}
+              {!jobsLoading && !jobsError && jobs.length === 0 && <p className="text-sm text-muted-foreground">No jobs are available.</p>}
+            </Card>
+          )}
           {job && (
-            <Card className="p-3 text-sm">
-              <p className="font-medium">{job.vehicle_reg}</p>
-              <p className="text-muted-foreground">
-                {job.pickup_city} → {job.delivery_city}
-              </p>
-              {job.external_job_number && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Job ref: {job.external_job_number}
+            <Card className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">Job {job.external_job_number?.trim() || "ref pending"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {[job.pickup_city, job.delivery_city].filter(Boolean).join(" → ")}
                 </p>
-              )}
+              </div>
+              <UKPlate reg={job.vehicle_reg} size="compact" />
             </Card>
           )}
 
+          {camera}
           <form onSubmit={handleSubmit} className="space-y-4">
+            <fieldset disabled={saving || loadError} className="space-y-4 min-w-0">
             <Card className="p-4 space-y-4">
+              <div className="min-w-0 space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="amount">Amount (£)</Label>
+                  <Input className="h-14 text-2xl font-semibold tabular-nums md:text-2xl" placeholder="0.00" id="amount" type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                </div>
+                <div role="group" aria-label="Quick categories" className="grid grid-cols-4 gap-1.5">
+                  {([["Fuel", Fuel], ["Parking", CircleParking], ["Public Transport", TrainFront], ["Tolls", Car]] as const).map(([name, Icon]) => (
+                    <Button key={name} type="button" variant={category === name ? "default" : "outline"}
+                      className="h-16 min-w-0 flex-col gap-1 px-0 text-xs" aria-pressed={category === name}
+                      onClick={() => setCategory(name)}>
+                      <Icon className="h-4 w-4" />{name === "Public Transport" ? "Travel" : name}
+                    </Button>
+                  ))}
+                </div>
               <div className="space-y-2">
                 <Label htmlFor="category">Category</Label>
                 <Select value={category} onValueChange={setCategory}>
@@ -407,21 +554,68 @@ export const ExpenseForm = () => {
                 </Select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-2">
-                  <Label htmlFor="amount">Amount (£)</Label>
-                  <Input id="amount" type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
-                </div>
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   <Label htmlFor="date">Date</Label>
-                  <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                  <Input required className="block min-w-0 max-w-full appearance-none" id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+            </Card>
+
+            <Card className="p-4 space-y-4">
+              <div className="space-y-3">
+                <p className="font-medium">Receipts</p>
+                <div className="flex gap-2">
+                  <Button type="button" className="min-h-11 flex-1 gap-2 px-2" variant="outline" aria-label="Take a photo of a receipt" onClick={() => cameraInputRef.current?.click()}>
+                    <Camera className="w-4 h-4" /> Take photo
+                  </Button>
+                  {canUseGallery && (
+                    <Button type="button" className="min-h-11 flex-1 gap-2 px-2" variant="outline" aria-label="Add a receipt from your photos" onClick={() => fileInputRef.current?.click()}>
+                      <ImagePlus className="w-4 h-4" /> Upload
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onClick={interceptCamera("Receipt", f => handleFileSelect([f]))} onChange={e => { handleFileSelect(e.target.files); e.target.value = ""; }} />
+              <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { handleFileSelect(e.target.files); e.target.value = ""; }} />
+
+              {existingReceipts.length > 0 && (
+                <PhotoViewer
+                  title="Existing receipts"
+                  photos={existingReceipts.map((r) => ({ url: r.url, label: "Receipt" }))}
+                />
+              )}
+
+              {receiptFiles.length > 0 && (
+                <div className="space-y-2">
+                  <PhotoViewer title="Ready to upload" photos={receiptFiles.map((r, i) => ({
+                    id: r.id, url: r.preview, label: `Receipt ${i + 1}`,
+                  }))} />
+                  {receiptFiles.map((r, i) => (
+                    <button key={r.id} type="button" onClick={() => handleRemoveNewReceipt(i)}
+                      className="flex min-h-11 items-center gap-2 text-sm text-destructive">
+                      <X className="h-4 w-4" /> Remove receipt {i + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {scanning && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <ScanLine className="w-4 h-4 animate-pulse" />
+                  <span>Scanning receipt…</span>
+                </div>
+              )}
+            </Card>
+
+            <details className="rounded-xl border bg-card px-4">
+              <summary className="cursor-pointer py-3 text-sm font-medium text-primary">Optional details</summary>
+              <div className="space-y-3 pb-4">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="time">Time (optional)</Label>
-                  <Input id="time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+                  <Input className="block min-w-0 max-w-full appearance-none" id="time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="label">Label (optional)</Label>
@@ -429,7 +623,7 @@ export const ExpenseForm = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="supplier">Supplier (optional)</Label>
                   <Input id="supplier" placeholder="e.g. Shell M1 J28" value={supplier} onChange={(e) => setSupplier(e.target.value)} maxLength={80} />
@@ -444,64 +638,17 @@ export const ExpenseForm = () => {
                 <Label htmlFor="notes">Notes (optional)</Label>
                 <Textarea id="notes" rows={3} placeholder="Anything helpful for accounts…" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
-            </Card>
-
-            <Card className="p-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <p className="font-medium">Receipts</p>
-                  <p className="text-xs text-muted-foreground">Add clear photos of your receipts for this expense.</p>
-                </div>
-                <div className="flex gap-2">
-                  <Button type="button" size="icon" variant="outline" aria-label="Take a photo of a receipt" onClick={() => cameraInputRef.current?.click()}>
-                    <Camera className="w-4 h-4" />
-                  </Button>
-                  {canUseGallery && (
-                    <Button type="button" size="icon" variant="outline" aria-label="Add a receipt from your photos" onClick={() => fileInputRef.current?.click()}>
-                      <ImagePlus className="w-4 h-4" />
-                    </Button>
-                  )}
-                </div>
               </div>
-
-              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => handleFileSelect(e.target.files)} />
-              <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => handleFileSelect(e.target.files)} />
-
-              {existingReceipts.length > 0 && (
-                <PhotoViewer
-                  title="Existing receipts"
-                  photos={existingReceipts.map((r) => ({ url: r.url, label: "Receipt" }))}
-                />
-              )}
-
-              {receiptFiles.length > 0 && (
-                <div className="grid grid-cols-3 gap-2">
-                  {receiptFiles.map((r, i) => (
-                    <div key={i} className="relative">
-                      <img src={r.preview} alt={`Receipt ${i + 1}`} className="rounded-lg w-full aspect-square object-cover border border-border" />
-                      <button type="button" onClick={() => handleRemoveNewReceipt(i)} className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-0.5">
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {scanning && (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <ScanLine className="w-4 h-4 animate-pulse" />
-                  <span>Scanning receipt…</span>
-                </div>
-              )}
-            </Card>
-
+            </details>
+            {saveError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{saveError}</p>}
             <div className="flex gap-3">
               <Button type="button" variant="outline" className="flex-1 min-h-[44px]" onClick={handleBack}>Cancel</Button>
-              <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving}>
+              <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError))}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                {isEdit ? "Update" : "Save"}
+                {saving ? "Saving…" : saveError ? "Retry" : isEdit ? "Update" : "Save"}
               </Button>
             </div>
+            </fieldset>
           </form>
         </div>
       </main>
@@ -512,11 +659,11 @@ export const ExpenseForm = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Unsaved changes</DialogTitle>
-            <DialogDescription>You have unsaved expense data. Would you like to keep it as a draft?</DialogDescription>
+            <DialogDescription>{isEdit ? "You have receipts which have not been uploaded. Continue editing to save them, or discard the pending changes." : "You have unsaved expense data. Would you like to keep it as a draft?"}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex gap-2">
-            <Button variant="outline" onClick={() => { clearDraft(DRAFT_KEY); clearDraftAndNavigateBack(); }}>Discard</Button>
-            <Button onClick={() => { saveDraftNow(); clearDraftAndNavigateBack(); }}>Keep Draft</Button>
+            <Button variant="outline" disabled={draftBusy} onClick={() => void clearDraftAndNavigateBack()}>Discard</Button>
+            {isEdit ? <Button onClick={() => setShowDraftDialog(false)}>Continue editing</Button> : <Button disabled={draftBusy} onClick={() => void keepDraft()}>Keep Draft</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

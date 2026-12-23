@@ -416,6 +416,8 @@ RESET ROLE;
 \ir ../migrations/20261219095300_driver_pay_06_linked_guarantees.sql
 \ir ../migrations/20261219100500_driver_pay_06_revision_history.sql
 \ir ../migrations/20261219110000_driver_pay_06_payment_credit_guard.sql
+\ir ../migrations/20261221200000_driver_pay_06g_negative_period_credit_netting.sql
 \ir driver_pay_06_verified_earnings.sql
 \ir driver_pay_06_payment_credit_guard.sql
+\ir driver_pay_06g_negative_period_credit.sql
 ROLLBACK;

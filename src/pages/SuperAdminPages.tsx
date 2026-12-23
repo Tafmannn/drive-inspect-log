@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState, useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useJob } from "@/hooks/useJobs";
 import { SuperAdminStatusOverride } from "@/features/jobs/components/SuperAdminStatusOverride";
 import { useAuth } from "@/context/AuthContext";
@@ -72,12 +72,28 @@ function EmptyState({ message }: { message: string }) {
 
 /* ─── Organisations ────────────────────────────────────────────── */
 
+// Consume the shortcut once so a refresh or history traversal won't reopen a dialog.
+function useCreateShortcut() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [open] = useState(() => location.state?.openCreate === true);
+  useEffect(() => {
+    if (location.state?.openCreate) {
+      void navigate(location.pathname + location.search + location.hash, {
+        replace: true, state: { ...location.state, openCreate: false },
+      });
+    }
+  }, [location, navigate]);
+  return open;
+}
+
 export function SuperAdminOrgs() {
+  const initialCreate = useCreateShortcut();
   const [orgs, setOrgs] = useState<OrgRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(initialCreate);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
 
@@ -134,7 +150,7 @@ export function SuperAdminOrgs() {
                   <TableRow key={o.id} className="cursor-pointer hover:bg-muted/40" onClick={() => window.location.assign(`/super-admin/orgs/${o.id}`)}>
                     <TableCell className="text-sm font-medium">{o.name}</TableCell>
                     <TableCell className="text-xs text-muted-foreground font-mono">{o.id?.slice(0, 8)}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{new Date(o.created_at).toLocaleDateString()}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{new Date(o.created_at).toLocaleDateString("en-GB")}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -161,6 +177,7 @@ export function SuperAdminOrgs() {
 /* ─── Users ────────────────────────────────────────────────────── */
 
 export function SuperAdminUsers() {
+  const initialCreate = useCreateShortcut();
   // Same user management as admins get (profile, role, status, driver
   // profile, permissions, archive/restore), with the super-admin extras
   // switched on inside the shared components. This page used to be a reduced
@@ -168,7 +185,7 @@ export function SuperAdminUsers() {
   // controls than an admin.
   return (
     <PageShell title="Users">
-      <UserManagementPanel />
+      <UserManagementPanel initialCreate={initialCreate} />
     </PageShell>
   );
 }

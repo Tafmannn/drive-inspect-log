@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { formatGbp } from "@/lib/formatDisplay";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { PushOptIn } from "@/components/PushOptIn";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { DriverReadOnlyProfile } from "@/components/DriverReadOnlyProfile";
 import { DriverProfileForm } from "@/components/DriverProfileForm";
 import { ProfilePhotoUpload } from "@/features/users/components/ProfilePhotoUpload";
 import { useAuth } from "@/context/AuthContext";
@@ -88,25 +88,26 @@ export const Profile = () => {
 
     const loadJobCount = async () => {
       try {
-        const { count } = await supabase
+        const { count, error } = await supabase
           .from("jobs")
           .select("id", { count: "exact", head: true })
           .eq("is_hidden", false);
-        setJobCount(count ?? 0);
+        setJobCount(error ? null : count ?? 0);
       } catch { setJobCount(null); }
     };
 
     const loadExpenseTotal = async () => {
       try {
         const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from("expenses")
           .select("amount")
           .eq("is_hidden", false)
           .gte("date", monthStart);
+        if (error) throw error;
         if (data) {
           const total = data.reduce((sum, expense) => sum + (expense.amount ?? 0), 0);
-          setExpenseTotal(`£${total.toFixed(2)}`);
+          setExpenseTotal(formatGbp(total));
         } else {
           setExpenseTotal("£0.00");
         }
@@ -147,7 +148,7 @@ export const Profile = () => {
             />
           )}
           <p className="mt-1 text-xl font-semibold tracking-[-0.01em]">{user?.name || "Unknown user"}</p>
-          <p className="max-w-full truncate text-sm text-muted-foreground">{user?.email || "No email set"}</p>
+          {!isDriverOnly && user?.email && <p className="max-w-full truncate text-sm text-muted-foreground">{user.email}</p>}
           <div className="mt-1 flex flex-wrap justify-center gap-1.5">
             {roleLabels.map((role) => (
               <span
@@ -165,26 +166,32 @@ export const Profile = () => {
           </div>
         </div>
 
+        {isDriverOnly && (
+          <Button className="w-full min-h-12 gap-2" onClick={() => navigate("/profile/id")}>
+            <BadgeCheck className="h-5 w-5" />Show Digital ID
+          </Button>
+        )}
+
         {/* Stats — driver: own workload (tappable); admin: org totals */}
         {isDriverOnly ? (
           <div className="grid grid-cols-3 gap-2">
             <KpiPill
               label="Active"
-              value={driverCounts?.myJobs ?? 0}
+              value={driverCounts?.myJobs ?? null}
               icon={Truck}
               loading={driverCountsLoading}
               onClick={() => navigate("/jobs")}
             />
             <KpiPill
               label="Done 14d"
-              value={driverCounts?.completedLast14Days ?? 0}
+              value={driverCounts?.completedLast14Days ?? null}
               icon={Clock}
               loading={driverCountsLoading}
               onClick={() => navigate("/jobs/completed")}
             />
             <KpiPill
               label="Uploads"
-              value={driverCounts?.pendingUploads ?? 0}
+              value={driverCounts?.pendingUploads ?? null}
               icon={Upload}
               variant={(driverCounts?.pendingUploads ?? 0) > 0 ? "warning" : "default"}
               loading={driverCountsLoading}
@@ -222,13 +229,11 @@ export const Profile = () => {
 
         {adminLinks.length > 0 && <LinkGroup title="Administration" links={adminLinks} onOpen={navigate} />}
 
-        {/* Driver profile: read-only for drivers, editable for admins */}
-        {user?.roles?.includes("DRIVER") && user?.id && (
+        {/* Do not mount the personnel record on the driver screen. */}
+        {!isDriverOnly && (isAdmin || isSuperAdmin) && user?.roles?.includes("DRIVER") && user?.id && (
           <>
             <LinkGroup title="Driver" links={[{ icon: BadgeCheck, label: "Digital ID", path: "/profile/id" }]} onOpen={navigate} />
-            {isDriverOnly
-              ? <DriverReadOnlyProfile userId={user.id} />
-              : <DriverProfileForm userId={user.id} orgId={orgId} />}
+            <DriverProfileForm userId={user.id} orgId={orgId} />
           </>
         )}
 

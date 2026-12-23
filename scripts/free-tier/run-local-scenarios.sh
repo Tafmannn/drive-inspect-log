@@ -34,9 +34,13 @@ echo "Driver pay 05 partial and replacement corrections (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_partial_corrections.sql)
 echo "Driver pay 05 finance activity alerts (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_finance_alerts.sql)
+echo "Driver pay 07 agreement drafts, cancel before start and upcoming jobs (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_07_agreement_workflow.sql)
 echo "Driver pay 00B rollback + re-apply rehearsal (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_rollback.sql)
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f api_role_ddl_privileges.sql)
+echo "MOT Compliance V2 gate, resolution, visibility and alerts SQL (rollback)"
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/mot_compliance_v2.sql
 echo "Abort fees and authorization SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_abort_workflow.sql
 if ls supabase/migrations/*_digital_id_v2.sql >/dev/null 2>&1; then

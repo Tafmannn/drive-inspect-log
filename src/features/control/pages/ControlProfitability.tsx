@@ -1,3 +1,4 @@
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Profitability Control Page — /control/profitability
  * Revenue, logged cost and margin per completed job.
@@ -27,7 +28,7 @@ function shortDate(iso: string): string {
 export function ControlProfitability() {
   const navigate = useNavigate();
   const [period, setPeriod] = useState<ProfitabilityPeriod>(DEFAULT_PROFITABILITY_PERIOD);
-  const { data, isLoading } = useProfitabilityData(period);
+  const { data, isLoading, isError, refetch } = useProfitabilityData(period);
 
   const kpiItems = [
     { label: "Jobs", value: data?.kpis.jobCount, icon: Receipt, variant: "default" as const, loading: isLoading },
@@ -62,6 +63,7 @@ export function ControlProfitability() {
       className: "w-[110px]",
       render: (r) => (
         <button
+          type="button"
           className="text-xs text-primary hover:underline truncate block max-w-[110px]"
           onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${r.jobId}?from=/control/profitability`); }}
         >
@@ -150,13 +152,13 @@ export function ControlProfitability() {
         description={`${data?.rows.length ?? 0} completed jobs · * = cost is partial (no driver pay rate set, or basis not yet supported)`}
         flush
       >
-        <CompactTable
+        {isError && !data ? <ListLoadError noun="profitability data" onRetry={refetch} /> : <CompactTable
           columns={columns}
           data={data?.rows ?? []}
           loading={isLoading}
           emptyMessage="No completed jobs in this period."
           onRowClick={(row) => navigate(`/jobs/${row.jobId}?from=/control/profitability`)}
-        />
+        />}
       </ControlSection>
     </ControlShell>
   );

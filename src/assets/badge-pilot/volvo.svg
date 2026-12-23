@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="71.1648 71.1648 369.6704 369.6704" stroke-linejoin="round">
+<defs>
+<linearGradient id="blue" x2="0.04" y2="1"><stop offset="0" stop-color="#051229"/><stop offset="0.26" stop-color="#255e9d"/><stop offset="0.46" stop-color="#0a3470"/><stop offset="0.7" stop-color="#02143c"/><stop offset="1" stop-color="#154780"/></linearGradient>
+<linearGradient id="silver" x2="0.085" y2="1"><stop offset="0" stop-color="#454e5b"/><stop offset="0.09" stop-color="#f8feff"/><stop offset="0.27" stop-color="#abb8c4"/><stop offset="0.37" stop-color="#ffffff"/><stop offset="0.465" stop-color="#758191"/><stop offset="0.51" stop-color="#202b35"/><stop offset="0.68" stop-color="#8997a6"/><stop offset="0.87" stop-color="#fafcff"/><stop offset="1" stop-color="#59636f"/></linearGradient>
+<linearGradient id="rim" x2="-0.24" y2="1"><stop offset="0" stop-color="#c0c9d2"/><stop offset="0.09" stop-color="#474e57"/><stop offset="0.27" stop-color="#fcffff"/><stop offset="0.37" stop-color="#7f8d9b"/><stop offset="0.465" stop-color="#eef6fe"/><stop offset="0.51" stop-color="#ffffff"/><stop offset="0.68" stop-color="#354351"/><stop offset="0.87" stop-color="#aebdca"/><stop offset="1" stop-color="#262e38"/></linearGradient>
+<linearGradient id="light" x2="0.04" y2="1"><stop offset="0" stop-color="#ebf0f4"/><stop offset="0.26" stop-color="#ffffff"/><stop offset="0.46" stop-color="#dbe1eb"/><stop offset="0.7" stop-color="#aab8ca"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+<path id="p0" d="M238.627 269.528H281.774V255.145H277.075C277.075 260.699 273.088 264.686 266.822 264.686H260.272V243.184H267.392V238.342H238.627V243.184H245.889V264.686H238.627V269.528Z"/>
+<path id="p1" d="M302.565 269.528H319.368L333.75 243.184H340.87V238.342H319.368V243.184H325.634L315.096 262.408L304.701 243.184H312.248V238.342H280.92V243.184H288.04L302.565 269.528Z"/>
+<path id="p2" d="M152.618 238.342H121.432V243.184H128.552L143.077 269.528H159.88L174.12 243.184H181.24V238.342H159.738V243.184H166.003L155.608 262.408L145.071 243.184H152.618V238.342Z"/>
+<path id="p3" d="M185.512 254.006C185.512 263.12 192.917 270.525 207.727 270.525C222.536 270.525 229.799 263.262 229.799 254.006C229.799 244.893 222.109 237.773 207.584 237.773C193.202 237.63 185.512 244.893 185.512 254.006ZM215.274 254.006C215.131 259.702 212.853 265.541 207.442 265.398C202.173 265.256 199.895 259.418 199.895 253.722C200.037 247.741 202.885 242.472 207.869 242.614C212.853 242.614 215.416 248.026 215.274 254.006Z"/>
+<path id="p4" d="M345 254.006C345 263.12 352.405 270.525 367.214 270.525C382.024 270.525 389.286 263.262 389.286 254.006C389.286 244.893 381.597 237.773 367.072 237.773C352.69 237.63 345 244.893 345 254.006ZM367.357 242.614C372.341 242.757 374.904 248.026 374.762 254.006C374.619 259.702 372.341 265.541 366.93 265.398C361.661 265.256 359.382 259.418 359.382 253.722C359.525 247.741 362.373 242.472 367.357 242.614Z"/>
+<path id="p5" d="M402.53 154.896L384.445 172.981C399.966 196.904 408.938 225.384 408.938 256C408.938 340.443 340.443 408.938 256 408.938C171.557 408.938 103.062 340.443 103.062 256C103.062 171.557 171.557 103.062 256 103.062C286.758 103.062 315.238 112.176 339.162 127.698L357.246 109.613C328.624 89.6768 293.594 78 256 78C157.744 78 78 157.744 78 256C78 354.256 157.744 434 256 434C354.256 434 434 354.256 434 256C434 218.406 422.323 183.518 402.53 154.896Z"/>
+<path id="p6" d="M345.569 84.9775V89.9615C356.392 95.7999 366.502 102.778 375.901 110.467L350.553 135.814C360.094 143.362 368.781 151.906 376.328 161.446L401.675 136.099C409.507 145.498 416.342 155.75 422.181 166.288H427.022V84.9775H345.569Z"/>
+</defs>
+<rect x="106" y="226" width="275" height="56" rx="3" fill="url(#blue)"/>
+<use xlink:href="#p0" fill="url(#light)"/>
+<use xlink:href="#p1" fill="url(#light)"/>
+<use xlink:href="#p2" fill="url(#light)"/>
+<use xlink:href="#p3" fill="url(#light)"/>
+<use xlink:href="#p4" fill="url(#light)"/>
+<use xlink:href="#p5" fill="none" stroke="#15202a" stroke-width="8.1168" y="1.4952"/>
+<use xlink:href="#p5" fill="url(#silver)" stroke="url(#rim)" stroke-width="5.42544"/>
+<use xlink:href="#p5" fill="url(#silver)" stroke="#36404e" stroke-width="0.93984"/>
+<use xlink:href="#p6" fill="none" stroke="#15202a" stroke-width="8.1168" y="1.4952"/>
+<use xlink:href="#p6" fill="url(#silver)" stroke="url(#rim)" stroke-width="5.42544"/>
+<use xlink:href="#p6" fill="url(#silver)" stroke="#36404e" stroke-width="0.93984"/>
+</svg>

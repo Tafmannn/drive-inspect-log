@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-17.26598 -17.26598 1062.26907 1058.53197" stroke-linejoin="round">
+<defs>
+<linearGradient id="silver" x2="0.085" y2="1"><stop offset="0" stop-color="#454e5b"/><stop offset="0.09" stop-color="#f8feff"/><stop offset="0.27" stop-color="#abb8c4"/><stop offset="0.37" stop-color="#ffffff"/><stop offset="0.465" stop-color="#758191"/><stop offset="0.51" stop-color="#202b35"/><stop offset="0.68" stop-color="#8997a6"/><stop offset="0.87" stop-color="#fafcff"/><stop offset="1" stop-color="#59636f"/></linearGradient>
+<linearGradient id="rim" x2="-0.24" y2="1"><stop offset="0" stop-color="#c0c9d2"/><stop offset="0.09" stop-color="#474e57"/><stop offset="0.27" stop-color="#fcffff"/><stop offset="0.37" stop-color="#7f8d9b"/><stop offset="0.465" stop-color="#eef6fe"/><stop offset="0.51" stop-color="#ffffff"/><stop offset="0.68" stop-color="#354351"/><stop offset="0.87" stop-color="#aebdca"/><stop offset="1" stop-color="#262e38"/></linearGradient>
+<path id="p0" d="m514.491 1024 143.884-809.11c137.031 0 180.632 14.95 186.861 76.614 0 0 92.185-34.258 138.277-104.02C802.258 103.397 620.38 99.66 620.38 99.66L514.49 229.217 407.981 99.659s-181.879 3.738-363.134 87.825c46.092 69.762 138.277 104.02 138.277 104.02 6.229-61.665 49.207-76.613 185.616-76.613z"/>
+<path id="p1" d="M513.869 62.287c146.374-1.246 313.927 22.423 485.216 97.168 23.046-41.11 28.652-59.173 28.652-59.173C840.876 26.161 665.227.622 513.87 0 363.134.623 187.484 26.16 0 100.282c0 0 8.097 22.424 28.652 59.173C200.564 84.71 368.117 61.041 513.87 62.287z"/>
+</defs>
+<use xlink:href="#p0" fill="none" stroke="#15202a" stroke-width="20.50336" y="3.77693"/>
+<use xlink:href="#p0" fill="url(#silver)" stroke="url(#rim)" stroke-width="13.70487"/>
+<use xlink:href="#p0" fill="url(#silver)" stroke="#36404e" stroke-width="2.37407"/>
+<use xlink:href="#p1" fill="none" stroke="#15202a" stroke-width="20.50336" y="3.77693"/>
+<use xlink:href="#p1" fill="url(#silver)" stroke="url(#rim)" stroke-width="13.70487"/>
+<use xlink:href="#p1" fill="url(#silver)" stroke="#36404e" stroke-width="2.37407"/>
+</svg>

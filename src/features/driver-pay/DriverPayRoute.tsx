@@ -19,7 +19,7 @@ export function DriverPayRoute() {
   if (!enabled)
     return (
       <ControlShell>
-        <ControlHeader title="Driver pay & settlements" subtitle="Switched off" />
+        <ControlHeader title="Driver Pay & Settlements" subtitle="Switched off" />
         <p className="text-sm text-muted-foreground">
           Driver Pay is switched off. A super admin can turn it on in Super Admin → Settings → Feature switches.
         </p>

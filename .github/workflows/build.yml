@@ -1,8 +1,10 @@
 name: Build
+# Pull requests only. SonarQube Cloud's free plan caps an organisation at
+# 50,000 lines; a full main-branch analysis (~71,000 lines of app code, tests
+# already excluded) is refused with "maximum allowed lines limit", so a push
+# scan of main could only ever fail. PR scans analyse new code and keep the
+# quality gate. Re-add `push: branches: [main]` if the plan is upgraded.
 on:
-  push:
-    branches:
-      - main
   pull_request:
     types: [opened, synchronize, reopened]
 jobs:

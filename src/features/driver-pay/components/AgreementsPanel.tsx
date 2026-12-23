@@ -1,71 +1,75 @@
-import { useAction } from "../usePayAction";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ControlSection } from "@/features/control/components/shared/ControlShell";
+import { CalendarClock, CheckCircle2, ChevronRight, Clock3, Copy, Download, FileCheck2, Pencil, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
-import type { Json } from "@/integrations/supabase/types";
-import { payRpc,type Driver } from "../workspaceApi";
-import { ActionButton,ActionFeedback,Cell,DriverSelect,Empty,Field,LoadState,ReasonFields,selectClass,Table,TextInput } from "./PayShared";
+import { blankForm, cycleText, expenseText, formFromTerms, headlineText, readDraft, termRows, termsOf, toTerms, ukDate, ukDateTime, ukTime, vatText } from "../agreementModel";
+import { downloadAgreement } from "../agreementPdf";
+import { useAction } from "../usePayAction";
+import { payRpc, type AgreementHistory, type AgreementRecord, type Driver } from "../workspaceApi";
+import { LoadState, Notice, DriverSelect } from "./PayShared";
+import { Card, Fact, Pill, Row, Sheet } from "./agreements/AgreementUi";
+import { Headline } from "./agreements/AgreementReview";
+import { AgreementWizard, type WizardStart } from "./agreements/AgreementWizard";
+import { useAgreementHistory, usePayQueryKey } from "./agreements/agreementQueries";
+import "../agreements.css";
 
-const kinds={
- per_mile:["mile","graduated_miles"],per_job:["job"],per_day:["day"],hourly:["hour"],retainer:["week","month"],
- minimum_job:["job"],daily_guarantee:["day"],waiting:["hour"],weekend_uplift:["percent","job"],
- bank_holiday_uplift:["percent","job"],overnight:["night"],urgent:["percent","job"],repositioning:["mile"]
-} as const;
-type Kind=keyof typeof kinds;
-type Band={id:string;upTo:string;rate:string};
-type Component={id:string;kind:Kind;unit:string;rate:string;client:string;vehicle:string;bands:Band[]};
-const band=():Band=>({id:crypto.randomUUID(),upTo:"",rate:""});
-const component=():Component=>({id:crypto.randomUUID(),kind:"per_mile",unit:"mile",rate:"",client:"",vehicle:"",bands:[band(),band()]});
-function buildComponent(c:Component):Json {
- const scope={...(c.client?{client_id:c.client}:{}),...(c.vehicle.trim()?{vehicle_type:c.vehicle.trim().toLowerCase()}:{})};
- return c.unit==="graduated_miles"?{kind:c.kind,unit:c.unit,bands:c.bands.map((b,i)=>({up_to:i===c.bands.length-1?null:b.upTo,rate:b.rate})),...scope}:{kind:c.kind,unit:c.unit,rate:c.rate,...scope};
+const stateText = { active: "Active", scheduled: "Scheduled", ended: "Ended", cancelled: "Cancelled" } as const, stateTone = { active: "good", scheduled: "info", ended: "quiet", cancelled: "risk" } as const;
+const savedBy = (name: string | null, at: string) => `${name ? "Saved by " + name : "Saved"}, ${ukDate(at)} at ${ukTime(at)}`;
+
+function HistorySheet({ item, onClose, onPdf, clientName }: { item: AgreementRecord; onClose: () => void; onPdf: () => void; clientName: (id: string) => string }) {
+  const t = termsOf(item);
+  return <Sheet open onClose={onClose} title={"Version " + item.version_no}><div><Pill tone={stateTone[item.state]}>{stateText[item.state]}</Pill></div><dl><Row k={item.state === "cancelled" ? "Was due to start" : "Starts"} v={ukDateTime(item.effective_from)}/>{termRows(t, clientName).map(r => <Row key={r.key} k={r.label} v={r.value}/>)}
+    <Row k="Settlement cycle" v={cycleText(t.settlement_cycle)}/><Row k="VAT" v={vatText(t)}/><Row k="Expenses" v={expenseText(t)}/><Row k="Receipt" v={t.rules.expense_policy.receipt_required ? "Required" : "Not required"}/><Row k="Reference" v={item.verified_reference}/><Row k="Reason" v={item.reason}/><Row k="Activated" v={`${item.activated_by_name ? item.activated_by_name + ", " : ""}${ukDateTime(item.activated_at)}`}/>
+    {item.cancelled_at && <><Row k="Cancelled" v={`${item.cancelled_by_name ? item.cancelled_by_name + ", " : ""}${ukDateTime(item.cancelled_at)}`}/><Row k="Cancel reason" v={item.cancel_reason}/></>}</dl>
+    {item.state !== "cancelled" && <Button type="button" variant="outline" className="w-full" onClick={onPdf}><Download/>Download PDF</Button>}<Button type="button" variant="outline" className="w-full" onClick={onClose}>Close</Button></Sheet>;
 }
-function BandEditor({bands,onChange}:{bands:Band[];onChange:(value:Band[])=>void}) {
- function update(id:string,change:Partial<Band>){onChange(bands.map(b=>b.id===id?{...b,...change}:b));}
- return <div className="space-y-2">{bands.map((b,i)=><div className="grid sm:grid-cols-3 gap-2 items-end" key={b.id}>
- {i===bands.length-1?<div className="text-sm py-2">Remaining miles</div>:<TextInput label="Up to miles" value={b.upTo} inputMode="decimal" onChange={v=>update(b.id,{upTo:v})}/>}<TextInput label="Rate per mile" value={b.rate} inputMode="decimal" onChange={v=>update(b.id,{rate:v})}/><Button variant="outline" disabled={bands.length<=2} onClick={()=>onChange(bands.filter(x=>x.id!==b.id))}>Remove band</Button></div>)}
- <Button variant="outline" disabled={bands.length>=30} onClick={()=>onChange([...bands.slice(0,-1),band(),bands[bands.length-1]])}>Add band</Button></div>;
+function CancelSheet({ org, item, current, refresh, onClose }: { org: string; item: AgreementRecord; current?: AgreementRecord; refresh: () => void; onClose: () => void }) {
+  const [reason, setReason] = useState(""), action = useAction(refresh), name = "version " + item.version_no;
+  const run = () => action.run(JSON.stringify([item.id, reason.trim()]), id => payRpc("driver_pay_cancel_agreement_version", { p_org_id: org, p_version_id: item.id, p_reason: reason.trim(), p_request_id: id }), "").then(ok => { if (ok) onClose(); });
+  return <Sheet open onClose={() => { if (!action.busy) onClose(); }} title={`Cancel ${name}?`} description={`It has not started, so no job uses it. ${current ? `Version ${current.version_no} carries on at ${headlineText(termsOf(current))}.` : "This driver will have no active agreement, so their earnings stay on hold."} The cancelled version stays in the history.`}>
+    <label className="ag-field"><span>Reason</span><Input maxLength={1000} value={reason} onChange={e => setReason(e.target.value)}/></label>{action.error && <Notice error>{action.error}</Notice>}
+    <Button type="button" variant="destructive" className="w-full" disabled={!reason.trim() || action.busy} onClick={() => void run()}>Cancel {name}</Button><Button type="button" variant="outline" className="w-full" disabled={action.busy} onClick={onClose}>Keep it</Button></Sheet>;
 }
-function ComponentEditor({value,clients,onChange,onRemove,canRemove}:{value:Component;clients:{id:string;name:string}[];onChange:(v:Component)=>void;onRemove:()=>void;canRemove:boolean}) {
- const patch=(change:Partial<Component>)=>onChange({...value,...change});
- return <div className="rounded-md border p-3 space-y-3"><div className="grid sm:grid-cols-3 gap-3"><Field label="Component"><select className={selectClass} value={value.kind} onChange={e=>{const kind=e.target.value as Kind;patch({kind,unit:kinds[kind][0]});}}>{Object.keys(kinds).map(k=><option key={k} value={k}>{k.replace(/_/g," ")}</option>)}</select></Field>
- <Field label="Unit"><select value={value.unit} className={selectClass} onChange={e=>patch({unit:e.target.value})}>{kinds[value.kind].map(u=><option key={u}>{u}</option>)}</select></Field>
- {value.unit!=="graduated_miles"&&<TextInput label="Exact rate" value={value.rate} inputMode="decimal" onChange={rate=>patch({rate})}/>}</div>
- {value.unit==="graduated_miles"&&<BandEditor bands={value.bands} onChange={bands=>patch({bands})}/>}
- <div className="grid sm:grid-cols-2 gap-3"><Field label="Customer restriction (optional)"><select className={selectClass} value={value.client} onChange={e=>patch({client:e.target.value})}><option value="">All customers</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field><TextInput label="Vehicle type restriction (optional)" value={value.vehicle} onChange={vehicle=>patch({vehicle})}/></div>
- {canRemove&&<Button variant="outline" size="sm" onClick={onRemove}>Remove component</Button>}</div>;
+/** "to": reuse this driver's terms for another driver. "from": fill this driver's first agreement. */
+function CopySheet({ org, mode, drivers, driver, history, onStart, onClose }: { org: string; mode: "to" | "from"; drivers: Driver[]; driver: Driver; history: AgreementHistory; onStart: (driver: string, start: WizardStart) => void; onClose: () => void }) {
+  const [other, setOther] = useState(""), query = useAgreementHistory(org, other), pickFrom = (h?: AgreementHistory) => h?.versions.find(v => v.state === "active") ?? h?.versions[0];
+  const source = mode === "to" ? pickFrom(history) : pickFrom(query.data), target = mode === "to" ? query.data : history, targetName = mode === "to" ? drivers.find(d => d.id === other)?.name : driver.name;
+  return <Sheet open onClose={onClose} title={mode === "to" ? "Copy terms to another driver" : "Copy terms from another driver"} description="Rates, extras, expenses and payment terms are copied. You enter a new start date, reference and reason.">
+    <label className="ag-field"><span>{mode === "to" ? "Copy to" : "Copy from"}</span><select value={other} onChange={e => setOther(e.target.value)}><option value="">Choose a driver</option>{drivers.filter(d => d.id !== driver.id && (mode === "from" || d.active)).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+    {other && <LoadState loading={query.isLoading} error={query.error}/>}{query.data && !source && <Notice error>This driver has no agreement to copy.</Notice>}{query.data && source && <div className="ag-stake"><Headline terms={termsOf(source)}/><p>Copied from version {source.version_no}</p></div>}
+    {query.data && target?.draft && <Notice>{targetName} already has a saved draft. Saving this one replaces it.</Notice>}
+    <Button type="button" className="w-full" disabled={!query.data || !source} onClick={() => onStart(mode === "to" ? other : driver.id, { form: formFromTerms(termsOf(source!)), step: 0, revision: target?.draft?.revision ?? 0 })}>Use these terms</Button><Button type="button" variant="outline" className="w-full" onClick={onClose}>Go back</Button></Sheet>;
 }
-function AgreementForm({org,driver,refresh}:{org:string;driver:string;refresh:()=>void}) {
- const [components,setComponents]=useState<Component[]>(()=>[component()]);
- const [currency,setCurrency]=useState("GBP"),[exponent,setExponent]=useState("2"),[vat,setVat]=useState("none"),[vatRate,setVatRate]=useState("0"),[cycle,setCycle]=useState("weekly");
- const [stack,setStack]=useState("single"),[partial,setPartial]=useState("full_day"),[abort,setAbort]=useState("full_agreed"),[abortRate,setAbortRate]=useState("");
- const [categories,setCategories]=useState<string[]>([]),[receipt,setReceipt]=useState(true),[effective,setEffective]=useState(""),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[confirm,setConfirm]=useState(false);
- const action=useAction(refresh);
- const clients=useQuery({queryKey:["driver-pay",org,"clients"],queryFn:async()=>{const {data,error}=await supabase.from("clients").select("id,name").eq("org_id",org).order("name");if(error)throw new Error(error.message);return data??[];}});
- const rules:Json={schema_version:1,base_stack:stack,rounding:"half_up_per_component",partial_day:partial,hourly_breaks:"approved_net_hours",abort:abort==="fixed"?{mode:abort,rate:abortRate}:{mode:abort},expense_policy:{allowed_categories:categories,receipt_required:receipt},components:components.map(buildComponent)};
- // Timezone offset is explicit: never interpret a "local" datetime in the browser timezone.
- const validEffective=!effective||/T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/.test(effective);
- const args={p_org_id:org,p_driver_profile_id:driver,p_effective_from:effective||null,p_verified_reference:reference,p_currency:currency.toUpperCase(),p_currency_exponent:Number(exponent),p_vat_mode:vat,p_vat_rate:vat==="none"?0:Number(vatRate),p_settlement_cycle:cycle,p_rules:rules,p_reason:reason};
- return <ControlSection title="Activate a new agreement version" description="Signed, verified terms only. New versions are future-effective; already locked jobs keep their original agreement. No legacy rate is copied.">
- <div className="space-y-4"><div className="grid sm:grid-cols-3 gap-3"><Field label="Settlement cycle"><select className={selectClass} value={cycle} onChange={e=>setCycle(e.target.value)}><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></Field><TextInput label="Currency code" value={currency} onChange={setCurrency}/><Field label="Currency minor digits"><select className={selectClass} value={exponent} onChange={e=>setExponent(e.target.value)}>{[0,1,2,3,4].map(v=><option key={v}>{v}</option>)}</select></Field>
- <Field label="VAT treatment"><select className={selectClass} value={vat} onChange={e=>setVat(e.target.value)}><option value="none">None</option><option value="exclusive">Exclusive</option><option value="inclusive">Inclusive</option></select></Field>{vat!=="none"&&<TextInput label="VAT rate %" value={vatRate} inputMode="decimal" onChange={setVatRate}/>}
- <TextInput label="Future effective timestamp (ISO with offset, or blank for now)" value={effective} onChange={setEffective}/></div>
- <div className="grid sm:grid-cols-3 gap-3"><Field label="Base rate stacking"><select className={selectClass} value={stack} onChange={e=>setStack(e.target.value)}><option value="single">Single base</option><option value="additive">Explicit hybrid / additive</option></select></Field><Field label="Daily pay rule"><select className={selectClass} value={partial} onChange={e=>setPartial(e.target.value)}><option value="full_day">Full eligible day</option><option value="approved_fraction">Approved fraction</option></select></Field><Field label="Abort rule"><select className={selectClass} value={abort} onChange={e=>setAbort(e.target.value)}><option value="full_agreed">Full agreed segment fee</option><option value="fixed">Fixed verified driver fee</option></select></Field>{abort==="fixed"&&<TextInput label="Fixed abort fee" inputMode="decimal" value={abortRate} onChange={setAbortRate}/>}</div>
- <h3 className="font-medium text-sm">Pay components</h3><LoadState loading={clients.isLoading} error={clients.error}/>
- {components.map(c=><ComponentEditor key={c.id} value={c} clients={clients.data??[]} canRemove={components.length>1} onRemove={()=>setComponents(components.filter(x=>x.id!==c.id))} onChange={v=>setComponents(components.map(x=>x.id===v.id?v:x))}/>)}
- <Button variant="outline" disabled={components.length>=100} onClick={()=>setComponents([...components,component()])}>Add pay component</Button>
- <fieldset className="rounded-md border p-3 space-y-3"><legend className="px-1 text-sm font-medium">Expense eligibility</legend><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">{EXPENSE_CATEGORIES.map(c=><label key={c} className="flex gap-2 items-center text-sm"><input type="checkbox" checked={categories.includes(c)} onChange={e=>setCategories(e.target.checked?[...categories,c]:categories.filter(x=>x!==c))}/>{c}</label>)}</div><label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={receipt} onChange={e=>setReceipt(e.target.checked)}/>Receipt required</label></fieldset>
- <ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/>
- <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>I have verified the signed agreement, its rates, effective date and expense policy.</label>
- <ActionButton busy={action.busy} disabled={!confirm||!reference.trim()||!reason.trim()||!validEffective||!/^[A-Z]{3}$/i.test(currency)} onClick={()=>void action.run(JSON.stringify(args),id=>payRpc("driver_pay_activate_agreement_version",{...args,p_request_id:id}),"New agreement version activated.")}>Activate verified agreement</ActionButton><ActionFeedback action={action}/>
- </div></ControlSection>;
+type Open = { kind: "copy-to" | "copy-from" | "replace" | "discard" } | { kind: "history" | "cancel"; item: AgreementRecord } | null;
+function Home({ org, orgName, driver, drivers, history, refresh, onStart, initial }: { org: string; orgName: string; driver: Driver; drivers: Driver[]; history: AgreementHistory; refresh: () => void; onStart: (driver: string, start: WizardStart) => void; initial: Open }) {
+  const [open, setOpen] = useState<Open>(initial), close = () => setOpen(null), discard = useAction(refresh), key = usePayQueryKey(org);
+  const clients = useQuery({ queryKey: key("clients"), queryFn: async () => { const { data, error } = await supabase.from("clients").select("id,name").eq("org_id", org).order("name"); if (error) throw new Error(error.message); return data ?? []; } });
+  const clientName = (id: string) => clients.data?.find(c => c.id.toLowerCase() === id.toLowerCase())?.name ?? "Customer";
+  const { versions, cancelled, draft } = history, current = versions.find(v => v.state === "active"), scheduled = versions.filter(v => v.state === "scheduled").reverse(), all = [...versions, ...cancelled].sort((a, b) => b.version_no - a.version_no), next = Math.max(0, ...all.map(v => v.version_no)) + 1;
+  const parsed = draft && readDraft(draft.payload), draftTerms = parsed && parsed.form.bases.length ? headlineText(toTerms(parsed.form)) : "", base = versions[0], fresh = (): WizardStart => ({ form: base ? formFromTerms(termsOf(base)) : blankForm(), step: 0, revision: draft?.revision ?? 0 });
+  const resume = () => { if (parsed) onStart(driver.id, { ...parsed, revision: draft!.revision }); }, create = () => draft ? setOpen({ kind: "replace" }) : onStart(driver.id, fresh()), pdf = (agreement: AgreementRecord) => downloadAgreement({ agreement, organisation: orgName, driverName: driver.name, clientName });
+  const draftCard = draft && <Card icon={Pencil} title="Draft in progress"><div className="ag-draft"><div><strong>Version {next}</strong><p>{parsed ? `${draftTerms.includes("—") || !draftTerms ? "Rates not finished" : draftTerms}, ${parsed.step === 3 ? "ready to review" : `step ${parsed.step + 1} of 4`}` : "This draft cannot be opened here. Discard it to start again."}</p><p>{savedBy(draft.updated_by_name, draft.updated_at)}</p></div>{parsed && <Button type="button" variant="outline" disabled={!driver.active} onClick={resume}>Continue</Button>}</div>
+    <button type="button" className="ag-save" onClick={() => setOpen({ kind: "discard" })}>Discard draft</button></Card>;
+  const inactive = !driver.active && <Notice>This driver is inactive. Their agreements are kept, but cannot be changed.</Notice>;
+  return <>{inactive}{!all.length ? <div className="ag-grid even"><Card className="ag-done"><span className="blue" aria-hidden="true"><FileCheck2/></span><h1>No agreement yet</h1><p>This driver's earnings are on hold until a signed agreement is added.</p><Button type="button" className="w-full" disabled={!driver.active} onClick={create}><Plus/>Create first agreement</Button><Button type="button" variant="outline" className="w-full mt-2.5" disabled={!driver.active} onClick={() => setOpen({ kind: "copy-from" })}><Copy/>Copy terms from another driver</Button></Card>{draftCard}</div>
+    : <div className="ag-grid even"><Card className="ag-current"><div className="ag-curtop"><div><p>Current agreement</p>{current ? <Headline terms={termsOf(current)}/> : <strong data-long>None active</strong>}</div>{current && <Pill tone="good"><CheckCircle2 aria-hidden="true"/>Active</Pill>}</div>
+        {current ? <div className="ag-facts"><Fact k="Version" v={current.version_no}/><Fact k="Since" v={ukDate(current.effective_from)}/><Fact k="Paid" v={cycleText(current.settlement_cycle)}/><Fact k="VAT" v={vatText(termsOf(current))}/></div> : <p className="ag-say ag-top">This driver's earnings are on hold until an agreement starts.</p>}
+        <Button type="button" className="w-full ag-gap-top" disabled={!driver.active} onClick={create}><Plus/>Create new version</Button><div className="ag-two"><Button type="button" variant="outline" disabled={!base} onClick={() => setOpen({ kind: "copy-to" })}><Copy/>Copy terms</Button><Button type="button" variant="outline" disabled={!current} onClick={() => current && pdf(current)}><Download/>PDF</Button></div></Card>
+      <div className="space-y-4">{scheduled.map(v => <Card key={v.id} icon={CalendarClock} title="Scheduled next"><div className="ag-draft"><div><strong>{headlineText(termsOf(v))}</strong><p>Version {v.version_no}, starts {ukDateTime(v.effective_from)}</p></div><Pill tone="info">Scheduled</Pill></div><Button type="button" variant="outline" className="w-full ag-danger mt-3" onClick={() => setOpen({ kind: "cancel", item: v })}><X/>Cancel before it starts</Button></Card>)}{draftCard}
+        <Card icon={Clock3} title="Version history" hint="Past versions are kept and cannot be edited"><div className="ag-hist">{all.map(v => <button type="button" key={v.id} aria-label={"Open version " + v.version_no} onClick={() => setOpen({ kind: "history", item: v })}><span aria-hidden="true">{v.version_no}</span><div><strong>{headlineText(termsOf(v))}</strong><p>{v.state === "cancelled" ? "Cancelled before it started" : "From " + ukDate(v.effective_from)}, reference {v.verified_reference}</p>
+          <p>{v.state === "cancelled" ? `Cancelled${v.cancelled_by_name ? " by " + v.cancelled_by_name : ""}, ${ukDate(v.cancelled_at!)} at ${ukTime(v.cancelled_at!)}` : `Activated${v.activated_by_name ? " by " + v.activated_by_name : ""}, ${ukDate(v.activated_at)} at ${ukTime(v.activated_at)}`}</p></div><ChevronRight aria-hidden="true"/></button>)}</div></Card></div></div>}
+    {(open?.kind === "copy-to" || open?.kind === "copy-from") && <CopySheet org={org} mode={open.kind === "copy-to" ? "to" : "from"} drivers={drivers} driver={driver} history={history} onStart={onStart} onClose={close}/>}
+    {open?.kind === "history" && <HistorySheet item={open.item} clientName={clientName} onClose={close} onPdf={() => pdf(open.item)}/>}{open?.kind === "cancel" && <CancelSheet org={org} item={open.item} current={current} refresh={refresh} onClose={close}/>}
+    {open?.kind === "replace" && <Sheet open onClose={close} title="You already have a draft" description="Starting again replaces the saved draft the next time you save."><Button type="button" className="w-full" disabled={!parsed} onClick={resume}>Continue the draft</Button><Button type="button" variant="outline" className="w-full" onClick={() => onStart(driver.id, fresh())}>{base ? `Start again from version ${base.version_no}` : "Start again"}</Button></Sheet>}
+    {open?.kind === "discard" && draft && <Sheet open onClose={close} title="Discard this draft?" description="It is deleted for everyone. Activated agreements are not affected.">{discard.error && <Notice error>{discard.error}</Notice>}<Button type="button" variant="destructive" className="w-full" disabled={discard.busy} onClick={() => void discard.run("discard" + draft.revision, () => payRpc("driver_pay_discard_agreement_draft", { p_org_id: org, p_driver_profile_id: driver.id, p_expected_revision: draft.revision }), "").then(ok => { if (ok) close(); })}>Discard draft</Button><Button type="button" variant="outline" className="w-full" onClick={close}>Keep it</Button></Sheet>}</>;
 }
-export function AgreementsPanel({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
- const [driver,setDriver]=useState("");
- const query=useQuery({queryKey:["driver-pay",org,"agreements",driver],enabled:!!driver,queryFn:()=>payRpc("driver_pay_list_agreement_versions",{p_org_id:org,p_driver_profile_id:driver})});
- return <div className="space-y-4"><ControlSection title="Agreement history"><DriverSelect drivers={drivers} value={driver} onChange={setDriver}/>{driver&&<><LoadState loading={query.isLoading} error={query.error}/><div className="mt-3">{query.data?.length?<Table headers={["Version","Effective from","Cycle","Currency","Verified reference","Terms"]}>{query.data.map(a=><tr key={a.id}><Cell>{a.version_no}</Cell><Cell>{new Date(a.effective_from).toLocaleString("en-GB",{timeZone:"Europe/London"})}</Cell><Cell>{a.settlement_cycle}</Cell><Cell>{a.currency}</Cell><Cell>{a.verified_reference}</Cell><Cell><details><summary className="cursor-pointer text-sm text-primary">Inspect terms</summary><pre className="whitespace-pre-wrap break-all text-xs max-w-[420px] mt-2">{JSON.stringify(a.rules,null,2)}</pre></details></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No verified agreement. Earnings are blocked until a rate is locked.</Empty>}</div></>}</ControlSection>
- {driver&&<AgreementForm key={driver} org={org} driver={driver} refresh={refresh}/>}</div>;
+export function AgreementsPanel({ org, orgName, drivers, refresh, setFocus }: { org: string; orgName: string; drivers: Driver[]; refresh: () => void; setFocus: (focus: boolean) => void }) {
+  const [driverId, setDriver] = useState(""), [start, setStart] = useState<WizardStart | null>(null), [initial, setInitial] = useState<Open>(null), query = useAgreementHistory(org, driverId), driver = drivers.find(d => d.id === driverId), editing = !!start;
+  useEffect(() => { setFocus(editing); return () => setFocus(false); }, [editing, setFocus]);
+  const leave = (open: Open) => { setInitial(open); setStart(null); };
+  if (start && driver && query.data) return <div className="ag"><AgreementWizard org={org} orgName={orgName} driver={driver} history={query.data} start={start} refresh={refresh} onExit={() => leave(null)} onCopy={() => leave({ kind: "copy-to" })}/></div>;
+  return <div className="ag space-y-4"><DriverSelect drivers={drivers} value={driverId} onChange={id => { setInitial(null); setDriver(id); }}/>{!driver && <Card className="ag-done"><span className="blue" aria-hidden="true"><FileCheck2/></span><h1>Choose a driver</h1><p>See their current rate, scheduled changes and version history.</p></Card>}
+    {driver && <LoadState loading={query.isLoading} error={query.error}/>}{driver && query.data && <Home key={driver.id} org={org} orgName={orgName} driver={driver} drivers={drivers} history={query.data} refresh={refresh} initial={initial} onStart={(id, next) => { setInitial(null); setDriver(id); setStart(next); }}/>}</div>;
 }

@@ -101,6 +101,27 @@ describe("InspectionFlow guards", () => {
     expect(screen.getByText("Not your job")).toBeInTheDocument();
   });
 
+  it.each(["pickup", "delivery"] as const)("shows the vehicle and plate on the first %s step", (kind) => {
+    vi.stubEnv("VITE_APP_ENV", "production");
+    vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", "true");
+    try {
+      mockUseJob.mockReturnValue({
+        data: job({
+          vehicle_make: "Ford", vehicle_model: "TRANSIT CUSTOM", has_pickup_inspection: kind === "delivery",
+          status: kind === "delivery" ? "pickup_complete" : "ready_for_pickup",
+        }), isLoading: false, isError: false,
+      });
+      mockUseDriverGate.mockReturnValue({
+        status: "active", driverProfileId: "driver-profile-assigned", onboardingStatus: null, isDriverOnly: true,
+      });
+      renderFlow(kind);
+      expect(screen.getByText("Ford Transit Custom")).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "Vehicle registration AB12 CDE" })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("allows the assigned driver through", () => {
     mockUseJob.mockReturnValue({ data: job({ driver_id: "driver-profile-assigned" }), isLoading: false, isError: false });
     mockUseDriverGate.mockReturnValue({

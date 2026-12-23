@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useSearchParams } from "react-router-dom";
 
 // ── Mocks: keep the test on JobDetail's own layout logic, not data plumbing.
 let mockJob: any;
+let mockActiveJobs: Array<Record<string, unknown>> = [];
 vi.mock("@/hooks/useJobs", () => ({
   useJob: () => ({ data: mockJob, isLoading: false, isError: false }),
-  useActiveJobs: () => ({ data: [] }),
+  useActiveJobs: () => ({ data: mockActiveJobs }),
   useDeleteJob: () => ({ mutateAsync: vi.fn() }),
   useAdminChangeStatus: () => ({ mutateAsync: vi.fn() }),
 }));
@@ -75,22 +76,22 @@ function renderDetail() {
 }
 
 describe("JobDetail — driver action layout", () => {
-  beforeEach(() => { mockJob = makeJob(); role.isAdmin = false; role.isSuperAdmin = false; });
+  beforeEach(() => { mockJob = makeJob(); mockActiveJobs = []; role.isAdmin = false; role.isSuperAdmin = false; });
 
   it("surfaces the fixed primary action for an active job", () => {
     renderDetail();
     const cta = screen.getByRole("button", { name: /start pickup/i });
     expect(cta).toBeTruthy();
-    expect(screen.getByText(/next: start pickup/i)).toBeTruthy();
+    expect(screen.queryByText(/next: start pickup/i)).toBeNull();
     expect(screen.getByTestId("job-primary-action-dock")).toContainElement(cta);
     // The next-step action precedes the route in keyboard navigation order.
     const collect = screen.getByText("Collect From");
     expect(cta.compareDocumentPosition(collect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("gives each leg its own Call and Navigate buttons", () => {
+  it("gives each leg its own Contact and Navigate buttons", () => {
     renderDetail();
-    expect(screen.getAllByRole("button", { name: /call/i })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^contact$/i })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: /navigate/i })).toHaveLength(2);
   });
 
@@ -183,12 +184,20 @@ describe("JobDetail — driver action layout", () => {
     expect(screen.queryByTestId("super-admin-status-override")).toBeNull();
   });
 
-  it("offers a one-tap Request Abort to the driver on an eligible job", async () => {
+  it("keeps the request behind job options and requires deliberate confirmation", async () => {
     abortState.pending = null;
     abortState.requestAbort = vi.fn().mockResolvedValue({ requestId: "r1", duplicate: false });
     renderDetail();
-    const btn = screen.getByRole("button", { name: /request abort/i });
-    btn.click();
+    expect(screen.queryByRole("button", { name: /request abort/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Job options" }));
+    fireEvent.click(screen.getByRole("button", { name: /request abort/i }));
+    expect(abortState.requestAbort).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(abortState.requestAbort).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Job options" }));
+    fireEvent.click(screen.getByRole("button", { name: /request abort/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Send abort request" }));
+    await screen.findByRole("button", { name: /start pickup/i });
     expect(abortState.requestAbort).toHaveBeenCalledTimes(1);
     // The job is unchanged: the normal next step is still there.
     expect(screen.getByRole("button", { name: /start pickup/i })).toBeTruthy();
@@ -219,5 +228,88 @@ describe("JobDetail — driver action layout", () => {
     expect(screen.getByText("Job aborted")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /start pickup/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /request abort/i })).toBeNull();
+  });
+});
+
+it("opens the correct expenses after delivery and hides internal job codes", async () => {
+  mockJob = makeJob({ external_job_number: null, has_pickup_inspection: true, has_delivery_inspection: true, status: "pod_ready" });
+  render(<MemoryRouter initialEntries={[{ pathname: "/jobs/job-1", state: { checkExpensesFor: "job-1" } }]}>
+    <Routes>
+      <Route path="/jobs/:jobId" element={<JobDetail />} />
+      <Route path="/expenses" element={<ExpenseDestination />} />
+    </Routes>
+  </MemoryRouter>);
+  expect(await screen.findByText("All expenses logged?")).toBeTruthy();
+  expect(screen.queryByText(/Job job-1/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add missing expenses" }));
+  expect(await screen.findByText("Expenses for job-1")).toBeTruthy();
+});
+
+function ExpenseDestination() {
+  const [params] = useSearchParams();
+  return <p>Expenses for {params.get("jobId")}</p>;
+}
+
+describe("JobDetail — one-job-at-a-time lock", () => {
+  const inProgress = { id: "job-2", external_job_number: "AX0104", status: "pickup_in_progress", driver_id: "d1" };
+  beforeEach(() => {
+    mockJob = makeJob();
+    mockActiveJobs = [mockJob, inProgress];
+    role.isAdmin = false; role.isSuperAdmin = false;
+  });
+
+  it("blocks a driver while their other job is in progress", () => {
+    renderDetail();
+    expect(screen.getByText("Blocked — Complete Job AX0104 first")).toBeTruthy();
+    expect(screen.queryByTestId("job-primary-action-dock")).toBeNull();
+    expect(screen.queryByTestId("admin-active-lock-warning")).toBeNull();
+  });
+
+  it.each([
+    ["admin", { isAdmin: true, isSuperAdmin: false }],
+    ["super admin", { isAdmin: false, isSuperAdmin: true }],
+  ])("lets an %s continue with a warning", (_label, flags) => {
+    Object.assign(role, flags);
+    renderDetail();
+    expect(screen.queryByText(/^Blocked/)).toBeNull();
+    expect(screen.getByTestId("admin-active-lock-warning").textContent).toContain("AX0104");
+    expect(screen.getByTestId("job-primary-action-dock")).toBeTruthy();
+  });
+
+  it("keeps an aborted job blocked for admins", () => {
+    role.isSuperAdmin = true;
+    mockJob = makeJob({ status: "aborted" });
+    mockActiveJobs = [mockJob, inProgress];
+    renderDetail();
+    expect(screen.queryByTestId("job-primary-action-dock")).toBeNull();
+    expect(screen.queryByTestId("admin-active-lock-warning")).toBeNull();
+  });
+});
+
+describe("JobDetail — add missing photo", () => {
+  beforeEach(() => { mockActiveJobs = []; role.isAdmin = false; role.isSuperAdmin = false; });
+
+  const submitted = () => makeJob({
+    status: "pickup_complete", has_pickup_inspection: true,
+    inspections: [{ id: "i1", type: "pickup" }],
+    photos: [{ id: "p1", type: "pickup_exterior_front", url: "https://x/p.jpg" }],
+  });
+  const openEvidence = () => {
+    const tab = screen.queryByRole("tab", { name: /evidence/i });
+    if (tab) { fireEvent.mouseDown(tab, { button: 0 }); fireEvent.click(tab); }
+  };
+
+  it("is offered to an admin and never to a driver", () => {
+    mockJob = submitted();
+    role.isAdmin = true;
+    const { unmount } = renderDetail();
+    openEvidence();
+    expect(screen.getByRole("button", { name: "Add missing photo" })).toBeTruthy();
+    expect(screen.getByText(/Missing: Collection rear, Collection driver side/)).toBeTruthy();
+    unmount();
+    role.isAdmin = false;
+    renderDetail();
+    openEvidence();
+    expect(screen.queryByRole("button", { name: "Add missing photo" })).toBeNull();
   });
 });

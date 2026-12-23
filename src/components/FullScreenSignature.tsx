@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, Check, ChevronRight, PenLine, Trash2 } from "lucide-react";
 import { SignaturePad, type SignaturePadRef } from "@/components/SignaturePad";
 import { Button } from "@/components/ui/button";
+import { BackClosesDialog } from "@/hooks/useBackLayer";
 import { readSignatureDraft, signatureEditingKey, writeSignatureDraft, type SignatureStrokeData } from "@/lib/signatureDraft";
 
 interface FullScreenSignatureProps {
@@ -71,6 +72,7 @@ export function FullScreenSignature({ signer, name, value, persistKey, onConfirm
           className="signature-editor"
           onPointerDownOutside={event => event.preventDefault()}
         >
+          <BackClosesDialog />
           <header className="flex shrink-0 items-center justify-between gap-2">
             <div className="min-w-0">
               <Dialog.Title className="text-lg font-semibold leading-tight text-foreground">{signer} signature</Dialog.Title>

@@ -1,3 +1,4 @@
+import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * Driver Job Detail — Full Execution Screen
  *
@@ -18,7 +19,7 @@
  *   Blocked → no progression. Review-only → view allowed.
  */
 
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { withFrom } from "@/lib/navigationUtils";
 import { useSafeBack } from "@/hooks/useSafeBack";
 import { AppHeader } from "@/components/AppHeader";
@@ -39,7 +40,8 @@ import { useState, useEffect } from "react";
 import { createQrConfirmation, getQrConfirmationsForJob, buildQrUrl, type QrConfirmation } from "@/lib/qrApi";
 import { QrDisplayModal } from "@/components/QrDisplayModal";
 import { useAuth } from "@/context/AuthContext";
-import { getStatusStyle, JOB_STATUS } from "@/lib/statusConfig";
+import { dispatchStatus } from "@/features/jobs/selectors";
+import { JOB_STATUS } from "@/lib/statusConfig";
 import { logClientEvent } from "@/lib/logger";
 import { isJobLockedForDriver, lockedJobHeading } from "@/lib/driverJobAccess";
 import { DriverJobLocked } from "@/components/DriverJobLocked";
@@ -51,10 +53,13 @@ import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { PricingAuditTimeline } from "@/components/PricingAuditTimeline";
 import { JobPriceEditor } from "@/components/JobPriceEditor";
 import { RoleScope, EvidenceHealthBanner, JobHeaderCard } from "@/components/ui-kit";
+import { AddMissingPhoto } from "@/features/jobs/components/AddMissingPhoto";
+import { findMissingPhotos } from "@/features/jobs/lib/missingPhotos";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
+import { JobMotCompliancePanel } from "@/features/jobs/components/JobMotCompliancePanel";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { evidenceStageLabel, jobWorkspaceEvidenceRequirements } from "@/lib/jobWorkspaceEvidence";
 import { canOverrideFrom } from "@/lib/jobStatusOverride";
 import { evaluateEvidenceHealth } from "@/lib/evidenceHealth";
@@ -66,13 +71,7 @@ import { abortErrorMessage, isAbortEligible } from "@/features/abort/lib/abortRu
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-function mapsUrl(address: string): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
-}
 
-function mapsNavUrl(address: string): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
-}
 
 function buildFullAddress(parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(", ");
@@ -127,6 +126,9 @@ function isStepComplete(step: WorkflowStep, status: string): boolean {
   return threshold !== undefined && order[step] <= threshold;
 }
 
+// Jobs whose vehicle may still be dispatched or moved; MOT compliance is shown to admins for these.
+const MOT_ACTIVE_STATUSES = new Set(["draft", "pending", "incomplete", "new", "ready_for_pickup", "assigned", "pickup_in_progress", "pickup_complete", "in_transit", "delivery_in_progress"]);
+
 // ── Component ────────────────────────────────────────────────────────
 
 export const JobDetail = () => {
@@ -141,10 +143,21 @@ export const JobDetail = () => {
   const deleteJob = useDeleteJob();
   const changeStatus = useAdminChangeStatus();
   const canAdmin = isAdmin || isSuperAdmin;
+  const [detailsFor, setDetailsFor] = useState<string | null>(null);
+  const [motRefresh, setMotRefresh] = useState(0);
   const canViewPod = useCanViewPod();
 
   const [pricingRevision, setPricingRevision] = useState(0);
   const [tab, setTab] = useState("overview");
+  const location = useLocation();
+  const [expenseCheck, setExpenseCheck] = useState<string | null>(null);
+  useEffect(() => {
+    if (!jobId || location.state?.checkExpensesFor !== jobId) return;
+    setExpenseCheck(jobId);
+    const state = { ...location.state };
+    delete state.checkExpensesFor;
+    navigate(location.pathname + location.search, { replace: true, state });
+  }, [jobId, location, navigate]);
   const [actionsOpen, setActionsOpen] = useState(false);
   useEffect(() => { setTab("overview"); setActionsOpen(false); }, [jobId]);
   const [qrConfirmations, setQrConfirmations] = useState<QrConfirmation[]>([]);
@@ -162,12 +175,12 @@ export const JobDetail = () => {
     setPhotosLoading(true);
 
     const resolveWithRetry = async () => {
-      const allPhotos = job.photos as any[];
-      const failed: any[] = [];
+      const allPhotos = job.photos;
+      const failed: typeof allPhotos = [];
 
       // First pass
       await Promise.all(
-        allPhotos.map(async (p: any) => {
+        allPhotos.map(async (p) => {
           try {
             const resolved = await resolveMediaUrlAsync(p.url);
             if (!cancelled && resolved) {
@@ -189,7 +202,7 @@ export const JobDetail = () => {
         });
         await new Promise(r => setTimeout(r, 2000));
         await Promise.all(
-          failed.map(async (p: any) => {
+          failed.map(async (p) => {
             try {
               const resolved = await resolveMediaUrlAsync(p.url);
               if (!cancelled && resolved) {
@@ -227,8 +240,8 @@ export const JobDetail = () => {
       await deleteJob.mutateAsync(jobId);
       toast({ title: "Job deleted" });
       navigate("/jobs", { replace: true });
-    } catch (e: any) {
-      toast({ title: "Delete failed", description: e.message, variant: "destructive" });
+    } catch (e) {
+      toast({ title: "Delete failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     }
   };
 
@@ -237,7 +250,7 @@ export const JobDetail = () => {
     try {
       await changeStatus.mutateAsync({ jobId, newStatus });
       toast({ title: `Status changed to ${newStatus.replace(/_/g, " ")}` });
-    } catch (e: any) {
+    } catch (e) {
       toast({ title: "Status change failed", description: abortErrorMessage(e), variant: "destructive" });
       throw e;
     }
@@ -310,8 +323,8 @@ export const JobDetail = () => {
     return <DriverJobLocked title="Job Detail" heading={lockedJobHeading(job.status)} />;
   }
 
-  const jobRef = job.external_job_number || job.id.slice(0, 8);
-  const statusStyle = getStatusStyle(job.status);
+  const jobRef = job.external_job_number?.trim() || "ref pending";
+  const statusStyle = dispatchStatus(job);
   const currentTab = tab === "finance" && !canAdmin ? "overview" : tab;
   const pickupInspection = job.inspections.find((i) => i.type === "pickup");
   const deliveryInspection = job.inspections.find((i) => i.type === "delivery");
@@ -323,7 +336,11 @@ export const JobDetail = () => {
     (j) => j.driver_id !== null && j.driver_id === job.driver_id
   );
   const execEval = evaluateExecutableState(job, driverSiblings);
-  const isBlocked = execEval.state === "blocked";
+  // Admins and super admins can work a job while the driver has another one
+  // in progress (e.g. an owner-driver or office correction); they see a
+  // warning instead. Drivers stay on one job at a time.
+  const adminOverridesActiveLock = canAdmin && execEval.state === "blocked" && !!execEval.activeJobRef;
+  const isBlocked = execEval.state === "blocked" && !adminOverridesActiveLock;
   const isReviewOnly = execEval.state === "review_only";
   // Hide any CTA that would open the POD when "View PODs" is off.
   const primaryCtaOpensPod = isReviewOnly || primaryCta.route(job.id).endsWith("/pod");
@@ -353,14 +370,22 @@ export const JobDetail = () => {
   const evidenceHealth = evaluateEvidenceHealth({
         ...requirements,
         currentRunId: (job as { current_run_id?: string | null }).current_run_id ?? null,
-        photos: (job.photos as any[]) ?? [],
-        inspections: (job.inspections as any[]) ?? [],
+        photos: (job.photos) ?? [],
+        inspections: (job.inspections) ?? [],
       });
 
 
+  const compactCompliance = ["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status);
+  const complianceKey = `${job.id}:${job.vehicle_reg}`;
+  const detailsOpen = detailsFor === complianceKey;
   return (
     <div className="min-h-screen bg-background pb-20">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top,0px)] bg-[#101F3D]" />
       <AppHeader title={`Job ${jobRef}`} showBack onBack={goBack}>
+        {!canAdmin && abortEligible && (
+          <Button type="button" variant="outline" size="icon" className="h-11 w-11"
+            aria-label="Job options" onClick={() => setActionsOpen(true)}><MoreVertical className="h-5 w-5" /></Button>
+        )}
         {canAdmin && <Button type="button" variant="outline" size="icon" className="h-11 w-11" aria-label="Job actions" onClick={() => setActionsOpen(true)}><MoreVertical className="h-5 w-5" /></Button>}
       </AppHeader>
 
@@ -412,8 +437,12 @@ export const JobDetail = () => {
             {["overview", "evidence", ...(canAdmin ? ["finance"] : [])].map(value => <TabsTrigger key={value} value={value} className="flex-1 min-h-11 px-2 capitalize data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-lg">{value}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="overview" className="space-y-3">
-        {(["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status)) && (
-          <VehicleComplianceCard compact autoCheck key={`${job.id}:${job.vehicle_reg}`} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
+        {compactCompliance && (
+          <VehicleComplianceCard compact allowDetails={canAdmin} autoCheck key={complianceKey} detailsOpen={detailsOpen}
+            onDetailsChange={open => setDetailsFor(open ? complianceKey : null)} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
+        )}
+        {canAdmin && MOT_ACTIVE_STATUSES.has(job.status) && (
+          <JobMotCompliancePanel key={`mot:${job.id}:${job.vehicle_reg}`} jobId={job.id} refreshKey={motRefresh} collapseClear={compactCompliance && !detailsOpen} />
         )}
 
         {/* ── 2. ALERT STRIP ── */}
@@ -439,7 +468,7 @@ export const JobDetail = () => {
         {/* ── NEXT STEP — the primary action, surfaced at the top ── */}
         {!isAborted && (
         <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs">
+          {(isBlocked || isReviewOnly || !showPrimaryCta) && <div className="flex items-center gap-2 text-xs">
             {isBlocked ? (
               <AlertTriangle className="h-4 w-4 text-muted-foreground shrink-0" />
             ) : (
@@ -452,7 +481,12 @@ export const JobDetail = () => {
                   ? (execEval.reason || "Awaiting review")
                   : `Next: ${primaryCta.label}`}
             </span>
-          </div>
+          </div>}
+          {adminOverridesActiveLock && (
+            <p data-testid="admin-active-lock-warning" className="text-[13px] text-warning">
+              This driver still has Job {execEval.activeJobRef} in progress. You can continue as an admin.
+            </p>
+          )}
           {showPrimaryCta && (
             <div data-testid="job-primary-action-dock" className="fixed z-40 inset-x-0 bottom-[calc(65px+env(safe-area-inset-bottom,0px))] border-t border-border bg-card/95 p-2 backdrop-blur-sm">
             <div className="max-w-lg lg:max-w-3xl mx-auto pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
@@ -470,8 +504,8 @@ export const JobDetail = () => {
             </Button>
             </div></div>
           )}
-          {/* Driver: one-tap Abort request on an eligible job (the office confirms it). */}
-          {!canAdmin && abortEligible && <RequestAbortButton jobId={job.id} />}
+          {!canAdmin && abortEligible && <RequestAbortButton key={job.id} jobId={job.id}
+            jobRef={jobRef} registration={job.vehicle_reg} open={actionsOpen} onOpenChange={setActionsOpen} />}
         </div>
         )}
 
@@ -597,40 +631,46 @@ export const JobDetail = () => {
               )}
               <PhotoViewer
                 title="Collection"
-                totalExpected={job.photos.filter((p: any) => p.type.startsWith("pickup_")).length}
+                totalExpected={job.photos.filter((p) => p.type.startsWith("pickup_")).length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type.startsWith("pickup_"))
-                  .map((p: any) => ({
+                  .filter((p) => p.type.startsWith("pickup_"))
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || p.type.replace("pickup_", "").replace(/_/g, " "),
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
               <PhotoViewer
                 title="Delivery"
-                totalExpected={job.photos.filter((p: any) => p.type.startsWith("delivery_")).length}
+                totalExpected={job.photos.filter((p) => p.type.startsWith("delivery_")).length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type.startsWith("delivery_"))
-                  .map((p: any) => ({
+                  .filter((p) => p.type.startsWith("delivery_"))
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || p.type.replace("delivery_", "").replace(/_/g, " "),
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
               <PhotoViewer
                 title="Damage"
-                totalExpected={job.photos.filter((p: any) => p.type === "damage_close_up").length}
+                totalExpected={job.photos.filter((p) => p.type === "damage_close_up").length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type === "damage_close_up")
-                  .map((p: any) => ({
+                  .filter((p) => p.type === "damage_close_up")
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || "Damage",
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
+            </Section>
+          )}
+          {!isAborted && findMissingPhotos(job).length > 0 && (
+            <Section>
+              <SectionLabel icon={Images}>Missing photos</SectionLabel>
+              <AddMissingPhoto key={job.id} job={job} />
             </Section>
           )}
           </RoleScope>
@@ -674,6 +714,26 @@ export const JobDetail = () => {
         </Tabs>
       </div>
 
+      {!canAdmin && expenseCheck === job.id && (
+        <Dialog open onOpenChange={open => { if (!open) setExpenseCheck(null); }}>
+          <DialogContent className="max-w-sm rounded-2xl">
+            <DialogHeader>
+              <DialogTitle>All expenses logged?</DialogTitle>
+            </DialogHeader>
+            <DialogDescription>
+              Delivery submitted · {job.vehicle_reg}
+              {jobExpenses && ` · ${jobExpenses.length} logged`}
+            </DialogDescription>
+            <Button className="min-h-11" onClick={() => setExpenseCheck(null)}>
+              {jobExpenses?.length === 0 ? "No expenses incurred" : "All expenses logged"}
+            </Button>
+            <Button className="min-h-11" variant="outline" onClick={() => {
+              setExpenseCheck(null);
+              navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams));
+            }}>Add missing expenses</Button>
+          </DialogContent>
+        </Dialog>
+      )}
       {canAdmin && <Dialog open={actionsOpen} onOpenChange={setActionsOpen}>
         <DialogContent className="max-w-sm max-h-[85dvh] overflow-y-auto">
           <DialogHeader><DialogTitle>Job actions</DialogTitle></DialogHeader>
@@ -783,6 +843,7 @@ function LegCard({
   accessNotes?: string | null;
   phone?: string | null;
 }) {
+  const choices = useJobActionChoices();
   const borderClass = accent === "primary" ? "border-l-primary" : "border-l-muted-foreground/40";
   const dotClass = accent === "primary" ? "bg-primary" : "bg-muted-foreground";
   return (
@@ -819,19 +880,20 @@ function LegCard({
           size="sm"
           className="flex-1 min-h-[44px] rounded-lg"
           disabled={!phone}
-          onClick={() => { if (phone) window.location.href = `tel:${phone}`; }}
+          onClick={() => choices.contact(phone, title === "Collect From" ? "Collection contact" : "Delivery contact")}
         >
-          <Phone className="h-4 w-4 mr-1.5" /> Call
+          <Phone className="h-4 w-4 mr-1.5" /> Contact
         </Button>
         <Button
           variant="outline"
           size="sm"
           className="flex-1 min-h-[44px] rounded-lg"
-          onClick={() => window.open(mapsNavUrl(address), "_blank")}
+          onClick={() => choices.navigate(address)}
         >
           <Navigation className="h-4 w-4 mr-1.5" /> Navigate
         </Button>
       </div>
+      {choices.dialog}
     </div>
   );
 }

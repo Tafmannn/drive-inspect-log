@@ -133,11 +133,11 @@ describe("damage step: empty list is not a damage-free inspection", () => {
   const ctx = (over: Partial<typeof INITIAL_INSPECTION_FORM>) => ({
     formState: { ...INITIAL_INSPECTION_FORM, ...over }, driverSigned: false, customerSigned: false,
   });
-  it("blocks Next until damage is recorded or 'no damage' is confirmed (pickup step 3, delivery step 2)", () => {
-    expect(validateInspectionStep("pickup", 3, ctx({}))).toHaveLength(1);
-    expect(validateInspectionStep("delivery", 2, ctx({}))).toHaveLength(1);
-    expect(validateInspectionStep("pickup", 3, ctx({ damageDeclaration: "none_found" }))).toEqual([]);
-    expect(validateInspectionStep("delivery", 2, ctx({ damages: [v2()] }))).toEqual([]);
+  it("blocks Next until damage is recorded or 'no damage' is confirmed (pickup step 4, delivery step 3)", () => {
+    expect(validateInspectionStep("pickup", 4, ctx({}))).toHaveLength(1);
+    expect(validateInspectionStep("delivery", 3, ctx({}))).toHaveLength(1);
+    expect(validateInspectionStep("pickup", 4, ctx({ damageDeclaration: "none_found" }))).toEqual([]);
+    expect(validateInspectionStep("delivery", 3, ctx({ damages: [v2()] }))).toEqual([]);
   });
   it("inspection payload states the declaration", () => {
     const sig = { driverSignatureUrl: null, customerSignatureUrl: null };

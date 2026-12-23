@@ -7,14 +7,14 @@ import { useNavigate } from "react-router-dom";
 import { ChevronRight, Truck } from "lucide-react";
 import { DriverJobCard } from "@/components/DriverJobCard";
 import { ListRowsSkeleton } from "@/components/skeletons";
-import { OfflineListState } from "@/components/OfflineListState";
+import { ListLoadError } from "@/components/ListLoadError";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useDriverJobSummaries } from "./useDriverJobSummaries";
 
 export function UpNextCard() {
   const navigate = useNavigate();
   const online = useOnlineStatus();
-  const { summaries, isLoading, isError } = useDriverJobSummaries();
+  const { summaries, isLoading, isError, refetch } = useDriverJobSummaries();
   const next = summaries.find((s) => s.priority_state === "recommended_now") ?? summaries[0];
   const more = summaries.length - (next ? 1 : 0);
 
@@ -38,9 +38,9 @@ export function UpNextCard() {
 
       {isLoading && <ListRowsSkeleton rows={1} />}
 
-      {!isLoading && !next && isError && !online && <OfflineListState noun="jobs" />}
+      {!isLoading && !next && isError && <ListLoadError noun="jobs" online={online} onRetry={refetch} />}
 
-      {!isLoading && !next && !(isError && !online) && (
+      {!isLoading && !next && !isError && (
         <div className="flex items-center gap-3 rounded-2xl border border-dashed bg-card p-4">
           <Truck className="h-6 w-6 shrink-0 text-muted-foreground" strokeWidth={1.75} />
           <div>
