@@ -383,7 +383,6 @@ All colors MUST be HSL.
     .job-actions:has(> button:nth-child(4)) > button { width: 100%; }
     .job-surface .axentra-uk-plate--standard { --axentra-plate-width: 138px; }
     .job-surface .job-ready { padding-inline: 6px; }
-    .job-surface .job-meta { padding-left: 0; }
     .job-surface .job-action { gap: 4px; padding-inline: 4px; }
   }
 }

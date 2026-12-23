@@ -129,26 +129,24 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
           <UKPlate size="compact" reg={summary.vehicle_reg} />
         </div>
 
-        <div>
-          {vehicle && (
-            <div className="flex min-w-0 items-center gap-2.5">
-              {showBadge && <VehicleBrandBadge compact inline make={job.vehicle_make} />}
-              <p className="min-w-0 text-[15px] font-semibold leading-5 text-foreground [overflow-wrap:anywhere]">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {/* Centred on the whole text block, not just the vehicle name. */}
+          {showBadge && vehicle && <VehicleBrandBadge compact inline make={job.vehicle_make} />}
+          <div className="min-w-0 flex-1">
+            {vehicle && (
+              <p className="text-[15px] font-semibold leading-5 text-foreground [overflow-wrap:anywhere]">
                 {vehicle}
               </p>
-            </div>
-          )}
-          <div className={cn(
-            "job-meta flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-[13px] font-medium text-muted-foreground",
-            showBadge && vehicle && "pl-[46px]",
-          )}>
-            <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">{summary.client_name}</span>
-            {when.length > 0 && (
-              <p className="flex min-w-0 items-center gap-1">
-                <CalendarDays className="size-3.5 shrink-0" aria-hidden />
-                {when.join(" · ")}
-              </p>
             )}
+            <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-[13px] font-medium text-muted-foreground">
+              <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">{summary.client_name}</span>
+              {when.length > 0 && (
+                <p className="flex min-w-0 items-center gap-1">
+                  <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+                  {when.join(" · ")}
+                </p>
+              )}
+            </div>
           </div>
         </div>
 
