@@ -126,6 +126,43 @@ DO $$ DECLARE v3 uuid; BEGIN
  PERFORM pg_temp.expect_error('TRUNCATE driver_pay.cancelled_agreement_versions','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 END $$;
 
+-- 07b: terms that could never be calculated, and starts that would mix two versions in one period.
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user('d0100000-0000-0000-0000-0000000000a1');
+CREATE FUNCTION pg_temp.pay(p_components text,p_at text,p_cycle text DEFAULT 'weekly',p_currency text DEFAULT 'GBP') RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.driver_pay_activate_agreement_version(pg_temp.org(),'d0100000-0000-0000-0000-00000000dd02',p_at::timestamp AT TIME ZONE 'Europe/London','Locks',p_currency,2::smallint,'none',0,p_cycle,jsonb_set(jsonb_set(pg_temp.rules(),'{components}',p_components::jsonb),'{abort}','{"mode":"fixed","rate":"40"}'),'Locks',gen_random_uuid()) $$;
+DO $$ DECLARE
+ mile text:='[{"kind":"per_mile","rate":"0.5","unit":"mile"}]'; day text:='[{"kind":"per_day","rate":"90","unit":"day"}]'; week text:='[{"kind":"retainer","rate":"300","unit":"week"}]'; month text:='[{"kind":"retainer","rate":"1200","unit":"month"}]';
+ bad text; v jsonb; n int;
+BEGIN
+ FOREACH bad IN ARRAY ARRAY['[{"kind":"per_day","rate":"90","unit":"day"},{"kind":"minimum_job","rate":"25","unit":"job"}]','[{"kind":"retainer","rate":"300","unit":"week"},{"kind":"urgent","rate":"10","unit":"percent"}]'] LOOP
+  PERFORM pg_temp.expect_error(format('SELECT pg_temp.pay(%L,%L)',bad,'2099-01-01 09:00'),'DRIVER_PAY_JOB_PAY_REQUIRED');
+ END LOOP;
+ v:=pg_temp.pay(mile,'2099-01-01 09:15'); -- a first agreement, and mileage to mileage, may start at any time
+ v:=pg_temp.pay(mile,'2099-01-01 10:30');
+ PERFORM pg_temp.expect_error(format('SELECT pg_temp.pay(%L,%L)',day,'2099-01-02 09:00'),'DRIVER_PAY_START_BOUNDARY_REQUIRED');
+ v:=pg_temp.pay(day,'2099-07-01 00:00'); -- midnight UK time in summer is 23:00 UTC
+ PERFORM pg_temp.expect_error(format('SELECT pg_temp.pay(%L,%L)',mile,'2099-07-02 01:00'),'DRIVER_PAY_START_BOUNDARY_REQUIRED');
+ PERFORM pg_temp.expect_error(format('SELECT pg_temp.pay(%L,%L)',week,'2099-07-07 00:00'),'DRIVER_PAY_START_BOUNDARY_REQUIRED');
+ v:=pg_temp.pay(week,'2099-07-06 00:00'); -- a Monday
+ PERFORM pg_temp.expect_error(format('SELECT pg_temp.pay(%L,%L)',month,'2099-08-01 00:00'),'DRIVER_PAY_START_BOUNDARY_REQUIRED');
+ v:=pg_temp.pay(mile,'2099-07-13 00:00');
+ -- Cancelling the version between the weekly retainer and this one is refused until the later one is gone.
+ v:=pg_temp.pay(mile,'2099-07-15 09:00');
+ SELECT (x->>'id')::uuid INTO bad FROM jsonb_array_elements(public.driver_pay_agreement_history(pg_temp.org(),'d0100000-0000-0000-0000-00000000dd02')->'versions') x WHERE x->>'effective_from' LIKE '2099-07-12%';
+ PERFORM pg_temp.expect_error(format('SELECT public.driver_pay_cancel_agreement_version(pg_temp.org(),%L,%L,gen_random_uuid())',bad,'x'),'DRIVER_PAY_CANCEL_LATER_VERSION_FIRST');
+ PERFORM public.driver_pay_cancel_agreement_version(pg_temp.org(),(v->>'id')::uuid,'x',gen_random_uuid());
+ PERFORM public.driver_pay_cancel_agreement_version(pg_temp.org(),bad::uuid,'x',gen_random_uuid());
+ v:=pg_temp.pay(mile,'2099-07-20 00:00');
+ PERFORM pg_temp.expect_error(format('SELECT pg_temp.pay(%L,%L,%L)',mile,'2099-08-01 00:00','monthly'),'DRIVER_PAY_START_BOUNDARY_REQUIRED');
+ PERFORM pg_temp.expect_error(format('SELECT pg_temp.pay(%L,%L,%L,%L)',mile,'2099-08-04 00:00','weekly','EUR'),'DRIVER_PAY_START_BOUNDARY_REQUIRED');
+ v:=pg_temp.pay(mile,'2100-02-01 00:00','monthly'); -- a Monday and the 1st
+ SELECT count(*) INTO n FROM jsonb_array_elements(public.driver_pay_agreement_history(pg_temp.org(),'d0100000-0000-0000-0000-00000000dd02')->'versions') x; ASSERT n=6,'versions '||n;
+ -- Leave the second driver without an agreement again for the checks below.
+ FOR v IN SELECT x FROM jsonb_array_elements(public.driver_pay_agreement_history(pg_temp.org(),'d0100000-0000-0000-0000-00000000dd02')->'versions') x LOOP PERFORM public.driver_pay_cancel_agreement_version(pg_temp.org(),(v->>'id')::uuid,'tidy',gen_random_uuid()); END LOOP;
+END $$;
+RESET ROLE;
+
 -- Upcoming jobs: planned job is locked to v1; unplanned jobs are open.
 UPDATE public.jobs SET status='assigned',job_date=current_date+2 WHERE org_id=pg_temp.org();
 SET LOCAL ROLE authenticated;
@@ -147,12 +184,14 @@ DO $$ BEGIN ASSERT (SELECT count(*) FROM public.driver_pay_agreement_upcoming_jo
 RESET ROLE;
 
 -- Rollback keeps cancellation history and restores the original guard; re-apply works.
+\ir ../rollback/20261223230000_driver_pay_07b_agreement_rule_locks.down.sql
 \ir ../rollback/20261223210000_driver_pay_07_agreement_workflow.down.sql
 DO $$ BEGIN
- ASSERT (SELECT count(*) FROM driver_pay.cancelled_agreement_versions)=1; ASSERT to_regclass('driver_pay.agreement_drafts') IS NULL; ASSERT to_regprocedure('public.driver_pay_cancel_agreement_version(uuid,uuid,text,uuid)') IS NULL;
+ ASSERT (SELECT count(*) FROM driver_pay.cancelled_agreement_versions WHERE driver_profile_id=pg_temp.drv())=1; ASSERT to_regclass('driver_pay.agreement_drafts') IS NULL; ASSERT to_regprocedure('public.driver_pay_cancel_agreement_version(uuid,uuid,text,uuid)') IS NULL;
  PERFORM pg_temp.expect_error('DELETE FROM driver_pay.agreement_versions','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 END $$;
 \ir ../migrations/20261223210000_driver_pay_07_agreement_workflow.sql
+\ir ../migrations/20261223230000_driver_pay_07b_agreement_rule_locks.sql
 SET LOCAL ROLE authenticated;
 DO $$ BEGIN ASSERT jsonb_array_length(public.driver_pay_agreement_history(pg_temp.org(),pg_temp.drv())->'cancelled')=1; END $$;
 RESET ROLE;

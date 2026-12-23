@@ -3,7 +3,8 @@ import { AlertTriangle, CalendarClock, CheckCircle2, CoinsIcon, Calculator, File
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { changesBetween, confirmRate, currencySign, cycleText, exampleTable, expenseText, headline, headlineText, methodText, notIncluded, sameRate, startInstant, termRows, toTerms, ukDate, ukDateTime, ukLongDate, ukShortDay, ukTime, vatText, type AgreementForm, type Terms } from "../../agreementModel";
+import { changesBetween, confirmRate, currencySign, cycleText, exampleTable, expenseText, headline, headlineText, londonInstant, methodText, notIncluded, sameRate, startInstant, termRows, toTerms, ukDate, ukDateTime, ukLongDate, ukShortDay, ukTime, vatText, type AgreementForm, type Terms } from "../../agreementModel";
+import { earliestStart, nextStarts, startRule, type LockContext } from "../../agreementLocks";
 import type { UpcomingJob } from "../../workspaceApi";
 import { LoadState, Notice } from "../PayShared";
 import { Card, Fact, Pill, Row, Sheet } from "./AgreementUi";
@@ -17,21 +18,25 @@ export function PolicyCard({ terms }: { terms: Terms }) {
 }
 export interface Previous { version: number; terms: Terms }
 const several = (n: number, text: string, many: string) => `${n} upcoming ${n === 1 ? text : many}`;
-export function JobsCard({ terms, start, jobs, loading, error, rates }: { terms: Terms; start: string | null; jobs?: UpcomingJob[]; loading: boolean; error: unknown; rates: Map<number, Terms> }) {
+export function JobsCard({ terms, start, jobs, loading, error, rates, later }: { later?: { count: number; label: string; apply: () => void } | null; terms: Terms; start: string | null; jobs?: UpcomingJob[]; loading: boolean; error: unknown; rates: Map<number, Terms> }) {
   const parts = headline(terms), name = parts.length === 1 && !parts[0].amount.includes("/") ? parts[0].amount : "this version";
   const locked = jobs?.filter(j => j.rate_state === "locked") ?? [], missing = jobs?.filter(j => j.rate_state === "missing").length ?? 0, open = jobs?.filter(j => j.rate_state === "open").length ?? 0;
   const held = new Set(locked.map(j => j.version_no)), only = held.size === 1 ? rates.get([...held][0]!) : undefined;
   return <Card icon={CalendarClock} title={"Which jobs get " + name}><p className="ag-say">Jobs assigned <b>{start ? "from " + ukDateTime(start) : "from the moment you activate"}</b>. A job with a rate already locked keeps it.</p>
     <LoadState loading={loading} error={error}/>{!!locked.length && <><h3 className="ag-sub">{several(locked.length, "job stays", "jobs stay")} on {only ? headlineText(only) : "earlier rates"}</h3><div className="ag-jobs">{locked.slice(0, 5).map(j => <div key={j.id}><div><strong>{j.reference}</strong><p>{j.pickup_city} to {j.delivery_city}</p></div>
       <div><strong>{j.job_date ? ukShortDay(j.job_date + "T12:00:00Z") : "No date"}</strong><p>{only ? j.locked_at ? "Rate locked " + ukDate(j.locked_at) : "Rate locked" : rates.has(j.version_no!) ? headlineText(rates.get(j.version_no!)!) : "Version " + j.version_no}</p></div></div>)}</div>{locked.length > 5 && <p className="ag-say">And {locked.length - 5} more.</p>}</>}
+    {later && <div className="ag-need ag-top"><AlertTriangle aria-hidden="true"/><div><p>{later.count === 1 ? "1 job on or after the start date keeps the old agreement" : `${later.count} jobs on or after the start date keep the old agreement`}. Daily or retainer pay is held for any day or period that mixes the two.</p><button type="button" onClick={later.apply}>Start on {later.label} instead</button></div></div>}
     {!!open && <p className="ag-say ag-top">{several(open, "job has", "jobs have")} no rate locked yet. {open === 1 ? "It takes" : "They take"} the rate that is current when the pay plan is made.</p>}
     {!!missing && <p className="ag-need ag-top"><AlertTriangle aria-hidden="true"/><span>{several(missing, "job was", "jobs were")} assigned with no agreement. Set the rate in Overview before work starts.</span></p>}
     {jobs && !jobs.length && <p className="ag-say ag-top">No upcoming jobs are assigned to this driver.</p>}</Card>;
 }
-export function ReviewStep({ form, previous, version, driverName, jobs, clientName, rates, onEdit }: { form: AgreementForm; previous?: Previous; version: number; driverName: string; jobs: { data?: UpcomingJob[]; isLoading: boolean; error: unknown }; clientName: (id: string) => string; rates: Map<number, Terms>; onEdit: () => void }) {
+export function ReviewStep({ form, context, onStart, previous, version, driverName, jobs, clientName, rates, onEdit }: { form: AgreementForm; context: LockContext; onStart: (startAt: string) => void; previous?: Previous; version: number; driverName: string; jobs: { data?: UpcomingJob[]; isLoading: boolean; error: unknown }; clientName: (id: string) => string; rates: Map<number, Terms>; onEdit: () => void }) {
   const terms = toTerms(form), start = startInstant(form), changes = previous && changesBetween(previous.terms, terms, clientName), off = notIncluded(terms), table = exampleTable(terms), top = Math.max(...table.map(r => Number(r.minor)), 1);
+  const rule = startRule(form, context.latestTerms), mixed = rule && start ? (jobs.data ?? []).filter(j => j.rate_state === "locked" && j.job_date && j.job_date >= form.startAt.slice(0, 10)) : [];
+  // The first allowed start after the last job that already holds an earlier agreement.
+  const lastJob = mixed.map(j => j.job_date!).sort().pop(), clear = lastJob && rule ? nextStarts(rule.needs, new Date(Math.max(new Date(lastJob + "T12:00:00Z").getTime(), earliestStart(context).getTime())), 1)[0] : undefined;
   return <><Card><Who name={driverName} version={version} previous={previous?.version}/><div className="ag-facts"><Fact k="Payment method" v={methodText(terms)}/><Fact k="Settlement cycle" v={cycleText(form.cycle)}/><Fact k="Starts" v={start ? ukDateTime(start) : "On activation"}/><Fact k="VAT" v={vatText(terms)}/></div></Card>
-    <JobsCard terms={terms} start={start} jobs={jobs.data} loading={jobs.isLoading} error={jobs.error} rates={rates}/>
+    <JobsCard terms={terms} start={start} jobs={jobs.data} loading={jobs.isLoading} error={jobs.error} rates={rates} later={clear ? { count: mixed.length, label: ukLongDate(londonInstant(clear)!), apply: () => onStart(clear) } : null}/>
     {changes && <Card icon={FileCheck2} title={"What changes from version " + previous.version}>{changes.length ? <div className="ag-diff" role="table" aria-label="Changes"><div role="row"><b role="columnheader"><span className="sr-only">Term</span></b><span role="columnheader">Version {previous.version}</span><span role="columnheader">Version {version}</span></div>
       {changes.map(c => <div role="row" key={c.label}><b role="rowheader">{c.label}</b>{c.before === null ? <span role="cell" className="none">None</span> : <s role="cell">{c.before}</s>}{c.after === null ? <span role="cell" className="none">Removed</span> : <strong role="cell">{c.after}</strong>}</div>)}</div> : <p className="ag-say">Nothing. The terms are the same as version {previous.version}.</p>}</Card>}
     <Card icon={CoinsIcon} title="Agreed payment rates" action={<button type="button" className="ag-edit" onClick={onEdit}>Edit</button>}><div className="ag-big"><Headline terms={terms}/>{!form.specials.length && <span>All customers</span>}</div>

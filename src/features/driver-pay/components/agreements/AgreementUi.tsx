@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Calculator, CircleAlert, type LucideIcon } from "lucide-react";
+import { Calculator, CircleAlert, LockKeyhole, type LucideIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { currencySign, exampleEarnings, fieldId, tryText, unitWord, validRate, type Issue, type Terms, type Try, type Unit } from "../../agreementModel";
 
@@ -10,9 +10,12 @@ export function Card({ icon: I, title, hint, action, children, className = "" }:
 export const Row = ({ k, v, off }: { k: string; v: ReactNode; off?: boolean }) => <div className="ag-row"><dt>{k}</dt><dd data-off={off || undefined}>{v}</dd></div>;
 export const Pill = ({ tone, children }: { tone: "good" | "info" | "quiet" | "risk"; children: ReactNode }) => <span className={"ag-pill " + tone}>{children}</span>;
 export const Fact = ({ k, v }: { k: string; v: ReactNode }) => <div><span>{k}</span><b>{v}</b></div>;
-export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
-  return <div className="ag-field"><span aria-hidden="true">{label}</span><div className="ag-seg" role="group" aria-label={label}>{options.map(([v, text]) =>
-    <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>)}</div></div>;
+/** Why an option is locked. Always visible, so a greyed-out choice is never a puzzle. */
+export const LockText = ({ id, children }: { id?: string; children: ReactNode }) => <p id={id} className="ag-lock"><LockKeyhole aria-hidden="true"/><span>{children}</span></p>;
+export function Segmented<T extends string>({ label, value, options, onChange, locked }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void; locked?: { option: T; reason: string } | null }) {
+  const id = useId();
+  return <div className="ag-field"><span aria-hidden="true">{label}</span><div className="ag-seg" role="group" aria-label={label}>{options.map(([v, text]) => { const off = locked?.option === v;
+    return <button type="button" key={v} aria-pressed={v === value} disabled={off} aria-describedby={off ? id : undefined} onClick={() => onChange(v)}>{off && <LockKeyhole aria-hidden="true"/>}{text}</button>; })}</div>{locked && <LockText id={id}>{locked.reason}</LockText>}</div>;
 }
 export const ErrorText = ({ id, children }: { id?: string; children: ReactNode }) => <p id={id} className="ag-err"><CircleAlert aria-hidden="true"/><span>{children}</span></p>;
 /** An amount with its currency sign and unit. "big" is the headline rate. */

@@ -72,8 +72,21 @@ describe("agreements", () => {
   });
   it("holds back on errors, and offers the fix for daily pay with the full abort fee", async () => {
     await open("driver-2", "No agreement yet"); click("Create first agreement"); click("Continue to rates"); expect(await screen.findByText("Fix 2 things to continue")).toBeInTheDocument(); expect(screen.getByRole("button", { name: "Continue to rates" })).toBeDisabled();
-    click(/^Daily rate/); type("Start date and time", future); click("Continue to rates"); await screen.findByRole("heading", { name: "Set the rates" }); expect(screen.getByText(/Daily pay cannot use the full agreed fee/)).toBeInTheDocument();
-    click("Use a fixed fee"); type("Daily rate", "90"); click("Continue to expenses"); expect(await screen.findByText("Fix 1 thing to continue")).toBeInTheDocument(); type("Fixed fee for aborted jobs", "40"); click("Continue to expenses"); await screen.findByRole("heading", { name: "Choose expenses" });
+    click(/^Daily rate/); expect(screen.getByText("Changed to avoid a clash")).toBeInTheDocument(); type("Start date and time", future); click("Continue to rates"); await screen.findByRole("heading", { name: "Set the rates" });
+    const full = screen.getByRole("button", { name: "Full agreed fee" }); expect(full).toBeDisabled(); expect(full).toHaveAccessibleDescription(/aborted jobs need a fixed fee/); expect(screen.getByRole("button", { name: "Fixed fee" })).toHaveAttribute("aria-pressed", "true");
+    for (const name of ["Minimum job payment", "Daily guarantee"]) expect(screen.getByRole("switch", { name })).toBeDisabled();
+    type("Daily rate", "90"); fireEvent.click(screen.getByRole("switch", { name: "Urgent job premium" })); expect(screen.getByRole("button", { name: "Percentage" })).toBeDisabled(); type("Urgent job premium amount", "10");
+    click("Continue to expenses"); expect(await screen.findByText("Fix 1 thing to continue")).toBeInTheDocument(); type("Fixed fee for aborted jobs", "40"); click("Continue to expenses"); await screen.findByRole("heading", { name: "Choose expenses" }); expect(screen.getByRole("switch", { name: "Receipt required" })).toBeDisabled();
+  });
+  it("locks the start to a pay period boundary, undoes a change, and offers a start clear of jobs on the old rate", async () => {
+    const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    jobs = [{ id: "j", reference: "AX-7", job_date: day(20), pickup_city: "A", delivery_city: "B", rate_state: "locked", version_no: 1, locked_at: null }];
+    await open(); click("Create new version"); click("On activation"); expect(screen.getByRole("button", { name: "On activation" })).toHaveAttribute("aria-pressed", "true");
+    click(/^Retainer/); expect(screen.getByRole("button", { name: "On activation" })).toBeDisabled(); expect(screen.getByRole("button", { name: "On activation" })).toHaveAccessibleDescription(/midnight on a Monday because of the retainer/); const select = screen.getByLabelText("Start date") as HTMLSelectElement; expect(select.options).toHaveLength(13); expect(select.value).toMatch(/T00:00$/);
+    click("Undo"); expect(screen.getByRole("button", { name: "On activation" })).toHaveAttribute("aria-pressed", "true"); expect(screen.queryByText("Changed to avoid a clash")).toBeNull();
+    click(/^Retainer/); const first = (screen.getByLabelText("Start date") as HTMLSelectElement).value; click("Continue to rates"); await screen.findByRole("heading", { name: "Set the rates" }); type("Retainer", "300"); type("Fixed fee for aborted jobs", "0"); click("Continue to expenses"); await screen.findByRole("heading", { name: "Choose expenses" }); click("Review agreement");
+    expect(await screen.findByText(/1 job on or after the start date keeps the old agreement/)).toBeInTheDocument(); click(/^Start on Monday/); expect(screen.queryByText(/keeps the old agreement/)).toBeNull(); verify(); click("Activate agreement"); await screen.findByRole("dialog"); type(/to confirm$/, "300"); click(/^Activate for/); await screen.findByRole("heading", { name: "Agreement activated" });
+    const sent = calls("driver_pay_activate_agreement_version")[0]; expect(sent.p_effective_from.slice(0, 10) > day(20)).toBe(true); expect(sent.p_effective_from.slice(0, 16) > first).toBe(true); expect(new Date(sent.p_effective_from.slice(0, 10)).getUTCDay()).toBe(1); expect(sent.p_rules.abort).toEqual({ mode: "fixed", rate: "0" });
   });
   it("saves a draft to the account, resumes it at the same step and removes it after activation", async () => {
     const form = { ...chooseMethod(blankForm(), "per_mile"), starts: "now" as const }; form.bases[0].rate = "0.30";

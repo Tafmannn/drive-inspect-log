@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, Copy, Download } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Download, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import { locksFor, settle, type LockContext } from "../../agreementLocks";
 import { checkForm, defaultTry, draftPayload, fieldId, headlineText, startInstant, termsOf, toTerms, ukDate, ukLongDate, ukTime, type AgreementForm, type Issue, type Step } from "../../agreementModel";
 import { downloadAgreement } from "../../agreementPdf";
 import { usePayQueryKey } from "./agreementQueries";
@@ -17,22 +18,25 @@ import { ConfirmSheet, DraftPill, PolicyCard, ReviewStep, VerifyCard, Who, type 
 const steps = ["Structure", "Rates", "Expenses", "Review"], titles = ["Set the structure", "Set the rates", "Choose expenses", "Review agreement"];
 export interface WizardStart { form: AgreementForm; step: Step; revision: number }
 export function AgreementWizard({ org, orgName, driver, history, start, refresh, onExit, onCopy }: { org: string; orgName: string; driver: Driver; history: AgreementHistory; start: WizardStart; refresh: () => void; onExit: () => void; onCopy: () => void }) {
-  const [form, setForm] = useState(start.form), [step, setStep] = useState<Step>(start.step), [revision, setRevision] = useState(start.revision), [saved, setSaved] = useState(() => JSON.stringify(start.form));
+  // Version facts are fixed when the wizard opens, so a background refresh after activation cannot renumber this screen.
+  const [facts] = useState(() => { const latest = history.versions[0], current = history.versions.find(v => v.state === "active") ?? latest; return { latest, previous: current && { version: current.version_no, terms: termsOf(current) }, version: Math.max(0, ...[...history.versions, ...history.cancelled].map(v => v.version_no)) + 1, rates: new Map(history.versions.map(v => [v.version_no, termsOf(v)])) }; });
+  const context: LockContext = { now: new Date(), latestStart: facts.latest?.effective_from ?? null, latestTerms: facts.latest ? termsOf(facts.latest) : null };
+  // Copied terms and saved drafts can predate a rule or a newer version, so they are settled on opening.
+  const [opened] = useState(() => settle(start.form, null, context)), [auto, setAuto] = useState<{ notes: string[]; before: AgreementForm | null; after: AgreementForm } | null>(() => opened.notes.length ? { notes: opened.notes, before: null, after: opened.form } : null);
+  const [form, setForm] = useState(opened.form), [step, setStep] = useState<Step>(start.step), [revision, setRevision] = useState(start.revision), [saved, setSaved] = useState(() => JSON.stringify(opened.form));
   const [attempted, setAttempted] = useState<Step | -1>(-1), [checks, setChecks] = useState<Checks>([false, false]), [sample, setSample] = useState(defaultTry), [sheet, setSheet] = useState<"try" | "confirm" | "leave" | null>(null);
   const [active, setActive] = useState<Agreement | null>(null), [leftover, setLeftover] = useState(false), save = useAction(refresh), activate = useAction(refresh), top = useRef<HTMLDivElement>(null), key = usePayQueryKey(org);
   const clientsQuery = useQuery({ queryKey: key("clients"), queryFn: async () => { const { data, error } = await supabase.from("clients").select("id,name").eq("org_id", org).order("name"); if (error) throw new Error(error.message); return data ?? []; } });
   const jobs = useQuery({ queryKey: key("agreement-jobs", driver.id), enabled: step === 3 && !active, queryFn: () => payRpc("driver_pay_agreement_upcoming_jobs", { p_org_id: org, p_driver_profile_id: driver.id }) });
   const clients = clientsQuery.data ?? [], clientName = (id: string) => clients.find(c => c.id.toLowerCase() === id.toLowerCase())?.name ?? "Customer";
-  // Version facts are fixed when the wizard opens, so a background refresh after activation cannot renumber this screen.
-  const [facts] = useState(() => { const latest = history.versions[0], current = history.versions.find(v => v.state === "active") ?? latest; return { latest, previous: current && { version: current.version_no, terms: termsOf(current) }, version: Math.max(0, ...[...history.versions, ...history.cancelled].map(v => v.version_no)) + 1, rates: new Map(history.versions.map(v => [v.version_no, termsOf(v)])) }; });
-  const issues = checkForm(form, { now: new Date(), latestStart: facts.latest?.effective_from ?? null, latestVersion: facts.latest?.version_no }, clientsQuery.data);
+  const issues = checkForm(form, { ...context, latestVersion: facts.latest?.version_no }, clientsQuery.data);
   const terms = toTerms(form), dirty = !active && JSON.stringify(form) !== saved;
   // A clash is shown as soon as it exists; other problems wait until Continue is pressed.
   const shown = issues.filter(i => step === 3 || (i.step === step && (attempted === step || i.short === "Set a fixed fee for aborted jobs"))), here = issues.filter(i => i.step === step);
   useEffect(() => { if (!dirty) return; const warn = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirty]);
   const toTop = () => requestAnimationFrame(() => { top.current?.scrollIntoView?.({ block: "start" }); top.current?.querySelector<HTMLElement>(".ag-errsum, h1")?.focus({ preventScroll: true }); });
-  const change = (next: AgreementForm) => { setForm(next); if (checks.some(Boolean)) setChecks([false, false]); };
-  const go = (next: Step) => { setStep(next); setAttempted(-1); toTop(); };
+  const change = (next: AgreementForm) => { const settled = settle(next, form, context); setForm(settled.form); if (settled.notes.length) setAuto({ notes: settled.notes, before: form, after: settled.form }); if (checks.some(Boolean)) setChecks([false, false]); };
+  const go = (next: Step) => { setStep(next); setAuto(null); setAttempted(-1); toTop(); };
   const next = () => { if (here.length) { setAttempted(step); toTop(); } else go((step + 1) as Step); };
   const pick = (issue: Issue) => { if (issue.step !== step) { setStep(issue.step); setAttempted(issue.step); } requestAnimationFrame(() => { const el = document.getElementById(fieldId(issue.field)); el?.scrollIntoView?.({ block: "center" }); el?.focus({ preventScroll: true }); }); };
   const saveDraft = async () => {
@@ -50,15 +54,15 @@ export function AgreementWizard({ org, orgName, driver, history, start, refresh,
   };
   const back = () => dirty ? setSheet("leave") : onExit();
   if (active) return <div ref={top}><Activated agreement={active} driver={driver} orgName={orgName} clientName={clientName} leftover={leftover} onExit={onExit} onCopy={onCopy}/></div>;
-  const saveNote = save.error ? <Notice error>{save.error}</Notice> : save.success && !dirty ? <Notice>{save.success}</Notice> : null, stepProps = { form, change, issues: shown };
+  const saveNote = save.error ? <Notice error>{save.error}</Notice> : save.success && !dirty ? <Notice>{save.success}</Notice> : null, stepProps = { form, change, issues: shown, locks: locksFor(form, context) };
   const aside = step === 1 ? <TryJob terms={terms} value={sample} onChange={setSample} clientName={clientName}/> : step === 2 ? <PolicyCard terms={terms}/> : null;
   const verify = <VerifyCard form={form} change={f => setForm(f)} checks={checks} setChecks={setChecks} blocked={!!issues.length} busy={activate.busy} error={save.error || (sheet ? "" : activate.error)} saved={dirty ? "" : save.success} onActivate={() => setSheet("confirm")} onBack={() => go(2)} onSave={() => void saveDraft()} saving={save.busy} first={!facts.previous}/>;
   return <div ref={top} className="ag-wizard"><div className="ag-head"><button type="button" className="ag-back" onClick={back}><ChevronLeft aria-hidden="true"/>Agreements</button><div className="ag-title"><h1 tabIndex={-1}>{step ? titles[step] : facts.previous ? "New version" : "New agreement"}</h1><DraftPill/></div>
       <ol className="ag-steps">{steps.map((s, i) => <li key={s} data-state={i < step ? "done" : i === step ? "now" : "next"} aria-current={i === step ? "step" : undefined}><i/><span>{i < step && <Check aria-label="Done"/>}{s}</span></li>)}</ol></div>
-    <div className={"ag-grid" + (aside || step === 3 ? "" : " solo")}><div className="space-y-4"><ErrorSummary issues={shown} onPick={pick}/>
-      {step === 0 && <><Card><Who name={driver.name} version={facts.version} previous={facts.previous?.version}/></Card><StructureStep {...stepProps}/></>}
+    <div className={"ag-grid" + (aside || step === 3 ? "" : " solo")}><div className="space-y-4">{auto && <div className="ag-auto" role="status"><LockKeyhole aria-hidden="true"/><div><strong>Changed to avoid a clash</strong>{auto.notes.map(n => <p key={n}>{n}</p>)}</div>{auto.before && form === auto.after && <button type="button" onClick={() => { setForm(auto.before!); setAuto(null); }}>Undo</button>}</div>}<ErrorSummary issues={shown} onPick={pick}/>
+      {step === 0 && <><Card><Who name={driver.name} version={facts.version} previous={facts.previous?.version}/></Card><StructureStep {...stepProps} context={context}/></>}
       {step === 1 && <RatesStep {...stepProps} clients={clients} clientName={clientName} previous={facts.previous}/>}{step === 2 && <ExpensesStep {...stepProps}/>}
-      {step === 3 && <ReviewStep form={form} previous={facts.previous} version={facts.version} driverName={driver.name} jobs={jobs} clientName={clientName} rates={facts.rates} onEdit={() => go(1)}/>}
+      {step === 3 && <ReviewStep form={form} context={context} onStart={startAt => change({ ...form, starts: "date", startAt })} previous={facts.previous} version={facts.version} driverName={driver.name} jobs={jobs} clientName={clientName} rates={facts.rates} onEdit={() => go(1)}/>}
       {step < 3 && <>{saveNote}{step > 0 && <button type="button" className="ag-save" disabled={save.busy} onClick={() => void saveDraft()}>Save draft</button>}<div className={"ag-foot" + (step === 1 ? " stick" : "")}>{step === 1 && <EarnBar terms={terms} value={sample} onChange={() => setSheet("try")}/>}<div>{step ? <Button type="button" variant="outline" onClick={() => go((step - 1) as Step)}>Back</Button> : <Button type="button" variant="outline" disabled={save.busy} onClick={() => void saveDraft()}>Save draft</Button>}
         <Button type="button" disabled={!!shown.length} onClick={next}>{["Continue to rates", "Continue to expenses", "Review agreement"][step]}<ChevronRight/></Button></div></div></>}</div>
       {step === 3 ? <aside>{verify}</aside> : aside && <aside className="hidden lg:block">{aside}</aside>}</div>

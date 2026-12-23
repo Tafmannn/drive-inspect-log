@@ -5,6 +5,7 @@
 import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
 import { calculateDriverPayV1, type CalculationTerms } from "./calculationV1";
 import { formatMinor, type Agreement } from "./workspaceApi";
+import { fitsBoundary, locksFor, pointlessTopUp, startRule, usesAggregates } from "./agreementLocks";
 
 export const BASE_KINDS = ["per_mile", "per_job", "per_day", "hourly", "retainer"] as const;
 export const EXTRA_KINDS = ["minimum_job", "waiting", "weekend_uplift", "bank_holiday_uplift", "overnight", "urgent", "repositioning", "daily_guarantee"] as const;
@@ -47,9 +48,9 @@ export const unitChoices: Record<PayKind, Unit[]> = {
 };
 const unitWords: Record<Unit, string> = { mile: "per mile", graduated_miles: "per mile", job: "per job", day: "per day", hour: "per hour", week: "per week", month: "per month", night: "per night", percent: "%" };
 export const unitWord = (unit: Unit) => unitWords[unit];
-const DAY_KINDS: PayKind[] = ["per_day", "daily_guarantee"];
-const AGGREGATE_KINDS: PayKind[] = [...DAY_KINDS, "retainer"];
-const JOB_BASES: PayKind[] = ["per_mile", "per_job", "hourly"];
+export const DAY_KINDS: PayKind[] = ["per_day", "daily_guarantee"];
+export const AGGREGATE_KINDS: PayKind[] = [...DAY_KINDS, "retainer"];
+export const JOB_BASES: PayKind[] = ["per_mile", "per_job", "hourly"];
 const isBase = (kind: PayKind): kind is BaseKind => (BASE_KINDS as readonly string[]).includes(kind);
 
 export const emptyPay = (kind: PayKind, unit: Unit = unitChoices[kind][0]): Pay => ({ kind, unit, rate: "", bands: [{ upTo: "", rate: "" }, { upTo: "", rate: "" }] });
@@ -172,12 +173,11 @@ function payIssues(pay: Pay, field: string, name: string, step: Step, allowZero 
   });
   return issues;
 }
-const allKinds = (form: AgreementForm) => [...form.bases, ...Object.values(form.extras), ...form.specials].map(p => p!.kind);
 
 /** Daily, guaranteed and retainer pay have no per-job amount, so an abort needs a fixed fee. */
-export const abortClash = (form: AgreementForm) => form.abortMode === "full_agreed" && allKinds(form).some(k => AGGREGATE_KINDS.includes(k));
+export const abortClash = (form: AgreementForm) => form.abortMode === "full_agreed" && usesAggregates(form);
 
-export interface CheckContext { now: Date; latestStart: string | null; latestVersion?: number }
+export interface CheckContext { now: Date; latestStart: string | null; latestVersion?: number; latestTerms?: Terms | null }
 function structureIssues(form: AgreementForm, ctx: CheckContext): Issue[] {
   const issues: Issue[] = [], add = (field: string, message: string, short: string) => issues.push({ step: 0, field, message, short });
   if (!form.method) add("method", "Choose how this driver is paid.", "Choose how this driver is paid");
@@ -192,6 +192,8 @@ function structureIssues(form: AgreementForm, ctx: CheckContext): Issue[] {
     const which = ctx.latestVersion ? "Version " + ctx.latestVersion : "The latest version";
     add("startAt", `${which} starts ${ukDateTime(ctx.latestStart)}. Choose a later date, or cancel it first.`, "Choose a later start date");
   }
+  const rule = startRule(form, ctx.latestTerms);
+  if (rule && !issues.some(i => i.field === "startAt") && (form.starts === "now" || !fitsBoundary(form.startAt, rule.needs))) add("startAt", rule.text, "Choose one of the listed start dates");
   return issues;
 }
 function specialIssues(form: AgreementForm, s: Special, i: number, clients?: { id: string }[]): Issue[] {
@@ -216,17 +218,14 @@ function rateIssues(form: AgreementForm, clients?: { id: string }[]): Issue[] {
     if (!jobBase && (kind === "minimum_job" || pay.unit === "percent")) issues.push({ step: 1, field: kind, short: "Switch off the " + kindNames[kind].toLowerCase(),
       message: kind === "minimum_job" ? "This tops up mileage, job or hourly pay. Add one of those, or switch this off." : "A percentage needs mileage, job or hourly pay. Use a fixed amount instead." });
   }
+  for (const kind of ["minimum_job", "daily_guarantee"] as const) { const message = pointlessTopUp(form, kind); if (message) issues.push({ step: 1, field: kind, message, short: `Raise the ${kindNames[kind].toLowerCase()}, or switch it off` }); }
   form.specials.forEach((s, i) => {
     issues.push(...specialIssues(form, s, i, clients));
     if (!jobBase && (s.kind === "minimum_job" || s.unit === "percent")) issues.push({ step: 1, field: "special-" + s.id, message: "This needs mileage, job or hourly pay to work from.", short: "Remove a special rate" });
   });
   if (form.abortMode === "fixed") { const p = rateProblem(form.abortRate, "aborted job fee", true); if (p) issues.push({ step: 1, field: "abort", message: p[0], short: p[1] }); }
-  if (abortClash(form)) issues.push({ step: 1, field: "abort", short: "Set a fixed fee for aborted jobs", message: clashMessage(form) });
+  if (abortClash(form)) issues.push({ step: 1, field: "abort", short: "Set a fixed fee for aborted jobs", message: locksFor(form).fullAbort! });
   return issues;
-}
-function clashMessage(form: AgreementForm) {
-  const kinds = allKinds(form), what = kinds.includes("per_day") ? "Daily pay" : kinds.includes("retainer") ? "A retainer" : "A daily guarantee";
-  return what + " cannot use the full agreed fee, because an aborted job has no amount of its own. Set a fixed fee instead.";
 }
 /** Every problem that would be refused, or that would leave pay impossible to calculate later. */
 export function checkForm(form: AgreementForm, ctx: CheckContext, clients?: { id: string }[]): Issue[] {

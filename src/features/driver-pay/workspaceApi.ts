@@ -213,6 +213,9 @@ export function mileageVariance(planned: string | null, actual: string | null): 
 const explainedStates: Record<string, string> = {
   DRIVER_PAY_DRAFT_CHANGED: "This draft was changed on another screen, so it was not overwritten. Go back to Agreements to open the latest draft.",
   DRIVER_PAY_FIXED_ABORT_FEE_REQUIRED: "Daily, guaranteed and retainer pay need a fixed fee for aborted jobs.",
+  DRIVER_PAY_START_BOUNDARY_REQUIRED: "This change would mix two agreements in one day or pay period. Go back to Structure and choose one of the listed start dates.",
+  DRIVER_PAY_JOB_PAY_REQUIRED: "A minimum job payment or percentage needs mileage, job or hourly pay to work from.",
+  DRIVER_PAY_CANCEL_LATER_VERSION_FIRST: "Cancelling this would leave the next version starting part-way through a pay period. Cancel the later version first.",
   DRIVER_PAY_AGREEMENT_ALREADY_STARTED: "This version has already started, so it cannot be cancelled. Create a new version to change the rate.",
   DRIVER_PAY_AGREEMENT_CANCELLED: "This version was cancelled. Review the terms and activate again.",
   DRIVER_PAY_EFFECTIVE_DATE_NOT_INCREASING: "Another version already starts at or after this time. Choose a later start date.",

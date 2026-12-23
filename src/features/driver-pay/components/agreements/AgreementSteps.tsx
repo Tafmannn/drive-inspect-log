@@ -4,29 +4,33 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { abortClash, BASE_KINDS, chooseMethod, currencySign, defaultTry, emptyPay, exampleEarnings, expenseChoices, EXTRA_KINDS, fieldId, headlineText, issueFor, kindNames, londonInstant, payText, toRules, toTerms, ukDateTime, unitChoices,
+import { BASE_KINDS, chooseMethod, currencySign, DAY_KINDS, defaultTry, emptyPay, exampleEarnings, expenseChoices, EXTRA_KINDS, fieldId, headlineText, issueFor, kindNames, londonInstant, payText, toRules, toTerms, ukDateTime, ukLongDate, unitChoices,
   type AgreementForm, type BaseKind, type ExtraKind, type Issue, type Method, type Pay, type PayKind, type Special, type Terms, type Unit } from "../../agreementModel";
-import { Card, ErrorText, Pill, RateInput, Segmented, Sheet } from "./AgreementUi";
+import { earliestStart, nextStarts, specialKinds, type LockContext, type Locks } from "../../agreementLocks";
+import { Card, ErrorText, LockText, Pill, RateInput, Segmented, Sheet } from "./AgreementUi";
 
-export type StepProps = { form: AgreementForm; change: (next: AgreementForm) => void; issues: Issue[] };
+export type StepProps = { form: AgreementForm; change: (next: AgreementForm) => void; issues: Issue[]; locks: Locks };
 const methods: [Exclude<Method, "">, Icon, string, string][] = [["per_mile", Route, "Per mile", "Paid on planned miles"], ["per_job", Car, "Per job", "One fee for each job"], ["per_day", CalendarDays, "Daily rate", "One fee for each day"],
   ["hourly", Clock3, "Hourly rate", "Approved hours worked"], ["retainer", Wallet, "Retainer", "Fixed weekly or monthly"], ["hybrid", Layers, "Hybrid", "Combine two or more"]];
 
-export function StructureStep({ form, change, issues }: StepProps) {
+export function StructureStep({ form, change, issues, locks, context }: StepProps & { context: LockContext }) {
   const [currencyOpen, setCurrencyOpen] = useState(form.currency !== "GBP" || form.exponent !== 2);
   const patch = (next: Partial<AgreementForm>) => change({ ...form, ...next }), at = londonInstant(form.startAt), startError = issueFor(issues, "startAt"), currencyError = issueFor(issues, "currency"), vatError = issueFor(issues, "vatRate"), methodError = issueFor(issues, "method");
+  const rule = locks.start, dayOnly = rule?.needs.length === 1 && rule.needs[0] === "day", choices = rule && !dayOnly ? nextStarts(rule.needs, earliestStart(context), 12) : [], firstDay = dayOnly ? nextStarts(["day"], earliestStart(context), 1)[0]?.slice(0, 10) : undefined;
   return <><Card title="How is this driver paid?"><div className="ag-kinds" id={fieldId("method")} tabIndex={-1} role="group" aria-label="How is this driver paid?">{methods.map(([key, I, name, text]) =>
       <button type="button" key={key} aria-pressed={form.method === key} onClick={() => change(chooseMethod(form, key))}><I aria-hidden="true"/><strong>{name}</strong><p>{text}</p>{form.method === key && <CheckCircle2 aria-hidden="true" className="tick"/>}</button>)}</div>{methodError && <ErrorText>{methodError}</ErrorText>}</Card>
     <Card title="Payment terms"><div className="ag-form"><Segmented label="Settlement cycle" value={form.cycle} options={[["weekly", "Weekly"], ["monthly", "Monthly"]]} onChange={cycle => patch({ cycle })}/>
       <Segmented label="VAT" value={form.vat} options={[["none", "None"], ["exclusive", "Added"], ["inclusive", "Included"]]} onChange={vat => patch({ vat })}/>
       {form.vat !== "none" && <div className="ag-field"><span aria-hidden="true">VAT rate</span><div className="ag-inline full" data-bad={vatError ? true : undefined}><input id={fieldId("vatRate")} aria-label="VAT rate" aria-invalid={!!vatError} inputMode="decimal" value={form.vatRate} onChange={e => patch({ vatRate: e.target.value })}/><em>%</em></div>{vatError && <ErrorText>{vatError}</ErrorText>}</div>}
-      <Segmented label="Starts" value={form.starts} options={[["now", "On activation"], ["date", "On a date"]]} onChange={starts => patch({ starts })}/>
-      {form.starts === "date" ? <div className="ag-field"><label className="ag-field"><span>Start date and time</span><Input id={fieldId("startAt")} type="datetime-local" value={form.startAt} aria-invalid={!!startError} onChange={e => patch({ startAt: e.target.value })}/></label>
+      <Segmented label="Starts" value={form.starts} options={[["now", "On activation"], ["date", "On a date"]]} locked={locks.startNow ? { option: "now", reason: rule!.text } : null} onChange={starts => patch({ starts })}/>
+      {form.starts === "date" ? <div className="ag-field"><label className="ag-field"><span>{rule ? "Start date" : "Start date and time"}</span>{!rule ? <Input id={fieldId("startAt")} type="datetime-local" value={form.startAt} aria-invalid={!!startError} onChange={e => patch({ startAt: e.target.value })}/>
+          : dayOnly ? <Input id={fieldId("startAt")} type="date" min={firstDay} value={form.startAt.slice(0, 10)} aria-invalid={!!startError} onChange={e => patch({ startAt: e.target.value && e.target.value + "T00:00" })}/>
+          : <select id={fieldId("startAt")} value={choices.includes(form.startAt) ? form.startAt : ""} aria-invalid={!!startError} onChange={e => patch({ startAt: e.target.value })}><option value="">Choose a start date</option>{choices.map(c => <option key={c} value={c}>{ukLongDate(londonInstant(c)!)}</option>)}</select>}</label>
         {startError ? <ErrorText>{startError}</ErrorText> : <small>{at ? ukDateTime(at) + " UK time. " : "UK time. "}Applies to jobs assigned from this date.</small>}</div>
         : <div className="ag-field"><p className="ag-say ag-self">Starts the moment you activate it. It cannot be cancelled after that.</p>{startError && <ErrorText>{startError}</ErrorText>}</div>}</div>
       <div className="ag-link"><span>Currency: {form.currency.toUpperCase() || "not set"}{form.currency.toUpperCase() === "GBP" ? " (£)" : `, ${form.exponent} decimals`}</span><button type="button" aria-expanded={currencyOpen} onClick={() => setCurrencyOpen(!currencyOpen)}>{currencyOpen ? "Close" : "Change"}</button></div>
       {(currencyOpen || currencyError) && <div className="ag-form ag-top"><label className="ag-field"><span>Currency code</span><Input id={fieldId("currency")} maxLength={3} value={form.currency} aria-invalid={!!currencyError} onChange={e => patch({ currency: e.target.value.toUpperCase() })}/></label>
-        <label className="ag-field"><span>Decimal places</span><select value={form.exponent} onChange={e => patch({ exponent: Number(e.target.value) })}>{[0, 1, 2, 3, 4].map(n => <option key={n}>{n}</option>)}</select></label>{currencyError && <ErrorText>{currencyError}</ErrorText>}</div>}
+        <label className="ag-field"><span>Decimal places</span><select value={form.exponent} disabled={form.currency.toUpperCase() === "GBP"} onChange={e => patch({ exponent: Number(e.target.value) })}>{[0, 1, 2, 3, 4].map(n => <option key={n}>{n}</option>)}</select>{form.currency.toUpperCase() === "GBP" && <small>Always 2 for GBP</small>}</label>{currencyError && <ErrorText>{currencyError}</ErrorText>}</div>}
     </Card></>;
 }
 
@@ -43,43 +47,50 @@ function Bands({ pay, onChange, field, issues, currency }: { pay: Pay; onChange:
 }
 const unitNames: Partial<Record<Unit, string>> = { mile: "One rate", graduated_miles: "Rate bands", percent: "Percentage", job: "Fixed amount", week: "Weekly", month: "Monthly" };
 /** Unit choice plus the amount (or bands) for any pay type. */
-function PayEditor({ pay, onChange, field, issues, currency, name, big }: { pay: Pay; onChange: (p: Pay) => void; field: string; issues: Issue[]; currency: string; name: string; big?: boolean }) {
+function PayEditor({ pay, onChange, field, issues, currency, name, big, percentLock }: { percentLock?: string | null; pay: Pay; onChange: (p: Pay) => void; field: string; issues: Issue[]; currency: string; name: string; big?: boolean }) {
   const choices = unitChoices[pay.kind];
-  return <>{choices.length > 1 && <Segmented label={pay.kind === "retainer" ? "Paid" : pay.kind === "per_mile" ? "Rate type" : name + " type"} value={pay.unit} options={choices.map(u => [u, unitNames[u] ?? u])} onChange={unit => onChange({ ...pay, unit })}/>}
+  return <>{choices.length > 1 && <Segmented label={pay.kind === "retainer" ? "Paid" : pay.kind === "per_mile" ? "Rate type" : name + " type"} value={pay.unit} options={choices.map(u => [u, unitNames[u] ?? u])} locked={percentLock && choices.includes("percent") ? { option: "percent", reason: percentLock } : null} onChange={unit => onChange({ ...pay, unit })}/>}
     {pay.unit === "graduated_miles" ? <Bands pay={pay} onChange={onChange} field={field} issues={issues} currency={currency}/> : <RateInput big={big} label={name} value={pay.rate} unit={pay.unit} currency={currency} field={field} error={issueFor(issues, field)} onChange={rate => onChange({ ...pay, rate })}/>}</>;
 }
 const extras: Record<ExtraKind, [Icon, string]> = { minimum_job: [ShieldCheck, "Tops up short jobs"], waiting: [Hourglass, "Approved waiting only"], weekend_uplift: [CalendarDays, "% or fixed amount"], bank_holiday_uplift: [PartyPopper, "% or fixed amount"],
   overnight: [MoonStar, "For each night away"], urgent: [Zap, "% or fixed amount"], repositioning: [RotateCw, "Approved miles between jobs"], daily_guarantee: [CalendarClock, "Tops up quiet days"] };
 const partDays: [AgreementForm["partialDay"], string][] = [["full_day", "Pay the full day"], ["approved_fraction", "Pay the approved part"]];
 
-function BaseCard({ form, change, issues, previous }: StepProps & { previous?: string }) {
+function BaseCard({ form, change, issues, previous, locks }: StepProps & { previous?: string }) {
   const hybrid = form.method === "hybrid", setBase = (pay: Pay) => change({ ...form, bases: form.bases.map(b => b.kind === pay.kind ? pay : b) }), left = BASE_KINDS.filter(k => !form.bases.some(b => b.kind === k)), error = issueFor(issues, "method");
   const part = (kind: PayKind) => kind === "per_day" && <Segmented label="Part days" value={form.partialDay} options={partDays} onChange={partialDay => change({ ...form, partialDay })}/>;
   if (!hybrid) { const pay = form.bases[0]; if (!pay) return null; return <Card icon={PoundSterling} title={kindNames[pay.kind]}><PayEditor big pay={pay} onChange={setBase} field={pay.kind} issues={issues} currency={form.currency} name={kindNames[pay.kind]}/>{previous && <p className="ag-was">{previous}</p>}{pay.kind === "per_day" && <div className="ag-top">{part(pay.kind)}</div>}</Card>; }
-  return <Card icon={Layers} title="Hybrid pay" hint="These are added together">{form.bases.map((pay, i) => <div key={pay.kind}>{i > 0 && <hr/>}<div className="ag-part"><strong>{kindNames[pay.kind]}</strong><button type="button" className="ag-edit" aria-label={"Remove " + kindNames[pay.kind].toLowerCase()} onClick={() => change({ ...form, bases: form.bases.filter(b => b.kind !== pay.kind) })}>Remove</button></div>
+  return <Card icon={Layers} title="Hybrid pay" hint="These are added together">{form.bases.map((pay, i) => <div key={pay.kind}>{i > 0 && <hr/>}<div className="ag-part"><strong>{kindNames[pay.kind]}</strong><button type="button" className="ag-edit" aria-label={"Remove " + kindNames[pay.kind].toLowerCase()} disabled={!!locks.removeBase} onClick={() => change({ ...form, bases: form.bases.filter(b => b.kind !== pay.kind) })}>Remove</button></div>
       <PayEditor big pay={pay} onChange={setBase} field={pay.kind} issues={issues} currency={form.currency} name={kindNames[pay.kind]}/>{part(pay.kind)}</div>)}
-    {!!left.length && <label className="ag-field ag-top"><span>Add another pay type</span><select value="" onChange={e => { if (e.target.value) change({ ...form, bases: [...form.bases, emptyPay(e.target.value as BaseKind)] }); }}><option value="">Choose a pay type</option>{left.map(k => <option key={k} value={k}>{kindNames[k]}</option>)}</select></label>}
+    {locks.removeBase && <LockText>{locks.removeBase}</LockText>}{!!left.length && <label className="ag-field ag-top"><span>Add another pay type</span><select value="" onChange={e => { if (e.target.value) change({ ...form, bases: [...form.bases, emptyPay(e.target.value as BaseKind)] }); }}><option value="">Choose a pay type</option>{left.map(k => <option key={k} value={k}>{kindNames[k]}</option>)}</select></label>}
     {previous && <p className="ag-was">{previous}</p>}{error && <ErrorText>{error}</ErrorText>}</Card>;
 }
-function ExtrasCard({ form, change, issues }: StepProps) {
+/** Not a clash, but worth knowing before both are switched on. */
+function extraNote(form: AgreementForm, kind: ExtraKind): string | null {
+  if (kind === "waiting" && form.bases.some(b => b.kind === "hourly")) return "Approve waiting separately from hours worked, or the same time is paid twice.";
+  if (kind === "bank_holiday_uplift" && form.extras.weekend_uplift) return "On a weekend bank holiday, only the higher premium is paid.";
+  return null;
+}
+function ExtrasCard({ form, change, issues, locks }: StepProps) {
   const on = EXTRA_KINDS.filter(k => form.extras[k]), [open, setOpen] = useState(form.method !== "hybrid" || on.length > 0);
   const set = (kind: ExtraKind, pay?: Pay) => { const next = { ...form.extras }; if (pay) next[kind] = pay; else delete next[kind]; change({ ...form, extras: next }); };
   if (!open) return <Card icon={Plus} title="Extra pay" hint="None switched on" action={<button type="button" className="ag-edit" onClick={() => setOpen(true)}>Show all 8</button>}><p className="ag-say">Minimum job, waiting, weekend, bank holiday, overnight, urgent, repositioning and daily guarantee.</p></Card>;
-  return <Card icon={Plus} title="Extra pay" hint="Switch on only what is in the signed agreement"><div className="ag-list">{EXTRA_KINDS.map(kind => { const [I, text] = extras[kind], pay = form.extras[kind];
-    return <div key={kind} data-on={pay ? true : undefined}><I aria-hidden="true"/><div><strong>{kindNames[kind]}</strong><p>{text}</p></div><Switch checked={!!pay} aria-label={kindNames[kind]} onCheckedChange={checked => set(kind, checked ? emptyPay(kind) : undefined)}/>
-      {pay && <div className="ag-sub-edit"><PayEditor pay={pay} onChange={next => set(kind, next)} field={kind} issues={issues} currency={form.currency} name={kindNames[kind] + " amount"}/>
+  return <Card icon={Plus} title="Extra pay" hint="Switch on only what is in the signed agreement"><div className="ag-list">{EXTRA_KINDS.map(kind => { const [I, text] = extras[kind], pay = form.extras[kind], reason = locks.extras[kind], note = pay && extraNote(form, kind);
+    return <div key={kind} data-on={pay ? true : undefined} data-locked={reason ? true : undefined}>{reason ? <LockKeyhole aria-hidden="true"/> : <I aria-hidden="true"/>}<div><strong>{kindNames[kind]}</strong><p id={fieldId(kind + "-text")}>{reason ?? (locks.percent && unitChoices[kind].includes("percent") ? "Fixed amount" : text)}</p></div><Switch checked={!!pay} disabled={!!reason && !pay} aria-label={kindNames[kind]} aria-describedby={fieldId(kind + "-text")} onCheckedChange={checked => set(kind, checked ? freshPay(kind, locks) : undefined)}/>
+      {pay && <div className="ag-sub-edit"><PayEditor pay={pay} onChange={next => set(kind, next)} field={kind} issues={issues} currency={form.currency} name={kindNames[kind] + " amount"} percentLock={locks.percent}/>{note && <p className="ag-was">{note}</p>}
         {kind === "daily_guarantee" && !form.bases.some(b => b.kind === "per_day") && <Segmented label="Part days" value={form.partialDay} options={partDays} onChange={partialDay => change({ ...form, partialDay })}/>}</div>}</div>; })}</div></Card>;
 }
-function SpecialSheet({ form, value, clients, onSave, onRemove, onClose }: { form: AgreementForm; value: Special; clients: { id: string; name: string }[]; onSave: (s: Special) => void; onRemove?: () => void; onClose: () => void }) {
-  const [draft, setDraft] = useState(value), kinds: PayKind[] = [...form.bases.map(b => b.kind), ...EXTRA_KINDS];
+const freshPay = (kind: PayKind, locks: Locks): Pay => emptyPay(kind, locks.percent && unitChoices[kind].includes("percent") ? "job" : undefined);
+function SpecialSheet({ form, locks, value, clients, onSave, onRemove, onClose }: { form: AgreementForm; locks: Locks; value: Special; clients: { id: string; name: string }[]; onSave: (s: Special) => void; onRemove?: () => void; onClose: () => void }) {
+  const [draft, setDraft] = useState(value), kinds = specialKinds(form, locks, EXTRA_KINDS);
   const shown = kinds.includes(draft.kind) ? kinds : [draft.kind, ...kinds];
   return <Sheet open onClose={onClose} title={onRemove ? "Edit special rate" : "Add a special rate"} description="This replaces the standard rate for matching jobs. It is never added to it."><label className="ag-field"><span>Customer</span><select value={draft.client} onChange={e => setDraft({ ...draft, client: e.target.value })}><option value="">Any customer</option>{draft.client && !clients.some(c => c.id === draft.client) && <option value={draft.client}>Customer not available</option>}{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     <label className="ag-field"><span>Vehicle type</span><Input maxLength={100} placeholder="Any vehicle" value={draft.vehicle} onChange={e => setDraft({ ...draft, vehicle: e.target.value })}/><small>Match the vehicle type used on the job, such as van.</small></label>
-    <label className="ag-field"><span>Applies to</span><select value={draft.kind} onChange={e => setDraft({ ...emptyPay(e.target.value as PayKind), id: draft.id, client: draft.client, vehicle: draft.vehicle })}>{shown.map(k => <option key={k} value={k}>{kindNames[k]}</option>)}</select></label>
-    <div><PayEditor pay={draft} onChange={p => setDraft({ ...draft, ...p })} field="special-editor" issues={[]} currency={form.currency} name="Special rate"/></div>
+    <label className="ag-field"><span>Applies to</span><select value={draft.kind} onChange={e => setDraft({ ...freshPay(e.target.value as PayKind, locks), id: draft.id, client: draft.client, vehicle: draft.vehicle })}>{shown.map(k => <option key={k} value={k}>{kindNames[k]}</option>)}</select>{form.bases.some(b => b.kind === "retainer") && <small>A retainer cannot change by customer, because it covers the whole week or month.</small>}{DAY_KINDS.includes(draft.kind) && <small>Daily pay is held on any day that mixes this with another customer or vehicle type.</small>}</label>
+    <div><PayEditor pay={draft} onChange={p => setDraft({ ...draft, ...p })} field="special-editor" issues={[]} currency={form.currency} name="Special rate" percentLock={locks.percent}/></div>
     <Button type="button" className="w-full" disabled={!draft.client && !draft.vehicle.trim()} onClick={() => onSave(draft)}>Save special rate</Button>{onRemove ? <Button type="button" variant="outline" className="w-full ag-danger" onClick={onRemove}>Remove special rate</Button> : <Button type="button" variant="outline" className="w-full" onClick={onClose}>Go back</Button>}</Sheet>;
 }
-function SpecialsCard({ form, change, issues, clients, clientName, terms }: StepProps & { clients: { id: string; name: string }[]; clientName: (id: string) => string; terms: Terms }) {
+function SpecialsCard({ form, change, issues, locks, clients, clientName, terms }: StepProps & { clients: { id: string; name: string }[]; clientName: (id: string) => string; terms: Terms }) {
   const [edit, setEdit] = useState<{ value: Special; isNew: boolean } | null>(null), save = (specials: Special[]) => { change({ ...form, specials }); setEdit(null); };
   const who = (s: Special) => s.client ? clientName(s.client) : "Any customer", first = form.specials.find(s => s.kind === "per_mile");
   const quiet = { ...defaultTry, wait: "0" }, standard = first && exampleEarnings(terms, quiet), special = first && exampleEarnings(terms, { ...quiet, special: String(form.specials.indexOf(first)) });
@@ -87,15 +98,15 @@ function SpecialsCard({ form, change, issues, clients, clientName, terms }: Step
     <div className="ag-specs">{form.specials.map(s => { const error = issueFor(issues, "special-" + s.id) ?? issues.find(i => i.field.startsWith("special-" + s.id + "-"))?.message; return <div key={s.id}><div className="ag-spec" data-bad={error ? true : undefined}><div><strong>{who(s)}</strong><p>{[kindNames[s.kind], s.vehicle.trim() || "all vehicle types"].join(", ")}</p></div><b>{payText(toRules({ ...form, bases: [], extras: {}, specials: [s] }).components[0], terms)}</b>
       <button type="button" className="ag-edit" id={fieldId("special-" + s.id)} aria-label={"Edit special rate for " + who(s)} onClick={() => setEdit({ value: s, isNew: false })}>Edit</button></div>{error && <ErrorText>{error}</ErrorText>}</div>; })}</div>
     {standard && special && <p className="ag-say ag-top">A 200-mile job pays <b>{special.total}</b> for {first.client ? clientName(first.client) : "a " + first.vehicle.trim()} and <b>{standard.total}</b> at the standard rate.</p>}
-    <Button type="button" variant="outline" className="w-full mt-3" disabled={!form.bases.length || form.specials.length >= 80} onClick={() => setEdit({ value: { ...emptyPay(form.bases[0].kind), id: crypto.randomUUID(), client: "", vehicle: "" }, isNew: true })}><Plus/>Add a special rate</Button>
-    {edit && <SpecialSheet form={form} value={edit.value} clients={clients} onClose={() => setEdit(null)} onSave={s => save(edit.isNew ? [...form.specials, s] : form.specials.map(x => x.id === s.id ? s : x))} onRemove={edit.isNew ? undefined : () => save(form.specials.filter(x => x.id !== edit.value.id))}/>}</Card>;
+    <Button type="button" variant="outline" className="w-full mt-3" disabled={!form.bases.length || form.specials.length >= 80} onClick={() => setEdit({ value: { ...freshPay(specialKinds(form, locks, EXTRA_KINDS)[0], locks), id: crypto.randomUUID(), client: "", vehicle: "" }, isNew: true })}><Plus/>Add a special rate</Button>
+    {edit && <SpecialSheet form={form} locks={locks} value={edit.value} clients={clients} onClose={() => setEdit(null)} onSave={s => save(edit.isNew ? [...form.specials, s] : form.specials.map(x => x.id === s.id ? s : x))} onRemove={edit.isNew ? undefined : () => save(form.specials.filter(x => x.id !== edit.value.id))}/>}</Card>;
 }
 export function RatesStep(props: StepProps & { clients: { id: string; name: string }[]; clientName: (id: string) => string; previous?: { version: number; terms: Terms } }) {
-  const { form, change, issues, previous } = props, clash = abortClash(form), abortError = issueFor(issues, "abort");
+  const { form, change, issues, locks, previous } = props, abortError = issueFor(issues, "abort");
   return <><BaseCard {...props} previous={previous && `Version ${previous.version} pays ${headlineText(previous.terms)}`}/><ExtrasCard {...props}/>
-    <Card icon={Ban} title="Aborted jobs"><div id={fieldId("abort")} tabIndex={-1}><Segmented label="Driver is paid" value={form.abortMode} options={[["full_agreed", "Full agreed fee"], ["fixed", "Fixed fee"]]} onChange={abortMode => change({ ...form, abortMode })}/></div>
-      {form.abortMode === "fixed" ? <div className="ag-top"><RateInput big label="Fixed fee for aborted jobs" value={form.abortRate} unit="job" currency={form.currency} field="abort-rate" error={abortError} onChange={abortRate => change({ ...form, abortRate })}/></div>
-        : abortError && <><ErrorText>{abortError}</ErrorText>{clash && <Button type="button" variant="outline" className="w-full mt-3" onClick={() => change({ ...form, abortMode: "fixed" })}>Use a fixed fee</Button>}</>}</Card>
+    <Card icon={Ban} title="Aborted jobs"><div id={fieldId("abort")} tabIndex={-1}><Segmented label="Driver is paid" value={form.abortMode} options={[["full_agreed", "Full agreed fee"], ["fixed", "Fixed fee"]]} locked={locks.fullAbort ? { option: "full_agreed", reason: locks.fullAbort } : null} onChange={abortMode => change({ ...form, abortMode })}/></div>
+      {form.abortMode === "fixed" ? <div className="ag-top"><RateInput big label="Fixed fee for aborted jobs" value={form.abortRate} unit="job" currency={form.currency} field="abort-rate" error={abortError} onChange={abortRate => change({ ...form, abortRate })}/><p className="ag-was">{locks.fullAbort ? "Required. " : ""}Enter 0 if aborted jobs are not paid.</p></div>
+        : abortError && <ErrorText>{abortError}</ErrorText>}</Card>
     <SpecialsCard {...props} terms={toTerms(form)}/></>;
 }
 
@@ -105,6 +116,6 @@ export function ExpensesStep({ form, change }: StepProps) {
   const choices = expenseChoices(form);
   return <><Card title="What can this driver claim back?" hint={`${form.expenses.length} of ${choices.length} selected`}><div className="ag-cats">{choices.map(name => { const I = expenseIcons[name] ?? MoreHorizontal, on = form.expenses.includes(name);
       return <label key={name} data-on={on || undefined}><I aria-hidden="true"/><span>{name}</span><Checkbox aria-label={name} checked={on} onCheckedChange={checked => change({ ...form, expenses: checked ? [...form.expenses, name] : form.expenses.filter(x => x !== name) })}/></label>; })}</div></Card>
-    <Card title="Claim rules"><div className="ag-list"><div><ReceiptText aria-hidden="true"/><div><strong>Receipt required</strong><p>Claims without one cannot be approved</p></div><Switch aria-label="Receipt required" checked={form.receipt} onCheckedChange={receipt => change({ ...form, receipt })}/></div>
+    <Card title="Claim rules"><div className="ag-list"><div><ReceiptText aria-hidden="true"/><div><strong>Receipt required</strong><p>{form.expenses.length ? "Claims without one cannot be approved" : "Choose an expense first"}</p></div><Switch aria-label="Receipt required" disabled={!form.expenses.length} checked={form.receipt} onCheckedChange={receipt => change({ ...form, receipt })}/></div>
       <div><LockKeyhole aria-hidden="true"/><div><strong>Admin approval</strong><p>Every claim is checked before it is paid</p></div><Pill tone="quiet">Always on</Pill></div></div></Card></>;
 }
