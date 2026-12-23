@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { pushBackLayer } from "@/lib/backStack";
 
 /** `steps` Back presses each call `onBack` before the page is left. */
-export function useBackSteps(steps: number, onBack: () => boolean | void): void {
+export function useBackSteps(steps: number, onBack: () => boolean | void, guard = false): void {
   const handler = useRef(onBack);
   handler.current = onBack;
   const releases = useRef<Array<() => void>>([]);
@@ -13,10 +13,10 @@ export function useBackSteps(steps: number, onBack: () => boolean | void): void 
       open.push(pushBackLayer(() => {
         if (handler.current() === false) return false;
         open.pop();
-      }));
+      }, guard));
     }
     while (open.length > steps) open.pop()!();
-  }, [steps]);
+  }, [steps, guard]);
 
   useEffect(() => {
     const open = releases.current;
