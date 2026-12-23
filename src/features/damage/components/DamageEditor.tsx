@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
+import { useInAppCamera } from "@/hooks/useInAppCamera";
 import { prepareCapturedPhoto } from "@/lib/capturedPhoto";
 import type { DamageItemDraft, DamagePhotoDraft } from "@/lib/types";
 import { DAMAGE_TYPES, SEVERITIES, SEVERITY_DOT, SEVERITY_LABELS, newId, validateDamage } from "../damageModel";
@@ -42,6 +43,7 @@ export function DamageEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [removePhoto, setRemovePhoto] = useState<DamagePhotoDraft | null>(null);
   const [processing, setProcessing] = useState(0);
+  const { intercept: interceptCamera, camera } = useInAppCamera(captureAttr ? "Phone camera" : "Gallery");
   const fileRef = useRef<HTMLInputElement>(null);
   const missing = validateDamage(value);
   const photos = value.photos ?? [];
@@ -54,9 +56,9 @@ export function DamageEditor({
         : [...value.damageTypes, t],
     });
 
-  const addFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
-    const list = Array.from(files);
+  const addFiles = async (files: Iterable<File> | null) => {
+    const list = Array.from(files ?? []);
+    if (!list.length) return;
     setProcessing((n) => n + list.length);
     for (const f of list) {
       try {
@@ -80,6 +82,7 @@ export function DamageEditor({
 
   return (
     <div className="flex flex-col gap-5">
+      {camera}
       {/* Panel */}
       <section className="flex items-center gap-3 rounded-2xl border bg-muted/40 p-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -252,6 +255,7 @@ export function DamageEditor({
           capture={captureAttr}
           multiple={!captureAttr}
           className="hidden"
+          onClick={interceptCamera("Damage photo", (f) => void addFiles([f]))}
           onChange={(e) => {
             void addFiles(e.target.files);
             e.target.value = "";

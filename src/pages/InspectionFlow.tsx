@@ -26,6 +26,7 @@ import { PhotoLabelModal } from "@/components/PhotoLabelModal";
 import { FullScreenSignature } from "@/components/FullScreenSignature";
 import { signatureDraftKey, clearSignatureDrafts, clearSignerDraft, readSignatureDraft, signatureToFile, type SignatureStrokeData } from "@/lib/signatureDraft";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useInAppCamera } from "@/hooks/useInAppCamera";
 import { isTooDark, measurePhotoBrightness, prepareCapturedPhoto } from "@/lib/capturedPhoto";
 import { clearActiveInspection, markActiveInspection } from "@/lib/activeInspection";
 import {
@@ -97,6 +98,7 @@ import {
   type InspectionFormState,
   INITIAL_INSPECTION_FORM,
   PHOTO_TYPES_BY_INSPECTION,
+  missingStandardPhotos,
   REVIEW_CHECKLIST,
   SAVED_PICKUP_FIELDS,
   getTotalSteps,
@@ -263,6 +265,8 @@ export const InspectionFlow = () => {
 
   // Role-based: only admin can pick from gallery; drivers get camera only
   const captureAttr = canUseGallery ? undefined : ("environment" as const);
+  // Android can kill the page while its camera app is open, losing the photo.
+  const { intercept: interceptCamera, camera } = useInAppCamera(canUseGallery ? "Gallery" : "Phone camera");
 
   // ─── Memoized derived data ─────────────────────────────────────────
 
@@ -742,6 +746,16 @@ export const InspectionFlow = () => {
         v2StandardKeys.current.delete(photoKey);
       }
     }
+  };
+
+  // Downscale first (see handlePhotoCapture), then show the label modal with
+  // the smaller copy.
+  const pickAdditionalPhoto = (file: File) => {
+    void prepareCapturedPhoto(file).then((prepared) => {
+      setPendingPhotoFile(prepared);
+      setPendingPhotoPreview(URL.createObjectURL(prepared));
+      setShowPhotoLabelModal(true);
+    });
   };
 
   const addAdditionalPhoto = async (file: File, label: string) => {
@@ -1701,6 +1715,7 @@ export const InspectionFlow = () => {
                 capture={captureAttr}
                 className="hidden"
                 id={`photo-${pt.key}`}
+                onClick={interceptCamera(pt.label, (f) => void handlePhotoCapture(pt.key, f))}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) handlePhotoCapture(pt.key, f);
@@ -1755,18 +1770,11 @@ export const InspectionFlow = () => {
               capture={captureAttr}
               className="hidden"
               id="additional-photo-input"
+              onClick={interceptCamera("Additional photo", pickAdditionalPhoto)}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
-                if (f) {
-                  // Downscale first (see handlePhotoCapture), then show the
-                  // label modal with the smaller copy.
-                  void prepareCapturedPhoto(f).then((prepared) => {
-                    setPendingPhotoFile(prepared);
-                    setPendingPhotoPreview(URL.createObjectURL(prepared));
-                    setShowPhotoLabelModal(true);
-                  });
-                }
+                if (f) pickAdditionalPhoto(f);
               }}
             />
             <Label htmlFor="additional-photo-input" className="cursor-pointer w-full">
@@ -1868,6 +1876,7 @@ export const InspectionFlow = () => {
       Boolean
     ).length;
     const additionalCount = formState.additionalPhotos.length;
+    const missingPhotos = missingStandardPhotos(type, formState);
     const jobRef = job?.external_job_number?.trim() || "ref pending";
 
     // Determine "Collected" status – pickup inspection is complete if job already has one,
@@ -1919,6 +1928,21 @@ export const InspectionFlow = () => {
         {jobId && (
           <div className="flex justify-center">
             <EvidenceStatusBadges jobId={jobId} />
+          </div>
+        )}
+
+        {missingPhotos.length > 0 && (
+          <div role="alert" className="space-y-3 rounded-2xl border border-amber-500/50 bg-amber-500/10 p-4">
+            <p className="flex items-start gap-2 text-sm">
+              <AlertTriangle aria-hidden className="h-5 w-5 shrink-0 text-amber-600" />
+              <span>
+                <strong className="block">Missing photos</strong>
+                {missingPhotos.join(", ")}. Add them now, while you are with the vehicle.
+              </span>
+            </p>
+            <Button type="button" variant="outline" className="h-11 w-full" onClick={() => setCurrentStep(type === "pickup" ? 3 : 2)}>
+              <Camera className="h-4 w-4" /> Add missing photos
+            </Button>
           </div>
         )}
 
@@ -2308,6 +2332,7 @@ export const InspectionFlow = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      {camera}
       {successMoment && (
         <SuccessMoment
           variant={successMoment.variant}
@@ -2445,6 +2470,11 @@ export const InspectionFlow = () => {
               <strong>{formState.customerName || "Customer"}</strong> have
               reviewed all details.
             </p>
+            {missingStandardPhotos(type, formState).length > 0 && (
+              <p className="text-sm font-medium">
+                Submitting without: {missingStandardPhotos(type, formState).join(", ")}.
+              </p>
+            )}
             <p className="text-sm text-destructive font-medium">
               You will not be able to make any changes after confirming.
             </p>
