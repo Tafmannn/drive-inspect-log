@@ -14,6 +14,8 @@ VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-0000000
 
 \ir ../rollback/20261221200000_driver_pay_06g_negative_period_credit_netting.down.sql
 \ir ../rollback/20261219110000_driver_pay_06_payment_credit_guard.down.sql
+\ir ../rollback/20261223230000_driver_pay_07b_agreement_rule_locks.down.sql
+\ir ../rollback/20261223210000_driver_pay_07_agreement_workflow.down.sql
 \ir ../rollback/20261219100500_driver_pay_06_revision_history.down.sql
 \ir ../rollback/20261219095300_driver_pay_06_linked_guarantees.down.sql
 \ir ../rollback/20261219094100_driver_pay_06_period_recalculation.down.sql
@@ -88,6 +90,8 @@ END $$;
 \ir ../migrations/20261219094100_driver_pay_06_period_recalculation.sql
 \ir ../migrations/20261219095300_driver_pay_06_linked_guarantees.sql
 \ir ../migrations/20261219100500_driver_pay_06_revision_history.sql
+\ir ../migrations/20261223210000_driver_pay_07_agreement_workflow.sql
+\ir ../migrations/20261223230000_driver_pay_07b_agreement_rule_locks.sql
 \ir ../migrations/20261219110000_driver_pay_06_payment_credit_guard.sql
 \ir ../migrations/20261221200000_driver_pay_06g_negative_period_credit_netting.sql
 \echo PASS: DRIVER PAY 00B ROLLBACK AND RE-APPLY
