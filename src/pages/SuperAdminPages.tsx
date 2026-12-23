@@ -3,6 +3,7 @@
  * Each tab from the old monolithic page is now a standalone route.
  */
 
+import { deviceLine } from "@/lib/deviceInfo";
 import { useEffect, useState, useCallback } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useJob } from "@/hooks/useJobs";
@@ -415,6 +416,7 @@ export function SuperAdminErrors() {
                   <span className="text-[10px] text-muted-foreground ml-auto">{new Date(log.created_at).toLocaleString()}</span>
                 </div>
                 <p className="text-xs text-muted-foreground truncate">{log.message ?? "—"}</p>
+                {deviceLine(log.context) && <p className="mt-0.5 text-[11px] text-muted-foreground break-words">{deviceLine(log.context)}</p>}
               </div>
             ))}
           </div>
