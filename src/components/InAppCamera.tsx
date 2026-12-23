@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Loader2, X, Zap, ZapOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BackClosesDialog } from "@/hooks/useBackLayer";
 import { logClientEvent } from "@/lib/logger";
 import { CAMERA_CONSTRAINTS, captureFrame, uprightTurn } from "@/lib/inAppCamera";
 
@@ -131,6 +132,7 @@ export function InAppCamera({ title, fallbackLabel, onCapture, onClose, onFallba
           className="fixed inset-0 z-[70] flex flex-col bg-black text-white outline-none"
           onPointerDownOutside={(e) => e.preventDefault()}
         >
+          <BackClosesDialog />
           <header className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
             <button type="button" aria-label="Close camera" onClick={onClose} className="flex h-12 w-12 items-center justify-center rounded-full">
               <X className="h-6 w-6" />

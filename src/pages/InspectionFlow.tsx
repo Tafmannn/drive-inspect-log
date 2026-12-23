@@ -69,6 +69,7 @@ import { useAuth } from "@/context/AuthContext";
 import { saveDraft, loadDraft, clearDraft, draftKey } from "@/lib/autosave";
 import { decideDraftRestore } from "@/features/inspection/draftRestore";
 import { hapticError } from "@/lib/haptics";
+import { useBackSteps } from "@/hooks/useBackLayer";
 import { SuccessMoment, type SuccessMomentVariant } from "@/components/SuccessMoment";
 import { notifyPodSubmitted } from "@/lib/pushApi";
 import {
@@ -331,6 +332,11 @@ export const InspectionFlow = () => {
   const [customerSigFile, setCustomerSigFile] = useState<File | null>(null);
   // Prevents double-tap on Next while async signature capture runs
   const [capturing, setCapturing] = useState(false);
+  // The phone's Back button goes back one step at a time, then leaves.
+  useBackSteps(currentStep - 1, () => {
+    if (submitting || capturing || successMoment) return false;
+    setCurrentStep((s) => Math.max(1, s - 1));
+  });
 
   // Additional photos label (lifted out of PhotosStep to avoid remount)
   const [newPhotoLabel, setNewPhotoLabel] = useState("");
