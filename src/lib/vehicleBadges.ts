@@ -1,6 +1,7 @@
-import { vehicleBadgesEnabled } from "./badgePolicy";
-import { makeKey } from "./vehicleDisplay";
+import { heldBadgesEnabled, vehicleBadgesEnabled } from "./badgePolicy";
+import { makeKey, manufacturers } from "./vehicleDisplay";
 import { expansion } from "@/lib/badgeExtensionAssets";
+import { expansion as held } from "@/lib/badgeHeldAssets";
 import bmw from "@/assets/badge-pilot/bmw.webp?no-inline";
 import landRover from "@/assets/badge-pilot/land-rover.webp?no-inline";
 import mercedes from "@/assets/badge-pilot/mercedes-benz.webp?no-inline";
@@ -123,7 +124,51 @@ const extraMakes = new Map<string, readonly [string, number]>([
   ["lotus", ["lotus", 85]],
   ["saab", ["saab", 100]],
   ["fisker", ["fisker", 86]],
+  // Second expansion. Sources, recipes and rights: scripts/badge-pipeline/badges.json
+  ["daf", ["daf", 100]],
+  ["scania", ["scania", 83]],
+  ["ldv", ["ldv", 100]],
+  ["mitsubishifuso", ["mitsubishi-fuso", 88]],
+  ["renaulttrucks", ["renault-trucks", 81]],
+  ["rover", ["rover", 86]],
+  ["morgan", ["morgan", 108]],
+  ["caterham", ["caterham", 81]],
+  ["tvr", ["tvr", 100]],
+  ["noble", ["noble", 96]],
+  ["ariel", ["ariel", 81]],
+  ["dodge", ["dodge", 106]],
+  ["chrysler", ["chrysler", 108]],
+  ["cadillac", ["cadillac", 100]],
+  ["gmc", ["gmc", 102]],
+  ["ram", ["ram", 81]],
+  ["infiniti", ["infiniti", 100]],
+  ["daihatsu", ["daihatsu", 98]],
+  ["proton", ["proton", 88]],
+  ["perodua", ["perodua", 98]],
+  ["hummer", ["hummer", 104]],
+  ["lucid", ["lucid", 108]],
+  ["rivian", ["rivian", 84]],
+  ["nio", ["nio", 82]],
+  ["zeekr", ["zeekr", 76]],
+  ["hongqi", ["hongqi", 85]],
+  ["seres", ["seres", 92]],
+  ["baic", ["baic", 98]],
+  ["dfsk", ["dfsk", 81]],
+  ["aiways", ["aiways", 92]],
+  ["bugatti", ["bugatti", 100]],
+  ["pagani", ["pagani", 100]],
+  ["koenigsegg", ["koenigsegg", 85]],
+  ["rimac", ["rimac", 83]],
+  ["lancia", ["lancia", 83]],
+  ["acura", ["acura", 81]],
+  ["austin", ["austin", 100]],
+  ["triumph", ["triumph", 92]],
+  ["reliant", ["reliant", 106]],
 ]);
+
+function heldEnabled() {
+  return heldBadgesEnabled(import.meta.env.VITE_APP_ENV, import.meta.env.VITE_VEHICLE_BADGES_ENABLED);
+}
 
 export function resolveVehicleBadge(make?: string | null) {
   const key = makeKey(make);
@@ -134,6 +179,21 @@ export function resolveVehicleBadge(make?: string | null) {
   const entry = extraMakes.get(key);
   if (!entry) return null;
   const [slug, width] = entry;
-  const src = expansion[`../assets/badge-extension/${slug}.webp`];
+  const src = expansion[`../assets/badge-extension/${slug}.webp`]
+    ?? (heldEnabled() ? held[`../assets/badge-held/${slug}.webp`] : undefined);
   return src ? vector(src, width) : null;
+}
+
+export type BadgeCollection = "original" | "extension" | "held" | "missing";
+
+/** Every known manufacturer and where its artwork comes from. Used by the review gallery and tests. */
+export function badgeInventory(): { name: string; collection: BadgeCollection }[] {
+  return manufacturers.map(name => {
+    const key = makeKey(name);
+    if (Object.prototype.hasOwnProperty.call(badges, key)) return { name, collection: "original" };
+    const slug = extraMakes.get(key)?.[0];
+    if (slug && expansion[`../assets/badge-extension/${slug}.webp`]) return { name, collection: "extension" };
+    if (slug && held[`../assets/badge-held/${slug}.webp`]) return { name, collection: "held" };
+    return { name, collection: "missing" };
+  });
 }
