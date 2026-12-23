@@ -26,6 +26,7 @@ import { PhotoLabelModal } from "@/components/PhotoLabelModal";
 import { FullScreenSignature } from "@/components/FullScreenSignature";
 import { signatureDraftKey, clearSignatureDrafts, clearSignerDraft, readSignatureDraft, signatureToFile, type SignatureStrokeData } from "@/lib/signatureDraft";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useInAppCamera } from "@/hooks/useInAppCamera";
 import { isTooDark, measurePhotoBrightness, prepareCapturedPhoto } from "@/lib/capturedPhoto";
 import { clearActiveInspection, markActiveInspection } from "@/lib/activeInspection";
 import {
@@ -263,6 +264,8 @@ export const InspectionFlow = () => {
 
   // Role-based: only admin can pick from gallery; drivers get camera only
   const captureAttr = canUseGallery ? undefined : ("environment" as const);
+  // Android can kill the page while its camera app is open, losing the photo.
+  const { intercept: interceptCamera, camera } = useInAppCamera(canUseGallery ? "Gallery" : "Phone camera");
 
   // ─── Memoized derived data ─────────────────────────────────────────
 
@@ -742,6 +745,16 @@ export const InspectionFlow = () => {
         v2StandardKeys.current.delete(photoKey);
       }
     }
+  };
+
+  // Downscale first (see handlePhotoCapture), then show the label modal with
+  // the smaller copy.
+  const pickAdditionalPhoto = (file: File) => {
+    void prepareCapturedPhoto(file).then((prepared) => {
+      setPendingPhotoFile(prepared);
+      setPendingPhotoPreview(URL.createObjectURL(prepared));
+      setShowPhotoLabelModal(true);
+    });
   };
 
   const addAdditionalPhoto = async (file: File, label: string) => {
@@ -1701,6 +1714,7 @@ export const InspectionFlow = () => {
                 capture={captureAttr}
                 className="hidden"
                 id={`photo-${pt.key}`}
+                onClick={interceptCamera(pt.label, (f) => void handlePhotoCapture(pt.key, f))}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) handlePhotoCapture(pt.key, f);
@@ -1755,18 +1769,11 @@ export const InspectionFlow = () => {
               capture={captureAttr}
               className="hidden"
               id="additional-photo-input"
+              onClick={interceptCamera("Additional photo", pickAdditionalPhoto)}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
-                if (f) {
-                  // Downscale first (see handlePhotoCapture), then show the
-                  // label modal with the smaller copy.
-                  void prepareCapturedPhoto(f).then((prepared) => {
-                    setPendingPhotoFile(prepared);
-                    setPendingPhotoPreview(URL.createObjectURL(prepared));
-                    setShowPhotoLabelModal(true);
-                  });
-                }
+                if (f) pickAdditionalPhoto(f);
               }}
             />
             <Label htmlFor="additional-photo-input" className="cursor-pointer w-full">
@@ -2308,6 +2315,7 @@ export const InspectionFlow = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      {camera}
       {successMoment && (
         <SuccessMoment
           variant={successMoment.variant}
