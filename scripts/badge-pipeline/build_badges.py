@@ -204,6 +204,10 @@ def original_size(path: Path) -> dict:
 def fetch(spec) -> Path:
     CACHE.mkdir(exist_ok=True)
     url, member = spec["url"], spec.get("member")
+    if spec.get("path"):  # supplied by hand and committed beside this script
+        path = HERE / spec["path"]
+        if hashlib.sha256(path.read_bytes()).hexdigest() != spec["sha256"]: sys.exit(f"sha256 mismatch: {path}")
+        return path
     path = CACHE / (spec["sha256"][:16] + Path(member or url.split("?")[0]).suffix)
     if not path.exists():
         req = urllib.request.Request(url, headers={"User-Agent": "badge-pipeline/1.0"})

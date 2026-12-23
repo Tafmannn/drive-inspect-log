@@ -128,6 +128,7 @@ const extraMakes = new Map<string, readonly [string, number]>([
   ["daf", ["daf", 100]],
   ["scania", ["scania", 83]],
   ["ldv", ["ldv", 100]],
+  ["mitsubishifuso", ["mitsubishi-fuso", 88]],
   ["renaulttrucks", ["renault-trucks", 81]],
   ["rover", ["rover", 86]],
   ["morgan", ["morgan", 108]],

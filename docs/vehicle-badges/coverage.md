@@ -10,10 +10,10 @@ Audited December 2026.
 |---|---:|---|---|
 | Original | 21 | Badge | Badge |
 | First expansion | 50 | Badge | Badge |
-| Second expansion, artwork built | 38 | Neutral icon until rights are cleared | Badge |
-| Second expansion, no artwork | 2 | Neutral icon | Neutral icon |
+| Second expansion, artwork built | 39 | Neutral icon until rights are cleared | Badge |
+| Second expansion, no artwork | 1 | Neutral icon | Neutral icon |
 
-The two without artwork are Vanden Plas (no traceable source found) and Mitsubishi Fuso (a Commons file was found but its download was refused by rate limiting).
+Vanden Plas has no artwork because no traceable source was found. Mitsubishi Fuso was built from a screenshot of the Commons logo supplied by the owner, because the original download was rate limited.
 
 ## Axentra records
 
@@ -33,8 +33,8 @@ DfT table [VEH0120](https://assets.publishing.service.gov.uk/media/6aad4b12086ce
 | Body type | Vehicles | 71 badges | With all built artwork |
 |---|---:|---:|---:|
 | Cars | 34,888,140 | 99.2% | 99.6% |
-| Light goods | 4,958,081 | 97.5% | 98.5% |
-| Heavy goods | 539,513 | 46.9% | 90.2% |
+| Light goods | 4,958,081 | 97.5% | 98.6% |
+| Heavy goods | 539,513 | 46.9% | 90.9% |
 | Buses and coaches | 143,580 | 68.1% | 72.4% |
 | Other | 881,875 | 11.9% | 13.5% |
 | All | 41,411,189 | 96.3% | 97.4% |
