@@ -53,6 +53,8 @@ import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { PricingAuditTimeline } from "@/components/PricingAuditTimeline";
 import { JobPriceEditor } from "@/components/JobPriceEditor";
 import { RoleScope, EvidenceHealthBanner, JobHeaderCard } from "@/components/ui-kit";
+import { AddMissingPhoto } from "@/features/jobs/components/AddMissingPhoto";
+import { findMissingPhotos } from "@/features/jobs/lib/missingPhotos";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
 import { JobMotCompliancePanel } from "@/features/jobs/components/JobMotCompliancePanel";
@@ -663,6 +665,12 @@ export const JobDetail = () => {
                   }))
                   .filter((p) => !!p.url)}
               />
+            </Section>
+          )}
+          {!isAborted && findMissingPhotos(job).length > 0 && (
+            <Section>
+              <SectionLabel icon={Images}>Missing photos</SectionLabel>
+              <AddMissingPhoto key={job.id} job={job} />
             </Section>
           )}
           </RoleScope>

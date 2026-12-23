@@ -3,7 +3,7 @@ import type { useAction } from "../usePayAction";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Clock3, FileText, LockKeyhole } from "lucide-react";
 import type { Driver } from "../workspaceApi";
 import { readableState } from "../workspaceApi";
 
@@ -25,16 +25,19 @@ export function LoadState({ loading, error }: { loading: boolean; error: unknown
   return null;
 }
 export function Status({ value }: { value: string }) {
-  const negative=value.startsWith("held")||value==="superseded"||value==="not_reimbursable";
-  let tone="bg-muted text-muted-foreground";
-  if(negative) tone="bg-destructive/10 text-destructive";
-  else if(value==="payable"||value==="approved"||value==="fully_paid"||value==="locked") tone="bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100";
-  return <span className={"inline-flex max-w-full rounded-full px-2.5 py-1 text-xs font-medium break-words "+tone}>{readableState(value)}</span>;
+  const blocked=/^(held|superseded|not_reimbursable|blocked|failed|rejected)/.test(value);
+  const positive=["payable","approved","fully_paid","active","reconciled"].includes(value);
+  const pending=/pending|review_required/.test(value);
+  const tone=blocked?"blocked":positive?"positive":pending?"pending":value==="partially_paid"?"partial":"quiet";
+  const Icon=blocked?AlertCircle:positive?CheckCircle2:pending?Clock3:value==="locked"?LockKeyhole:value==="draft"?FileText:null;
+  return <span className={"pay-state "+tone}>{Icon&&<Icon aria-hidden="true"/>}{readableState(value)}</span>;
 }
 export function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
-  return <div className="overflow-x-auto rounded-md border" tabIndex={0} aria-label="Scrollable financial table"><table className="w-full text-sm"><thead className="bg-muted/50 text-muted-foreground"><tr>{headers.map(h=><th key={h} scope="col" className="px-3 py-3 text-left font-medium whitespace-nowrap">{h}</th>)}</tr></thead><tbody className="divide-y">{children}</tbody></table></div>;
+  // Keep one set of live controls. Mobile rows reflow using the same column headings.
+  const labels=Object.fromEntries(headers.map((h,i)=>["--pay-col-"+(i+1),JSON.stringify(h)]));
+  return <div style={labels as React.CSSProperties} className="pay-records overflow-x-auto rounded-md border" tabIndex={0} aria-label="Scrollable financial table"><table className="w-full text-sm"><thead className="bg-muted/50 text-muted-foreground"><tr>{headers.map(h=><th key={h} scope="col" className="px-3 py-3 text-left font-medium whitespace-nowrap">{h}</th>)}</tr></thead><tbody className="divide-y">{children}</tbody></table></div>;
 }
-export function Cell({ children }: { children: ReactNode }) { return <td className="px-3 py-3 align-top">{children}</td>; }
+export function Cell({ children, secondary }: { children: ReactNode; secondary?:boolean }) { return <td data-secondary={secondary||undefined} className="px-3 py-3 align-top">{children}</td>; }
 export function Empty({ children }: { children: ReactNode }) { return <p className="py-8 text-center text-sm text-muted-foreground">{children}</p>; }
 export function ReasonFields({ reason, setReason, reference, setReference }: { reason: string; setReason:(v:string)=>void; reference?:string; setReference?:(v:string)=>void }) {
   return <div className="grid sm:grid-cols-2 gap-3">{setReference&&<Field label="Evidence / agreement reference"><Input maxLength={500} value={reference??""} onChange={e=>setReference(e.target.value)}/></Field>}<Field label="Reason"><Input maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></Field></div>;

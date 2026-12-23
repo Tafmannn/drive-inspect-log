@@ -40,3 +40,15 @@ export function downloadFinanceCsv(filename:string, rows:readonly (readonly (str
 }
 
 export function settlementLabel(s:LockedSettlement) { return s.period ? s.period.starts_on+" – "+s.period.ends_before+" (exclusive)" : readableState(s.kind)+" · "+s.approved_at.slice(0,10); }
+
+// Keep each denomination separate. An unavailable amount must never become zero.
+export function moneyTotals(rows:Money[]) {
+  const totals=new Map<string,Money>();
+  for(const row of rows) {
+    if(!/^-?\d+$/.test(row.gross_minor)) return "Unavailable";
+    const key=row.currency+":"+row.currency_exponent;
+    const gross_minor=String(BigInt(totals.get(key)?.gross_minor??"0")+BigInt(row.gross_minor));
+    totals.set(key,{...row,gross_minor});
+  }
+  return Array.from(totals.values(),formatMinor).join(" · ") || "None";
+}

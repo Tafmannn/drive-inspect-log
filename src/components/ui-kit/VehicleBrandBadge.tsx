@@ -5,6 +5,7 @@ import { resolveVehicleBadge } from "@/lib/vehicleBadges";
 // Axentra standard: enlarge the artwork inside the existing layout slot.
 // Keep each manufacturer's optical sizing and mask intact.
 const BADGE_SCALE = 1.1;
+const inlineWidths = new Map([["ford", 122], ["hyundai", 108]]);
 
 interface Props {
   make?: string | null;
@@ -13,17 +14,18 @@ interface Props {
 }
 
 // The adjacent vehicle label remains the accessible source of truth.
-export function VehicleBrandBadge({ make, compact, inline }: Props) {
+export function VehicleBrandBadge({ make, compact, inline }: Readonly<Props>) {
   const badge = resolveVehicleBadge(make);
   const key = make?.trim().toLowerCase();
-  const width = inline && key === "ford" ? 122 : inline && key === "hyundai" ? 108 : undefined;
+  const width = inline ? inlineWidths.get(key ?? "") : undefined;
+  const standardSize = compact ? "size-11" : "size-[54px]";
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <span
       aria-hidden="true"
       data-testid="vehicle-brand-badge"
       className={`inline-flex shrink-0 items-center justify-center text-slate-500 ${
-        inline ? "h-8 w-9" : compact ? "size-11" : "size-[54px]"
+        inline ? "h-8 w-9" : standardSize
       }`}
     >
       {badge && badge.src !== failed ? (

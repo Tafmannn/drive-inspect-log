@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ArrowLeft, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useBackSteps } from "@/hooks/useBackLayer";
 
 export interface WizardStepDef {
   id: number;
@@ -36,6 +37,11 @@ export function WizardShell({
   isLast, isFirst, exitTo, banner, children, nextDisabled, nextLabel,
 }: WizardShellProps) {
   const navigate = useNavigate();
+  // The phone's Back button goes back one step at a time, then leaves.
+  useBackSteps(current - 1, () => {
+    if (saving) return false;
+    onBack();
+  });
   const stepDef = steps.find(s => s.id === current);
 
   return (

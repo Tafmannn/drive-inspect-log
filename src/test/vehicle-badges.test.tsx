@@ -58,7 +58,7 @@ describe("vehicle badge pilot", () => {
     expect(resolveVehicleBadge("SKODA")).toEqual(resolveVehicleBadge("Škoda"));
   });
 
-  it.each(["VW Golf", "Audi A3", "__proto__", null, "", "Rover", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])(
+  it.each(["VW Golf", "Audi A3", "__proto__", null, "", "Unlisted", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])(
     "does not guess the make for %s", make => expect(resolveVehicleBadge(make)).toBeNull(),
   );
 
@@ -75,7 +75,7 @@ describe("vehicle badge pilot", () => {
     "Rolls-Royce", "Maserati", "Lotus", "Saab", "Fisker",
   ];
 
-  it("maps 50 extra staging makes to distinct local badge URLs", () => {
+  it("maps 50 additional makes to distinct local badge URLs", () => {
     const sources = additions.map(make => resolveVehicleBadge(make)?.src);
     expect(new Set(sources).size).toBe(50);
     for (const src of sources) expect(src).toMatch(/^\/.*\.webp(?:\?|$)/);
@@ -86,14 +86,26 @@ describe("vehicle badge pilot", () => {
     expect(resolveVehicleBadge("Honda Civic")).toBeNull();
   });
 
-  it("retains existing marks and isolates additions from production and disabled builds", () => {
-    vi.stubEnv("VITE_APP_ENV", "production");
+  it.each(["production", undefined])("enables the full set in live builds with env %s", env => {
+    vi.stubEnv("VITE_APP_ENV", env);
+    vi.stubEnv("PROD", true);
+    vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", undefined);
+    const urls = additions.map(make => resolveVehicleBadge(make)?.src);
+    expect(urls.every(Boolean)).toBe(true);
+    expect(new Set(urls).size).toBe(50);
     expect(resolveVehicleBadge("Ford")).toBeTruthy();
-    expect(additions.every(make => !resolveVehicleBadge(make))).toBe(true);
-    vi.stubEnv("VITE_APP_ENV", "staging");
-    vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", "false");
-    expect(resolveVehicleBadge("Citroën")).toBeNull();
+    render(<JobHeaderCard {...props} make="Citroen" model="C3" />);
+    expect(screen.getByText("Citroën C3")).toBeTruthy();
+    expect(screen.getByTestId("vehicle-brand-badge").querySelector("img")?.getAttribute("src")).toMatch(/citroen\.webp/);
   });
+
+  it.each([["production", "false"], ["staging", "false"], ["staging", undefined], ["preview", "true"]])(
+    "keeps the extension disabled for %s with flag %s", (env, flag) => {
+      vi.stubEnv("VITE_APP_ENV", env);
+      vi.stubEnv("VITE_VEHICLE_BADGES_ENABLED", flag);
+      expect(additions.every(make => !resolveVehicleBadge(make))).toBe(true);
+    },
+  );
 
   it.each(additions)("renders %s in both sizes and falls back on a failed load", make => {
     const view = render(<VehicleBrandBadge make={make} />);
@@ -132,17 +144,22 @@ describe("vehicle badge pilot", () => {
   });
 
   it("omits invalid artwork and never guesses an unknown manufacturer", () => {
-    render(<JobHeaderCard {...props} make="Rover" vehicleImagePath="../bad.png" />);
+    render(<JobHeaderCard {...props} make="Unlisted" vehicleImagePath="../bad.png" />);
     expect(screen.queryByText("Vehicle illustration")).toBeNull();
     expect(screen.getByTestId("vehicle-brand-badge").querySelector("img")).toBeNull();
-    expect(screen.getByText("Rover X5")).toBeTruthy();
+    expect(screen.getByText("Unlisted X5")).toBeTruthy();
   });
 
   it("adds the Ford badge without shortening the vehicle details", () => {
     render(<JobHeaderCard {...props} make="Ford" model="TRANSIT CUSTOM 280LIMITD EBLUE"
       colour="Grey" year={2023} client="Revillo Automotive" />);
     const title = screen.getByText("Ford Transit Custom 280LIMITD EBLUE");
-    expect(title.closest("p")?.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Ford")?.src);
+    const badge = screen.getByTestId("vehicle-brand-badge");
+    expect(badge.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Ford")?.src);
+    // The badge centres on the full text block, so it sits beside it rather than inside the title line.
+    expect(badge.parentElement?.classList.contains("items-center")).toBe(true);
+    expect(badge.nextElementSibling?.contains(title)).toBe(true);
+    expect(badge.nextElementSibling?.contains(screen.getByText("Revillo Automotive"))).toBe(true);
     expect(screen.getByText("Grey · 2023")).toBeTruthy();
     expect(screen.getByText("Revillo Automotive")).toBeTruthy();
   });
@@ -168,7 +185,7 @@ describe("vehicle badge pilot", () => {
     expect(tile.querySelector("svg")).toBeTruthy();
     view.rerender(<VehicleBrandBadge make="Porsche" />);
     expect(tile.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Porsche")?.src);
-    view.rerender(<VehicleBrandBadge make="Rover" />);
+    view.rerender(<VehicleBrandBadge make="Unlisted" />);
     expect(tile.querySelector("img")).toBeNull();
   });
 
@@ -191,6 +208,16 @@ describe("vehicle badge pilot", () => {
     expect(screen.getByText("Grey · 2023")).toBeTruthy();
     expect(screen.getByText("Demo Motors")).toBeTruthy();
     expect(screen.queryByText("Contact")).toBeNull();
+  });
+
+  it("allows footer actions without opening the admin card", () => {
+    const view = vi.fn();
+    const resolve = vi.fn();
+    render(<AdminJobCard job={job} onView={view} onAssign={vi.fn()}
+      footer={<button onClick={resolve}>Mark resolved</button>} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
+    expect(resolve).toHaveBeenCalledOnce();
+    expect(view).not.toHaveBeenCalled();
   });
 
   it("retains admin card navigation", () => {

@@ -153,6 +153,16 @@ export const PHOTO_TYPES_BY_INSPECTION: Record<
   ],
 };
 
+/** Labels of standard photos not taken yet. A warning only; never blocks. */
+export function missingStandardPhotos(
+  type: InspectionType,
+  formState: Pick<InspectionFormState, "standardPhotos">,
+): string[] {
+  return PHOTO_TYPES_BY_INSPECTION[type]
+    .filter((p) => !formState.standardPhotos[p.key])
+    .map((p) => p.label);
+}
+
 // ── Review checklist ─────────────────────────────────────────────────
 
 export const REVIEW_CHECKLIST = [

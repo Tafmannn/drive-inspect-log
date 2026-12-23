@@ -1,3 +1,5 @@
+import { moneyTotals } from "../financeFormat";
+import { PaySummary } from "./PaySummary";
 import { useAction } from "../usePayAction";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -65,7 +67,14 @@ export function EarningsPanel({org,drivers,jobs,refresh}:{org:string;drivers:Dri
  const args={p_org_id:org,p_driver_profile_id:driver||null};
  const work=useQuery({queryKey:["driver-pay",org,"work",driver],queryFn:()=>payRpc("driver_pay_list_work_records",args)});
  const earnings=useQuery({queryKey:["driver-pay",org,"earnings",driver],queryFn:()=>payRpc("driver_pay_list_earnings",args)});
- return <div className="space-y-4"><WorkReview org={org} jobs={jobs} refresh={refresh}/><AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
+ const payable=earnings.data?.filter(e=>e.eligibility==="payable");
+ return <div className="space-y-4">
+ {payable&&<PaySummary kind="earnings" label="Payable earnings" value={moneyTotals(payable)}>
+   {payable.length} payable · All ledger dates
+ </PaySummary>}
+ <WorkReview org={org} jobs={jobs} refresh={refresh}/>
+ <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
  <ControlSection title="Pending and approved work"><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{w.work_date}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="pending"&&w.source_state==="current"?<ApproveWork org={org} work={w} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
- <ControlSection title="Earnings ledger"><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{e.period_start} – {e.period_end}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={e.eligibility}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<Adjustment org={org} earning={e} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection></div>;
+ <ControlSection title="Earnings ledger"><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{e.period_start} – {e.period_end}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={e.eligibility}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<Adjustment org={org} earning={e} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
+ </div>;
 }

@@ -13,6 +13,7 @@ import { JOB_STATUS, ACTIVE_STATUSES, PENDING_STATUSES, ADMIN_ALLOWED_TRANSITION
 import { logClientEvent } from './logger';
 import { kickCustomerNotifications } from './customerNotifyApi';
 import { getOrgId } from './orgHelper';
+import { inStandardOrder } from './photoOrder';
 import { withPricing, withPricingOne, saveJobPricing, omitPricingFields } from './jobPricingApi';
 import { validateBooking } from '@/features/jobs/bookingValidation';
 import { getClient } from './clientApi';
@@ -129,7 +130,7 @@ export async function getJobWithRelations(jobId: string): Promise<JobWithRelatio
     ...priced,
     resolvedDriverName,
     inspections,
-    photos: activePhotos,
+    photos: inStandardOrder(activePhotos),
     damage_items: damageItems,
     activity_log: (actRes.data ?? []) as JobActivityLog[],
   };

@@ -195,7 +195,9 @@ serve(async (req) => {
               keys: { p256dh: sub.p256dh, auth: sub.auth },
             },
             payload,
-            { TTL: 60 * 60 },
+            // Normal urgency can wait until a sleeping phone wakes, and a short
+            // TTL then drops the alert. These are time-critical and rare.
+            { TTL: 24 * 60 * 60, urgency: "high" },
           );
           sent++;
           await admin

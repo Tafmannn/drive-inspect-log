@@ -240,7 +240,7 @@ describe("Batch 02 financial controls",()=>{
   mock.rpc.mockImplementation(async(name:string)=>name==="driver_pay_record_payment"?{data:null,error:{message:"DRIVER_PAY_UNUSED_CREDIT_AVAILABLE"}}:{data:responses[name]??{},error:null});
   field(root,"Bank transfer total (major units)","50.15");field(root,"Allocation · lock-123","50.15");field(root,"Unique bank transaction reference","BANK-CREDIT");
   fireEvent.click(within(root).getByLabelText(/I verified the actual bank movement/));click("Record payment");
-  await screen.findByText(/unused correction credit that can pay this settlement/);
+  await screen.findByText(/unused correction or negative-period credit that can pay this settlement/);
  });
  it("explains final zero entitlements in plain language",()=>{
   expect(readableState("DRIVER_PAY_ENTITLEMENT_REVERSED")).toMatch(/zero entitlement is final/);

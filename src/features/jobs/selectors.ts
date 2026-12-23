@@ -1,4 +1,3 @@
-import { getStatusStyle } from "@/lib/statusConfig";
 /**
  * Shared, pure selectors for jobs data.
  *
@@ -15,6 +14,7 @@ import { getStatusStyle } from "@/lib/statusConfig";
  * Pure functions only — no React, no Supabase. Easily unit-testable.
  */
 import {
+  getStatusStyle,
   ACTIVE_STATUSES,
   PENDING_STATUSES,
   TERMINAL_STATUSES,

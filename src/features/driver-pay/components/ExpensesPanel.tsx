@@ -1,3 +1,5 @@
+import { RecordFilter, RecordToggle } from "./RecordTools";
+import { PaySummary } from "./PaySummary";
 import { useAction } from "../usePayAction";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +26,15 @@ export function ExpensesPanel({org,drivers,refresh}:{org:string;drivers:Driver[]
  const [driver,setDriver]=useState(""),[selected,setSelected]=useState("");
  const query=useQuery({queryKey:["driver-pay",org,"expenses",driver],queryFn:()=>payRpc("driver_pay_list_expense_reviews",{p_org_id:org,p_driver_profile_id:driver||null})});
  const expense=query.data?.find(e=>e.id===selected);
- return <div className="space-y-4">{expense&&<ExpenseApproval key={expense.id} org={org} expense={expense} refresh={refresh}/>}
+ const [filter,setFilter]=useState("All");
+ const visible=query.data?.filter(e=>filter==="All"||(filter==="To review"?e.state==="pending_review":e.state!=="pending_review"));
+ const pending=query.data?.filter(e=>e.state==="pending_review");
+ return <div className="space-y-4">
+ {pending&&<PaySummary kind="expenses" label="Claims awaiting review" value={pending.length}>
+   Without receipts: {pending.filter(e=>!e.receipt_count).length}
+ </PaySummary>}
+ {expense&&<div id="pay-expense"><ExpenseApproval key={expense.id} org={org} expense={expense} refresh={refresh}/></div>}
  <ControlSection title="Expense reimbursement review" description="Company, customer or third-party funding is not reimbursed to drivers. Unknown funding and unapproved claims require review."><DriverSelect drivers={drivers} value={driver} onChange={v=>{setSelected("");setDriver(v);}} all/><LoadState loading={query.isLoading} error={query.error}/>
- <div className="mt-3">{query.data?.length?<Table headers={["Date","Driver","Category","Amount","Funding","Receipts","State","Review"]}>{query.data.map(e=><tr key={e.id}><Cell>{e.date}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{e.category}</Cell><Cell>{e.currency} {e.amount}</Cell><Cell>{e.funded_by.replace(/_/g," ")}</Cell><Cell>{e.receipt_count}</Cell><Cell><Status value={e.state}/></Cell><Cell>{e.state==="pending_review"?<Button variant="outline" onClick={()=>setSelected(e.id)} size="sm">Review</Button>:<Link className="text-primary text-sm hover:underline" to={`/jobs/${e.job_id}?from=/control/driver-pay`}>View job</Link>}</Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No expenses.</Empty>}</div></ControlSection></div>;
+ <RecordFilter options={["All","To review","Other"]} value={filter} change={f=>{setSelected("");setFilter(f);}}/>
+ <div className="mt-3">{visible?.length?<Table headers={["Date","Driver","Category","Amount","Funding","Receipts","State","Review"]}>{visible.map(e=><tr key={e.id}><Cell>{e.date}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{e.category}</Cell><Cell>{e.currency} {e.amount}</Cell><Cell secondary>{e.funded_by.replace(/_/g," ")}</Cell><Cell>{e.receipt_count || <span className="pay-state blocked">No receipt</span>}</Cell><Cell><Status value={e.state}/></Cell><Cell>{e.state==="pending_review"?<Button variant="outline" onClick={()=>{setSelected(e.id);requestAnimationFrame(()=>document.getElementById("pay-expense")?.scrollIntoView?.({block:"start"}));}} size="sm">Review</Button>:<Link className="text-primary text-sm hover:underline" to={`/jobs/${e.job_id}?from=/control/driver-pay`}>View job</Link>}</Cell><RecordToggle label="Funding details"/></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No matching expenses.</Empty>}</div></ControlSection></div>;
 }
