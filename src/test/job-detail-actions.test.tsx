@@ -285,3 +285,31 @@ describe("JobDetail — one-job-at-a-time lock", () => {
     expect(screen.queryByTestId("admin-active-lock-warning")).toBeNull();
   });
 });
+
+describe("JobDetail — add missing photo", () => {
+  beforeEach(() => { mockActiveJobs = []; role.isAdmin = false; role.isSuperAdmin = false; });
+
+  const submitted = () => makeJob({
+    status: "pickup_complete", has_pickup_inspection: true,
+    inspections: [{ id: "i1", type: "pickup" }],
+    photos: [{ id: "p1", type: "pickup_exterior_front", url: "https://x/p.jpg" }],
+  });
+  const openEvidence = () => {
+    const tab = screen.queryByRole("tab", { name: /evidence/i });
+    if (tab) { fireEvent.mouseDown(tab, { button: 0 }); fireEvent.click(tab); }
+  };
+
+  it("is offered to an admin and never to a driver", () => {
+    mockJob = submitted();
+    role.isAdmin = true;
+    const { unmount } = renderDetail();
+    openEvidence();
+    expect(screen.getByRole("button", { name: "Add missing photo" })).toBeTruthy();
+    expect(screen.getByText(/Missing: Collection rear, Collection driver side/)).toBeTruthy();
+    unmount();
+    role.isAdmin = false;
+    renderDetail();
+    openEvidence();
+    expect(screen.queryByRole("button", { name: "Add missing photo" })).toBeNull();
+  });
+});
