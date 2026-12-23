@@ -154,7 +154,12 @@ describe("vehicle badge pilot", () => {
     render(<JobHeaderCard {...props} make="Ford" model="TRANSIT CUSTOM 280LIMITD EBLUE"
       colour="Grey" year={2023} client="Revillo Automotive" />);
     const title = screen.getByText("Ford Transit Custom 280LIMITD EBLUE");
-    expect(title.closest("p")?.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Ford")?.src);
+    const badge = screen.getByTestId("vehicle-brand-badge");
+    expect(badge.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Ford")?.src);
+    // The badge centres on the full text block, so it sits beside it rather than inside the title line.
+    expect(badge.parentElement?.classList.contains("items-center")).toBe(true);
+    expect(badge.nextElementSibling?.contains(title)).toBe(true);
+    expect(badge.nextElementSibling?.contains(screen.getByText("Revillo Automotive"))).toBe(true);
     expect(screen.getByText("Grey · 2023")).toBeTruthy();
     expect(screen.getByText("Revillo Automotive")).toBeTruthy();
   });
