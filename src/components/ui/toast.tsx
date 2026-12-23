@@ -40,7 +40,9 @@ const toastVariants = cva(
         destructive: "destructive group border-destructive-border bg-card text-foreground",
         progress: "progress group border-info-border bg-card text-foreground",
         offline: "offline group border-neutral-border bg-card text-foreground",
-        critical: "critical group border-destructive/40 bg-danger-soft text-foreground",
+        // Floating surface: opaque card base, soft red layered on top (the dark
+        // soft tokens are translucent, so bg-danger-soft alone shows the page through).
+        critical: "critical group border-destructive/40 bg-card bg-[linear-gradient(hsl(var(--danger-soft)),hsl(var(--danger-soft)))] text-foreground",
       },
     },
     defaultVariants: {

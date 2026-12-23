@@ -112,6 +112,17 @@ describe("Toaster presentation", () => {
     expect(el.className).not.toMatch(/(^|\s)bg-destructive(\s|$)/);
   });
 
+  it("every variant floats on an opaque card base (dark soft tokens are translucent)", () => {
+    render(<Toaster />);
+    const variants = ["default", "success", "info", "warning", "destructive", "progress", "offline", "critical"] as const;
+    for (const v of variants) {
+      act(() => { dismissAll(); vi.advanceTimersByTime(2000); toast({ title: `Opaque ${v}`, variant: v }); });
+      const el = screen.getByText(`Opaque ${v}`).closest("li")!;
+      expect(el.className, v).toMatch(/(^|\s)bg-card(\s|$)/);
+      expect(el.className, v).not.toMatch(/(^|\s)bg-(danger|warning|success|info)-soft(\s|$)/);
+    }
+  });
+
   it("places the viewport at the top, clear of the safe area", () => {
     render(<Toaster />);
     const viewport = document.querySelector("ol")!;
