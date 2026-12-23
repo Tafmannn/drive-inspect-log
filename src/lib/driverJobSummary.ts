@@ -5,8 +5,10 @@
  * Each field exists to answer: what vehicle, what next, what constraint, why this order.
  */
 
+import { ukDate } from "@/lib/formatDisplay";
 import type { Job } from "./types";
 import { isOperationallyClosed } from "./statusConfig";
+import { dayLabel, ukToday } from "./collectionDate";
 
 // ── Enums ────────────────────────────────────────────────────────────
 
@@ -58,6 +60,8 @@ export interface DriverJobSummary {
   workflow_state: WorkflowState;
   action_state: ActionState;
   priority_state: PriorityState;
+  /** The one job to do next. A dated job can be this and "due_soon" at once. */
+  is_recommended: boolean;
   recommendation_reason: string | null;
   constraints: Constraint[];
 
@@ -160,10 +164,6 @@ function deriveActionState(job: Job, workflow: WorkflowState, allJobs: Job[]): A
 
 // ── Time Helpers ────────────────────────────────────────────────────
 
-function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function nowMinutes(): number {
   const d = new Date();
   return d.getHours() * 60 + d.getMinutes();
@@ -201,7 +201,7 @@ function derivePriorityState(
   isTopRecommended: boolean,
   allJobs: Job[],
 ): PriorityResult {
-  const today = todayStr();
+  const today = ukToday();
   const now = nowMinutes();
 
   // Closed movements are never late or recommended, even when original dates remain.
@@ -272,7 +272,8 @@ function derivePriorityState(
 
   // Due soon: job date is today
   if (job.job_date && job.job_date <= today) {
-    return { state: "due_soon", reason: "Scheduled for today" };
+    const overdue = job.job_date < today && workflow === "awaiting_pickup";
+    return { state: "due_soon", reason: overdue ? `Collection was due ${dayLabel(job.job_date, today)}` : "Scheduled for today" };
   }
 
   // Recommended: top-ranked executable job
@@ -303,7 +304,7 @@ function deriveConstraints(job: Job): Constraint[] {
   if (job.earliest_delivery_date) {
     list.push({
       kind: "do_not_deliver_before",
-      label: `Do not deliver before ${job.earliest_delivery_date}`,
+      label: `Do not deliver before ${ukDate(job.earliest_delivery_date)}`,
     });
   }
 
@@ -399,6 +400,7 @@ export function deriveJobSummary(
     workflow_state: workflow,
     action_state: action,
     priority_state: priority.state,
+    is_recommended: isTopRecommended,
     recommendation_reason: priority.reason,
     constraints: deriveConstraints(job),
 
@@ -446,8 +448,6 @@ export function deriveJobSummaries(jobs: Job[]): DriverJobSummary[] {
   // Import ranking inline to avoid circular dependency
   // The caller should pass already-ranked jobs
   // We find the top recommended: first executable non-terminal job
-  const today = todayStr();
-  
   // Simple ranking: in-progress first, then due today, then rest
   const inProgress = ["pickup_in_progress", "delivery_in_progress"];
   

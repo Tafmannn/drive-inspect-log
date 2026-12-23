@@ -1,3 +1,6 @@
+import { ukDate } from "@/lib/formatDisplay";
+import { moneyTotals } from "../financeFormat";
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -29,7 +32,7 @@ export function OpeningBalances({org,drivers,refresh,isSuperAdmin}:Props&{isSupe
  const query=useQuery({queryKey:["driver-pay",org,"openings"],queryFn:()=>payRpc("driver_pay_list_opening_balances",{p_org_id:org,p_driver_profile_id:null})});
  return <ControlSection title="Verified opening balances" description="A super admin must explicitly confirm a balance (including zero) for each pilot driver and currency. No historical jobs are imported.">
  <LoadState loading={query.isLoading} error={query.error}/>
- {query.data?.length? <Table headers={["Driver","Cutoff","Opening balance","Verified reference"]}>{query.data.map(b=><tr key={b.id}><Cell>{driverName(drivers,b.driver_profile_id)}</Cell><Cell>{b.cutoff}</Cell><Cell>{moneyAmount(b,b.signed_minor)}</Cell><Cell>{b.reference}</Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No verified balances.</Empty>}
+ {query.data?.length? <Table headers={["Driver","Cutoff","Opening balance","Verified reference"]}>{query.data.map(b=><tr key={b.id}><Cell>{driverName(drivers,b.driver_profile_id)}</Cell><Cell>{ukDate(b.cutoff)}</Cell><Cell>{moneyAmount(b,b.signed_minor)}</Cell><Cell>{b.reference}</Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No verified balances.</Empty>}
  {isSuperAdmin&&<OpeningForm org={org} drivers={drivers} refresh={refresh}/>}
  </ControlSection>;
 }
@@ -64,7 +67,7 @@ function UrgentForm({org,drivers,refresh}:Props) {
  <p className="text-sm text-muted-foreground">Use only for an already approved personal expense. It is removed from future settlement drafts without paying it twice.</p>
  <DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setApproval("");setPreview(null);}}/>
  <LoadState loading={!!driver&&query.isLoading} error={query.error}/>
- <Field label="Approved expense"><select className={selectClass} value={approval} onChange={e=>{setApproval(e.target.value);setPreview(null);setConfirmed(false);}}><option value="">Select reimbursement</option>{query.data?.filter(e=>e.approval?.eligibility==="payable").map(e=><option key={e.id} value={e.approval?.id}>{e.date} · {e.category} · {e.approval&&formatMinor(e.approval)}</option>)}</select></Field>
+ <Field label="Approved expense"><select className={selectClass} value={approval} onChange={e=>{setApproval(e.target.value);setPreview(null);setConfirmed(false);}}><option value="">Select reimbursement</option>{query.data?.filter(e=>e.approval?.eligibility==="payable").map(e=><option key={e.id} value={e.approval?.id}>{ukDate(e.date)} · {e.category} · {e.approval&&formatMinor(e.approval)}</option>)}</select></Field>
  <ActionButton busy={review.busy} disabled={!approval} onClick={()=>void review.run(approval,async()=>{setPreview(null);setConfirmed(false);setPreview(await payRpc("driver_pay_review_urgent_reimbursement",scope));},"Urgent reimbursement reviewed.")}>Review urgent reimbursement</ActionButton><ActionFeedback action={review}/>
  {preview&&<><MoneySummary value={preview.item} offset={preview.credit.offset_minor}/><ReasonFields reason={reason} setReason={setReason}/><Confirm checked={confirmed} change={setConfirmed}>Approve a standalone obligation, not a transfer.</Confirm>
  <ActionButton busy={action.busy} disabled={!confirmed||!reason.trim()} onClick={()=>void action.run(JSON.stringify([scope,preview.fingerprint,reason]),id=>payRpc("driver_pay_approve_urgent_reimbursement",{...scope,p_fingerprint:preview.fingerprint,p_reason:reason,p_request_id:id}),"Urgent reimbursement locked.")}>Approve urgent reimbursement</ActionButton><ActionFeedback action={action}/></>}
@@ -75,7 +78,7 @@ function CorrectionForm({org,settlement,refresh}:{org:string;settlement:LockedSe
  const review=useAction(),action=useAction(refresh),scope={p_org_id:org,p_line_id:line};
  return <details className="rounded-md border p-3 space-y-3"><summary className="cursor-pointer font-medium">Reverse a locked source</summary>
  <p className="text-sm text-muted-foreground">Correct an invalid original item with an append-only balancing entry. A previously paid amount becomes a future credit; the original remains visible.</p>
- <Field label="Original settlement item"><select className={selectClass} value={line} onChange={e=>{setLine(e.target.value);setPreview(null);setConfirmed(false);}}><option value="">Select item</option>{settlement.lines.filter(l=>l.state!=="corrected"&&l.source_kind!=="correction").map(l=><option key={l.id} value={l.id}>{l.source_date??"—"} · {l.event_kind??l.source_kind} · {moneyAmount(settlement,l.gross_minor)} · {readableState(l.state)}</option>)}</select></Field>
+ <Field label="Original settlement item"><select className={selectClass} value={line} onChange={e=>{setLine(e.target.value);setPreview(null);setConfirmed(false);}}><option value="">Select item</option>{settlement.lines.filter(l=>l.state!=="corrected"&&l.source_kind!=="correction").map(l=><option key={l.id} value={l.id}>{ukDate(l.source_date??"—")} · {l.event_kind??l.source_kind} · {moneyAmount(settlement,l.gross_minor)} · {readableState(l.state)}</option>)}</select></Field>
  <ActionButton busy={review.busy} disabled={!line} onClick={()=>void review.run(line,async()=>{setPreview(null);setConfirmed(false);setPreview(await payRpc("driver_pay_review_correction",scope));},"Balancing entry reviewed.")}>Review reversal</ActionButton><ActionFeedback action={review}/>
  {preview&&<><div className="grid sm:grid-cols-3 gap-2 text-sm border rounded-md p-3"><div>Balancing amount <strong className="block">{formatMinor(preview)}</strong></div><div>Reduction of unpaid balance <strong className="block">{moneyAmount(preview,preview.reduction_minor)}</strong></div><div>Carried credit <strong className="block">{moneyAmount(preview,preview.credit_minor)}</strong></div><div>Additional payable <strong className="block">{moneyAmount(preview,preview.additional_payable_minor)}</strong></div></div>
  <ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><Confirm checked={confirmed} change={setConfirmed}>I verified that the original item needs full reversal.</Confirm>
@@ -89,14 +92,14 @@ function StatementControl({org,settlement,refresh}:{org:string;settlement:Locked
  return <div className="space-y-2 border rounded-md p-3">
  <ActionButton busy={action.busy} disabled={settlement.has_hold} onClick={()=>void action.run(settlement.id+":"+issueNo,issue,"Private statement generated for download.")}>Download statement PDF</ActionButton><ActionFeedback action={action}/>
  <p className="text-xs text-muted-foreground">Statements exclude mileage and internal review data. Manual delivery uses a separately verified private PDF archive.</p>
- <LoadState loading={history.isLoading} error={history.error}/>{history.data?.map(s=><div key={s.id} className="flex flex-wrap justify-between items-center gap-2 text-sm"><span>Issued {s.issued_at.slice(0,10)} · {s.id.slice(0,8)}</span><Button variant="outline" size="sm" disabled={download.busy} onClick={()=>void download.run(s.id,async()=>{const {downloadStatement}=await import("../statementPdf");downloadStatement(s);},"Stored statement downloaded.")}>Download revision</Button></div>)}<ActionFeedback action={download}/>
+ <LoadState loading={history.isLoading} error={history.error}/>{history.data?.map(s=><div key={s.id} className="flex flex-wrap justify-between items-center gap-2 text-sm"><span>Issued {ukDate(s.issued_at.slice(0,10))} · {s.id.slice(0,8)}</span><Button variant="outline" size="sm" disabled={download.busy} onClick={()=>void download.run(s.id,async()=>{const {downloadStatement}=await import("../statementPdf");downloadStatement(s);},"Stored statement downloaded.")}>Download revision</Button></div>)}<ActionFeedback action={download}/>
  </div>;
 }
 function LockedDetail({org,s,refresh,resolveDay}:{org:string;s:LockedSettlement;refresh:()=>void;resolveDay?:(id:string)=>void}) {
  return <div className="space-y-3 border rounded-md p-3 mt-3">
  {s.has_hold&&<Notice error>Source changed after approval. Review and correct before recording further payments or issuing a statement.</Notice>}
  <div className="grid sm:grid-cols-4 gap-3 text-sm">{[["Original gross",s.gross_minor],["Cash allocated",s.cash_minor],["Credits offset",s.credit_minor],["Outstanding",s.due_minor]].map(([label,amount])=><div key={label}><span className="text-muted-foreground">{label}</span><p className="text-lg font-semibold tabular-nums">{moneyAmount(s,amount)}</p></div>)}</div>
- <Table headers={["Service date","Item","Amount","Current state"]}>{s.lines.map(l=><tr key={l.id}><Cell>{l.source_date??"—"}</Cell><Cell>{readableState(l.event_kind??l.source_kind)}</Cell><Cell>{moneyAmount(s,l.gross_minor)}</Cell><Cell><Status value={l.state}/></Cell></tr>)}</Table>
+ <Table headers={["Service date","Item","Amount","Current state"]}>{s.lines.map(l=><tr key={l.id}><Cell>{ukDate(l.source_date??"—")}</Cell><Cell>{readableState(l.event_kind??l.source_kind)}</Cell><Cell>{moneyAmount(s,l.gross_minor)}</Cell><Cell><Status value={l.state}/></Cell></tr>)}</Table>
  <CorrectionHistory org={org} settlement={s}/>
  <CorrectionForm key={s.id} org={org} settlement={s} refresh={refresh}/><PartialCorrectionForm key={"partial:"+s.id} org={org} settlement={s} refresh={refresh}/><VerifiedEarningCorrection resolveDay={resolveDay} key={"earning:"+s.id} org={org} settlement={s} refresh={refresh}/><StatementControl org={org} settlement={s} refresh={refresh}/><StatementDeliveryPanel org={org} settlement={s} refresh={refresh}/>
  </div>;
@@ -106,9 +109,13 @@ export function LockedSettlements({org,drivers,refresh,resolveDay}:Props & {reso
  const query=useQuery({queryKey:["driver-pay",org,"locked",driver],queryFn:()=>payRpc("driver_pay_list_locked_settlements",{p_org_id:org,p_driver_profile_id:driver||null})});
  const chosen=query.data?.find(s=>s.id===selected);
  return <ControlSection title="Approved and locked settlements" description="Original obligations remain immutable. Cash and credits are tracked separately.">
- <UrgentForm org={org} drivers={drivers} refresh={refresh}/><div className="mt-3"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/></div>
+ {query.data&&<PaySummary kind="settlements" label="Remaining to pay" value={moneyTotals(query.data.map(s=>({...s,gross_minor:s.due_minor})))}>
+   Locked settlements · Includes held balances
+ </PaySummary>}
+ <div className="mt-3"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/></div>
  <LoadState loading={query.isLoading} error={query.error}/>
  {query.data?.length?<Table headers={["Driver","Period / type","Gross","Outstanding","Status","Review"]}>{query.data.map(s=><tr key={s.id}><Cell>{driverName(drivers,s.driver_profile_id)}</Cell><Cell>{settlementLabel(s)}</Cell><Cell>{formatMinor(s)}</Cell><Cell>{moneyAmount(s,s.due_minor)}</Cell><Cell><Status value={s.has_hold?"held:source_changed":s.payment_status}/></Cell><Cell><Button size="sm" variant="outline" onClick={()=>setSelected(s.id)}>Inspect locked settlement</Button></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No approved settlements.</Empty>}
+ <UrgentForm org={org} drivers={drivers} refresh={refresh}/>
  {chosen&&<LockedDetail resolveDay={resolveDay} key={chosen.id} org={org} s={chosen} refresh={refresh}/>}
  </ControlSection>;
 }

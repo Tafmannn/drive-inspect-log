@@ -202,7 +202,7 @@ export function mileageVariance(planned: string | null, actual: string | null): 
 }
 // Codes whose fix is an action, not just a label, get a full sentence.
 const explainedStates: Record<string, string> = {
-  DRIVER_PAY_UNUSED_CREDIT_AVAILABLE: "This driver has unused correction credit that can pay this settlement. Apply available credit first, then record only the remaining cash.",
+  DRIVER_PAY_UNUSED_CREDIT_AVAILABLE: "This driver has unused correction or negative-period credit that can pay this settlement. Apply available credit first, then record only the remaining cash.",
   DRIVER_PAY_ENTITLEMENT_REVERSED: "This line was corrected to zero after verified review. A zero entitlement is final and cannot be revised again.",
 };
 export function readableState(state: string): string {

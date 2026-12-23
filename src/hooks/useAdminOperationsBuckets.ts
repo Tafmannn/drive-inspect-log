@@ -20,6 +20,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { ukToday } from "@/lib/collectionDate";
 import { fetchPricingByJobId, type PricingRow } from "@/lib/jobPricingApi";
 import { listAcknowledgedEvidenceJobIds } from "@/lib/evidenceAckApi";
 import { findAlreadyInvoicedJobs } from "@/features/invoicing/api/createInvoice";
@@ -60,14 +61,6 @@ const TERMINAL_STATUSES = ["completed", "closed"];
 export const ID_PAGE_SIZE = 1000;
 /** Job ids per invoice lookup, keeping the request URL short. */
 export const INVOICE_LOOKUP_CHUNK = 100;
-
-function todayBounds() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  return { startIso: start.toISOString(), endIso: end.toISOString() };
-}
 
 // Supabase's query builder is a deeply generic thenable; these helpers only
 // need `count`/`data`/`error` and `range`, so they take a structural type.
@@ -191,7 +184,6 @@ export function useAdminOperationsBuckets() {
   return useQuery<OperationsBucketCounts>({
     queryKey: ["admin-operations-buckets"],
     queryFn: async () => {
-      const { startIso, endIso } = todayBounds();
       // Clients who invoice themselves (e.g. Movex) are never "to invoice" by us. A failed
       // read makes both invoicing buckets unknown (null), never wrong.
       const selfBilledP = fetchSelfBilledClientIds();
@@ -213,8 +205,7 @@ export function useAdminOperationsBuckets() {
             .select("id", { count: "exact", head: true })
             .eq("is_hidden", false)
             .in("status", [...DRIVER_STATUSES, ...ADMIN_REVIEW_STATUSES])
-            .gte("job_date", startIso.slice(0, 10))
-            .lt("job_date", endIso.slice(0, 10)),
+            .eq("job_date", ukToday()),
         ),
         // Needs driver action
         countOrNull(

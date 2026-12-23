@@ -10,6 +10,7 @@ import { useEffect, useState, useCallback, useMemo, type ComponentProps } from "
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { clearBackLayers } from "@/lib/backStack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -177,6 +178,7 @@ export default function ClientOnboardingWizard() {
       // replace: true — the wizard's step state isn't in the URL, so
       // leaving it on the back stack would reopen a fresh step-1 wizard
       // instead of returning to wherever the admin came from.
+      await clearBackLayers();
       navigate(`/control/clients/${clientId}`, { replace: true });
     }
   };

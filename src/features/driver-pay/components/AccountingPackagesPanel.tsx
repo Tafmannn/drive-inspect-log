@@ -1,3 +1,4 @@
+import { ukDate } from "@/lib/formatDisplay";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -42,9 +43,9 @@ function IssuePackage({org,closes,packages,mapping,refresh}:{org:string;closes:F
  const available=closes.filter(c=>!packages.some(p=>p.payload.finance_close_id===c.id)),scope={p_org_id:org,p_finance_close_id:close};
  const eligible=available.some(c=>c.id===close)&&!!mapping;
  return <div className="space-y-3">
- <Field label="Closed month"><select className={selectClass} value={close} onChange={e=>{setClose(e.target.value);setPreview(null);setConfirmed(false);}}><option value="">Select closed month</option>{available.map(c=><option key={c.id} value={c.id}>Month ending before {c.ends_before}</option>)}</select></Field>
+ <Field label="Closed month"><select className={selectClass} value={close} onChange={e=>{setClose(e.target.value);setPreview(null);setConfirmed(false);}}><option value="">Select closed month</option>{available.map(c=><option key={c.id} value={c.id}>Month ending before {ukDate(c.ends_before)}</option>)}</select></Field>
  <ActionButton busy={review.busy} disabled={!eligible} onClick={()=>void review.run(close,async()=>{setPreview(null);setConfirmed(false);setPreview(await payRpc("driver_pay_review_accounting_package",scope));},"Closed-month package reviewed.")}>Review accounting package</ActionButton><ActionFeedback action={review}/>
- {preview&&<div className="space-y-3"><p className="text-sm">Mapping version {preview.mapping_revision} · {preview.destination} · {preview.from} to {preview.to}</p><PackageRows review={preview}/>
+ {preview&&<div className="space-y-3"><p className="text-sm">Mapping version {preview.mapping_revision} · {preview.destination} · {ukDate(preview.from)} to {ukDate(preview.to)}</p><PackageRows review={preview}/>
  <ReasonFields reason={reason} setReason={setReason}/><Confirm checked={confirmed} change={setConfirmed}>Issue one immutable, approved aggregate package for this closed month. No upload or journal posting occurs.</Confirm>
  <ActionButton busy={action.busy} disabled={!eligible||preview.mapping_id!==mapping?.id||!confirmed||!reason.trim()} onClick={()=>void action.run(JSON.stringify([scope,preview.fingerprint,reason]),async id=>{await payRpc("driver_pay_issue_accounting_package",{...scope,p_fingerprint:preview.fingerprint,p_reason:reason,p_request_id:id});setPreview(null);setConfirmed(false);setClose("");},"Accounting package issued; not uploaded.")}>Issue accounting package</ActionButton></div>}<ActionFeedback action={action}/>
  {!available.length&&<Empty>No unissued closed months.</Empty>}
@@ -60,7 +61,7 @@ function DownloadPackage({item}:{item:AccountingPackage}) {
 function HandoffForm({org,item,refresh}:{org:string;item:AccountingPackage;refresh:()=>void}) {
  const [date,setDate]=useState(londonDate),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[confirmed,setConfirmed]=useState(false);
  const action=useAction(refresh),args={p_org_id:org,p_package_id:item.id,p_handed_off_on:date,p_external_reference:reference,p_reason:reason};
- if(item.handoff)return <p className="text-sm text-muted-foreground">External handoff recorded: {item.handoff.handed_off_on} · {item.handoff.external_reference}</p>;
+ if(item.handoff)return <p className="text-sm text-muted-foreground">External handoff recorded: {ukDate(item.handoff.handed_off_on)} · {item.handoff.external_reference}</p>;
  return <details className="border rounded-md p-3 space-y-2"><summary className="font-medium cursor-pointer">Record independently verified external handoff</summary>
  <Field label="Handoff date"><Input type="date" min={item.issued_at.slice(0,10)} max={londonDate()} value={date} onChange={e=>{setDate(e.target.value);setConfirmed(false);}}/></Field>
  <Field label="Unique external handoff reference"><Input maxLength={200} value={reference} onChange={e=>{setReference(e.target.value);setConfirmed(false);}}/></Field><ReasonFields reason={reason} setReason={setReason}/>
@@ -77,7 +78,7 @@ export function AccountingPackagesPanel({org,refresh,isSuperAdmin}:Props) {
  {map.data?<p className="text-sm">Current destination: <strong>{map.data.destination}</strong> · mapping version {map.data.revision}</p>:!map.isLoading&&!map.error&&<Notice error>No verified account mapping configured.</Notice>}
  {isSuperAdmin&&map.isSuccess&&<MappingForm key={map.data?.id??"new"} org={org} current={map.data??null} refresh={refresh}/>}
  {closes.data&&packages.data&&<IssuePackage org={org} closes={closes.data} packages={packages.data} mapping={map.data??null} refresh={refresh}/>}
- {packages.data?.map(p=><div key={p.id} className="space-y-2 rounded-md border p-3"><p className="font-medium text-sm">{p.payload.from} to {p.payload.to} · {p.payload.destination}</p><p className="text-xs text-muted-foreground">Issued {p.issued_at.slice(0,10)} · mapping version {p.payload.mapping_revision} · {p.id}</p><DownloadPackage item={p}/><HandoffForm org={org} item={p} refresh={refresh}/></div>)}
+ {packages.data?.map(p=><div key={p.id} className="space-y-2 rounded-md border p-3"><p className="font-medium text-sm">{ukDate(p.payload.from)} to {ukDate(p.payload.to)} · {p.payload.destination}</p><p className="text-xs text-muted-foreground">Issued {ukDate(p.issued_at.slice(0,10))} · mapping version {p.payload.mapping_revision} · {p.id}</p><DownloadPackage item={p}/><HandoffForm org={org} item={p} refresh={refresh}/></div>)}
  </div>
  </ControlSection>;
 }

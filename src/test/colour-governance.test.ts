@@ -63,6 +63,8 @@ const ALLOWED: Record<string, Allowance> = {
     inline: 4,
     why: "SVG vehicle line drawing colours for the damage diagram",
   },
+  "components/InAppCamera.tsx": { raw: 1, why: "Torch-on icon on the always-black camera viewfinder (no theme surface)" },
+  "pages/JobDetail.tsx": { hex: 1, why: "Safe-area strip under the notch matching the fixed navy brand header" },
   "lib/statusTones.ts": {
     inline: 10,
     why: "TONE_HEX: the single hex source for print/PDF surfaces that cannot read CSS variables (tested against the tokens)",

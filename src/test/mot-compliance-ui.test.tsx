@@ -29,6 +29,22 @@ const expired = { ...base, movement_decision: "blocked", mot_status: "expired", 
 beforeEach(() => { rpc.mockReset(); update.mockReset(); vi.mocked(lookupVehicle).mockReset(); });
 
 describe("admin MOT panel", () => {
+  it("collapses a clear admin decision and restores its details on demand", async () => {
+    rpc.mockResolvedValue({ data: exempt, error: null });
+    const card = render(<JobMotCompliancePanel jobId="j1" collapseClear />);
+    await waitFor(() => expect(card.container.querySelector("section")).toBeNull());
+    card.rerender(<JobMotCompliancePanel jobId="j1" />);
+    expect(screen.getByText("Axentra MOT cutoff (end of day)")).toBeTruthy();
+  });
+
+  it.each([expired, review])("keeps exceptions visible when collapsed ($mot_status)", async decision => {
+    rpc.mockResolvedValue({ data: decision, error: null });
+    render(<JobMotCompliancePanel jobId="j1" collapseClear />);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText("First MOT due")).toBeNull();
+    if (decision === expired) expect(screen.getByText("Blocked — do not dispatch or move")).toBeVisible();
+  });
+
   it("shows the approved exemption wording and the first MOT due date for admins", async () => {
     rpc.mockResolvedValue({ data: exempt, error: null });
     render(<JobMotCompliancePanel jobId="j1" />);
@@ -123,6 +139,26 @@ describe("driver MOT banner", () => {
 
 describe("lookup view and redaction", () => {
   const valid: VehicleLookupResult = { success: true, registration: "AB21CDE", motStatus: "Valid", motExpiryDate: "2099-01-01", taxStatus: "Taxed", taxDueDate: "2099-02-01", checkedAt: new Date().toISOString() };
+  it("keeps the combined driver row read-only even when details are requested", async () => {
+    rpc.mockResolvedValue({ data: { ...exempt, audience: "driver" }, error: null });
+    vi.mocked(lookupVehicle).mockResolvedValueOnce({ ...valid, taxStatus: "Untaxed",
+      jobCompliance: { ...exempt, audience: "driver" } } as VehicleLookupResult);
+    render(<VehicleComplianceCard jobId="j1" registration="AB21CDE" autoCheck compact detailsOpen />);
+    expect(await screen.findByText("MOT Exempt")).toBeVisible();
+    expect(screen.getByText("Road Tax · Untaxed")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/2099/)).toBeNull();
+  });
+
+  it("keeps a single driver stop when both checks block", async () => {
+    rpc.mockResolvedValue({ data: { ...expired, audience: "driver" }, error: null });
+    vi.mocked(lookupVehicle).mockResolvedValueOnce({ ...valid, jobCompliance: expired } as VehicleLookupResult);
+    render(<VehicleComplianceCard jobId="j1" registration="AB21CDE" autoCheck compact />);
+    expect(await screen.findByText("MOT Expired")).toBeVisible();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByText("Do not drive — contact admin")).toBeVisible();
+  });
+
   it("uses the redacted server decision for drivers and never shows dates", () => {
     const driverResult = { ...valid, motExpiryDate: null, compliance: { movementDecision: "review_required", motStatus: "unverified", needsRefresh: false } } as VehicleLookupResult;
     expect(lookupMotView(driverResult, "AB21CDE").audience).toBe("driver");

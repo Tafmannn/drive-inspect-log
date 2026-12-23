@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STATUSES, PENDING_STATUSES, TERMINAL_STATUSES } from "@/lib/statusConfig";
 import { qk } from "@/lib/queryKeys";
-import { resolveDriverName, staleThresholdIso } from "@/features/jobs/selectors";
+import { resolveDriverName, staleCollectionFilter, staleThresholdIso } from "@/features/jobs/selectors";
 import type { Job } from "@/lib/types";
 import { matchesJobSearch } from "../pages/jobs/jobsView";
 
@@ -21,7 +21,7 @@ export type JobControlRow = Pick<
   | "delivery_city" | "delivery_postcode" | "job_date" | "updated_at"
   | "priority" | "completed_at" | "client_company" | "client_name"
   | "has_pickup_inspection" | "has_delivery_inspection"
-> & {
+> & Partial<Pick<Job, "vehicle_colour" | "vehicle_year">> & {
   /** FK to driver_profiles if set */
   driver_id: string | null;
   /** Resolved driver display name from FK join or legacy driver_name */
@@ -42,7 +42,7 @@ export function useControlJobs(filter: JobsFilter) {
       let query = supabase
         .from("jobs")
         .select(
-          "id, external_job_number, vehicle_reg, vehicle_make, vehicle_model, status, driver_id, driver_name, pickup_city, pickup_postcode, delivery_city, delivery_postcode, job_date, updated_at, priority, completed_at, client_company, client_name, has_pickup_inspection, has_delivery_inspection, driver_profiles(display_name, full_name)"
+          "id, external_job_number, vehicle_reg, vehicle_make, vehicle_model, vehicle_colour, vehicle_year, status, driver_id, driver_name, pickup_city, pickup_postcode, delivery_city, delivery_postcode, job_date, updated_at, priority, completed_at, client_company, client_name, has_pickup_inspection, has_delivery_inspection, driver_profiles(display_name, full_name)"
         )
         .eq("is_hidden", false);
 
@@ -58,8 +58,8 @@ export function useControlJobs(filter: JobsFilter) {
       } else if (filter.status === "cancelled") {
         query = query.eq("status", "cancelled");
       } else if (filter.status === "stale") {
-        // Stale = active + not updated within threshold. Filter server-side as much as possible.
-        query = query.in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThresholdIso());
+        // Stale = active + not updated within threshold + not just waiting for its collection day. Filter server-side as much as possible.
+        query = query.in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThresholdIso()).or(staleCollectionFilter());
       }
 
       // Sort order
@@ -70,8 +70,9 @@ export function useControlJobs(filter: JobsFilter) {
       if (error) throw error;
 
       // Resolve driver display name via shared selector (single source of truth).
-      let rows: JobControlRow[] = (data ?? []).map((r: any) => ({
+      let rows: JobControlRow[] = (data ?? []).map((r) => ({
         ...r,
+        status: r.status as JobControlRow["status"],
         driver_profiles: undefined, // strip join artifact
         resolvedDriverName: resolveDriverName(r),
       }));
@@ -100,7 +101,7 @@ export function useJobsKpis() {
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).is("driver_id", null).is("driver_name", null),
         supabase.from("jobs").select("id", { count: "exact", head: true })
-          .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThreshold),
+          .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThreshold).or(staleCollectionFilter()),
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false),
       ]);

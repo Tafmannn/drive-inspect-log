@@ -1,3 +1,5 @@
+import { ukDate } from "@/lib/formatDisplay";
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -13,7 +15,7 @@ function Preview({review}:{review:FinalReview}) {
  return <div className="space-y-3">
  {review.totals.map(t=><MoneySummary key={t.currency+":"+t.currency_exponent} value={t} offset={review.credit?.offset_minor??"0"}/>)}
  {!review.items.length&&<Empty>No additional eligible obligations. Existing balances are still shown below.</Empty>}
- {!!review.items.length&&<Table headers={["Service date","Source","Gross"]}>{review.items.map(x=><tr key={x.kind+x.source_id}><Cell>{x.source_date}</Cell><Cell>{x.event_kind}</Cell><Cell>{formatMinor(x)}</Cell></tr>)}</Table>}
+ {!!review.items.length&&<Table headers={["Service date","Source","Gross"]}>{review.items.map(x=><tr key={x.kind+x.source_id}><Cell>{ukDate(x.source_date)}</Cell><Cell>{x.event_kind}</Cell><Cell>{formatMinor(x)}</Cell></tr>)}</Table>}
  {!!review.prior_balances.length&&<Table headers={["Currency","Prior outstanding","Available credit","Reconciliation difference"]}>{review.prior_balances.map(b=><tr key={b.currency+":"+b.currency_exponent}><Cell>{b.currency}</Cell><Cell>{moneyAmount(b,b.outstanding_minor)}</Cell><Cell>{moneyAmount(b,b.available_credit_minor)}</Cell><Cell>{moneyAmount(b,b.difference_minor)}</Cell></tr>)}</Table>}
  {review.exceptions.length>0&&<Notice error>Final approval is blocked. Resolve every exception and review again.</Notice>}
  {review.exceptions.map((e,i)=><div key={e.kind+e.source_id+i} className="flex flex-wrap gap-2 items-center text-sm"><Status value={e.exception}/><span>{e.source_id.slice(0,8)}</span></div>)}
@@ -36,8 +38,9 @@ function FinalForm({org,drivers,refresh}:Props) {
 export function FinalSettlementPanel({org,drivers,refresh}:Props) {
  const history=useQuery({queryKey:["driver-pay",org,"final-reviews"],queryFn:()=>payRpc("driver_pay_list_final_reviews",{p_org_id:org})});
  return <ControlSection title="Leaver / final settlement" description="Review approved unallocated earnings and reimbursements through a closed last service date, even before the regular cycle ends. Pause automatic drafts first. This does not deactivate the driver or automatically pay or collect a balance.">
+ {history.data&&<PaySummary kind="final" label="Final reconciliations" value={history.data.length}>Check earnings, expenses and prior balances before approval.</PaySummary>}
  <FinalForm org={org} drivers={drivers} refresh={refresh}/>
  <LoadState loading={history.isLoading} error={history.error}/>
- {history.data?.length?<Table headers={["Driver","Last service date","Approved","Additional obligation"]}>{history.data.map(f=><tr key={f.id}><Cell>{driverName(drivers,f.driver_profile_id)}</Cell><Cell>{f.last_service_date}</Cell><Cell>{f.approved_at.slice(0,10)}</Cell><Cell>{f.settlement_id?"Locked":"None"}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No final reconciliations.</Empty>}
+ {history.data?.length?<Table headers={["Driver","Last service date","Approved","Additional obligation"]}>{history.data.map(f=><tr key={f.id}><Cell>{driverName(drivers,f.driver_profile_id)}</Cell><Cell>{ukDate(f.last_service_date)}</Cell><Cell>{ukDate(f.approved_at.slice(0,10))}</Cell><Cell>{f.settlement_id?"Locked":"None"}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No final reconciliations.</Empty>}
  </ControlSection>;
 }

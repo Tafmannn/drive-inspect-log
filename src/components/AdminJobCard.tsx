@@ -11,9 +11,11 @@
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
+import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { UKPlate } from "@/components/UKPlate";
 import { StatusPill } from "@/components/ui-kit";
-import { getStatusStyle } from "@/lib/statusConfig";
+import { dispatchStatus } from "@/features/jobs/selectors";
 import { getWorkflowBrain } from "@/lib/workflowBrain";
 import { isJobStale, isUnassigned, canReviewPod, canAddExpense } from "@/features/control/pages/jobs/jobsUtils";
 import {
@@ -26,13 +28,21 @@ export interface AdminJobRow {
   id: string;
   external_job_number: string | null;
   vehicle_reg: string;
+  vehicle_make?: string | null;
+  vehicle_model?: string | null;
+  vehicle_colour?: string | null;
+  vehicle_year?: string | number | null;
+  client_company?: string | null;
+  client_name?: string | null;
   status: string;
   pickup_city: string;
   pickup_postcode: string;
   delivery_city: string;
   delivery_postcode: string;
   updated_at: string;
+  job_date?: string | null;
   resolvedDriverName: string | null;
+  driver_name?: string | null;
   has_pickup_inspection?: boolean;
   has_delivery_inspection?: boolean;
   driver_id: string | null;
@@ -52,7 +62,7 @@ export interface AdminJobCardProps {
 // ── Component ────────────────────────────────────────────────────────
 
 export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }: AdminJobCardProps) {
-  const statusStyle = getStatusStyle(job.status);
+  const statusStyle = dispatchStatus(job);
   const stale = isJobStale(job);
   const unassigned = isUnassigned(job);
   const showPod = canReviewPod(job);
@@ -68,48 +78,64 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
 
   return (
     <Card
-      className="p-0 border border-border overflow-hidden cursor-pointer active:bg-muted/50 transition-colors"
-      onClick={() => onView(job)}
+      className="job-surface rounded-[14px] p-0 border border-border overflow-hidden cursor-pointer active:bg-muted/50 transition-colors"
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("[data-job-footer]")) return;
+        onView(job);
+      }}
     >
       {/* ── HEADER: status + reg + ref ── */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3 pb-1.5">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-1.5 px-3.5 pt-3.5 pb-1.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <span
             data-status-tone={statusStyle.tone}
-            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase leading-none shrink-0"
+            className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold"
           >
-            {statusStyle.label}
+            {statusStyle.label === "READY" ? "Ready" : statusStyle.label}
           </span>
-          <span className="text-[10px] font-medium text-muted-foreground truncate tabular-nums">
+          <span className="text-xs font-medium text-muted-foreground [overflow-wrap:anywhere] tabular-nums">
             {job.external_job_number || job.id.slice(0, 8)}
           </span>
           {stale && (
-            <span className="inline-flex items-center gap-0.5 text-[9px] text-warning font-medium shrink-0">
-              <Clock className="h-2.5 w-2.5" /> Stale
+            <span className="inline-flex items-center gap-0.5 text-xs text-warning font-medium shrink-0">
+              <Clock className="size-3.5" /> Stale
             </span>
           )}
         </div>
         <UKPlate size="compact" reg={job.vehicle_reg} />
       </div>
 
+      {badgePilotEnabled() && (job.vehicle_make || job.vehicle_model) && (
+        <div className="min-w-0 px-3.5 pb-2">
+          <VehicleIdentity
+            make={job.vehicle_make}
+            model={job.vehicle_model}
+            colour={job.vehicle_colour}
+            year={job.vehicle_year}
+            client={job.client_company || job.client_name}
+            showBadge
+          />
+        </div>
+      )}
+
       {/* ── DRIVER OVERLAY ── */}
-      <div className="px-3 pb-1.5">
+      <div className="px-3.5 pb-1.5">
         {unassigned ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warning">
-            <AlertTriangle className="h-3 w-3" /> Unassigned
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-warning">
+            <AlertTriangle className="size-[15px]" /> Unassigned
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-[11px] text-foreground">
-            <User className="h-3 w-3 text-muted-foreground" /> {job.resolvedDriverName}
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+            <User className="size-[15px] text-muted-foreground" /> {job.resolvedDriverName?.trim() || job.driver_name?.trim() || "Driver linked"}
           </span>
         )}
       </div>
 
       {/* ── ROUTE ── */}
-      <div className="px-3 pb-1.5">
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <MapPin className="h-3 w-3 shrink-0" />
-          <span className="truncate">
+      <div className="px-3.5 pb-1.5">
+        <div className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+          <MapPin className="size-[15px] shrink-0" />
+          <span className="[overflow-wrap:anywhere]">
             {job.pickup_city || job.pickup_postcode} → {job.delivery_city || job.delivery_postcode}
           </span>
         </div>
@@ -117,7 +143,7 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
 
       {/* ── BRAIN STRIP (mini health pill + first blocker / warning) ── */}
       {(showRiskStrip || brainWarning) && (
-        <div className="px-3 pb-1.5 flex items-center gap-1.5 flex-wrap">
+        <div className="px-3.5 pb-1.5 flex items-center gap-1.5 flex-wrap">
           {showRiskStrip && (
             <StatusPill
               tone={brainBlocker || brain.riskLevel === "high" ? "danger" : "warning"}
@@ -127,7 +153,7 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
             </StatusPill>
           )}
           {(brainBlocker || brainWarning) && (
-            <span className="text-[11px] text-muted-foreground truncate">
+            <span className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
               {brainBlocker || brainWarning}
             </span>
           )}
@@ -135,24 +161,24 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
       )}
 
       {/* ── ACTIONS ── */}
-      <div className="px-3 pb-3 pt-1 flex items-center gap-1.5">
+      <div className="job-actions px-3.5 pb-3.5 pt-2 flex flex-wrap items-center gap-2">
         {/* Primary: View */}
         <Button
           size="sm"
-          className="flex-1 min-w-0 min-h-[40px] px-2.5 text-xs"
+          className="job-action flex-1 basis-20 px-2"
           onClick={(e) => { e.stopPropagation(); onView(job); }}
         >
-          <Eye className="h-3.5 w-3.5 mr-1" /> View
+          <Eye className="size-4" /> View
         </Button>
 
         {/* Secondary: Assign */}
         <Button
-          variant={unassigned ? "default" : "outline"}
+          variant="outline"
           size="sm"
-          className={`min-h-[40px] px-2.5 text-xs ${unassigned ? "bg-warning hover:bg-warning/90 text-warning-foreground" : ""}`}
+          className="job-action job-secondary flex-1 basis-24 px-2"
           onClick={(e) => { e.stopPropagation(); onAssign(job); }}
         >
-          <UserPlus className="h-3.5 w-3.5 mr-1" />
+          <UserPlus className="size-4" />
           {unassigned ? "Assign" : "Reassign"}
         </Button>
 
@@ -161,10 +187,10 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
           <Button
             variant="outline"
             size="sm"
-            className="min-h-[40px] px-2.5 text-xs"
+            className="job-action job-secondary px-2"
             onClick={(e) => { e.stopPropagation(); onPod(job); }}
           >
-            <ClipboardCheck className="h-3.5 w-3.5 mr-1" /> POD
+            <ClipboardCheck className="size-4" /> POD
           </Button>
         )}
 
@@ -173,7 +199,7 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
           <Button
             variant="outline"
             size="sm"
-            className="min-h-[40px] min-w-[40px] px-2.5 text-xs"
+            className="job-action job-secondary w-11 px-0"
             aria-label="Add expense"
             onClick={(e) => { e.stopPropagation(); onExpense(job); }}
           >
@@ -182,7 +208,7 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
         )}
       </div>
       {footer && (
-        <div className="px-3 pb-3 -mt-1" onClick={(e) => e.stopPropagation()}>
+        <div data-job-footer className="px-3.5 pb-3 -mt-1">
           {footer}
         </div>
       )}

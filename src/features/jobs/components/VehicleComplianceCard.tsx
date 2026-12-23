@@ -1,6 +1,7 @@
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import { ShieldCheck, RefreshCw, CheckCircle2, AlertTriangle, XCircle, HelpCircle, Car, ChevronDown, Truck } from "lucide-react";
+import { DriverMotBanner } from "./DriverMotBanner";
 import { MotHistoryPanel } from "./MotHistoryPanel";
 import { Button } from "@/components/ui/button";
 import { lookupVehicle, type VehicleLookupResult, type DvlaStatus } from "@/lib/vehicleLookupApi";
@@ -141,7 +142,7 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
       </div>
       {!online && <p className="text-xs font-medium text-warning">Offline — displayed information is from the previous check, not live verification.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
-        <div><p className="text-xs text-muted-foreground">Road tax</p><p className="text-sm font-semibold">{valid?.taxStatus || "Unverified"}</p></div>
+        <div><p className="text-xs text-muted-foreground">Road Tax</p><p className="text-sm font-semibold">{valid?.taxStatus || "Unverified"}</p></div>
         <span className="text-xs text-muted-foreground">{taxDue ? "Due " + taxDue : "Due date not available"}</span>
         {taxTone(valid?.taxStatus) === "warn" && <StatusPill tone="warn">Review</StatusPill>}
       </div>
@@ -151,7 +152,7 @@ export function VehicleComplianceSummary({ registration, result, earliestDeliver
       </div>
       {history && <MotHistoryPanel history={history} collectionMiles={collectionMiles} />}
       <ul className="space-y-1.5 border-t border-border pt-2" aria-label="Independent verification">
-        <ProviderRow name="DVLA" role="Road tax & vehicle identity" state={dvlaState} at={valid ? timeUk(valid.checkedAt) ?? "No verified timestamp" : "No verified timestamp"} />
+        <ProviderRow name="DVLA" role="Road Tax & vehicle identity" state={dvlaState} at={valid ? timeUk(valid.checkedAt) ?? "No verified timestamp" : "No verified timestamp"} />
         <ProviderRow name="DVSA" role="MOT status & history" state={history ? DVSA_STATE[history.status] : ["neutral", "Not checked"]} at={history?.status === "available" ? timeUk(history.checkedAt) : null} />
       </ul>
       <p className="text-[11px] leading-relaxed text-muted-foreground">Always verify insurance, roadworthiness and authorised trade plate use independently.</p>
@@ -186,9 +187,14 @@ export function CompactVehicleStatus({ registration, result }: Readonly<{ regist
   </div>;
 }
 
-export function VehicleComplianceCard({ registration, earliestDelivery, collectionMiles, autoCheck = false, compact = false, jobId, onResult }: Readonly<{ registration: string; earliestDelivery?: string | null; collectionMiles?: string; autoCheck?: boolean; compact?: boolean; /** Binds the check to a job so the server records evidence and returns the job decision. */ jobId?: string; onResult?: (result: VehicleLookupResult) => void }>) {
+export function VehicleComplianceCard({ registration, earliestDelivery, collectionMiles, autoCheck = false, compact = false, allowDetails = false, detailsOpen, onDetailsChange, jobId, onResult }: Readonly<{ registration: string; earliestDelivery?: string | null; collectionMiles?: string; autoCheck?: boolean; compact?: boolean; allowDetails?: boolean; detailsOpen?: boolean; onDetailsChange?: (open: boolean) => void; /** Binds the check to a job so the server records evidence and returns the job decision. */ jobId?: string; onResult?: (result: VehicleLookupResult) => void }>) {
   const online = useOnlineStatus();
-  const [expanded, setExpanded] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const expanded = detailsOpen ?? localOpen;
+  const setExpanded = (open: boolean) => {
+    setLocalOpen(open);
+    onDetailsChange?.(open);
+  };
   const [result, setResult] = useState<VehicleLookupResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -223,7 +229,7 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCheck, online, registration, busy]);
   const waiting = autoCheck && online && !!registration.trim() && autoChecked.current !== normalizeRegistration(registration);
-  if (compact && !expanded) {
+  if (compact && (!allowDetails || !expanded)) {
     const matched = sameReg(result?.registration, registration);
     const view = lookupMotView(result, registration, earliestDelivery);
     const notices = complianceNotices(result, registration, earliestDelivery, undefined, viewNotices(view));
@@ -234,23 +240,32 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
     const blocked = view.movementDecision === "blocked";
     const review = view.movementDecision === "review_required" || conflicts.length > 0 || historyIssues.length > 0 || history?.outstandingRecall === "yes" || !online;
     const tone: Tone = blocked ? "bad" : review ? "warn" : statusTone(view);
-    const cover = coverLine(view);
-    const Icon = TONE_ICON[tone];
+    const checking = busy || waiting;
+    const Icon = TONE_ICON[checking ? "neutral" : tone];
+    const mot = { valid: "MOT Valid", exempt: "MOT Exempt", expired: "MOT Expired",
+      not_valid: "MOT Invalid", required_not_found: "MOT Not Found", unverified: "MOT Unverified" };
+    const tax = matched && result?.success ? result.taxStatus?.trim() : "";
+    const rowClass = "w-full min-h-11 flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-left text-sm";
+    const row = <>
+      <span className={`flex min-w-0 items-center gap-1.5 ${checking ? "text-muted-foreground" : { good: "text-success", bad: "text-destructive", warn: "text-warning", neutral: "text-muted-foreground" }[tone]}`}>
+        <Icon className="size-4 shrink-0" aria-hidden="true" />
+        {checking ? "Checking MOT…" : mot[view.motStatus]}
+      </span>
+      <span className={`min-w-0 flex-1 break-words border-l border-border pl-2 ${taxTone(tax) === "warn" ? "text-warning" : ""}`}>Road Tax · {checking ? "Checking…" : tax || "Unverified"}</span>
+    </>;
     return <section aria-label="Vehicle compliance" className="space-y-2">
-      <button type="button" aria-expanded={false} onClick={() => setExpanded(true)} className={`w-full text-left min-h-11 rounded-xl border px-3 py-2.5 flex items-center gap-2 ${busy || waiting ? TONE_CLASS.neutral : TONE_CLASS[tone]}`}>
-        <Icon className="h-5 w-5 shrink-0" aria-hidden />
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm font-semibold">{busy || waiting ? "Checking MOT…" : `${compactStatus(view)}${view.source ? " · " + view.source : ""}`}</span>
-          {!busy && !waiting && <span className="block text-xs">{blocked ? (view.audience === "driver" ? "Do not drive — contact admin" : "Do not dispatch") : review ? "Review required" : cover && cover !== "Expiry not available" ? cover : "View verification"}</span>}
-        </span>
-        <span className="text-xs shrink-0">Details</span><ChevronDown className="h-4 w-4 shrink-0" />
-      </button>
-      {!busy && !waiting && <>
-        {stop.map(n => <InlineError key={n.message} className="text-xs font-medium">{n.message}</InlineError>)}
-        <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-card px-3 text-left text-sm" onClick={() => setExpanded(true)}>
-          <Truck className="h-4 w-4 shrink-0 text-muted-foreground" /> <span className="flex-1">Road tax · {matched && result?.success ? result.taxStatus || "Unverified" : "Unverified"} (DVLA)</span><ChevronDown className="h-4 w-4 text-muted-foreground" />
+      {allowDetails ? (
+        <button type="button" className={rowClass} aria-expanded={false} onClick={() => setExpanded(true)}>
+          {row}<ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
-        {error && <InlineError variant="field">{error}</InlineError>}
+      ) : <output className={rowClass}>{row}</output>}
+      {!allowDetails && jobId && <DriverMotBanner jobId={jobId} refreshKey={result ? 1 : 0}
+        lookupStop={!checking && matched && view.mode !== "shadow" && (blocked || view.movementDecision === "review_required" || stop.length > 0)} />}
+      {!checking && allowDetails && <>
+        {stop.map(n => <p key={n.message} role="alert" className="rounded-lg bg-destructive/10 p-2 text-xs font-medium text-destructive">{n.message}</p>)}
+        {blocked && !stop.length && <p role="alert" className="text-sm text-destructive">Do not dispatch</p>}
+        {review && <p role="alert" className="text-sm text-warning">Review required</p>}
+        {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
       </>}
     </section>;
   }
@@ -261,6 +276,6 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
     </div>
     {compact && <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setExpanded(false)}>Hide compliance details</Button>}
     {error && <InlineError variant="field">{error}</InlineError>}
-    {busy || waiting ? <p role="status" className="text-xs text-muted-foreground">Checking MOT and road tax…</p> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
+    {busy || waiting ? <output className="block text-xs text-muted-foreground">Checking MOT and Road Tax…</output> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
   </section>;
 }

@@ -271,6 +271,7 @@ describe("InvoicePrepScreen", () => {
     expect(picker.getByText(/1 selected expense has no receipt on file/)).toBeTruthy();
     const preview = within(screen.getByLabelText("4. Invoice Preview"));
     expect(preview.getByText("£391.26")).toBeTruthy();
+    expect(screen.getAllByText("£391.26")).toHaveLength(1);
     // same date, so ordered by id: e-fuel before e-wash
     expect(preview.getByText("Expenses: Fuel £54.60 (R01), Car Wash / Valet £12.00 (R02)")).toBeTruthy();
   });

@@ -1,5 +1,10 @@
+import { ukDate } from "@/lib/formatDisplay";
+import { RecordFilter, RecordToggle } from "./RecordTools";
+import { PaySummary } from "./PaySummary";
 import { useAction } from "../usePayAction";
 import { useState } from "react";
+import { UKPlate } from "@/components/UKPlate";
+import { Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Button } from "@/components/ui/button";
@@ -10,14 +15,14 @@ import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, ReasonF
 type Props={org:string;drivers:Driver[];jobs:JobCost[];refresh:()=>void};
 const plannedLabel:Record<string,string>={operational_route_only:"Not locked",locked_segments:"Rate-plan route",unknown:"Unknown"};
 function MileageTable({ jobs, drivers,choose }: {jobs:JobCost[];drivers:Driver[];choose:(j:JobCost)=>void}) {
- return <Table headers={["Job","Driver","Planned road mi","Odometer mi","Variance","Direct earnings","Logged expenses","Financial plan"]}>
-  {jobs.map(j=><tr key={j.id}><Cell><Link className="font-medium text-primary hover:underline" to={`/jobs/${j.id}?from=/control/driver-pay`}>{j.reference}</Link><div className="text-xs text-muted-foreground">{j.job_date??"No date"} · {j.vehicle_reg}</div></Cell>
+ return <div className="pay-mileage"><Table headers={["Job","Driver","Planned road mi","Odometer mi","Variance","Direct earnings","Logged expenses","Financial plan"]}>
+  {jobs.map(j=><tr key={j.id}><Cell><Link className="font-medium text-primary hover:underline" to={`/jobs/${j.id}?from=/control/driver-pay`}>{j.reference}</Link><div className="text-xs text-muted-foreground">{ukDate(j.job_date??"No date")}</div><UKPlate reg={j.vehicle_reg} size="table"/></Cell>
    <Cell>{driverName(drivers,j.driver_profile_id)}</Cell><Cell>{j.planned_miles??"—"}<div className="text-xs text-muted-foreground">{plannedLabel[j.planned_source]??"Unknown"}</div></Cell>
    <Cell>{j.odometer_miles??"—"}</Cell><Cell>{mileageVariance(j.planned_miles,j.odometer_miles)}</Cell>
-   <Cell>{j.direct_earnings.length?j.direct_earnings.map(m=><div key={m.currency+":"+m.currency_exponent}>{formatMinor(m)}</div>):"—"}</Cell>
-   <Cell>{j.logged_expenses.length?j.logged_expenses.map(m=><div key={m.currency}>{m.currency} {m.amount}</div>):"—"}</Cell>
-   <Cell><Button variant="outline" size="sm" onClick={()=>choose(j)}>{j.segment_count? `Review ${j.segment_count} leg(s)`:"Plan / review"}</Button></Cell></tr>)}
- </Table>;
+   <Cell secondary>{j.direct_earnings.length?j.direct_earnings.map(m=><div key={m.currency+":"+m.currency_exponent}>{formatMinor(m)}</div>):"—"}</Cell>
+   <Cell secondary>{j.logged_expenses.length?j.logged_expenses.map(m=><div key={m.currency}>{m.currency} {m.amount}</div>):"—"}</Cell>
+   <Cell><Button variant="outline" size="sm" onClick={()=>choose(j)}>{j.segment_count? `Review ${j.segment_count} leg(s)`:"Plan / review"}</Button></Cell><RecordToggle label="Job costs"/></tr>)}
+ </Table></div>;
 }
 type Leg={id:string;driver:string;handover:string;miles:string;reference:string};
 const newLeg=(driver=""):Leg=>({id:crypto.randomUUID(),driver,handover:"",miles:"",reference:""});
@@ -52,11 +57,19 @@ function PlanReview({org,job,drivers,refresh}:{org:string;job:JobCost;drivers:Dr
 export function OverviewPanel({org,drivers,jobs,refresh}:Props) {
  const [selected,setSelected]=useState(""),[search,setSearch]=useState("");
  const job=jobs.find(j=>j.id===selected);
- const results=jobs.filter(j=>[j.reference,j.vehicle_reg,driverName(drivers,j.driver_profile_id)].join(" ").toLowerCase().includes(search.toLowerCase()));
- const counts=[["Jobs",jobs.length],["Missing financial plan",jobs.filter(j=>!j.segment_count).length],["Missing locked rate",jobs.filter(j=>j.segments.some(s=>!s.agreement_version_id)).length],["Mileage not comparable",jobs.filter(j=>j.planned_miles===null||j.odometer_miles===null).length]] as const;
- return <div className="space-y-4"><div className="grid grid-cols-2 xl:grid-cols-4 gap-3">{counts.map(([label,count])=><div className="rounded-lg border bg-card p-4" key={label}><div className="text-xs font-medium text-muted-foreground">{label}</div><div className="text-2xl font-semibold tabular-nums mt-1">{count}</div></div>)}</div>
- {job&&<PlanReview key={job.id+job.run_id} org={org} job={job} drivers={drivers} refresh={refresh}/>}
+ const [filter,setFilter]=useState("All");
+ const results=jobs.filter(j=>(filter==="All"||(filter==="Needs plan"?!j.segment_count:!!j.segment_count))&&[j.reference,j.vehicle_reg,driverName(drivers,j.driver_profile_id)].join(" ").toLowerCase().includes(search.toLowerCase()));
+ const missing=jobs.filter(j=>!j.segment_count).length;
+ const unrated=jobs.filter(j=>j.segments.some(s=>!s.agreement_version_id)).length;
+ const comparable=jobs.filter(j=>j.planned_miles===null||j.odometer_miles===null).length;
+ return <div className="space-y-4">
+ <PaySummary kind="overview" label="Jobs needing a financial plan" value={missing+" of "+jobs.length}>
+   <p>{jobs.some(j=>j.segments.length) ? "Planned jobs missing a locked rate: "+unrated : "Rate checks start once plans are in place."}</p>
+   <p>Jobs without comparable mileage: {comparable}</p>
+ </PaySummary>
+ {job&&<div id="pay-plan"><PlanReview key={job.id+job.run_id} org={org} job={job} drivers={drivers} refresh={refresh}/></div>}
  <ControlSection title="Job cost & mileage" description="Odometer and variance are monitoring only. Direct earnings exclude daily/retainer allocations; logged expenses are costs, not additional remuneration.">
- <Field label="Find a job"><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Reference, registration or driver"/></Field>
- <div className="mt-3">{results.length?<MileageTable jobs={results} drivers={drivers} choose={j=>setSelected(j.id)}/>:<Empty>No jobs in this date range.</Empty>}</div></ControlSection></div>;
+ <RecordFilter options={["All","Needs plan","Planned"]} value={filter} change={setFilter}/>
+ <Field label="Find a job"><span className="pay-search"><Search aria-hidden="true"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Job, registration or driver"/></span></Field>
+ <div className="mt-3">{results.length?<MileageTable jobs={results} drivers={drivers} choose={j=>{setSelected(j.id);requestAnimationFrame(()=>document.getElementById("pay-plan")?.scrollIntoView?.({block:"start"}));}}/>:<Empty>{search||filter!=="All"?"No matching jobs.":"No jobs in this date range."}</Empty>}</div></ControlSection></div>;
 }

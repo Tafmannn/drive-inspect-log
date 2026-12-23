@@ -171,6 +171,46 @@ The rollback refuses if a zero, unlinked correction detail exists. The same
 caution as 06e applies: no rollback on a populated ledger without a separate
 recovery review.
 
+## 06g — negative period credits netted like correction credits
+
+Owner decision, 21 Dec 2026, after the Driver Pay audit. Migration
+`20261221200000_driver_pay_06g_negative_period_credit_netting.sql`.
+
+**The gap.** When a locked settlement nets below zero, for example when a
+negative adjustment is larger than the period's work, the shortfall becomes a
+`negative_settlement` credit. Until now that credit only offset the driver's
+*next* lock. Cash could still be recorded in full against an older
+outstanding settlement, paying the driver while the ledger already showed
+money owed back. It was the same pattern 06f fixed for correction credits.
+
+**Now**, exactly as for correction credits:
+- a new negative period credit is applied straight away to the driver's
+  outstanding, unheld settlements, oldest first;
+- a payment allocation is refused with `DRIVER_PAY_UNUSED_CREDIT_AVAILABLE`
+  while an unused negative period credit could pay that settlement. The
+  admin uses "Apply available credit" (audited, idempotent), then records only
+  the remaining cash.
+
+A negative period credit whose own settlement is **held** (a source changed)
+is neither spent automatically nor allowed to block cash; it waits for
+review. Advance and opening credits are unchanged. The migration moves no
+existing money: production held no driver credits on 21 Dec 2026, and any
+unapplied credit elsewhere is surfaced by the payment guard for an admin to
+apply.
+
+Tests: `supabase/tests/driver_pay_06g_negative_period_credit.sql`, run from
+the earnings chain after 06f. It covers netting through the real lock path,
+the payment guard, idempotent netting, held credits, advances and
+reconciliation, and fails against the 06f definitions. Both rollback
+rehearsals roll 06g back first and re-apply it last. Rollback
+(`supabase/rollback/20261221200000_…down.sql`) restores the 06f definitions
+and moves no data: allocations already made remain valid.
+
+Validation, disposable local only: production baseline restored on
+PostgreSQL 17 with 41 post-baseline migrations replayed, full
+`run-local-scenarios.sh` PASS, release validation static suites PASS. Not yet
+on staging or production; release through staging first.
+
 ## SonarQube triage of PR #225 (116 open issues, none high or blocker)
 
 CI now lists the PR's open issues on every scan (Build › SonarQube ›

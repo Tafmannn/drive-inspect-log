@@ -32,15 +32,17 @@ import { evaluateExecutableState, type ExecutableState } from "@/lib/executionRa
 import {
   Phone, MapPin, Building, UserRound, ClipboardCheck, Truck,
   FileText, ReceiptPoundSterling, QrCode, Navigation, AlertTriangle, ChevronRight,
-  Images, Loader2, MoreVertical, ShieldAlert, ChevronDown, KeyRound, StickyNote,
+  Images, Loader2, MoreVertical, ShieldAlert, ChevronDown, CalendarDays, KeyRound, StickyNote,
 } from "lucide-react";
+import { dayLabel } from "@/lib/collectionDate";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
 import { createQrConfirmation, getQrConfirmationsForJob, buildQrUrl, type QrConfirmation } from "@/lib/qrApi";
 import { QrDisplayModal } from "@/components/QrDisplayModal";
 import { useAuth } from "@/context/AuthContext";
-import { getStatusStyle, JOB_STATUS } from "@/lib/statusConfig";
+import { dispatchStatus } from "@/features/jobs/selectors";
+import { JOB_STATUS } from "@/lib/statusConfig";
 import { logClientEvent } from "@/lib/logger";
 import { isJobLockedForDriver, lockedJobHeading } from "@/lib/driverJobAccess";
 import { DriverJobLocked } from "@/components/DriverJobLocked";
@@ -52,6 +54,8 @@ import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { PricingAuditTimeline } from "@/components/PricingAuditTimeline";
 import { JobPriceEditor } from "@/components/JobPriceEditor";
 import { RoleScope, EvidenceHealthBanner, JobHeaderCard, DriverNote } from "@/components/ui-kit";
+import { AddMissingPhoto } from "@/features/jobs/components/AddMissingPhoto";
+import { findMissingPhotos } from "@/features/jobs/lib/missingPhotos";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
 import { JobMotCompliancePanel } from "@/features/jobs/components/JobMotCompliancePanel";
@@ -140,6 +144,7 @@ export const JobDetail = () => {
   const deleteJob = useDeleteJob();
   const changeStatus = useAdminChangeStatus();
   const canAdmin = isAdmin || isSuperAdmin;
+  const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const [motRefresh, setMotRefresh] = useState(0);
   const canViewPod = useCanViewPod();
 
@@ -171,12 +176,12 @@ export const JobDetail = () => {
     setPhotosLoading(true);
 
     const resolveWithRetry = async () => {
-      const allPhotos = job.photos as any[];
-      const failed: any[] = [];
+      const allPhotos = job.photos;
+      const failed: typeof allPhotos = [];
 
       // First pass
       await Promise.all(
-        allPhotos.map(async (p: any) => {
+        allPhotos.map(async (p) => {
           try {
             const resolved = await resolveMediaUrlAsync(p.url);
             if (!cancelled && resolved) {
@@ -198,7 +203,7 @@ export const JobDetail = () => {
         });
         await new Promise(r => setTimeout(r, 2000));
         await Promise.all(
-          failed.map(async (p: any) => {
+          failed.map(async (p) => {
             try {
               const resolved = await resolveMediaUrlAsync(p.url);
               if (!cancelled && resolved) {
@@ -236,8 +241,8 @@ export const JobDetail = () => {
       await deleteJob.mutateAsync(jobId);
       toast({ title: "Job deleted" });
       navigate("/jobs", { replace: true });
-    } catch (e: any) {
-      toast({ title: "Delete failed", description: e.message, variant: "destructive" });
+    } catch (e) {
+      toast({ title: "Delete failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     }
   };
 
@@ -246,7 +251,7 @@ export const JobDetail = () => {
     try {
       await changeStatus.mutateAsync({ jobId, newStatus });
       toast({ title: `Status changed to ${newStatus.replace(/_/g, " ")}` });
-    } catch (e: any) {
+    } catch (e) {
       toast({ title: "Status change failed", description: abortErrorMessage(e), variant: "destructive" });
       throw e;
     }
@@ -320,7 +325,7 @@ export const JobDetail = () => {
   }
 
   const jobRef = job.external_job_number?.trim() || "ref pending";
-  const statusStyle = getStatusStyle(job.status);
+  const statusStyle = dispatchStatus(job);
   const currentTab = tab === "finance" && !canAdmin ? "overview" : tab;
   const pickupInspection = job.inspections.find((i) => i.type === "pickup");
   const deliveryInspection = job.inspections.find((i) => i.type === "delivery");
@@ -366,13 +371,17 @@ export const JobDetail = () => {
   const evidenceHealth = evaluateEvidenceHealth({
         ...requirements,
         currentRunId: (job as { current_run_id?: string | null }).current_run_id ?? null,
-        photos: (job.photos as any[]) ?? [],
-        inspections: (job.inspections as any[]) ?? [],
+        photos: (job.photos) ?? [],
+        inspections: (job.inspections) ?? [],
       });
 
 
+  const compactCompliance = ["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status);
+  const complianceKey = `${job.id}:${job.vehicle_reg}`;
+  const detailsOpen = detailsFor === complianceKey;
   return (
     <div className="min-h-screen bg-background pb-20">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top,0px)] bg-[#101F3D]" />
       <AppHeader title={`Job ${jobRef}`} showBack onBack={goBack}>
         {!canAdmin && abortEligible && (
           <Button type="button" variant="outline" size="icon" className="h-11 w-11"
@@ -397,6 +406,11 @@ export const JobDetail = () => {
           clientEmail={job.client_email}
           rightSlot={<EvidenceStatusBadges jobId={job.id} />}
         >
+          {dayLabel(job.job_date) && (
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+              <CalendarDays className="size-3.5 shrink-0" aria-hidden /> Collection: {dayLabel(job.job_date)}
+            </p>
+          )}
           {/* Workflow progress */}
           {activeStep && (
             <div className="flex items-center gap-1 mt-2">
@@ -429,11 +443,12 @@ export const JobDetail = () => {
             {["overview", "evidence", ...(canAdmin ? ["finance"] : [])].map(value => <TabsTrigger key={value} value={value} className="flex-1 min-h-11 px-2 capitalize data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-lg">{value}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="overview" className="space-y-3">
-        {(["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status)) && (
-          <VehicleComplianceCard compact autoCheck key={`${job.id}:${job.vehicle_reg}`} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
+        {compactCompliance && (
+          <VehicleComplianceCard compact allowDetails={canAdmin} autoCheck key={complianceKey} detailsOpen={detailsOpen}
+            onDetailsChange={open => setDetailsFor(open ? complianceKey : null)} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
         )}
         {canAdmin && MOT_ACTIVE_STATUSES.has(job.status) && (
-          <JobMotCompliancePanel key={`mot:${job.id}:${job.vehicle_reg}`} jobId={job.id} refreshKey={motRefresh} />
+          <JobMotCompliancePanel key={`mot:${job.id}:${job.vehicle_reg}`} jobId={job.id} refreshKey={motRefresh} collapseClear={compactCompliance && !detailsOpen} />
         )}
 
         {/* ── 2. ALERT STRIP ── */}
@@ -459,7 +474,7 @@ export const JobDetail = () => {
         {/* ── NEXT STEP — the primary action, surfaced at the top ── */}
         {!isAborted && (
         <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs">
+          {(isBlocked || isReviewOnly || !showPrimaryCta) && <div className="flex items-center gap-2 text-xs">
             {isBlocked ? (
               <AlertTriangle className="h-4 w-4 text-muted-foreground shrink-0" />
             ) : (
@@ -472,7 +487,7 @@ export const JobDetail = () => {
                   ? (execEval.reason || "Awaiting review")
                   : `Next: ${primaryCta.label}`}
             </span>
-          </div>
+          </div>}
           {adminOverridesActiveLock && (
             <p data-testid="admin-active-lock-warning" className="text-[13px] text-warning">
               This driver still has Job {execEval.activeJobRef} in progress. You can continue as an admin.
@@ -622,40 +637,46 @@ export const JobDetail = () => {
               )}
               <PhotoViewer
                 title="Collection"
-                totalExpected={job.photos.filter((p: any) => p.type.startsWith("pickup_")).length}
+                totalExpected={job.photos.filter((p) => p.type.startsWith("pickup_")).length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type.startsWith("pickup_"))
-                  .map((p: any) => ({
+                  .filter((p) => p.type.startsWith("pickup_"))
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || p.type.replace("pickup_", "").replace(/_/g, " "),
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
               <PhotoViewer
                 title="Delivery"
-                totalExpected={job.photos.filter((p: any) => p.type.startsWith("delivery_")).length}
+                totalExpected={job.photos.filter((p) => p.type.startsWith("delivery_")).length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type.startsWith("delivery_"))
-                  .map((p: any) => ({
+                  .filter((p) => p.type.startsWith("delivery_"))
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || p.type.replace("delivery_", "").replace(/_/g, " "),
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
               <PhotoViewer
                 title="Damage"
-                totalExpected={job.photos.filter((p: any) => p.type === "damage_close_up").length}
+                totalExpected={job.photos.filter((p) => p.type === "damage_close_up").length}
                 onRetry={handleRetryPhotos}
                 photos={job.photos
-                  .filter((p: any) => p.type === "damage_close_up")
-                  .map((p: any) => ({
+                  .filter((p) => p.type === "damage_close_up")
+                  .map((p) => ({
                     url: resolvedPhotos[p.id] || "",
                     label: p.label || "Damage",
                   }))
-                  .filter((p: any) => !!p.url)}
+                  .filter((p) => !!p.url)}
               />
+            </Section>
+          )}
+          {!isAborted && findMissingPhotos(job).length > 0 && (
+            <Section>
+              <SectionLabel icon={Images}>Missing photos</SectionLabel>
+              <AddMissingPhoto key={job.id} job={job} />
             </Section>
           )}
           </RoleScope>

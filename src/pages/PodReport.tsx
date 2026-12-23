@@ -640,7 +640,7 @@ export const PodReport = () => {
                   </span>
                 </div>
                 <h3 className="text-sm font-semibold mb-2">Vehicle Details</h3>
-                <DetailRow label="Registration" value={job.vehicle_reg} />
+                <div className="hidden print:block"><DetailRow label="Registration" value={job.vehicle_reg} /></div>
                 <DetailRow
                   label="Make / Model"
                   value={`${job.vehicle_make} ${job.vehicle_model}`}

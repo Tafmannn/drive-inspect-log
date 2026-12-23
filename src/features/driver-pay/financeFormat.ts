@@ -1,3 +1,4 @@
+import { ukDate } from "@/lib/formatDisplay";
 import type { Json } from "@/integrations/supabase/types";
 import { formatMinor, readableState, type LockedSettlement, type Money } from "./workspaceApi";
 
@@ -39,4 +40,16 @@ export function downloadFinanceCsv(filename:string, rows:readonly (readonly (str
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
-export function settlementLabel(s:LockedSettlement) { return s.period ? s.period.starts_on+" – "+s.period.ends_before+" (exclusive)" : readableState(s.kind)+" · "+s.approved_at.slice(0,10); }
+export function settlementLabel(s:LockedSettlement) { return s.period ? ukDate(s.period.starts_on)+" – "+ukDate(s.period.ends_before)+" (exclusive)" : readableState(s.kind)+" · "+ukDate(s.approved_at); }
+
+// Keep each denomination separate. An unavailable amount must never become zero.
+export function moneyTotals(rows:Money[]) {
+  const totals=new Map<string,Money>();
+  for(const row of rows) {
+    if(!/^-?\d+$/.test(row.gross_minor)) return "Unavailable";
+    const key=row.currency+":"+row.currency_exponent;
+    const gross_minor=String(BigInt(totals.get(key)?.gross_minor??"0")+BigInt(row.gross_minor));
+    totals.set(key,{...row,gross_minor});
+  }
+  return Array.from(totals.values(),formatMinor).join(" · ") || "None";
+}

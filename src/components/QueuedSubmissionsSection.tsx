@@ -81,7 +81,7 @@ function formatRelative(iso: string): string {
   if (m < 60) return `${m}m ago`;
   const h = Math.round(m / 60);
   if (h < 24) return `${h}h ago`;
-  return new Date(iso).toLocaleString();
+  return new Date(iso).toLocaleString("en-GB");
 }
 
 export function QueuedSubmissionsSection() {

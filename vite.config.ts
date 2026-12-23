@@ -1,3 +1,4 @@
+import { vehicleBadgesEnabled } from "./src/lib/badgePolicy";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
@@ -7,6 +8,12 @@ import { checkDevServerTarget, checkSupabaseTarget } from "./src/lib/supabaseTar
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, command, isPreview }) => {
+  const badgeEnv = loadEnv(mode, process.cwd(), "VITE_");
+  const useBadgeExtension = vehicleBadgesEnabled(
+    badgeEnv.VITE_APP_ENV,
+    badgeEnv.VITE_VEHICLE_BADGES_ENABLED,
+    command === "build" && process.env.NODE_ENV !== "development",
+  );
   // Fail the build (not just the page) when the target project is wrong — e.g.
   // a staging branch whose own variables are missing would otherwise silently
   // fall back to the committed production .env.
@@ -79,6 +86,11 @@ export default defineConfig(({ mode, command, isPreview }) => {
   ].filter(Boolean),
   resolve: {
     alias: {
+      // Workbox precaches every emitted WebP, including unused imports.
+      // Exclude the additional 50 assets when badges are disabled.
+      ...(!useBadgeExtension && mode !== "test" ? {
+        "@/lib/badgeExtensionAssets": path.resolve(__dirname, "./src/lib/noBadgeExtension.ts"),
+      } : {}),
       "@": path.resolve(__dirname, "./src"),
     },
     dedupe: ["react", "react-dom"],

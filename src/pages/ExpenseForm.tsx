@@ -21,6 +21,7 @@ import { Fuel, Car, CircleParking, TrainFront, Loader2, Camera, ImagePlus, X, Sc
 import type { Job } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
 import { loadDraft, clearDraft, draftKey } from "@/lib/autosave";
+import { useInAppCamera } from "@/hooks/useInAppCamera";
 import { readExpenseDraft, writeExpenseDraft, deleteExpenseDraft, restoreExpenseFiles, type ExpenseDraft } from "@/lib/expenseDraftStore";
 import { UKPlate } from "@/components/UKPlate";
 import { ocrReceipt } from "@/lib/visionApi";
@@ -43,6 +44,8 @@ export const ExpenseForm = () => {
 function ExpenseFormPage() {
   const navigate = useNavigate();
   const { canUseGallery, user } = useAuth();
+  // Android can kill the page while its camera app is open, losing the photo.
+  const { intercept: interceptCamera, camera } = useInAppCamera("Phone camera");
   const { expenseId } = useParams();
   const [searchParams] = useSearchParams();
   const initialJobId = searchParams.get("jobId") || "";
@@ -309,7 +312,7 @@ function ExpenseFormPage() {
     loadJobAndExpense();
   }, [expenseId, initialJobId]);
 
-  const handleFileSelect = (files: FileList | null) => {
+  const handleFileSelect = (files: Iterable<File> | null) => {
     if (!files || submitting.current) return;
     const newFiles: PendingReceipt[] = [];
     for (const file of Array.from(files)) {
@@ -520,6 +523,7 @@ function ExpenseFormPage() {
             </Card>
           )}
 
+          {camera}
           <form onSubmit={handleSubmit} className="space-y-4">
             <fieldset disabled={saving || loadError} className="space-y-4 min-w-0">
             <Card className="p-4 space-y-4">
@@ -574,7 +578,7 @@ function ExpenseFormPage() {
                 </div>
               </div>
 
-              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { handleFileSelect(e.target.files); e.target.value = ""; }} />
+              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onClick={interceptCamera("Receipt", f => handleFileSelect([f]))} onChange={e => { handleFileSelect(e.target.files); e.target.value = ""; }} />
               <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { handleFileSelect(e.target.files); e.target.value = ""; }} />
 
               {existingReceipts.length > 0 && (

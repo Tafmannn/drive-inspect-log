@@ -1,3 +1,4 @@
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Button } from "@/components/ui/button";
@@ -14,8 +15,16 @@ function Values({row}:{row:ContributionAmounts}) {
 function Results({report,drivers}:{report:ContributionReport;drivers:Driver[]}) {
  const [driver,setDriver]=useState("");
  const lines=report.lines.filter(r=>!driver||r.driver_profile_id===driver);
+ const totals=report.totals;
+ const revenue=Number(totals.revenue_minor);
+ const margin=revenue>0 ? (100*Number(totals.contribution_minor)/revenue).toFixed(1)+"%" : "Unavailable";
  const name=(id:string|null)=>id?driverName(drivers,id):"Unallocated";
  return <div className="space-y-3">
+ <PaySummary kind="profit" label="Provisional contribution margin" value={margin}>
+   Company estimate · {totals.jobs} {totals.jobs===1?"job":"jobs"}
+   {revenue>0&&Number(totals.contribution_minor)>=0&&Number(totals.expenses_minor)>=0&&Number(totals.remuneration_minor)>=0&&
+    <div className="pay-bar" aria-hidden="true">{[totals.remuneration_minor,totals.expenses_minor,totals.contribution_minor].map((v,i)=><span key={i} style={{flex:Number(v)}}/>)}</div>}
+ </PaySummary>
  {report.totals.jobs_with_issues>0&&<Notice error>{report.totals.jobs_with_issues} of {report.totals.jobs} jobs have unresolved inputs. Displayed money is the known portion only; contribution is not final profit.</Notice>}
  <Table headers={["Scope","Job revenue","Remuneration","Expenses","Known contribution","Jobs with issues"]}>
  <tr className="font-semibold"><Cell>Company total · {report.totals.jobs} jobs</Cell><Values row={report.totals}/><Cell>{report.totals.jobs_with_issues}</Cell></tr>

@@ -14,12 +14,17 @@
  * Pure functions only — no React, no Supabase. Easily unit-testable.
  */
 import {
+  getStatusStyle,
   ACTIVE_STATUSES,
   PENDING_STATUSES,
   TERMINAL_STATUSES,
 } from "@/lib/statusConfig";
+import { AWAITING_COLLECTION_STATUSES, isWaitingForCollectionDay, ukToday } from "@/lib/collectionDate";
 
-/** Stale threshold: an active job with no update for >24h is stale. */
+/**
+ * Stale threshold: an active job with no update for >24h is stale, unless it is
+ * only waiting for its collection day (booked ahead, not started, day not over).
+ */
 export const STALE_HOURS = 24;
 export const STALE_MS = STALE_HOURS * 60 * 60 * 1000;
 
@@ -35,7 +40,7 @@ export interface DriverNameInput {
 /**
  * Resolve a driver display name from a Supabase row that joined driver_profiles.
  * Preference order: profile.display_name → profile.full_name → legacy driver_name.
- * Returns null when no name can be determined (treat as unassigned).
+ * A linked driver can have no visible name. Check driver_id separately.
  */
 export function resolveDriverName(row: DriverNameInput): string | null {
   const profile = row.driver_profiles;
@@ -49,9 +54,13 @@ export function resolveDriverName(row: DriverNameInput): string | null {
 export interface DispatchJob {
   status: string;
   updated_at: string;
+  /** Collection date (YYYY-MM-DD). Select it wherever staleness is shown. */
+  job_date?: string | null;
   has_pickup_inspection?: boolean;
   has_delivery_inspection?: boolean;
   resolvedDriverName?: string | null;
+  driver_name?: string | null;
+  driver_id?: string | null;
 }
 
 export function isActive(status: string): boolean {
@@ -65,12 +74,20 @@ export function isTerminal(status: string): boolean {
 }
 
 export function isJobStale(row: DispatchJob): boolean {
-  if (!isActive(row.status)) return false;
+  if (!isActive(row.status) || isWaitingForCollectionDay(row)) return false;
   return Date.now() - new Date(row.updated_at).getTime() > STALE_MS;
 }
 
 export function isUnassigned(row: DispatchJob): boolean {
-  return !row.resolvedDriverName;
+  return !row.driver_id && !row.resolvedDriverName?.trim() && !row.driver_name?.trim();
+}
+
+// A stale "assigned" status is not proof of a live driver link.
+export function dispatchStatus(row: DispatchJob) {
+  if (row.status === "assigned" && isUnassigned(row)) {
+    return { ...getStatusStyle("incomplete"), label: "Check assignment" };
+  }
+  return getStatusStyle(row.status);
 }
 
 export function isMissingEvidence(row: DispatchJob): boolean {
@@ -132,4 +149,12 @@ export function groupJobsByQueue<T extends DispatchJob>(
 /** ISO timestamp for "anything older than this is stale". */
 export function staleThresholdIso(): string {
   return new Date(Date.now() - STALE_MS).toISOString();
+}
+
+/**
+ * PostgREST `or` filter matching isJobStale's collection-day rule: drops jobs
+ * that are only waiting for their collection day. Use with staleThresholdIso().
+ */
+export function staleCollectionFilter(today: string = ukToday()): string {
+  return `job_date.is.null,job_date.lt.${today},status.not.in.(${AWAITING_COLLECTION_STATUSES.join(",")})`;
 }

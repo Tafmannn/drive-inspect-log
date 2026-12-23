@@ -1,3 +1,6 @@
+import { ukDate } from "@/lib/formatDisplay";
+import { moneyTotals } from "../financeFormat";
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -49,11 +52,14 @@ function ReconciliationPanel({org,drivers}:{org:string;drivers:Driver[]}) {
  const [driver,setDriver]=useState("");
  const query=useQuery({queryKey:["driver-pay",org,"finance-reconciliation",driver],queryFn:()=>payRpc("driver_pay_reconcile_finance",{p_org_id:org,p_driver_profile_id:driver||null})});
  return <ControlSection title="Ledger reconciliation" description="Signed approved obligations less net cash must equal outstanding balances less remaining credits, separately by currency.">
+ {query.data&&<PaySummary kind="reports" label="Outstanding balances" value={moneyTotals(query.data.map(r=>({...r,gross_minor:r.outstanding_minor})))}>
+   {query.data.length} reconciliation records
+ </PaySummary>}
  <DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={query.isLoading} error={query.error}/>
  {query.data?.length?<Table headers={["Driver","Obligations","Net external cash","Outstanding","Available credit","Difference"]}>{query.data.map(r=><tr key={r.driver_profile_id+r.currency+r.currency_exponent}><Cell>{driverName(drivers,r.driver_profile_id)}</Cell><Cell>{moneyAmount(r,r.obligations_minor)}</Cell><Cell>{moneyAmount(r,r.cash_minor)}</Cell><Cell>{moneyAmount(r,r.outstanding_minor)}</Cell><Cell>{moneyAmount(r,r.available_credit_minor)}</Cell><Cell>{r.difference_minor==="0"?<span className="text-success">Balanced</span>:<strong className="text-destructive">{moneyAmount(r,r.difference_minor)}</strong>}</Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No balances to reconcile.</Empty>}
  </ControlSection>;
 }
 export function FinanceReportsPanel({org,drivers,refresh,isSuperAdmin}:{org:string;drivers:Driver[];refresh:()=>void;isSuperAdmin:boolean}) {
  const history=useQuery({queryKey:["driver-pay",org,"finance-closes"],queryFn:()=>payRpc("driver_pay_list_finance_closes",{p_org_id:org})});
- return <div className="space-y-4"><ReconciliationPanel org={org} drivers={drivers}/><AccountingExport org={org}/><AccountingPackagesPanel org={org} refresh={refresh} isSuperAdmin={isSuperAdmin}/><InternalExports org={org} drivers={drivers}/>{isSuperAdmin&&<ClosePeriod org={org} refresh={refresh}/>}<ControlSection title="Closed accounting periods"><LoadState loading={history.isLoading} error={history.error}/>{history.data?.length?<Table headers={["End date (exclusive)","Closed date"]}>{history.data.map(c=><tr key={c.id}><Cell>{c.ends_before}</Cell><Cell>{c.closed_at.slice(0,10)}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No closed periods.</Empty>}</ControlSection></div>;
+ return <div className="space-y-4"><ReconciliationPanel org={org} drivers={drivers}/><AccountingExport org={org}/><AccountingPackagesPanel org={org} refresh={refresh} isSuperAdmin={isSuperAdmin}/><InternalExports org={org} drivers={drivers}/>{isSuperAdmin&&<ClosePeriod org={org} refresh={refresh}/>}<ControlSection title="Closed accounting periods"><LoadState loading={history.isLoading} error={history.error}/>{history.data?.length?<Table headers={["End date (exclusive)","Closed date"]}>{history.data.map(c=><tr key={c.id}><Cell>{ukDate(c.ends_before)}</Cell><Cell>{ukDate(c.closed_at.slice(0,10))}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No closed periods.</Empty>}</ControlSection></div>;
 }

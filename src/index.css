@@ -8,6 +8,8 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
+    /* "only": no browser may recolour this theme (see index.html). */
+    color-scheme: only light;
     --background: 216 33% 97%;
     /* Phase 1a (Concept A, docs/ui-redesign-review/04-design-system.md): light-theme
        values only. The .dark block below is intentionally NOT changed. */
@@ -27,9 +29,7 @@ All colors MUST be HSL.
     --secondary-foreground: 216 50% 12%;
 
     --muted: 210 31% 95%;
-    /* #5B6779-class secondary text: 5.64:1 on white, 5.03:1 on --muted
-       (was 4.41:1 on --muted). */
-    --muted-foreground: 216 14% 42%;
+    --muted-foreground: 214 18% 39%;
 
     --accent: 260 84% 32%;
     --accent-foreground: 0 0% 100%;
@@ -132,53 +132,38 @@ All colors MUST be HSL.
   .dark {
     /* Native controls/scrollbars match our dark theme (next-themes no longer
        sets an inline color-scheme; see App.tsx). */
-    color-scheme: dark;
-    --background: 222.2 84% 4.9%;
+    color-scheme: only dark;
+    --background: 218 59% 11%;
     --foreground: 210 40% 98%;
 
-    --card: 222.2 84% 4.9%;
+    --card: 217 48% 17%;
     --card-foreground: 210 40% 98%;
 
-    --popover: 222.2 84% 4.9%;
+    --popover: 217 48% 17%;
     --popover-foreground: 210 40% 98%;
 
-    --primary: 217 91% 60%;
+    --primary: 214 98% 73%;
     --primary-foreground: 222.2 47.4% 11.2%;
 
     --secondary: 217.2 32.6% 17.5%;
     --secondary-foreground: 210 40% 98%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 216 43% 24%;
+    --muted-foreground: 215 33% 80%;
 
-    /* 68% (not 50%) so text-accent alone reaches WCAG AA (~6:1) against the
-       page background — computed via contrast ratio, the 50% value only
-       cleared 2.77:1. accent-foreground goes dark to match, mirroring how
-       warning/info (also bright, saturated dark-mode accents) already pair
-       a dark foreground with their bright background. */
-    --accent: 260 60% 68%;
+    --accent: 260 85% 78%;
     --accent-foreground: 222.2 84% 4.9%;
 
-    /* Phase 1a follow-up: 56% / white measured 4.12:1 for white-on-destructive
-       (button and badge text), below 4.5:1, and white-on-red cannot also keep
-       standalone text-destructive >= 4.5:1 on the page background. Lighten the
-       red and pair it with a dark foreground (the same pattern success/warning/
-       info already use): both uses now measure ~5.6:1. */
-    /* Dark status families are calibrated separately (not inverted): lighter,
-       slightly desaturated bases that read on the navy page and on their own 16%
-       tints, paired with a dark foreground on solid fills (all >= 5.8:1). */
-    --destructive: 354 82% 69%;
+    /* Dark status families: calmer hues than the plain red/orange of the V2 dark
+       theme, at its brighter lightness so they read on the lighter V2 surfaces. */
+    --destructive: 354 85% 73%;
     --destructive-foreground: 222.2 84% 4.9%;
     --destructive-border: 354 45% 35%;
     --destructive-strong: 354 85% 76%;
 
-    --border: 217.2 32.6% 17.5%;
-    /* Phase 1a: unchanged dark values; new tokens mirror existing dark ones so
-       nothing that consumes them can render a light-theme colour on a dark page. */
-    /* Phase 1a follow-up: 22% lightness measured 1.59:1 against the page
-       background; 42% reaches 3.44:1 (WCAG 1.4.11 non-text contrast, 3:1). */
-    --border-strong: 217 20% 42%;
-    --input: 217 20% 42%;
+    --border: 216 33% 31%;
+    --border-strong: 216 28% 58%;
+    --input: 216 28% 58%;
     --ring: 212.7 26.8% 83.9%;
 
     --success: 158 58% 50%;
@@ -191,12 +176,12 @@ All colors MUST be HSL.
        saturated bg needs dark text" pattern) clears 7.97:1. */
     --success-foreground: 222.2 84% 4.9%;
 
-    --warning: 40 72% 62%;
+    --warning: 40 90% 66%;
     --warning-foreground: 222.2 84% 4.9%;
     --warning-border: 40 45% 30%;
     --warning-strong: 42 80% 70%;
 
-    --info: 214 88% 68%;
+    --info: 214 98% 73%;
     --info-foreground: 222.2 84% 4.9%;
     --info-border: 214 45% 35%;
     --info-strong: 214 90% 76%;
@@ -206,12 +191,12 @@ All colors MUST be HSL.
     --neutral-border: 217 20% 30%;
     --neutral-strong: 215 25% 78%;
 
-    --primary-soft: 217 91% 60% / 0.16;
-    --success-soft: 152 62% 47% / 0.16;
-    --warning-soft: 40 92% 56% / 0.16;
-    --danger-soft: 356 82% 66% / 0.16;
+    --primary-soft: 214 98% 73% / 0.16;
+    --success-soft: 158 58% 50% / 0.16;
+    --warning-soft: 40 90% 66% / 0.16;
+    --danger-soft: 354 85% 73% / 0.16;
     --shadow-alert: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -6px rgb(0 0 0 / 0.6);
-    --info-soft: 217 91% 60% / 0.16;
+    --info-soft: 214 98% 73% / 0.16;
     --done-soft: 260 60% 68% / 0.16;
     --neutral-soft: 217.2 32.6% 17.5%;
 
@@ -417,5 +402,44 @@ All colors MUST be HSL.
     --border: 214 32% 91%;
     --primary: 215 84% 32%;
     --primary-foreground: 0 0% 100%;
+  }
+}
+
+
+@layer components {
+  .job-surface {
+    container-type: inline-size;
+    border-radius: 14px;
+    box-shadow: 0 2px 6px #132c5110, 0 1px 1px #132c5105;
+  }
+  .job-surface .job-action {
+    min-height: 44px;
+    min-width: 44px;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .job-surface .job-secondary {
+    color: hsl(var(--primary));
+    background-color: hsl(var(--card));
+    border: 1px solid hsl(var(--primary) / .75);
+  }
+  .job-surface .job-secondary:hover {
+    background-color: hsl(var(--primary) / .08);
+  }
+  .job-ready {
+    color: #116b43;
+    background-color: #e1f4e9;
+  }
+  .dark .job-ready {
+    color: #a1f1c9;
+    background-color: #143f39;
+  }
+  @container (max-width: 322px) {
+    .job-actions:has(> button:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .job-actions:has(> button:nth-child(4)) > button { width: 100%; }
+    .job-surface .axentra-uk-plate--standard { --axentra-plate-width: 138px; }
+    .job-surface .job-ready { padding-inline: 6px; }
+    .job-surface .job-action { gap: 4px; padding-inline: 4px; }
   }
 }

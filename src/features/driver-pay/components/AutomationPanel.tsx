@@ -1,3 +1,5 @@
+import { ukDate } from "@/lib/formatDisplay";
+import { PaySummary } from "./PaySummary";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -35,12 +37,15 @@ export function AutomationPanel({org,drivers,refresh,isSuperAdmin}:Props) {
  const inbox=useQuery({queryKey:["driver-pay",org,"review-inbox"],queryFn:()=>payRpc("driver_pay_review_inbox",{p_org_id:org}),refetchInterval:60000});
  const [filter,setFilter]=useState("");
  const tasks=inbox.data?.filter(t=>!filter||t.driver_profile_id===filter)??[];
- return <div className="space-y-4"><ControlSection title="Finance review inbox" description="Live internal review tasks. Completion and scheduling never authorise payment. Up to 500 oldest items are shown.">
+ return <div className="space-y-4">{inbox.data&&<PaySummary kind="inbox" label="Open reviews" value={tasks.length}>
+ {inbox.data.length>=500?"Oldest 500 records · ":""}{filter?"Selected driver":"All drivers"}
+ </PaySummary>}
+ <ControlSection title="Finance review inbox" description="Live internal review tasks. Completion and scheduling never authorise payment. Up to 500 oldest items are shown.">
  <DriverSelect drivers={drivers} value={filter} onChange={setFilter} all/><LoadState loading={inbox.isLoading} error={inbox.error}/>
- {tasks.length>0?<Table headers={["Driver","Service / approval date","Source","Action required"]}>{tasks.map(t=><tr key={t.kind+":"+t.source_id}><Cell>{driverName(drivers,t.driver_profile_id)}</Cell><Cell>{t.service_date??"—"}</Cell><Cell>{readableState(t.kind)} · {t.source_id.slice(0,8)}</Cell><Cell><Status value={t.code}/></Cell></tr>)}</Table>:!inbox.isLoading&&!inbox.error&&<Empty>No review tasks returned.</Empty>}
+ {tasks.length>0?<Table headers={["Driver","Service / approval date","Source","Action required"]}>{tasks.map(t=><tr key={t.kind+":"+t.source_id}><Cell>{driverName(drivers,t.driver_profile_id)}</Cell><Cell>{ukDate(t.service_date??"—")}</Cell><Cell>{readableState(t.kind)} · {t.source_id.slice(0,8)}</Cell><Cell><Status value={t.code}/></Cell></tr>)}</Table>:!inbox.isLoading&&!inbox.error&&<Empty>No review tasks returned.</Empty>}
  </ControlSection><ControlSection title="Draft automation" description="Starts disabled for every driver. System drafts retain their own audit attribution.">
  <LoadState loading={settings.isLoading} error={settings.error}/>
- {settings.data?.length?<Table headers={["Driver","Schedule","First period","Latest run"]}>{settings.data.map(s=><tr key={s.id}><Cell>{driverName(drivers,s.driver_profile_id)}</Cell><Cell>{s.enabled?readableState(s.cycle):"Disabled"}</Cell><Cell>{s.first_starts_on}</Cell><Cell>{s.health?<><Status value={s.health.status}/><div>{s.health.checked_at.slice(0,16).replace("T"," ")}</div>{s.health.code&&<div>{readableState(s.health.code)}</div>}</>:"Not checked"}</Cell></tr>)}</Table>:!settings.isLoading&&!settings.error&&<Empty>No automatic draft schedules configured.</Empty>}
+ {settings.data?.length?<Table headers={["Driver","Schedule","First period","Latest run"]}>{settings.data.map(s=><tr key={s.id}><Cell>{driverName(drivers,s.driver_profile_id)}</Cell><Cell>{s.enabled?readableState(s.cycle):"Disabled"}</Cell><Cell>{ukDate(s.first_starts_on)}</Cell><Cell>{s.health?<><Status value={s.health.status}/><div>{s.health.checked_at.slice(0,16).replace("T"," ")}</div>{s.health.code&&<div>{readableState(s.health.code)}</div>}</>:"Not checked"}</Cell></tr>)}</Table>:!settings.isLoading&&!settings.error&&<Empty>No automatic draft schedules configured.</Empty>}
  {isSuperAdmin&&settings.data&&<SettingsForm org={org} drivers={drivers} refresh={refresh} settings={settings.data}/>}
  </ControlSection></div>;
 }

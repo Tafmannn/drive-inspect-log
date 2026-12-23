@@ -263,7 +263,7 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
 
         {user.suspended_at && (
           <p className="text-[10px] text-muted-foreground">
-            Suspended: {new Date(user.suspended_at).toLocaleDateString()}
+            Suspended: {new Date(user.suspended_at).toLocaleDateString("en-GB")}
             {user.suspension_reason && ` — ${user.suspension_reason}`}
           </p>
         )}
@@ -382,7 +382,7 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
             ) : (
               <div className="space-y-2">
                 <p className="text-[10px] text-muted-foreground">
-                  Archived: {dp.archived_at ? new Date(dp.archived_at).toLocaleDateString() : "—"}
+                  Archived: {dp.archived_at ? new Date(dp.archived_at).toLocaleDateString("en-GB") : "—"}
                   {dp.archive_reason && ` — ${dp.archive_reason}`}
                 </p>
                 <div className="flex items-center gap-2">
@@ -409,9 +409,9 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
       {/* Timestamps */}
       <section className="rounded-lg border bg-card p-4 space-y-1">
         <h3 className="text-xs font-semibold text-foreground mb-2">Activity</h3>
-        <p className="text-[10px] text-muted-foreground">Created: {new Date(user.created_at).toLocaleString()}</p>
-        <p className="text-[10px] text-muted-foreground">Updated: {new Date(user.updated_at).toLocaleString()}</p>
-        {user.activated_at && <p className="text-[10px] text-muted-foreground">Activated: {new Date(user.activated_at).toLocaleString()}</p>}
+        <p className="text-[10px] text-muted-foreground">Created: {new Date(user.created_at).toLocaleString("en-GB")}</p>
+        <p className="text-[10px] text-muted-foreground">Updated: {new Date(user.updated_at).toLocaleString("en-GB")}</p>
+        {user.activated_at && <p className="text-[10px] text-muted-foreground">Activated: {new Date(user.activated_at).toLocaleString("en-GB")}</p>}
       </section>
     </div>
   );
