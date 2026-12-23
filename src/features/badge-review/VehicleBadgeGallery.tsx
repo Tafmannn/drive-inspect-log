@@ -19,6 +19,10 @@ import { categoryOf, categories, filterBadges, type Filters, type Loaded } from 
 const collectionLabels: Record<BadgeCollection, string> = {
   original: "Original 21", extension: "First expansion", held: "New, rights hold", missing: "No artwork",
 };
+const collectionTones: Record<BadgeCollection, string> = {
+  original: "bg-muted text-muted-foreground", extension: "bg-muted text-muted-foreground",
+  held: "bg-warning/15 text-warning", missing: "bg-destructive/10 text-destructive",
+};
 const provenance = new Map(register.badges.map(b => [b.name, b]));
 const inventory = badgeInventory().map(b => ({ ...b, isNew: provenance.has(b.name) })).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -35,25 +39,24 @@ function demoJob(make: string, model: string, reg: string, type: string): Job & 
 const noop = () => undefined;
 const selectClass = "h-11 rounded-md border border-input bg-background px-3 text-sm";
 
+async function loadAsset(src: string): Promise<Loaded> {
+  const response = await fetch(src);
+  const type = response.headers.get("content-type") ?? "";
+  if (!response.ok || !type.startsWith("image/")) throw new Error("not an image");
+  const { size } = await response.blob();
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return { state: "ok", format: type.includes("svg") ? "SVG" : "WebP", width: image.naturalWidth, height: image.naturalHeight, bytes: size };
+}
+
 function useAsset(src: string | undefined): Loaded {
   const [asset, setAsset] = useState<Loaded>({ state: src ? "loading" : "none" });
   useEffect(() => {
     if (!src) { setAsset({ state: "none" }); return; }
     let live = true;
-    (async () => {
-      try {
-        const response = await fetch(src);
-        const type = response.headers.get("content-type") ?? "";
-        if (!response.ok || !type.startsWith("image/")) throw new Error("not an image");
-        const { size } = await response.blob();
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        if (live) setAsset({ state: "ok", format: type.includes("svg") ? "SVG" : "WebP", width: image.naturalWidth, height: image.naturalHeight, bytes: size });
-      } catch {
-        if (live) setAsset({ state: "failed" });
-      }
-    })();
+    const settle = (next: Loaded) => { if (live) setAsset(next); };
+    loadAsset(src).then(settle).catch(() => settle({ state: "failed" }));
     return () => { live = false; };
   }, [src]);
   return asset;
@@ -85,7 +88,7 @@ function BadgeTile({ name, collection, onLoaded }: Readonly<{
     <Card className="space-y-2 rounded-[14px] p-3" data-testid="badge-tile" data-make={name}>
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-[15px] font-semibold leading-5">{name}</h2>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${collection === "missing" ? "bg-destructive/10 text-destructive" : collection === "held" ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground"}`}>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${collectionTones[collection]}`}>
           {collectionLabels[collection]}
         </span>
       </div>
@@ -175,7 +178,7 @@ export default function VehicleBadgeGallery() {
         </select>
         <label className="flex h-11 items-center gap-2 text-sm">
           <input type="checkbox" checked={filters.problems} onChange={e => set("problems", e.target.checked)} />
-          Missing or failed only
+          <span>Missing or failed only</span>
         </label>
       </div>
 
