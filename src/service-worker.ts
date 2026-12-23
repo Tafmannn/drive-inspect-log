@@ -14,13 +14,23 @@
  * The push / notificationclick handlers land here in the push PR.
  */
 import {
+  addPlugins,
   precacheAndRoute,
   cleanupOutdatedCaches,
   createHandlerBoundToURL,
 } from "workbox-precaching";
 import { registerRoute, NavigationRoute } from "workbox-routing";
+import { isPageInsteadOfAsset } from "./lib/staleAssets";
 
 declare let self: ServiceWorkerGlobalScope;
+
+// A release landing while this version downloads makes the host answer the
+// now-missing files with index.html. Refuse those: the install fails, the
+// working version stays, and the browser tries again with the new release.
+addPlugins([{
+  cacheWillUpdate: async ({ request, response }) =>
+    response.status >= 400 || isPageInsteadOfAsset(request.url, response.headers.get("content-type")) ? null : response,
+}]);
 
 // Injected at build time by vite-plugin-pwa (injectManifest).
 precacheAndRoute(self.__WB_MANIFEST);
