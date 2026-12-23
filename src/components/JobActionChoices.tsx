@@ -20,11 +20,12 @@ export function contactLinks(phone: string) {
   ];
 }
 
-export function navigationLinks(address: string) {
+/** Apple Maps has no Android app, so it is not offered there. */
+export function navigationLinks(address: string, userAgent = navigator.userAgent) {
   const destination = encodeURIComponent(address.trim());
   return [
     { label: "Google Maps", href: "https://www.google.com/maps/dir/?api=1&destination=" + destination },
-    { label: "Apple Maps", href: "https://maps.apple.com/?daddr=" + destination },
+    ...(/Android/i.test(userAgent) ? [] : [{ label: "Apple Maps", href: "https://maps.apple.com/?daddr=" + destination }]),
     { label: "Waze", href: "https://www.waze.com/ul?q=" + destination + "&navigate=yes" },
   ];
 }
