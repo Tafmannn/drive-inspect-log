@@ -205,7 +205,7 @@ export function SuperAdminJobs() {
     try {
       const { data, error: err } = await supabase
         .from("jobs")
-        .select("id, external_job_number, vehicle_reg, status, driver_name, driver_id, pickup_postcode, delivery_postcode, updated_at, has_pickup_inspection, has_delivery_inspection")
+        .select("id, external_job_number, vehicle_reg, status, driver_name, driver_id, pickup_postcode, delivery_postcode, job_date, updated_at, has_pickup_inspection, has_delivery_inspection")
         .eq("is_hidden", false)
         .order("updated_at", { ascending: false })
         .limit(200);
@@ -221,7 +221,7 @@ export function SuperAdminJobs() {
     const matchSearch = !q || [j.vehicle_reg, j.external_job_number, j.driver_name].some(v => v?.toLowerCase().includes(q));
     const matchStatus = statusFilter === "all" ||
       (statusFilter === "unassigned" && !j.driver_name && !j.driver_id) ||
-      (statusFilter === "stale" && isJobStale({ status: j.status, updated_at: j.updated_at })) ||
+      (statusFilter === "stale" && isJobStale({ status: j.status, updated_at: j.updated_at, job_date: j.job_date })) ||
       (statusFilter === "active" && ["ready_for_pickup", "assigned", "pickup_in_progress", "delivery_in_progress"].includes(j.status));
     return matchSearch && matchStatus;
   });
@@ -259,7 +259,7 @@ export function SuperAdminJobs() {
             {/* Mobile card view */}
             {filtered.map(job => {
               const s = getStatusStyle(job.status);
-              const stale = isJobStale({ status: job.status, updated_at: job.updated_at });
+              const stale = isJobStale({ status: job.status, updated_at: job.updated_at, job_date: job.job_date });
               const unassigned = !job.driver_name && !job.driver_id;
 
               return (

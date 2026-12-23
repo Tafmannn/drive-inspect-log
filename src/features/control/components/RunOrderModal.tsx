@@ -2,9 +2,10 @@
  * Run Order — admin-only reordering of a driver's active job list.
  *
  * Pick a driver, arrange their active jobs with up/down controls, save.
- * Persists jobs.route_order (1..N); the driver app's ranking treats a set
- * route_order as the top sort criterion, so the driver sees jobs in
- * exactly this order. Jobs UPDATE RLS is already admin-only, so drivers
+ * Persists jobs.route_order (1..N). The driver app sorts by day first
+ * (overdue and today together), then by route_order within that day, so jobs
+ * can only be moved within their own day here: what is saved is what the
+ * driver sees. Jobs UPDATE RLS is already admin-only, so drivers
  * cannot write this column themselves.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -16,6 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { invalidateForEvent } from "@/lib/mutationEvents";
 import { ACTIVE_STATUSES } from "@/lib/statusConfig";
+import { dayLabel } from "@/lib/collectionDate";
+import { runOrderDay } from "@/lib/executionRanking";
 import { ArrowDown, ArrowUp, GripVertical, Loader2, ListOrdered } from "lucide-react";
 
 interface RunOrderJob {
@@ -27,6 +30,7 @@ interface RunOrderJob {
   status: string;
   route_order: number | null;
   job_date: string | null;
+  earliest_delivery_date: string | null;
   created_at: string;
 }
 
@@ -70,7 +74,7 @@ export function RunOrderModal({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("jobs")
-        .select("id, external_job_number, vehicle_reg, pickup_city, delivery_city, status, route_order, job_date, created_at")
+        .select("id, external_job_number, vehicle_reg, pickup_city, delivery_city, status, route_order, job_date, earliest_delivery_date, created_at")
         .eq("is_hidden", false)
         .eq("driver_id", driverId as string)
         .in("status", ACTIVE_STATUSES as string[])
@@ -85,13 +89,19 @@ export function RunOrderModal({
 
   // Seed the editable list whenever a fresh fetch lands.
   useEffect(() => {
-    setOrdered(jobs ?? []);
+    // Stable sort: keeps the saved order inside each day.
+    setOrdered([...(jobs ?? [])].sort((a, b) => runOrderDay(a).localeCompare(runOrderDay(b))));
   }, [jobs]);
 
   const driverLabel = useMemo(() => {
     const d = drivers?.find((d) => d.id === driverId);
     return d?.display_name || d?.full_name || "driver";
   }, [drivers, driverId]);
+
+  const canMove = (index: number, delta: -1 | 1) => {
+    const target = ordered[index + delta];
+    return !!target && runOrderDay(target) === runOrderDay(ordered[index]);
+  };
 
   const move = (index: number, delta: -1 | 1) => {
     setOrdered((prev) => {
@@ -143,8 +153,8 @@ export function RunOrderModal({
             Driver Run Order
           </DialogTitle>
           <DialogDescription>
-            Arrange the driver's active jobs in the order they should be done.
-            The driver's job list follows this order.
+            Jobs are grouped by day. Arrange the order within each day; to move
+            a job to another day, change its collection date.
           </DialogDescription>
         </DialogHeader>
 
@@ -186,7 +196,7 @@ export function RunOrderModal({
                       {job.external_job_number || job.id.slice(0, 8)} · {job.vehicle_reg}
                     </p>
                     <p className="text-xs text-muted-foreground truncate">
-                      {job.pickup_city} → {job.delivery_city}
+                      {dayLabel(job.job_date) ?? "No collection date"} · {job.pickup_city} → {job.delivery_city}
                     </p>
                   </div>
                   <div className="flex flex-col gap-0.5 shrink-0">
@@ -194,7 +204,7 @@ export function RunOrderModal({
                       variant="outline"
                       size="icon"
                       className="h-7 w-7"
-                      disabled={i === 0}
+                      disabled={!canMove(i, -1)}
                       onClick={() => move(i, -1)}
                       aria-label={`Move job ${job.external_job_number || job.id.slice(0, 8)} up`}
                     >
@@ -204,7 +214,7 @@ export function RunOrderModal({
                       variant="outline"
                       size="icon"
                       className="h-7 w-7"
-                      disabled={i === ordered.length - 1}
+                      disabled={!canMove(i, 1)}
                       onClick={() => move(i, 1)}
                       aria-label={`Move job ${job.external_job_number || job.id.slice(0, 8)} down`}
                     >

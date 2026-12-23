@@ -24,6 +24,7 @@ interface WorkloadJob {
   vehicle_reg: string;
   status: string;
   updated_at: string;
+  job_date: string | null;
 }
 
 export interface DriverWorkloadJob {
@@ -94,7 +95,7 @@ export function useControlDrivers(search: string, filter: DriverFilter = "all") 
       // Fetch workload jobs — include driver_id + driver_name for hybrid matching
       const { data: jobs, error: jErr } = await supabase
         .from("jobs")
-        .select("driver_id, driver_name, vehicle_reg, status, updated_at")
+        .select("driver_id, driver_name, vehicle_reg, status, updated_at, job_date")
         .eq("is_hidden", false)
         .in("status", WORKLOAD_STATUSES)
         .order("updated_at", { ascending: false })
@@ -130,7 +131,7 @@ export function useControlDrivers(search: string, filter: DriverFilter = "all") 
         const linkType: "fk" | "name" | null = fkJobs ? "fk" : nameJobs ? "name" : null;
 
         const latest = matchedJobs?.[0]; // already sorted by updated_at desc
-        const hasStaleJob = matchedJobs?.some((j) => isJobStale({ status: j.status, updated_at: j.updated_at })) ?? false;
+        const hasStaleJob = matchedJobs?.some((j) => isJobStale(j)) ?? false;
 
         return {
           ...d,
