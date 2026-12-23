@@ -58,7 +58,7 @@ describe("vehicle badge pilot", () => {
     expect(resolveVehicleBadge("SKODA")).toEqual(resolveVehicleBadge("Škoda"));
   });
 
-  it.each(["VW Golf", "Audi A3", "__proto__", null, "", "Rover", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])(
+  it.each(["VW Golf", "Audi A3", "__proto__", null, "", "Unlisted", "BMW X5", "Porsche/Fiat", "constructor", "../bmw"])(
     "does not guess the make for %s", make => expect(resolveVehicleBadge(make)).toBeNull(),
   );
 
@@ -144,10 +144,10 @@ describe("vehicle badge pilot", () => {
   });
 
   it("omits invalid artwork and never guesses an unknown manufacturer", () => {
-    render(<JobHeaderCard {...props} make="Rover" vehicleImagePath="../bad.png" />);
+    render(<JobHeaderCard {...props} make="Unlisted" vehicleImagePath="../bad.png" />);
     expect(screen.queryByText("Vehicle illustration")).toBeNull();
     expect(screen.getByTestId("vehicle-brand-badge").querySelector("img")).toBeNull();
-    expect(screen.getByText("Rover X5")).toBeTruthy();
+    expect(screen.getByText("Unlisted X5")).toBeTruthy();
   });
 
   it("adds the Ford badge without shortening the vehicle details", () => {
@@ -185,7 +185,7 @@ describe("vehicle badge pilot", () => {
     expect(tile.querySelector("svg")).toBeTruthy();
     view.rerender(<VehicleBrandBadge make="Porsche" />);
     expect(tile.querySelector("img")?.getAttribute("src")).toBe(resolveVehicleBadge("Porsche")?.src);
-    view.rerender(<VehicleBrandBadge make="Rover" />);
+    view.rerender(<VehicleBrandBadge make="Unlisted" />);
     expect(tile.querySelector("img")).toBeNull();
   });
 
