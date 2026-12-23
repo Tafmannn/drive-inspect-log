@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { ThemeProvider } from "next-themes";
+import { ThemeSync } from "@/hooks/useThemeMode";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { DevRoleBanner } from "@/components/DevRoleBanner";
 import { OfflineBanner } from "@/components/OfflineBanner";
@@ -268,11 +269,11 @@ function getDevOverrideRoles(): import("@/context/AuthContext").AppRole[] {
 const App = () => {
   const overrideRoles = getDevOverrideRoles();
 
-  // defaultTheme="light" (not "system"): the app has always rendered light,
-  // so existing users keep what they have until they opt in via the
-  // Appearance switch — which includes a follow-system option.
+  // ThemeSync decides light or dark (the user's choice, else the phone's
+  // setting); next-themes only applies it.
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem enableColorScheme={false} disableTransitionOnChange>
+    <ThemeSync />
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />

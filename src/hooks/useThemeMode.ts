@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 
-export type ThemeMode = "light" | "dark" | "auto";
+/** "system" = never chosen: follow the phone. Not offered as a button. */
+export type ThemeMode = "light" | "dark" | "auto" | "system";
 
 const MODE_KEY = "axentra-theme-mode";
+const MODE_EVENT = "axentra-theme-mode-change";
 // Simple local-clock day window. No geolocation/sunrise-sunset lookup (that
 // would need a location permission prompt for a cosmetic feature) — this
 // fixed window covers normal daytime hours well enough for a driver app.
@@ -33,7 +35,16 @@ function readStoredMode(): ThemeMode {
   } catch {
     // Private mode / storage disabled — fall through to the default.
   }
-  return "light";
+  return "system";
+}
+
+/**
+ * Tell the browser this page is already the right colour. "only" is what stops
+ * Samsung Internet and Chrome recolouring it with their own dark filter.
+ * index.html sets the same value before first paint.
+ */
+function declareColorScheme(dark: boolean) {
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", dark ? "only dark" : "only light");
 }
 
 /**
@@ -47,6 +58,9 @@ function readStoredMode(): ThemeMode {
  * phone in dark mode otherwise force-darkens the light theme into flat grey
  * (pale tiles, white-on-grey buttons) instead of showing our own dark theme.
  *
+ * Until the user picks one, the app follows the phone's own light/dark setting.
+ * <ThemeSync /> runs this for the whole app; the Profile switch shares it.
+ *
  * The chosen mode is stored separately from next-themes' own "theme" key
  * (which always ends up holding a concrete "light"/"dark" — never
  * "system" — so next-themes' own flash-prevention script keeps working
@@ -56,31 +70,41 @@ export function useThemeMode() {
   const { setTheme } = useTheme();
   const [mode, setModeState] = useState<ThemeMode>(readStoredMode);
 
-  const applyAuto = useCallback(() => {
-    setTheme(systemPrefersDark() || !isDaytime() ? "dark" : "light");
-  }, [setTheme]);
+  const apply = useCallback(() => {
+    const dark = mode === "dark"
+      || (mode !== "light" && systemPrefersDark())
+      || (mode === "auto" && !isDaytime());
+    setTheme(dark ? "dark" : "light");
+    declareColorScheme(dark);
+  }, [mode, setTheme]);
+
+  // Keep every user of this hook on the same choice.
+  useEffect(() => {
+    const onChange = (e: Event) => setModeState((e as CustomEvent<ThemeMode>).detail);
+    window.addEventListener(MODE_EVENT, onChange);
+    return () => window.removeEventListener(MODE_EVENT, onChange);
+  }, []);
 
   useEffect(() => {
-    if (mode === "auto") {
-      applyAuto();
-      const id = setInterval(applyAuto, RECHECK_INTERVAL_MS);
-      let mql: MediaQueryList | undefined;
-      try {
-        mql = window.matchMedia?.("(prefers-color-scheme: dark)");
-        mql?.addEventListener?.("change", applyAuto);
-      } catch {
-        mql = undefined;
-      }
-      return () => {
-        clearInterval(id);
-        mql?.removeEventListener?.("change", applyAuto);
-      };
+    apply();
+    if (mode === "light" || mode === "dark") return;
+    const id = mode === "auto" ? setInterval(apply, RECHECK_INTERVAL_MS) : undefined;
+    let mql: MediaQueryList | undefined;
+    try {
+      mql = window.matchMedia?.("(prefers-color-scheme: dark)");
+      mql?.addEventListener?.("change", apply);
+    } catch {
+      mql = undefined;
     }
-    setTheme(mode);
-  }, [mode, applyAuto, setTheme]);
+    return () => {
+      clearInterval(id);
+      mql?.removeEventListener?.("change", apply);
+    };
+  }, [mode, apply]);
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);
+    window.dispatchEvent(new CustomEvent(MODE_EVENT, { detail: next }));
     try {
       localStorage.setItem(MODE_KEY, next);
     } catch {
@@ -89,4 +113,10 @@ export function useThemeMode() {
   }, []);
 
   return { mode, setMode };
+}
+
+/** Applies the appearance choice on every screen, not just Profile. */
+export function ThemeSync() {
+  useThemeMode();
+  return null;
 }
