@@ -1,0 +1,1583 @@
+{
+  "badges": [
+    {
+      "slug": "daf",
+      "name": "DAF",
+      "width": 100,
+      "artwork": "DAF letters above the red bar. PACCAR endorsement line omitted",
+      "file": "src/assets/badge-held/daf.webp",
+      "source": {
+        "collection": "simple-icons",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/f2d2ed1f1615f6a07958b923cad9454c6961e352/icons/daf.svg",
+        "sha256": "5af58eab6ee27640ad0d6cafc20886fc6cf54986467307142aeb7751a18a6de6",
+        "original": {
+          "format": "svg",
+          "width": 24.0,
+          "height": 24.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "rows:0-0.72",
+            "finish": "#1467bb",
+            "own_light": true
+          },
+          {
+            "part": "rows:0.72-1",
+            "finish": "#e01f30",
+            "own_light": true
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 54,
+        "bytes": 3938
+      },
+      "copyright": "CC0 for the icon file; trademarks are not waived",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "scania",
+      "name": "Scania",
+      "width": 83,
+      "artwork": "Griffin symbol only",
+      "file": "src/assets/badge-held/scania.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/scania.png",
+        "sha256": "6a7dedf9566b03b5c9d2aeac319ea6ab505553313f5b0a0712ddefecb3f46c74",
+        "original": {
+          "format": "png",
+          "width": 3100,
+          "height": 900,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "silhouette",
+            "finish": "silver",
+            "grow": 0.9
+          },
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0.5
+          }
+        ],
+        "keyline": 0.5,
+        "crop": [
+          0,
+          0,
+          0.29,
+          1
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 184,
+        "bytes": 13354
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "ldv",
+      "name": "LDV",
+      "width": 100,
+      "artwork": "2000s LDV Group mark",
+      "file": "src/assets/badge-held/ldv.webp",
+      "source": {
+        "collection": "node-vehicle-logos",
+        "url": "https://registry.npmjs.org/node-vehicle-logos/-/node-vehicle-logos-0.1.1.tgz",
+        "member": "package/assets/ldv.svg",
+        "sha256": "b6fbdfa08ee967ec8ee9d296fa59b5449eed8e1a7653b9e9a0a592560191ef44",
+        "original": {
+          "format": "svg",
+          "width": 500.0,
+          "height": 500.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 77,
+        "bytes": 4992
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "rover",
+      "name": "Rover",
+      "width": 86,
+      "artwork": "MG Rover era longship shield",
+      "file": "src/assets/badge-held/rover.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/rover.png",
+        "sha256": "cf82e4541b0ad5f45ec6c14f30cf7370994a6b1609a959e34dd6d98c651dce2b",
+        "original": {
+          "format": "png",
+          "width": 3840,
+          "height": 2160,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5
+      },
+      "output": {
+        "format": "webp",
+        "width": 152,
+        "height": 192,
+        "bytes": 9700
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "morgan",
+      "name": "Morgan",
+      "width": 108,
+      "artwork": "Winged badge",
+      "file": "src/assets/badge-held/morgan.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/morgan.png",
+        "sha256": "b15439a2f8a1e9fc28d3226684c2ec3e8745f1f2fb25ec38c3992f8869b71666",
+        "original": {
+          "format": "png",
+          "width": 1920,
+          "height": 1080,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5,
+        "background": 10
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 54,
+        "bytes": 5268
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "caterham",
+      "name": "Caterham",
+      "width": 81,
+      "artwork": "Super 7 roundel",
+      "file": "src/assets/badge-held/caterham.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/caterham-logo.svg",
+        "sha256": "b0ee7413af30cbfd2faf5cca1d3c5b4a847d7d293fc44aefc56b83f1b3027952",
+        "original": {
+          "format": "svg",
+          "width": 2160.0,
+          "height": 2160.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 192,
+        "bytes": 12916
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "tvr",
+      "name": "TVR",
+      "width": 100,
+      "artwork": "Striped wordmark",
+      "file": "src/assets/badge-held/tvr.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/tvr.png",
+        "sha256": "f6fbbf09cc98553b72543767e73cfea02189bd1582f6779691e082b93cd86cff",
+        "original": {
+          "format": "png",
+          "width": 800,
+          "height": 600,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 69,
+        "bytes": 5230
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "noble",
+      "name": "Noble",
+      "width": 96,
+      "artwork": "Crown and nameplate",
+      "file": "src/assets/badge-held/noble.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/noble.png",
+        "sha256": "22425efe168384edfee8482c0372421cecbf48af3dc6c15115e544fa70d4f61f",
+        "original": {
+          "format": "png",
+          "width": 1920,
+          "height": 1080,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "rows:0-0.64",
+            "finish": "silver",
+            "own_light": true
+          },
+          {
+            "part": "rows:0.64-1",
+            "finish": "keep",
+            "bevel": 0.8
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 113,
+        "bytes": 7394
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "ariel",
+      "name": "Ariel",
+      "width": 81,
+      "artwork": "A roundel",
+      "file": "src/assets/badge-held/ariel.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/ariel-logo.svg",
+        "sha256": "4671a3238e67e7eda23dd39b22d68d04c6d8b2d069245f767265c50bc05b0de6",
+        "original": {
+          "format": "svg",
+          "width": 150.0,
+          "height": 150.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "silhouette",
+            "finish": "silver"
+          },
+          {
+            "part": "alpha",
+            "finish": "#d0141c"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 192,
+        "bytes": 9654
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "dodge",
+      "name": "Dodge",
+      "width": 106,
+      "artwork": "Wordmark with rhombus stripes",
+      "file": "src/assets/badge-held/dodge.webp",
+      "source": {
+        "collection": "cardog-ai",
+        "url": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Dodge%20Icon.svg",
+        "sha256": "dd95c2e99641ec2b63d0a8134cc9b2024cb20fe42672aa213ed64eefa1ce562c",
+        "original": {
+          "format": "svg",
+          "width": 512.0,
+          "height": 512.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "dark",
+            "finish": "silver",
+            "own_light": true
+          },
+          {
+            "part": "coloured",
+            "finish": "#d81e2c",
+            "own_light": true
+          }
+        ],
+        "recolour": {
+          "#e01f30": [
+            0,
+            1
+          ]
+        }
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 30,
+        "bytes": 3888
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "chrysler",
+      "name": "Chrysler",
+      "width": 108,
+      "artwork": "Winged badge used on UK cars",
+      "file": "src/assets/badge-held/chrysler.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/chrysler.png",
+        "sha256": "84abb263e7a0e628dfcbf8d1abc6b184029e23d7f976f985a80654a5251f9485",
+        "original": {
+          "format": "png",
+          "width": 640,
+          "height": 426,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5,
+        "crop": [
+          0,
+          0.472,
+          1,
+          1
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 18,
+        "bytes": 2472
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "cadillac",
+      "name": "Cadillac",
+      "width": 100,
+      "artwork": "Current crest",
+      "file": "src/assets/badge-held/cadillac.webp",
+      "source": {
+        "collection": "cardog-ai",
+        "url": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Cadillac%20Icon.svg",
+        "sha256": "84a5f3cfda87d7b60497eb93b27778ae61b5149c9f92274dafcc783a8e77817a",
+        "original": {
+          "format": "svg",
+          "width": 512.0,
+          "height": 512.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "silhouette",
+            "finish": "silver"
+          },
+          {
+            "part": "dark",
+            "finish": "flat:#10161d"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 75,
+        "bytes": 4760
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "gmc",
+      "name": "GMC",
+      "width": 102,
+      "artwork": "Red lettering",
+      "file": "src/assets/badge-held/gmc.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/gmc.png",
+        "sha256": "c5a187e245db0dcc23dcecc517bf2c299022cfb171a475a9bc78bd2d5c26699b",
+        "original": {
+          "format": "png",
+          "width": 2200,
+          "height": 600,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 44,
+        "bytes": 5066
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "ram",
+      "name": "RAM",
+      "width": 81,
+      "artwork": "Ram head shield",
+      "file": "src/assets/badge-held/ram.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/ram-logo.svg",
+        "sha256": "7907c5141fb133d3f34f15145f7b5cd523a3fa1c208d4405c7c58743129ed40b",
+        "original": {
+          "format": "svg",
+          "width": 46.47,
+          "height": 47.79,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "silhouette",
+            "finish": "silver"
+          },
+          {
+            "part": "dark",
+            "finish": "flat:#10161d",
+            "bevel": 0.6
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 187,
+        "height": 192,
+        "bytes": 8828
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "infiniti",
+      "name": "Infiniti",
+      "width": 100,
+      "artwork": "Oval symbol",
+      "file": "src/assets/badge-held/infiniti.webp",
+      "source": {
+        "collection": "simple-icons",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/f2d2ed1f1615f6a07958b923cad9454c6961e352/icons/infiniti.svg",
+        "sha256": "f88f745ff6fd051f1186c17864520ebd41cdd4175ee4dd99e20d673928eae097",
+        "original": {
+          "format": "svg",
+          "width": 24.0,
+          "height": 24.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 89,
+        "bytes": 6848
+      },
+      "copyright": "CC0 for the icon file; trademarks are not waived",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "daihatsu",
+      "name": "Daihatsu",
+      "width": 98,
+      "artwork": "D symbol",
+      "file": "src/assets/badge-held/daihatsu.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/daihatsu-logo.svg",
+        "sha256": "4e10f5fceb9b50a86cfc255262acdf952cd1f1f83188f80d46749def453728d5",
+        "original": {
+          "format": "svg",
+          "width": 2048.0,
+          "height": 1232.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "background": 30,
+        "layers": [
+          {
+            "part": "coloured",
+            "finish": "#d32126"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 73,
+        "bytes": 5700
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "proton",
+      "name": "Proton",
+      "width": 88,
+      "artwork": "2016-2019 tiger head shield",
+      "file": "src/assets/badge-held/proton.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/proton.png",
+        "sha256": "e792c696ea8edb5fa2ae2320d2037a1a488fbd7eb8a9af40d7840915da147143",
+        "original": {
+          "format": "png",
+          "width": 2048,
+          "height": 2048,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5,
+        "crop": [
+          0,
+          0,
+          1,
+          0.722
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 159,
+        "height": 192,
+        "bytes": 9840
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "perodua",
+      "name": "Perodua",
+      "width": 98,
+      "artwork": "Oval symbol",
+      "file": "src/assets/badge-held/perodua.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/perodua.png",
+        "sha256": "e1995d494784099f259d4c9e781891afb9c0056ccd10d1ac7a028ed23e6f4d81",
+        "original": {
+          "format": "png",
+          "width": 2560,
+          "height": 1440,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5,
+        "crop": [
+          0,
+          0,
+          1,
+          0.7
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 132,
+        "bytes": 7414
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "hummer",
+      "name": "Hummer",
+      "width": 104,
+      "artwork": "H1-H3 wordmark",
+      "file": "src/assets/badge-held/hummer.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/hummer.png",
+        "sha256": "c93cdb67300ccf63290da415d3c6e7e9cc4bcf24171897f7d7a14672628ce37a",
+        "original": {
+          "format": "png",
+          "width": 2000,
+          "height": 205,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 22,
+        "bytes": 3690
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "lucid",
+      "name": "Lucid",
+      "width": 108,
+      "artwork": "Lucid Motors wordmark",
+      "file": "src/assets/badge-held/lucid.webp",
+      "source": {
+        "collection": "cardog-ai",
+        "url": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Lucid%20Icon.svg",
+        "sha256": "9bd7d4a2ee9aca8700b692edb902bdfae7466225c5a293d2fd886cee996f5c91",
+        "original": {
+          "format": "svg",
+          "width": 512.0,
+          "height": 512.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver",
+            "bevel": 0.6
+          }
+        ],
+        "keyline": 0.6
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 13,
+        "bytes": 1612
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "rivian",
+      "name": "Rivian",
+      "width": 84,
+      "artwork": "Compass symbol",
+      "file": "src/assets/badge-held/rivian.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/rivian-logo.svg",
+        "sha256": "f02d4d3bbcc0afef4b8ab1aa46237ba09c09a45db4f45fb25a8e451e276dacfa",
+        "original": {
+          "format": "svg",
+          "width": 965.1,
+          "height": 930.9,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 187,
+        "bytes": 10028
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "nio",
+      "name": "NIO",
+      "width": 82,
+      "artwork": "Symbol only",
+      "file": "src/assets/badge-held/nio.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/nio-logo.png",
+        "sha256": "8d4812ad7d05e0ad986c89d7e07d35953cef320dd90ea1e709f42a35f15c8926",
+        "original": {
+          "format": "png",
+          "width": 150,
+          "height": 140,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "crisp": "dark",
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 178,
+        "bytes": 7084
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "zeekr",
+      "name": "Zeekr",
+      "width": 76,
+      "artwork": "Symbol only",
+      "file": "src/assets/badge-held/zeekr.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/zeekr-logo.png",
+        "sha256": "a8bb59ce487dd30f6784f31dbbaf64b22974dbb3a2b071e6917ca00f0caf23cf",
+        "original": {
+          "format": "png",
+          "width": 150,
+          "height": 150,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "crisp": "dark",
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 192,
+        "bytes": 3894
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "hongqi",
+      "name": "Hongqi",
+      "width": 85,
+      "artwork": "Flag shield",
+      "file": "src/assets/badge-held/hongqi.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/hongqi.png",
+        "sha256": "a6402ea7f7a0c61f8d3cbb09b1eedb19fd655645c37cefd0b4f25de77e644506",
+        "original": {
+          "format": "png",
+          "width": 640,
+          "height": 480,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5
+      },
+      "output": {
+        "format": "webp",
+        "width": 103,
+        "height": 192,
+        "bytes": 8056
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "seres",
+      "name": "Seres",
+      "width": 92,
+      "artwork": "Ring and wordmark",
+      "file": "src/assets/badge-held/seres.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/seres-logo.png",
+        "sha256": "4c5715c6b4a2b5d4b42a4b0f1e15c50682184a090ee1e115ad038b8006668edc",
+        "original": {
+          "format": "png",
+          "width": 150,
+          "height": 119,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "dark",
+            "finish": "silver"
+          },
+          {
+            "part": "near:#ff6a13",
+            "finish": "#f26a12",
+            "own_light": true
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 153,
+        "bytes": 12208
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "baic",
+      "name": "BAIC",
+      "width": 98,
+      "artwork": "Symbol only",
+      "file": "src/assets/badge-held/baic.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/baic-logo.svg",
+        "sha256": "61573d54e2131c1916c1e35c21ab0aabdef6b3a4da0742c365d23e1e7df4fc41",
+        "original": {
+          "format": "svg",
+          "width": 2048.0,
+          "height": 1586.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 148,
+        "bytes": 11148
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "dfsk",
+      "name": "DFSK",
+      "width": 81,
+      "artwork": "Dongfeng twin swallow symbol",
+      "file": "src/assets/badge-held/dfsk.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/dfsk-logo.svg",
+        "sha256": "80c283f2874f3a30aeb2d0f61774faff5df8859fbaad2bc8613bbb25f200e130",
+        "original": {
+          "format": "svg",
+          "width": 2048.0,
+          "height": 2048.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "background": 30,
+        "layers": [
+          {
+            "part": "silhouette",
+            "finish": "silver"
+          },
+          {
+            "part": "coloured",
+            "finish": "#d8232f"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 192,
+        "bytes": 10058
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "aiways",
+      "name": "Aiways",
+      "width": 92,
+      "artwork": "Symbol only",
+      "file": "src/assets/badge-held/aiways.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/aiways-logo.svg",
+        "sha256": "adeb9473c2e2c51949965de380cbc801a9ecef401e97965037ef4969821aea0e",
+        "original": {
+          "format": "svg",
+          "width": 400.07,
+          "height": 242.17,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "crop": [
+          0,
+          0,
+          1,
+          0.68
+        ],
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 81,
+        "bytes": 3084
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "bugatti",
+      "name": "Bugatti",
+      "width": 100,
+      "artwork": "Red oval",
+      "file": "src/assets/badge-held/bugatti.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/bugatti.png",
+        "sha256": "a63403d02bfc13fbff53d2a4e21a80c1a0e8fce3b5c8b13fc2fef4b80fc4ac31",
+        "original": {
+          "format": "png",
+          "width": 1024,
+          "height": 768,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 98,
+        "bytes": 8756
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "pagani",
+      "name": "Pagani",
+      "width": 100,
+      "artwork": "Oval badge",
+      "file": "src/assets/badge-held/pagani.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/pagani.png",
+        "sha256": "52a291149daacd8d2f48b55fdda3e5b340360d406b687b2fb6b9d1830eab20bd",
+        "original": {
+          "format": "png",
+          "width": 1440,
+          "height": 900,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 103,
+        "bytes": 8446
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "koenigsegg",
+      "name": "Koenigsegg",
+      "width": 85,
+      "artwork": "Shield only",
+      "file": "src/assets/badge-held/koenigsegg.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/koenigsegg.png",
+        "sha256": "679208a4547db920a6a18e3626ce7ef894abcddbf4858df285616334958fd2a0",
+        "original": {
+          "format": "png",
+          "width": 2048,
+          "height": 2048,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "silhouette",
+            "finish": "silver",
+            "grow": 0.9
+          },
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5,
+        "crop": [
+          0,
+          0,
+          1,
+          0.79
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 139,
+        "height": 192,
+        "bytes": 9422
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "rimac",
+      "name": "Rimac",
+      "width": 83,
+      "artwork": "Shield only",
+      "file": "src/assets/badge-held/rimac.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/rimac.png",
+        "sha256": "9895f05305547e36792b89b4aa8cb0fd7a53fe1fba2aa18309bf304f487fd2c0",
+        "original": {
+          "format": "png",
+          "width": 2048,
+          "height": 2048,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "silhouette",
+            "finish": "silver",
+            "grow": 0.9
+          },
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5,
+        "crop": [
+          0,
+          0,
+          1,
+          0.6
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 162,
+        "height": 192,
+        "bytes": 13982
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "lancia",
+      "name": "Lancia",
+      "width": 83,
+      "artwork": "2007-2022 shield",
+      "file": "src/assets/badge-held/lancia.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/lancia.png",
+        "sha256": "98d7e6471a0067c06ab22630a8e4fcb4db3de52428444c2b0e249ee77de03ac1",
+        "original": {
+          "format": "png",
+          "width": 1920,
+          "height": 1080,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep",
+            "bevel": 0
+          }
+        ],
+        "keyline": 0.5
+      },
+      "output": {
+        "format": "webp",
+        "width": 190,
+        "height": 192,
+        "bytes": 13284
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "acura",
+      "name": "Acura",
+      "width": 81,
+      "artwork": "Caliper A symbol",
+      "file": "src/assets/badge-held/acura.webp",
+      "source": {
+        "collection": "simple-icons",
+        "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/f2d2ed1f1615f6a07958b923cad9454c6961e352/icons/acura.svg",
+        "sha256": "5acb0e4d2935d9902cf6f06b7abb6b4390e7bbe204f47e0b1bd0df3a3fc9e642",
+        "original": {
+          "format": "svg",
+          "width": 24.0,
+          "height": 24.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 189,
+        "height": 192,
+        "bytes": 12072
+      },
+      "copyright": "CC0 for the icon file; trademarks are not waived",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "austin",
+      "name": "Austin",
+      "width": 100,
+      "artwork": "1980s Austin chevrons",
+      "file": "src/assets/badge-held/austin.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/austin-logo.svg",
+        "sha256": "0797e2d16cc7e9b7c3aa1b78e093af6343f398639e13bce066fa09cd5970495b",
+        "original": {
+          "format": "svg",
+          "width": 2048.0,
+          "height": 742.0,
+          "unit": "viewBox"
+        }
+      },
+      "recipe": {
+        "background": 30,
+        "layers": [
+          {
+            "part": "coloured",
+            "finish": "keep",
+            "bevel": 1
+          },
+          {
+            "part": "dark",
+            "finish": "silver",
+            "own_light": true
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 62,
+        "bytes": 7934
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "triumph",
+      "name": "Triumph",
+      "width": 92,
+      "artwork": "Laurel wreath",
+      "file": "src/assets/badge-held/triumph.webp",
+      "source": {
+        "collection": "filippofilip95",
+        "url": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/cadabbb0dabb51ab71ea648a9afe96618f50d916/logos/original/triumph.png",
+        "sha256": "3b300c15ccf881d7c2c6de079a015fbdbe6f75146c6edbb6fe80a4ac06e7cd4d",
+        "original": {
+          "format": "png",
+          "width": 1920,
+          "height": 1080,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 181,
+        "bytes": 18424
+      },
+      "copyright": "MIT for the project; does not grant manufacturer rights",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "reliant",
+      "name": "Reliant",
+      "width": 106,
+      "artwork": "Eagle",
+      "file": "src/assets/badge-held/reliant.webp",
+      "source": {
+        "collection": "vehiclespecs",
+        "url": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/reliant-logo.png",
+        "sha256": "6c64b6b3fdafdf9cd7777d57f7800498d60314838d7642034d9add7204ca6f7c",
+        "original": {
+          "format": "png",
+          "width": 150,
+          "height": 43,
+          "unit": "px"
+        }
+      },
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "keep"
+          }
+        ]
+      },
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 54,
+        "bytes": 4960
+      },
+      "copyright": "MIT for the collection; its licence excludes the logo files",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false
+    },
+    {
+      "slug": "vanden-plas",
+      "name": "Vanden Plas",
+      "width": null,
+      "artwork": "Blocked: no traceable artwork found",
+      "file": null,
+      "source": null,
+      "rights": "Not applicable, no artwork",
+      "releaseEligible": false
+    },
+    {
+      "slug": "renault-trucks",
+      "name": "Renault Trucks",
+      "width": 81,
+      "artwork": "Diamond symbol only, wordmark cropped",
+      "file": "src/assets/badge-held/renault-trucks.webp",
+      "source": {
+        "collection": "wikimedia-commons",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Renault_Trucks_logo.svg",
+        "sha256": "7799eaaf37f30939bcd6c9b3b52472ac477210bc65e5e283660d4cde684f4f3d",
+        "original": {
+          "format": "svg",
+          "width": 122.27,
+          "height": 49.35,
+          "unit": "viewBox"
+        }
+      },
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false,
+      "recipe": {
+        "layers": [
+          {
+            "part": "alpha",
+            "finish": "silver",
+            "bevel": 1.1
+          }
+        ],
+        "crop": [
+          0,
+          0,
+          0.305,
+          1
+        ]
+      },
+      "copyright": "Commons file page states Public domain (text or simple geometry); extracted from renault-trucks.de. Not independently verified",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "output": {
+        "format": "webp",
+        "width": 146,
+        "height": 192,
+        "bytes": 10386
+      }
+    },
+    {
+      "slug": "mitsubishi-fuso",
+      "name": "Mitsubishi Fuso",
+      "width": 88,
+      "artwork": "Three diamonds above the FUSO wordmark, black lettering finished in silver",
+      "file": "src/assets/badge-held/mitsubishi-fuso.webp",
+      "source": {
+        "collection": "wikimedia-commons",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/MitsubishiFUSO.svg",
+        "path": "sources/mitsubishi-fuso.png",
+        "note": "Cropped from a screenshot of the Commons logo supplied by the owner, because the original download was rate limited",
+        "sha256": "2ada53e4569a884efd614ad6b63122c721a36a0aeb12ccec3b0a2f6474d90374",
+        "original": {
+          "format": "png",
+          "width": 450,
+          "height": 449,
+          "unit": "px"
+        }
+      },
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false,
+      "recipe": {
+        "layers": [
+          {
+            "part": "near:#dc3831",
+            "finish": "#cc1020",
+            "bevel": 1.1
+          },
+          {
+            "part": "dark",
+            "finish": "silver",
+            "bevel": 1.0,
+            "own_light": true
+          }
+        ],
+        "background": 24
+      },
+      "copyright": "Commons file page states Public domain. Not independently verified",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 191,
+        "bytes": 7442
+      }
+    }
+  ]
+}

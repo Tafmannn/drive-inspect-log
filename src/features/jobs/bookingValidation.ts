@@ -22,7 +22,7 @@ export const BOOKING_REQUIRED_FIELDS = {
 } as const;
 
 export function bookingSectionForField(field: string): BookingSection {
-  if (field.startsWith("pickup_")) return "pickup";
+  if (field.startsWith("pickup_") || field === "job_date") return "pickup";
   if (field.startsWith("delivery_") || field === "earliest_delivery_date") return "delivery";
   if (field.startsWith("job-") || field.startsWith("driver")) return "operations";
   return "vehicle";
@@ -87,6 +87,8 @@ export function validateBooking(values: Record<string, unknown>, options: Readon
   for (const [field, message] of Object.entries(BOOKING_REQUIRED_FIELDS)) {
     if (!read(field)) errors[field] = message;
   }
+  // New bookings only: older jobs without a collection date can still be edited.
+  if (!options.isEdit && !/^\d{4}-\d{2}-\d{2}$/.test(read("job_date"))) errors.job_date = "Collection date is required";
   if (!options.isEdit && !isJobSource(read("job_source"))) errors.job_source = "Choose where this job came from.";
   if (!options.isEdit && !options.clientSelected && !options.oneOff) errors.client = "Choose the client for this job, or tick “One-off job”.";
   return { ...errors, ...validateLocationFields(read, options.isEdit), ...validateOptionalNumbers(read) };

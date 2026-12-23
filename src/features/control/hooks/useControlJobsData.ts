@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STATUSES, PENDING_STATUSES, TERMINAL_STATUSES } from "@/lib/statusConfig";
 import { qk } from "@/lib/queryKeys";
-import { resolveDriverName, staleThresholdIso } from "@/features/jobs/selectors";
+import { resolveDriverName, staleCollectionFilter, staleThresholdIso } from "@/features/jobs/selectors";
 import type { Job } from "@/lib/types";
 import { matchesJobSearch } from "../pages/jobs/jobsView";
 
@@ -58,8 +58,8 @@ export function useControlJobs(filter: JobsFilter) {
       } else if (filter.status === "cancelled") {
         query = query.eq("status", "cancelled");
       } else if (filter.status === "stale") {
-        // Stale = active + not updated within threshold. Filter server-side as much as possible.
-        query = query.in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThresholdIso());
+        // Stale = active + not updated within threshold + not just waiting for its collection day. Filter server-side as much as possible.
+        query = query.in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThresholdIso()).or(staleCollectionFilter());
       }
 
       // Sort order
@@ -101,7 +101,7 @@ export function useJobsKpis() {
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).is("driver_id", null).is("driver_name", null),
         supabase.from("jobs").select("id", { count: "exact", head: true })
-          .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThreshold),
+          .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThreshold).or(staleCollectionFilter()),
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false),
       ]);

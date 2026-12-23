@@ -2,6 +2,7 @@
  * The accountant's pack: one ZIP for a period holding the summary workbook,
  * generic CSVs, Xero import files, every invoice PDF and every receipt.
  */
+import { ukDate } from "@/lib/formatDisplay";
 import JSZip from "jszip";
 import { invoicePdfFileName } from "@/lib/invoicePdf";
 import { getInvoicePdf } from "@/features/invoicing/api/invoiceLifecycle";
@@ -93,8 +94,8 @@ function packReadme(s: AccountsSummary, businessName: string | null | undefined,
   const gbp = (n: number) => `£${n.toFixed(2)}`;
   return [
     `ACCOUNTS PACK - ${businessName ?? ""}`.trim(),
-    `${s.period.label}: ${s.period.from} to ${s.period.to}`,
-    `Prepared ${today}`,
+    `${s.period.label}: ${ukDate(s.period.from)} to ${ukDate(s.period.to)}`,
+    `Prepared ${ukDate(today)}`,
     "",
     `Income (ex VAT):        ${gbp(s.income)}   (${s.invoiceCount} invoices, ${s.creditNoteCount} credit notes)`,
     `Expenses (amount paid): ${gbp(s.expenses)}   (${gbp(s.expensesRecharged)} recharged to clients, ${gbp(s.expensesOwnCost)} own cost)`,

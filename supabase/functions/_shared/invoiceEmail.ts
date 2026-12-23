@@ -13,6 +13,12 @@ function fmtGbp(n: number): string {
   return `£${n.toFixed(2)}`;
 }
 
+/** "2026-12-24" → "24/12/2026". Anything else is returned as it is. */
+function ukDate(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : value;
+}
+
 export function invoiceEmailSubject(invoiceNumber: string, documentType?: string | null): string {
   return `Axentra ${documentType === "credit_note" ? "Credit Note" : "Invoice"} ${invoiceNumber}`;
 }
@@ -35,7 +41,7 @@ export function renderInvoiceEmailHtml(opts: {
   const amountLabel = isCredit ? "Total credit" : "Amount due";
   const displayTotal = total != null && isCredit ? Math.abs(total) : total;
   const dueLine = !isCredit && dueDate
-    ? `<p style="margin:0 0 4px;"><strong>Due date:</strong> ${escapeHtml(dueDate)}</p>`
+    ? `<p style="margin:0 0 4px;"><strong>Due date:</strong> ${escapeHtml(ukDate(dueDate))}</p>`
     : "";
   const totalLine = displayTotal != null
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0 24px;"><tr><td bgcolor="#EEF4FA" style="background:#EEF4FA;border:1px solid #D4E2F0;border-radius:8px;padding:16px;color:#183B60;"><span style="font-size:13px;">${amountLabel}</span><br><strong style="font-size:28px;line-height:1.3;">${escapeHtml(fmtGbp(displayTotal))}</strong></td></tr></table>`
@@ -55,7 +61,7 @@ export function renderInvoiceEmailHtml(opts: {
                 <p style="margin:0 0 16px;">
                   Please find your ${documentLabel} <strong>${escapeHtml(invoiceNumber)}</strong> below.
                 </p>
-                <p style="margin:0 0 4px;"><strong>${titleLabel} date:</strong> ${escapeHtml(issueDate)}</p>
+                <p style="margin:0 0 4px;"><strong>${titleLabel} date:</strong> ${escapeHtml(ukDate(issueDate))}</p>
                 ${dueLine}
                 ${totalLine}
                 <p style="margin:0 0 24px;text-align:center;">
@@ -102,8 +108,8 @@ export function renderInvoiceEmailText(opts: {
     "",
     `Please find your ${isCredit ? "credit note" : "invoice"} ${opts.invoiceNumber} below.`,
     "",
-    `${titleLabel} date: ${opts.issueDate}`,
-    ...(!isCredit && opts.dueDate ? [`Due date: ${opts.dueDate}`] : []),
+    `${titleLabel} date: ${ukDate(opts.issueDate)}`,
+    ...(!isCredit && opts.dueDate ? [`Due date: ${ukDate(opts.dueDate)}`] : []),
     ...(total ? [`${isCredit ? "Total credit" : "Amount due"}: ${total}`] : []),
     "",
     `Download ${titleLabel} PDF:`,

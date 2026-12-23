@@ -20,13 +20,22 @@ export function formatUKRegistration(reg: string | null | undefined): string {
 }
 function RegistrationOverlay({ formatted, layout }: { formatted: string; layout: ReturnType<typeof layoutPlateGlyphs> }) {
   if (!layout) return <span className="axentra-uk-plate__registration" aria-hidden="true">{formatted}</span>;
+  const glyphs = `translate(${layout.x} ${layout.y}) scale(${layout.scale})`;
+  const mask = `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1245 245.3"><g transform="${glyphs}" fill-rule="evenodd">${
+      layout.placements.map(g => `<path d="${g.d}" transform="translate(${g.x} 0)"/>`).join("")}</g></svg>`)}")`;
   return (
+    <>
     <svg className="axentra-uk-plate__svg" viewBox="0 0 1245 245.3"
       preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-      <g transform={`translate(${layout.x} ${layout.y}) scale(${layout.scale})`} fill="#000" fillRule="evenodd">
+      <g transform={glyphs} fill="#000" fillRule="evenodd">
         {layout.placements.map((g, i) => <path key={i} data-glyph={g.char} d={g.d} transform={`translate(${g.x} 0)`} />)}
       </g>
     </svg>
+    {/* Same letters again as a black background cut to shape: phone dark filters
+        lighten dark text and icons but leave dark backgrounds alone. */}
+    <span className="axentra-uk-plate__ink" aria-hidden="true" style={{ maskImage: mask, WebkitMaskImage: mask }} />
+    </>
   );
 }
 

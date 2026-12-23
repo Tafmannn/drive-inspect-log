@@ -40,6 +40,7 @@ export interface AdminJobRow {
   delivery_city: string;
   delivery_postcode: string;
   updated_at: string;
+  job_date?: string | null;
   resolvedDriverName: string | null;
   driver_name?: string | null;
   has_pickup_inspection?: boolean;

@@ -81,7 +81,7 @@ describe("job API puts the price from job_pricing onto each job", () => {
     h.calls.filter((c) => c.table === "jobs" && c.method === method).map((c) => c.args[0] as Record<string, unknown>);
   const pricingWrites = () => h.calls.filter((c) => c.table === "job_pricing" && c.method === "upsert").map((c) => c.args[0]);
 
-  const booking = { vehicle_reg: "AB1", vehicle_make: "Ford", vehicle_model: "Focus", vehicle_colour: "Blue", job_source: "movex", pickup_contact_name: "A", pickup_contact_phone: "0123456789", pickup_address_line1: "1 Road", pickup_city: "Leeds", pickup_postcode: "LS1 1AA", delivery_contact_name: "B", delivery_contact_phone: "0123456789", delivery_address_line1: "2 Road", delivery_city: "York", delivery_postcode: "YO1 1AA" };
+  const booking = { vehicle_reg: "AB1", vehicle_make: "Ford", vehicle_model: "Focus", vehicle_colour: "Blue", job_source: "movex", job_date: "2099-01-05", pickup_contact_name: "A", pickup_contact_phone: "0123456789", pickup_address_line1: "1 Road", pickup_city: "Leeds", pickup_postcode: "LS1 1AA", delivery_contact_name: "B", delivery_contact_phone: "0123456789", delivery_address_line1: "2 Road", delivery_city: "York", delivery_postcode: "YO1 1AA" };
 
   it("createJob rejects incomplete data before any job insert", async () => {
     await expect(createJob({ vehicle_reg: "AB1", oneOffJob: true } as any)).rejects.toThrow("Make is required");

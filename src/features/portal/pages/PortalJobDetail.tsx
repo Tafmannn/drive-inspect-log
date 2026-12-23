@@ -1,3 +1,4 @@
+import { inStandardOrder } from "@/lib/photoOrder";
 import { UKPlate } from "@/components/UKPlate";
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -113,7 +114,7 @@ function InspectionSection({
 }) {
   const [viewing, setViewing] = useState<number | null>(null);
   const title = inspection.type === "pickup" ? "Collection report" : inspection.type === "delivery" ? "Delivery report" : humanise(inspection.type);
-  const photos = (evidence?.photos ?? []).filter((p) => p.inspection_type === inspection.type);
+  const photos = inStandardOrder((evidence?.photos ?? []).filter((p) => p.inspection_type === inspection.type));
   const signatures = (evidence?.signatures ?? []).filter((s) => s.inspection_type === inspection.type);
   const viewerPhotos: ViewerPhoto[] = photos.map((p) => ({
     id: p.id,
