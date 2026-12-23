@@ -125,7 +125,7 @@ export const JobList = () => {
             {
               label: "Call",
               icon: <Phone className="h-4 w-4" />,
-              className: "bg-success",
+              className: "bg-success text-success-foreground",
               onAction: () => {
                 choices.contact(summary.current_contact_phone);
               },
@@ -133,7 +133,7 @@ export const JobList = () => {
             {
               label: "Navigate",
               icon: <Navigation className="h-4 w-4" />,
-              className: "bg-primary",
+              className: "bg-primary text-primary-foreground",
               onAction: () => {
                 choices.navigate(summary.nav_address);
               },

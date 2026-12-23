@@ -3,15 +3,17 @@
  *
  * A browser's own date box follows the computer's region setting (a US-region
  * Mac shows 12/24/2026) and a page cannot change that. So the visible box is a
- * text field in UK format, and the real `<input type="date">` sits invisibly
- * behind the calendar button. The real input still owns the value: `name`,
- * FormData, `e.target.value` (YYYY-MM-DD), min/max/required and the device's
- * own calendar all work exactly as they did.
+ * text field in UK format with our own calendar, and the real
+ * `<input type="date">` sits invisibly behind the calendar button. The real
+ * input still owns the value: `name`, FormData, `e.target.value` (YYYY-MM-DD)
+ * and min/max/required all work exactly as they did.
  *
  * Used automatically by <Input type="date">.
  */
 import * as React from "react";
 import { CalendarDays } from "lucide-react";
+import { DateCalendar } from "@/components/ui/date-calendar";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { parseUkDate, ukDate } from "@/lib/formatDisplay";
 
@@ -30,10 +32,10 @@ export const DateInput = React.forwardRef<HTMLInputElement, Omit<React.Component
   }, ref) => {
     const native = React.useRef<HTMLInputElement | null>(null);
     const textRef = React.useRef<HTMLInputElement | null>(null);
-    const pickerOpen = React.useRef(false);
     const errorId = React.useId();
     const [text, setText] = React.useState(() => ukDate(String(value ?? defaultValue ?? "")));
     const [showInvalid, setShowInvalid] = React.useState(false);
+    const [open, setOpen] = React.useState(false);
     const setRefs = (el: HTMLInputElement | null) => {
       native.current = el;
       if (typeof ref === "function") ref(el);
@@ -64,17 +66,11 @@ export const DateInput = React.forwardRef<HTMLInputElement, Omit<React.Component
       el.dispatchEvent(new Event("change", { bubbles: true }));
     };
 
-    const openPicker = () => {
-      const el = native.current;
-      if (!el) return;
-      pickerOpen.current = true;
-      try {
-        el.showPicker();
-      } catch {
-        // Older browsers: focusing the real field is what opens their calendar.
-        el.focus();
-        el.click();
-      }
+    const pick = (iso: string) => {
+      setNative(iso);
+      setText(ukDate(iso));
+      setShowInvalid(false);
+      setOpen(false);
     };
 
     const invalid = showInvalid && !!text.trim() && !parseUkDate(text);
@@ -82,10 +78,12 @@ export const DateInput = React.forwardRef<HTMLInputElement, Omit<React.Component
       <>
         <div
           className={cn(
-            "relative flex h-10 w-full items-center rounded-md border border-input bg-card px-3 py-2 text-base ring-offset-background focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 md:text-sm",
+            "relative h-10 w-full items-center rounded-md border border-input bg-card px-3 py-2 text-base ring-offset-background focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 md:text-sm",
             disabled && "cursor-not-allowed opacity-50",
             (invalid || ariaInvalid === true || ariaInvalid === "true") && "border-destructive",
             className,
+            // Last, so a page's own "block" can't push the calendar button out of the box.
+            "flex",
           )}
         >
           <input
@@ -119,15 +117,35 @@ export const DateInput = React.forwardRef<HTMLInputElement, Omit<React.Component
               onBlur?.(e);
             }}
           />
-          <button
-            type="button"
-            disabled={disabled || readOnly}
-            aria-label="Open calendar"
-            onClick={openPicker}
-            className="relative -mr-2 grid h-full min-h-6 w-9 shrink-0 place-items-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <CalendarDays className="h-4 w-4" aria-hidden />
-          </button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                disabled={disabled || readOnly}
+                aria-label="Open calendar"
+                className="relative -mr-2 grid h-full min-h-6 w-10 shrink-0 place-items-center rounded text-muted-foreground before:absolute before:-inset-y-2 before:inset-x-0 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <CalendarDays className="h-4 w-4" aria-hidden />
+              </button>
+            </DialogTrigger>
+            {/* Centred, not hung off the field: that ran off the bottom of short phones. */}
+            <DialogContent
+              aria-describedby={undefined}
+              className="block w-auto max-w-[calc(100vw-0.75rem)] rounded-xl p-3 sm:w-auto sm:rounded-xl sm:p-4"
+              // React passes events from here up to the form: browsing months is not an edit.
+              onChange={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <DialogTitle className="mb-3 text-base">Choose a date</DialogTitle>
+              <DateCalendar
+                value={parseUkDate(text)}
+                min={min === undefined ? undefined : String(min)}
+                max={max === undefined ? undefined : String(max)}
+                canClear={!required}
+                onPick={pick}
+              />
+            </DialogContent>
+          </Dialog>
           <input
             ref={setRefs}
             type="date"
@@ -148,8 +166,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, Omit<React.Component
               if (e.target.value) setText(ukDate(e.target.value));
             }}
             // Validation and "jump to the first error" focus the real field: send them to the visible one.
-            onFocus={() => { if (!pickerOpen.current) textRef.current?.focus(); }}
-            onBlur={() => { pickerOpen.current = false; }}
+            onFocus={() => textRef.current?.focus()}
             className="pointer-events-none absolute bottom-0 right-0 h-full w-9 opacity-0"
           />
         </div>
