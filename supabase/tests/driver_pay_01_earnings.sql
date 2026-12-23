@@ -420,4 +420,5 @@ RESET ROLE;
 \ir driver_pay_06_verified_earnings.sql
 \ir driver_pay_06_payment_credit_guard.sql
 \ir driver_pay_06g_negative_period_credit.sql
+\ir driver_pay_07_statement_presentation.sql
 ROLLBACK;

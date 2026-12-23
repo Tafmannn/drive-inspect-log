@@ -10,7 +10,7 @@ function saveArchivedPdf(id:string,base64:string) {
  const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
  if(new TextDecoder().decode(bytes.slice(0,5))!=="%PDF-")throw new Error("Invalid archived PDF");
  const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),link=document.createElement("a");
- link.href=url;link.download="driver-settlement-"+id+".pdf";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ link.href=url;link.download="AXENTRA_PAY_"+id.slice(0,8).toUpperCase()+".pdf";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function RecipientControl({org,status,refresh}:{org:string;status:StatementDeliveryStatus;refresh:()=>void}) {
  const [email,setEmail]=useState(""),[reason,setReason]=useState(""),[reference,setReference]=useState(""),[confirmed,setConfirmed]=useState(false);

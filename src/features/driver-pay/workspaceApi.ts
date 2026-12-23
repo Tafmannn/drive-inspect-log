@@ -1,3 +1,4 @@
+import type { StatementPresentation } from "../../../supabase/functions/_shared/driverStatementPdf";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
@@ -57,7 +58,7 @@ export interface StatementPayload extends Money {
  corrections: { date: string; gross_minor: string; applied_minor: string }[];
  payments: { date: string; amount_minor: string; reversed: boolean }[];
 }
-export interface Statement { id: string; issued_at: string; payload: StatementPayload }
+export interface Statement { id: string; issued_at: string; payload: StatementPayload; presentation?: StatementPresentation | null }
 export interface FinanceRow extends Money { basis: string; account: string; net_minor: string | null; vat_minor: string | null }
 export interface FinanceReport { from: string; to: string; rows: FinanceRow[] }
 export interface CloseReview { fingerprint: string; ends_before: string; unpaid_count: number; held_count: number; imbalance_count: number; rows: FinanceRow[] }
