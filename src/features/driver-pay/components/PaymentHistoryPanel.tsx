@@ -1,3 +1,4 @@
+import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { PaySummary } from "./PaySummary";
 import { useState } from "react";
@@ -84,7 +85,7 @@ function ConsumedAdvanceReview({org,payment,date,reference,reason,refresh}:{org:
 function ReversalForm({org,payment,refresh}:{org:string;payment:Payment;refresh:()=>void}) {
  const [date,setDate]=useState(londonDate),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[confirmed,setConfirmed]=useState(false);
  const action=useAction(refresh),args={p_org_id:org,p_payment_id:payment.id,p_reversed_on:date,p_bank_reference:reference,p_reason:reason};
- if(payment.reversal)return <p className="text-sm">Bank reversal recorded on {payment.reversal.reversed_on}.</p>;
+ if(payment.reversal)return <p className="text-sm">Bank reversal recorded on {ukDate(payment.reversal.reversed_on)}.</p>;
  return <div className="mt-3 space-y-3 border rounded-md p-3"><h3 className="font-medium">Record a verified bank reversal</h3><p className="text-sm text-muted-foreground">This preserves the original transfer and reopens its allocations. A consumed advance requires a reviewed reversal below; subsequent corrections remain blocked.</p>
  <Field label="Reversal date"><Input type="date" min={payment.paid_on} max={londonDate()} value={date} onChange={e=>{setDate(e.target.value);setConfirmed(false);}}/></Field><Field label="Unique reversal bank reference"><Input value={reference} onChange={e=>setReference(e.target.value)} maxLength={200}/></Field>
  <ReasonFields reason={reason} setReason={setReason}/><Confirm checked={confirmed} change={setConfirmed}>I verified the actual bank reversal.</Confirm>
@@ -104,7 +105,7 @@ function CashHistory({org,drivers,refresh}:Props) {
  </PaySummary>}
  <div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/><Field label="Payment date from"><Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field><Field label="Payment date to"><Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field></div>
  <LoadState loading={query.isLoading} error={query.error}/>
- {payments.length>0?<><Button variant="outline" className="my-3" onClick={exportRows}>Export payment history CSV</Button><Table headers={["Driver","Cash date","Reference","Total","Advance","Status","Review"]}>{payments.map(p=><tr key={p.id}><Cell>{driverName(drivers,p.driver_profile_id)}</Cell><Cell>{p.paid_on}</Cell><Cell>{p.bank_reference}</Cell><Cell>{formatMinor(p)}</Cell><Cell>{moneyAmount(p,p.advance_minor)}</Cell><Cell><Status value={p.reversal?"reversed":"recorded"}/></Cell><Cell><Button size="sm" variant="outline" onClick={()=>setSelected(p.id)}>Inspect transfer</Button></Cell></tr>)}</Table></>:!query.isLoading&&!query.error&&<Empty>No payments in this filter.</Empty>}
+ {payments.length>0?<><Button variant="outline" className="my-3" onClick={exportRows}>Export payment history CSV</Button><Table headers={["Driver","Cash date","Reference","Total","Advance","Status","Review"]}>{payments.map(p=><tr key={p.id}><Cell>{driverName(drivers,p.driver_profile_id)}</Cell><Cell>{ukDate(p.paid_on)}</Cell><Cell>{p.bank_reference}</Cell><Cell>{formatMinor(p)}</Cell><Cell>{moneyAmount(p,p.advance_minor)}</Cell><Cell><Status value={p.reversal?"reversed":"recorded"}/></Cell><Cell><Button size="sm" variant="outline" onClick={()=>setSelected(p.id)}>Inspect transfer</Button></Cell></tr>)}</Table></>:!query.isLoading&&!query.error&&<Empty>No payments in this filter.</Empty>}
  {chosen&&<div className="mt-3"><Table headers={["Settlement reference","Allocated amount"]}>{chosen.allocations.map(a=><tr key={a.settlement_id}><Cell>{a.settlement_id}</Cell><Cell>{moneyAmount(chosen,a.amount_minor)}</Cell></tr>)}</Table><ReversalForm key={chosen.id} org={org} payment={chosen} refresh={refresh}/></div>}
  </ControlSection>;
 }

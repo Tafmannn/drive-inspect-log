@@ -9,14 +9,17 @@
  *   5. terminal — completed/cancelled/archived
  *
  * Stage B: Sort within class deterministically by:
+ *   - due day (collection date; overdue and today count as the same day)
+ *   - admin run order within that day
  *   - workflow continuation priority
- *   - hard timing constraints
+ *   - actual date, then pickup time (most overdue first)
  *   - route adjacency (postcode prefix continuity)
- *   - job_date
  *   - created_at
  */
 
+import { ukDate } from "@/lib/formatDisplay";
 import type { Job } from "./types";
+import { dayLabel, ukToday } from "./collectionDate";
 import { JOB_STATUS, TERMINAL_STATUSES, isOperationallyClosed } from "./statusConfig";
 
 // ── Executable State ─────────────────────────────────────────────────
@@ -114,7 +117,35 @@ const IN_PROGRESS_STATUSES = [
   "delivery_in_progress",
 ];
 
-function classifyJob(job: Job, execState: ExecutableEvaluation): ExecutionClass {
+/** Vehicle is with the driver: what matters now is when it may be delivered. */
+const COLLECTED_STATUSES = ["pickup_complete", "in_transit"];
+
+/** No known date: after every dated job. */
+const UNDATED = "9999-12-31";
+/** Nothing for the driver to do: after everything else. */
+const NOT_ACTIONABLE = "9999-12-32";
+
+type DueDayJob = { status: string; job_date: string | null; earliest_delivery_date: string | null };
+
+/**
+ * The day this job next needs the driver (YYYY-MM-DD, sortable).
+ * Collected vehicles go by the earliest delivery date (or today when there is
+ * none); everything else goes by the collection date.
+ */
+function dueDay(job: DueDayJob, today: string): string {
+  if (IN_PROGRESS_STATUSES.includes(job.status)) return today;
+  if (COLLECTED_STATUSES.includes(job.status)) return job.earliest_delivery_date ?? today;
+  if (!["new", "assigned", "ready_for_pickup"].includes(job.status)) return NOT_ACTIONABLE;
+  return job.job_date ?? job.earliest_delivery_date ?? UNDATED;
+}
+
+/** Day a job sorts under: its due day, with anything overdue counted as today. */
+export function runOrderDay(job: DueDayJob, today: string = ukToday()): string {
+  const due = dueDay(job, today);
+  return due < today ? today : due;
+}
+
+function classifyJob(job: Job, execState: ExecutableEvaluation, today: string): ExecutionClass {
   // Terminal (aborted / cancelled included: no work left on them)
   if (isOperationallyClosed(job.status)) {
     return "terminal";
@@ -130,18 +161,7 @@ function classifyJob(job: Job, execState: ExecutableEvaluation): ExecutionClass 
     return "assigned_but_ineligible";
   }
 
-  // Executable: check timing
-  const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
-
-  const hasTodayTiming =
-    (job.pickup_time_from && job.job_date && job.job_date <= todayStr) ||
-    (job.earliest_delivery_date && job.earliest_delivery_date <= todayStr) ||
-    (job.job_date && job.job_date <= todayStr);
-
-  if (hasTodayTiming) {
-    return "eligible_due_now";
-  }
+  if (dueDay(job, today) <= today) return "eligible_due_now";
 
   return "eligible_due_later";
 }
@@ -158,13 +178,14 @@ export interface RankedJob extends Job {
 
 // ── Execution Reason ─────────────────────────────────────────────────
 
-function executionReason(cls: ExecutionClass, job: Job, execEval: ExecutableEvaluation): string {
+function executionReason(cls: ExecutionClass, job: Job, execEval: ExecutableEvaluation, today: string): string {
   switch (cls) {
     case "current_active":
       return "Current active job";
     case "eligible_due_now":
+      if (!COLLECTED_STATUSES.includes(job.status) && job.job_date && job.job_date < today) return `Collection was due ${dayLabel(job.job_date, today)}`;
       if (job.pickup_time_from) return `Pickup from ${job.pickup_time_from}`;
-      if (job.earliest_delivery_date) return `Deliver by ${job.earliest_delivery_date}`;
+      if (job.earliest_delivery_date) return `Deliver by ${ukDate(job.earliest_delivery_date)}`;
       return "Due today";
     case "eligible_due_later":
       return "Next recommended";
@@ -177,9 +198,17 @@ function executionReason(cls: ExecutionClass, job: Job, execEval: ExecutableEval
 
 // ── Stage B: Deterministic sort within class ─────────────────────────
 
-function withinClassSort(a: RankedJob, b: RankedJob, lastDeliveryPostcode: string | null): number {
-  // 0. Admin-set run order (jobs.route_order) — explicit dispatcher intent
-  // beats every automatic heuristic. Jobs without one sort after ordered
+function withinClassSort(a: RankedJob, b: RankedJob, lastDeliveryPostcode: string | null, today: string): number {
+  // 0. Due day. A run order set for one day must not pull a later day's job
+  // forward, so the day comes first. Anything overdue is worked today.
+  const aDue = dueDay(a, today);
+  const bDue = dueDay(b, today);
+  const aDay = runOrderDay(a, today);
+  const bDay = runOrderDay(b, today);
+  if (aDay !== bDay) return aDay < bDay ? -1 : 1;
+
+  // 1. Admin-set run order (jobs.route_order) — within a day, explicit dispatcher
+  // intent beats every automatic heuristic. Jobs without one sort after ordered
   // jobs and fall through to the heuristics below.
   const aOrder = a.route_order ?? null;
   const bOrder = b.route_order ?? null;
@@ -189,7 +218,7 @@ function withinClassSort(a: RankedJob, b: RankedJob, lastDeliveryPostcode: strin
     if (aOrder === null && bOrder !== null) return 1;
   }
 
-  // 1. Workflow continuation: in_transit > pickup_complete > others
+  // 2. Workflow continuation: in_transit > pickup_complete > others
   const workflowPriority: Record<string, number> = {
     pickup_in_progress: 1,
     delivery_in_progress: 1,
@@ -203,7 +232,10 @@ function withinClassSort(a: RankedJob, b: RankedJob, lastDeliveryPostcode: strin
   const bPrio = workflowPriority[b.status] ?? 10;
   if (aPrio !== bPrio) return aPrio - bPrio;
 
-  // 2. Hard timing constraints (pickup_time_from)
+  // 3. Most overdue first. Times below only compare within the same date.
+  if (aDue !== bDue) return aDue < bDue ? -1 : 1;
+
+  // 4. Hard timing constraints (pickup_time_from)
   if (a.pickup_time_from && b.pickup_time_from) {
     const cmp = a.pickup_time_from.localeCompare(b.pickup_time_from);
     if (cmp !== 0) return cmp;
@@ -211,7 +243,7 @@ function withinClassSort(a: RankedJob, b: RankedJob, lastDeliveryPostcode: strin
   if (a.pickup_time_from && !b.pickup_time_from) return -1;
   if (!a.pickup_time_from && b.pickup_time_from) return 1;
 
-  // 3. Route adjacency — postcode prefix match with last delivery
+  // 5. Route adjacency — postcode prefix match with last delivery
   if (lastDeliveryPostcode) {
     const aMatch = a.pickup_postcode?.slice(0, 3) === lastDeliveryPostcode;
     const bMatch = b.pickup_postcode?.slice(0, 3) === lastDeliveryPostcode;
@@ -219,30 +251,22 @@ function withinClassSort(a: RankedJob, b: RankedJob, lastDeliveryPostcode: strin
     if (!aMatch && bMatch) return 1;
   }
 
-  // 4. job_date
-  if (a.job_date && b.job_date) {
-    const cmp = a.job_date.localeCompare(b.job_date);
-    if (cmp !== 0) return cmp;
-  }
-  if (a.job_date && !b.job_date) return -1;
-  if (!a.job_date && b.job_date) return 1;
-
-  // 5. created_at (stable tie-break)
+  // 6. created_at (stable tie-break)
   return a.created_at.localeCompare(b.created_at);
 }
 
 // ── Main rankJobs ────────────────────────────────────────────────────
 
-export function rankJobs(jobs: Job[]): RankedJob[] {
+export function rankJobs(jobs: Job[], today: string = ukToday()): RankedJob[] {
   // Stage A: classify
   const classified: RankedJob[] = jobs.map(job => {
     const execEval = evaluateExecutableState(job, jobs);
-    const cls = classifyJob(job, execEval);
+    const cls = classifyJob(job, execEval, today);
     return {
       ...job,
       execution_class: cls,
       execution_rank: CLASS_RANK[cls],
-      execution_reason: executionReason(cls, job, execEval),
+      execution_reason: executionReason(cls, job, execEval, today),
       executable_state: execEval.state,
       is_next_recommended: false,
     };
@@ -272,7 +296,7 @@ export function rankJobs(jobs: Job[]): RankedJob[] {
     const group = groups.get(cls);
     if (!group || group.length === 0) continue;
 
-    group.sort((a, b) => withinClassSort(a, b, lastDeliveryPostcode));
+    group.sort((a, b) => withinClassSort(a, b, lastDeliveryPostcode, today));
     result.push(...group);
 
     // Track last delivery postcode for route adjacency in next class

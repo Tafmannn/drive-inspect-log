@@ -19,8 +19,12 @@ import {
   PENDING_STATUSES,
   TERMINAL_STATUSES,
 } from "@/lib/statusConfig";
+import { AWAITING_COLLECTION_STATUSES, isWaitingForCollectionDay, ukToday } from "@/lib/collectionDate";
 
-/** Stale threshold: an active job with no update for >24h is stale. */
+/**
+ * Stale threshold: an active job with no update for >24h is stale, unless it is
+ * only waiting for its collection day (booked ahead, not started, day not over).
+ */
 export const STALE_HOURS = 24;
 export const STALE_MS = STALE_HOURS * 60 * 60 * 1000;
 
@@ -50,6 +54,8 @@ export function resolveDriverName(row: DriverNameInput): string | null {
 export interface DispatchJob {
   status: string;
   updated_at: string;
+  /** Collection date (YYYY-MM-DD). Select it wherever staleness is shown. */
+  job_date?: string | null;
   has_pickup_inspection?: boolean;
   has_delivery_inspection?: boolean;
   resolvedDriverName?: string | null;
@@ -68,7 +74,7 @@ export function isTerminal(status: string): boolean {
 }
 
 export function isJobStale(row: DispatchJob): boolean {
-  if (!isActive(row.status)) return false;
+  if (!isActive(row.status) || isWaitingForCollectionDay(row)) return false;
   return Date.now() - new Date(row.updated_at).getTime() > STALE_MS;
 }
 
@@ -143,4 +149,12 @@ export function groupJobsByQueue<T extends DispatchJob>(
 /** ISO timestamp for "anything older than this is stale". */
 export function staleThresholdIso(): string {
   return new Date(Date.now() - STALE_MS).toISOString();
+}
+
+/**
+ * PostgREST `or` filter matching isJobStale's collection-day rule: drops jobs
+ * that are only waiting for their collection day. Use with staleThresholdIso().
+ */
+export function staleCollectionFilter(today: string = ukToday()): string {
+  return `job_date.is.null,job_date.lt.${today},status.not.in.(${AWAITING_COLLECTION_STATUSES.join(",")})`;
 }

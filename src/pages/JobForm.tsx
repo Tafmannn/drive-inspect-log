@@ -30,6 +30,8 @@ import { jobSourceOptions, resolveJobSourceForSave } from "@/lib/jobSource";
 import type { VehicleLookupResult } from "@/lib/vehicleLookupApi";
 import { JobVehicleLookup } from "@/features/jobs/components/JobVehicleLookup";
 import { isFeatureEnabled } from "@/lib/featureFlags";
+import { ukDate } from "@/lib/formatDisplay";
+import { dayLabel, ukToday } from "@/lib/collectionDate";
 import { clearBackLayers } from "@/lib/backStack";
 import { useBackSteps } from "@/hooks/useBackLayer";
 import { saveDraft, loadDraft, clearDraft, draftKey } from "@/lib/autosave";
@@ -61,10 +63,6 @@ const blurOnWheel = (e: WheelEvent<HTMLInputElement>) => e.currentTarget.blur();
 // A route call that never answers must not leave the booking stuck on "Calculating route…".
 const ROUTE_TIMEOUT_MS = 15_000;
 const GBP = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 interface JobFormDraft {
   vehicleMake: string;
@@ -264,7 +262,7 @@ export const JobForm = () => {
 
   // Restore partial drafts too: a booking is often interrupted between sections.
   const hasDraftContent = (d: Record<string, unknown>) =>
-    ["vehicle_reg", "vehicleMake", "vehicleModel", "vehicle_colour", "vehicle_year", "external_job_number", "job_source", "selectedClientId", "oneOffJob", "selectedDriverId", "adminPriceInput", "ratePerMileInput", "minimumChargeInput", "earliest_delivery_date"].some(key => !!d[key])
+    ["vehicle_reg", "vehicleMake", "vehicleModel", "vehicle_colour", "vehicle_year", "external_job_number", "job_source", "selectedClientId", "oneOffJob", "selectedDriverId", "adminPriceInput", "ratePerMileInput", "minimumChargeInput", "job_date", "earliest_delivery_date"].some(key => !!d[key])
     || Object.entries(d).some(([key, value]) => /^(pickup|delivery)_/.test(key) && typeof value === "string" && !!value.trim());
 
   // ─── AUTOSAVE: check for draft on mount (new job only) ───
@@ -803,6 +801,7 @@ export const JobForm = () => {
         return { caz_ulez_flag: caz.flag, caz_ulez_cost: caz.cost };
       })(),
 
+      job_date: getStr(data, "job_date") || null,
       earliest_delivery_date: getStr(data, "earliest_delivery_date") || null,
       // Driver assignment — canonical FK + display name
       driver_id: selectedDriverId ?? null,
@@ -1053,7 +1052,7 @@ export const JobForm = () => {
   };
   const getSummaries = () => ({
     vehicle: { primary: [snapshot.vehicle_reg?.trim().toUpperCase(), getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, clientSummary(), snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
-    pickup: addressSummary("pickup"),
+    pickup: { ...addressSummary("pickup"), secondary: [dayLabel(snapshot.job_date) ?? "Add collection date", addressSummary("pickup").secondary].join(" · ") },
     delivery: addressSummary("delivery"),
     operations: { primary: routeSummary(), secondary: [selectedDriverName || "No driver assigned", priceSummary()].filter(Boolean).join(" · ") },
   });
@@ -1071,8 +1070,8 @@ export const JobForm = () => {
       ["Registration", snapshot.vehicle_reg], ["Make", getEffectiveMake()], ["Model", getEffectiveModel()],
       ["Colour", snapshot.vehicle_colour], ["Year", snapshot.vehicle_year], ["Body type", BODY_TYPE_LABELS[bodyType as keyof typeof BODY_TYPE_LABELS]],
     ],
-    pickup: reviewAddress("pickup"),
-    delivery: [...reviewAddress("delivery"), ["Earliest delivery", snapshot.earliest_delivery_date]],
+    pickup: [["Collection date", dayLabel(snapshot.job_date) ? `${dayLabel(snapshot.job_date)} (${ukDate(snapshot.job_date)})` : undefined], ...reviewAddress("pickup")],
+    delivery: [...reviewAddress("delivery"), ["Earliest delivery", ukDate(snapshot.earliest_delivery_date)]],
     operations: [
       ["Route", routeSummary()], ["Driver", selectedDriverName || "Unassigned — assign later"],
       ...(canEditPricing ? [
@@ -1412,6 +1411,29 @@ export const JobForm = () => {
     return (
           <section hidden={view !== side} aria-label={`${title} details`} className="space-y-4 min-w-0">
             <h3 className="font-semibold text-lg">{title}</h3>
+            {isPickup && (
+            <div>
+              <Label htmlFor="job_date_text" className="text-sm font-medium">
+                Collection date{isEdit ? "" : " *"}
+              </Label>
+              <Input
+                {...fieldA11y("job_date")}
+                // The visible box needs an id that differs from the hidden field's name, or namedItem() finds both.
+                id="job_date_text"
+                name="job_date"
+                type="date"
+                defaultValue={existingJob?.job_date ?? ""}
+                className="mt-1 min-w-0 max-w-full w-full"
+              />
+              <ErrorText field="job_date" />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Sets the driver's job order. The job isn't flagged as stale before this day.
+              </p>
+              {!isEdit && snapshot.job_date && snapshot.job_date < ukToday() && (
+                <p className="mt-1 text-xs text-warning">This date is in the past. Check it before saving.</p>
+              )}
+            </div>
+            )}
             <div className="rounded-xl border bg-card p-3 space-y-3">
               <h4 className="font-semibold text-sm">Find address</h4>
               <p className="text-xs text-muted-foreground">Search a business, street or postcode, or enter the address below.</p>
@@ -1624,11 +1646,13 @@ export const JobForm = () => {
             </OptionalFields>
             {!isPickup && (
             <div>
-              <Label htmlFor="earliest_delivery_date" className="text-sm font-medium">
+              <Label htmlFor="earliest_delivery_date_text" className="text-sm font-medium">
                 Earliest Delivery Date
               </Label>
               <Input
                 {...fieldA11y("earliest_delivery_date")}
+                // The visible box needs an id that differs from the hidden field's name, or namedItem() finds both.
+                id="earliest_delivery_date_text"
                 name="earliest_delivery_date"
                 type="date"
                 defaultValue={
@@ -1636,7 +1660,7 @@ export const JobForm = () => {
                 }
                 className="mt-1 min-w-0 max-w-full w-full"
               />
-              {!isEdit && snapshot.earliest_delivery_date && snapshot.earliest_delivery_date < todayIso() && (
+              {!isEdit && snapshot.earliest_delivery_date && snapshot.earliest_delivery_date < ukToday() && (
                 <p className="mt-1 text-xs text-warning">This date is in the past. Check it before saving.</p>
               )}
             </div>

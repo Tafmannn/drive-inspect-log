@@ -173,6 +173,7 @@ describe("JobForm vehicle lookup autofill", () => {
       for (const [key, value] of Object.entries({ contact_name: "Contact", contact_phone: "01130000000", address_line1: "1 Example Road", city: "Leeds", postcode: "LS1 1AA" })) {
         fireEvent.change(field(side + "_" + key), { target: { value } });
       }
+      if (side === "pickup") fireEvent.change(field("job_date"), { target: { value: "2099-01-05" } });
       fireEvent.click(screen.getByRole("button", { name: side === "pickup" ? "Next · Delivery" : "Next · Price & driver" }));
     }
     expect(screen.getByText("3 of 4 sections reviewed")).toBeVisible();
@@ -205,7 +206,7 @@ describe("JobForm vehicle lookup autofill", () => {
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(createJob).toHaveBeenCalledTimes(1);
-    expect(createJob.mock.calls[0][0]).toMatchObject({ pickup_postcode: "LS2 1AA", oneOffJob: true, client_id: null, finalReviewConfirmed: true });
+    expect(createJob.mock.calls[0][0]).toMatchObject({ pickup_postcode: "LS2 1AA", job_date: "2099-01-05", oneOffJob: true, client_id: null, finalReviewConfirmed: true });
     await act(async () => { finish({ id: "new-job" }); });
   }, 20_000);
 
@@ -222,6 +223,7 @@ describe("JobForm vehicle lookup autofill", () => {
       for (const [key, value] of Object.entries({ contact_name: "Contact", contact_phone: "01130000000", address_line1: "1 Example Road", city: "Leeds", postcode: "LS1 1AA" })) {
         fireEvent.change(field(side + "_" + key), { target: { value } });
       }
+      if (side === "pickup") fireEvent.change(field("job_date"), { target: { value: "2099-01-05" } });
       fireEvent.click(screen.getByRole("button", { name: side === "pickup" ? "Next · Delivery" : "Next · Price & driver" }));
     }
     fireEvent.click(screen.getByRole("button", { name: "Review booking" }));
