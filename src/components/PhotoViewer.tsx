@@ -1,8 +1,9 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut, Download, Loader2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { applyGesture, clampView, FIT_VIEW, type PanLimits, type PhotoView, type Point } from "@/lib/photoPanZoom";
 
 interface PhotoItem {
   /** Stable identity (photo row id). Falls back to url+index when absent. */
@@ -22,7 +23,13 @@ interface PhotoViewerProps {
 
 export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoViewerProps) => {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [zoom, setZoom] = useState(1);
+  const [view, setView] = useState<PhotoView>(FIT_VIEW);
+  const [gesturing, setGesturing] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  // Fingers (or the mouse) currently down on the photo, by pointer id.
+  const pointers = useRef(new Map<number, Point>());
+  const { zoom } = view;
   const [downloading, setDownloading] = useState(false);
   // Track which thumbnails failed to load so we render a single, idempotent
   // placeholder per photo. The previous implementation imperatively appended
@@ -32,30 +39,75 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
 
   const keyFor = (p: PhotoItem, idx: number) => p.id ?? `${p.url}#${idx}`;
 
+  const resetView = () => {
+    pointers.current.clear();
+    setGesturing(false);
+    setView(FIT_VIEW);
+  };
+
   const openPhoto = (idx: number) => {
     setSelectedIndex(idx);
-    setZoom(1);
+    resetView();
   };
 
   const close = () => {
     setSelectedIndex(null);
-    setZoom(1);
+    resetView();
   };
 
   const prev = () => {
     if (selectedIndex === null) return;
     setSelectedIndex(selectedIndex > 0 ? selectedIndex - 1 : photos.length - 1);
-    setZoom(1);
+    resetView();
   };
 
   const next = () => {
     if (selectedIndex === null) return;
     setSelectedIndex(selectedIndex < photos.length - 1 ? selectedIndex + 1 : 0);
-    setZoom(1);
+    resetView();
   };
 
   const toggleZoom = () => {
-    setZoom((z) => (z === 1 ? 2 : z === 2 ? 3 : 1));
+    const limits = panLimits();
+    setView((v) => {
+      const next = v.zoom < 2 ? 2 : v.zoom < 3 ? 3 : 1;
+      const ratio = next / v.zoom;
+      return clampView({ zoom: next, x: v.x * ratio, y: v.y * ratio }, limits);
+    });
+  };
+
+  // offsetWidth/Height are the photo's size before the zoom transform.
+  const panLimits = (): PanLimits => ({
+    imageW: imageRef.current?.offsetWidth ?? 0,
+    imageH: imageRef.current?.offsetHeight ?? 0,
+    stageW: stageRef.current?.clientWidth ?? 0,
+    stageH: stageRef.current?.clientHeight ?? 0,
+  });
+
+  const pointFor = (e: ReactPointerEvent<HTMLDivElement>): Point => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - box.left - box.width / 2, y: e.clientY - box.top - box.height / 2 };
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || pointers.current.size >= 2) return;
+    pointers.current.set(e.pointerId, pointFor(e));
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setGesturing(true);
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    const before = [...pointers.current.values()];
+    pointers.current.set(e.pointerId, pointFor(e));
+    const after = [...pointers.current.values()];
+    const limits = panLimits();
+    setView((v) => applyGesture(v, before, after, limits));
+  };
+
+  const onPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size === 0) setGesturing(false);
   };
 
   const handleDownload = useCallback(async () => {
@@ -181,8 +233,8 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
                 <Button variant="ghost" size="sm" onClick={handleDownload} disabled={downloading} className="text-white hover:bg-white/20">
                   {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={toggleZoom} className="text-white hover:bg-white/20">
-                  {zoom > 1 ? <ZoomOut className="h-4 w-4" /> : <ZoomIn className="h-4 w-4" />}
+                <Button variant="ghost" size="sm" onClick={toggleZoom} aria-label={zoom >= 3 ? "Reset zoom" : "Zoom in"} className="text-white hover:bg-white/20">
+                  {zoom >= 3 ? <ZoomOut className="h-4 w-4" /> : <ZoomIn className="h-4 w-4" />}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={close} aria-label="Close photo" className="text-white hover:bg-white/20">
                   <X className="h-4 w-4" />
@@ -190,8 +242,20 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
               </div>
             </div>
 
-            {/* Image */}
-            <div className="flex-1 min-h-0 flex items-center justify-center overflow-auto overscroll-contain touch-pinch-zoom">
+            {/* Image. touch-none: pinch and drag are handled here, because the
+                browser can't scroll to the parts of a scaled photo off-screen. */}
+            <div
+              ref={stageRef}
+              data-testid="photo-stage"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerEnd}
+              onPointerCancel={onPointerEnd}
+              onLostPointerCapture={onPointerEnd}
+              className={`flex-1 min-h-0 flex items-center justify-center overflow-hidden overscroll-contain touch-none select-none ${
+                zoom > 1 ? (gesturing ? "cursor-grabbing" : "cursor-grab") : ""
+              }`}
+            >
               {selectedIndex !== null && (
                 failedKeys.has(keyFor(photos[selectedIndex], selectedIndex)) ? (
                   <div className="flex items-center justify-center text-white text-sm">
@@ -199,10 +263,15 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
                   </div>
                 ) : (
                   <img
+                    ref={imageRef}
                     src={photos[selectedIndex].url}
                     alt={photos[selectedIndex].label || "Photo"}
-                    className="max-w-full max-h-full object-contain transition-transform duration-200"
-                    style={{ transform: `scale(${zoom})` }}
+                    className={`max-w-full max-h-full object-contain ${gesturing ? "" : "transition-transform duration-200"}`}
+                    style={{
+                      transform: view.x || view.y
+                        ? `translate(${view.x}px, ${view.y}px) scale(${zoom})`
+                        : `scale(${zoom})`,
+                    }}
                     draggable={false}
                     onError={() =>
                       markFailed(keyFor(photos[selectedIndex], selectedIndex))
@@ -241,7 +310,7 @@ export const PhotoViewer = ({ photos, title, totalExpected, onRetry }: PhotoView
                   <button
                     type="button"
                     key={idx}
-                    onClick={() => { setSelectedIndex(idx); setZoom(1); }}
+                    onClick={() => { setSelectedIndex(idx); resetView(); }}
                     className={`w-2 h-2 rounded-full transition-colors ${
                       idx === selectedIndex ? "bg-white" : "bg-white/30"
                     }`}
