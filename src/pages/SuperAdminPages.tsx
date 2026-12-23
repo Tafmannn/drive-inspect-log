@@ -206,7 +206,7 @@ export function SuperAdminJobs() {
     try {
       const { data, error: err } = await supabase
         .from("jobs")
-        .select("id, external_job_number, vehicle_reg, status, driver_name, driver_id, pickup_postcode, delivery_postcode, updated_at, has_pickup_inspection, has_delivery_inspection")
+        .select("id, external_job_number, vehicle_reg, status, driver_name, driver_id, pickup_postcode, delivery_postcode, job_date, updated_at, has_pickup_inspection, has_delivery_inspection")
         .eq("is_hidden", false)
         .order("updated_at", { ascending: false })
         .limit(200);
@@ -222,7 +222,7 @@ export function SuperAdminJobs() {
     const matchSearch = !q || [j.vehicle_reg, j.external_job_number, j.driver_name].some(v => v?.toLowerCase().includes(q));
     const matchStatus = statusFilter === "all" ||
       (statusFilter === "unassigned" && !j.driver_name && !j.driver_id) ||
-      (statusFilter === "stale" && isJobStale({ status: j.status, updated_at: j.updated_at })) ||
+      (statusFilter === "stale" && isJobStale({ status: j.status, updated_at: j.updated_at, job_date: j.job_date })) ||
       (statusFilter === "active" && ["ready_for_pickup", "assigned", "pickup_in_progress", "delivery_in_progress"].includes(j.status));
     return matchSearch && matchStatus;
   });
@@ -260,7 +260,7 @@ export function SuperAdminJobs() {
             {/* Mobile card view */}
             {filtered.map(job => {
               const s = getStatusStyle(job.status);
-              const stale = isJobStale({ status: job.status, updated_at: job.updated_at });
+              const stale = isJobStale({ status: job.status, updated_at: job.updated_at, job_date: job.job_date });
               const unassigned = !job.driver_name && !job.driver_id;
 
               return (
@@ -369,7 +369,7 @@ export function SuperAdminAudit() {
               <div key={log.id} className="rounded-xl border border-border bg-card px-3 py-2.5">
                 <div className="flex items-center gap-2 mb-0.5">
                   <Badge variant="outline" className="text-[10px] font-mono uppercase">{log.action}</Badge>
-                  <span className="text-[10px] text-muted-foreground">{new Date(log.created_at).toLocaleString()}</span>
+                  <span className="text-[10px] text-muted-foreground">{new Date(log.created_at).toLocaleString("en-GB")}</span>
                 </div>
                 <p className="text-xs text-muted-foreground truncate">
                   {log.performed_by_email}
@@ -413,7 +413,7 @@ export function SuperAdminErrors() {
                 <div className="flex items-center gap-2 mb-0.5">
                   <Badge variant={log.severity === "error" ? "destructive" : "secondary"} className="text-xs">{log.severity}</Badge>
                   <span className="text-xs font-mono text-muted-foreground">{log.event}</span>
-                  <span className="text-[10px] text-muted-foreground ml-auto">{new Date(log.created_at).toLocaleString()}</span>
+                  <span className="text-[10px] text-muted-foreground ml-auto">{new Date(log.created_at).toLocaleString("en-GB")}</span>
                 </div>
                 <p className="text-xs text-muted-foreground truncate">{log.message ?? "—"}</p>
                 {deviceLine(log.context) && <p className="mt-0.5 text-[11px] text-muted-foreground break-words">{deviceLine(log.context)}</p>}

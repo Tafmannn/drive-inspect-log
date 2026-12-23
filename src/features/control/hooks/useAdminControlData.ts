@@ -5,10 +5,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STATUSES, PENDING_STATUSES } from "@/lib/statusConfig";
+import { staleCollectionFilter, staleThresholdIso } from "@/features/jobs/selectors";
 import type { Job } from "@/lib/types";
-
-// ─── Stale threshold — must match Jobs page (24 h) ──────────────────
-const STALE_HOURS = 24;
 
 export interface AdminKpis {
   readyToDispatch: number;
@@ -25,7 +23,7 @@ export function useAdminKpis() {
     queryKey: ["control-admin-kpis"],
     queryFn: async () => {
       const todayStr = new Date().toISOString().slice(0, 10);
-      const staleThreshold = new Date(Date.now() - STALE_HOURS * 60 * 60 * 1000).toISOString();
+      const staleThreshold = staleThresholdIso();
 
       const [readyRes, transitRes, podRes, completedRes, unassignedRes, staleRes] = await Promise.all([
         supabase.from("jobs").select("id", { count: "exact", head: true })
@@ -51,7 +49,8 @@ export function useAdminKpis() {
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
           .in("status", ACTIVE_STATUSES as string[])
-          .lt("updated_at", staleThreshold),
+          .lt("updated_at", staleThreshold)
+          .or(staleCollectionFilter()),
       ]);
 
       const failure = [readyRes, transitRes, podRes, completedRes, unassignedRes, staleRes].find(r => r.error);

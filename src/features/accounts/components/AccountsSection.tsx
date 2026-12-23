@@ -3,6 +3,7 @@
  * the accounts pack (summary workbook, CSVs, invoice PDFs, receipts) and
  * Xero import files, plus a watch on the VAT registration threshold.
  */
+import { ukDate } from "@/lib/formatDisplay";
 import { useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, FileDown, Loader2, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -186,7 +187,7 @@ export function AccountsSection() {
             </div>
             <Progress value={Math.min(100, vat.percent)} aria-label="Share of the VAT registration threshold used" />
             <p className="text-xs text-muted-foreground">
-              Invoiced income in the last 12 months ({vat.from} to {vat.to}), excluding drafts.{" "}
+              Invoiced income in the last 12 months ({ukDate(vat.from)} to {ukDate(vat.to)}), excluding drafts.{" "}
               {vat.level === "exceeded" && (
                 <span className="font-medium text-destructive">
                   Over the threshold: you must register for VAT within 30 days of the end of the month you went over.

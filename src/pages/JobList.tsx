@@ -42,8 +42,8 @@ export const JobList = () => {
     }
 
     // Check deviation: is this not the recommended job?
-    const recommended = summaries.find(s => s.priority_state === "recommended_now");
-    if (recommended && recommended.job_id !== summary.job_id && recommended.priority_state === "recommended_now") {
+    const recommended = summaries.find(s => s.is_recommended);
+    if (recommended && recommended.job_id !== summary.job_id) {
       setDeviation({ target: summary, recommended });
       return;
     }

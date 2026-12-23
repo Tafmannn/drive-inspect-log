@@ -1,3 +1,4 @@
+import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { PaySummary } from "./PaySummary";
 import { useState } from "react";
@@ -60,5 +61,5 @@ function ReconciliationPanel({org,drivers}:{org:string;drivers:Driver[]}) {
 }
 export function FinanceReportsPanel({org,drivers,refresh,isSuperAdmin}:{org:string;drivers:Driver[];refresh:()=>void;isSuperAdmin:boolean}) {
  const history=useQuery({queryKey:["driver-pay",org,"finance-closes"],queryFn:()=>payRpc("driver_pay_list_finance_closes",{p_org_id:org})});
- return <div className="space-y-4"><ReconciliationPanel org={org} drivers={drivers}/><AccountingExport org={org}/><AccountingPackagesPanel org={org} refresh={refresh} isSuperAdmin={isSuperAdmin}/><InternalExports org={org} drivers={drivers}/>{isSuperAdmin&&<ClosePeriod org={org} refresh={refresh}/>}<ControlSection title="Closed accounting periods"><LoadState loading={history.isLoading} error={history.error}/>{history.data?.length?<Table headers={["End date (exclusive)","Closed date"]}>{history.data.map(c=><tr key={c.id}><Cell>{c.ends_before}</Cell><Cell>{c.closed_at.slice(0,10)}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No closed periods.</Empty>}</ControlSection></div>;
+ return <div className="space-y-4"><ReconciliationPanel org={org} drivers={drivers}/><AccountingExport org={org}/><AccountingPackagesPanel org={org} refresh={refresh} isSuperAdmin={isSuperAdmin}/><InternalExports org={org} drivers={drivers}/>{isSuperAdmin&&<ClosePeriod org={org} refresh={refresh}/>}<ControlSection title="Closed accounting periods"><LoadState loading={history.isLoading} error={history.error}/>{history.data?.length?<Table headers={["End date (exclusive)","Closed date"]}>{history.data.map(c=><tr key={c.id}><Cell>{ukDate(c.ends_before)}</Cell><Cell>{ukDate(c.closed_at.slice(0,10))}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No closed periods.</Empty>}</ControlSection></div>;
 }
