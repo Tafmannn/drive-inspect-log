@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BrowserRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useBackSteps } from "@/hooks/useBackLayer";
+import { clearBackLayers } from "@/lib/backStack";
 
 // Let React render as it would in a browser: act() would hold every update
 // until the wait ends, so a closed dialog would still look open.
@@ -19,7 +20,7 @@ const back = async () => { window.history.back(); await settle(); };
 
 function Home() {
   const navigate = useNavigate();
-  return <button onClick={() => navigate("/form")}>start</button>;
+  return <><button onClick={() => navigate("/form")}>start</button><button onClick={() => navigate("/edit")}>edit</button></>;
 }
 function Form({ busy = false }: { busy?: boolean }) {
   const navigate = useNavigate();
@@ -38,10 +39,23 @@ function Form({ busy = false }: { busy?: boolean }) {
     </Dialog>
   </>;
 }
+function Edit() {
+  const navigate = useNavigate();
+  const [dirty, setDirty] = useState(false);
+  const [asked, setAsked] = useState(false);
+  useBackSteps(dirty ? 1 : 0, () => { setAsked(true); return false; }, true);
+  return <>
+    <p>editing</p>
+    <button onClick={() => setDirty(true)}>change</button>
+    <button onClick={() => void clearBackLayers().then(() => navigate("/done", { replace: true }))}>save</button>
+    {asked && <p>discard?</p>}
+  </>;
+}
 async function start(busy = false) {
   render(<BrowserRouter><Routes>
     <Route path="/" element={<Home />} />
     <Route path="/form" element={<Form busy={busy} />} />
+    <Route path="/edit" element={<Edit />} />
     <Route path="/done" element={<p>done</p>} />
   </Routes></BrowserRouter>);
   fireEvent.click(screen.getByText("start"));
@@ -87,6 +101,29 @@ describe("Back button", () => {
     expect(screen.getByText("done")).toBeTruthy();
     await back();
     await waitFor(() => expect(screen.getByText("step 1")).toBeTruthy());
+    await back();
+    expect(screen.getByText("start")).toBeTruthy();
+  });
+
+  it("asks before leaving unsaved changes, even when Back skips past our entry", async () => {
+    await start(); await back(); await tap("edit"); await tap("change");
+    await back();
+    expect(screen.getByText("discard?")).toBeTruthy();
+    window.history.go(-2); await settle();
+    expect(screen.getByText("editing")).toBeTruthy();
+    window.history.go(-2); await settle();
+    expect(screen.getByText("editing")).toBeTruthy();
+  });
+
+  it("does not reopen the form after saving", async () => {
+    await start(); await back(); await tap("edit"); await tap("change"); await tap("save");
+    expect(screen.getByText("done")).toBeTruthy();
+    await back();
+    expect(screen.getByText("start")).toBeTruthy();
+  });
+
+  it("leaves straight away when nothing was changed", async () => {
+    await start(); await back(); await tap("edit");
     await back();
     expect(screen.getByText("start")).toBeTruthy();
   });

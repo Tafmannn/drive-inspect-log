@@ -32,6 +32,8 @@ import { JobVehicleLookup } from "@/features/jobs/components/JobVehicleLookup";
 import { isFeatureEnabled } from "@/lib/featureFlags";
 import { ukDate } from "@/lib/formatDisplay";
 import { dayLabel, ukToday } from "@/lib/collectionDate";
+import { clearBackLayers } from "@/lib/backStack";
+import { useBackSteps } from "@/hooks/useBackLayer";
 import { saveDraft, loadDraft, clearDraft, draftKey } from "@/lib/autosave";
 import { hapticSuccess, hapticError } from "@/lib/haptics";
 import { notifyJobAssigned } from "@/lib/pushApi";
@@ -123,6 +125,11 @@ export const JobForm = () => {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [editDirty]);
+  // The phone's Back button asks first too, instead of dropping the changes.
+  useBackSteps(editDirty ? 1 : 0, () => {
+    if (!savingRef.current) setLeaveConfirmOpen(true);
+    return false;
+  }, true);
   const handleBack = () => {
     if (editDirty && !savingRef.current) { setLeaveConfirmOpen(true); return; }
     navigate(backTarget);
@@ -883,6 +890,7 @@ export const JobForm = () => {
         const updRef = payload.external_job_number || jobId.slice(0, 8);
         toast({ title: `Job ${updRef} updated.` });
         hapticSuccess();
+        await clearBackLayers();
         navigate(`/jobs/${jobId}`, { replace: true });
       } else {
         const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob, finalReviewConfirmed: true });
@@ -1901,7 +1909,7 @@ export const JobForm = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { setEditDirty(false); navigate(backTarget); }}>Discard changes</AlertDialogAction>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { void clearBackLayers().then(() => navigate(backTarget, { replace: true })); }}>Discard changes</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
