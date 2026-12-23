@@ -70,6 +70,7 @@ import { saveDraft, loadDraft, clearDraft, draftKey } from "@/lib/autosave";
 import { decideDraftRestore } from "@/features/inspection/draftRestore";
 import { hapticError } from "@/lib/haptics";
 import { useBackSteps } from "@/hooks/useBackLayer";
+import { clearBackLayers } from "@/lib/backStack";
 import { SuccessMoment, type SuccessMomentVariant } from "@/components/SuccessMoment";
 import { notifyPodSubmitted } from "@/lib/pushApi";
 import {
@@ -2342,11 +2343,11 @@ export const InspectionFlow = () => {
       {successMoment && (
         <SuccessMoment
           variant={successMoment.variant}
-          onDone={() => navigate(successMoment.dest, {
+          onDone={() => void clearBackLayers().then(() => navigate(successMoment.dest, {
             replace: true,
             state: successMoment.variant === "delivery-completed" && driverGate.isDriverOnly
               ? { checkExpensesFor: jobId } : null,
-          })}
+          }))}
         />
       )}
       <AppHeader

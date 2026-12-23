@@ -20,16 +20,17 @@ import {
   createHandlerBoundToURL,
 } from "workbox-precaching";
 import { registerRoute, NavigationRoute } from "workbox-routing";
-
-import { isUsableAppFile } from "./lib/precacheGuard";
+import { isPageInsteadOfAsset } from "./lib/staleAssets";
 
 declare let self: ServiceWorkerGlobalScope;
 
-// The server answers a missing file with the home page (SPA rewrite). If a
-// deploy lands while this worker is installing, that page would be saved in
-// place of an app file and break it for good. Refuse it: the install fails
-// and the browser tries again later with the newer version.
-addPlugins([{ cacheWillUpdate: async ({ request, response }) => (isUsableAppFile(request.url, response) ? response : null) }]);
+// A release landing while this version downloads makes the host answer the
+// now-missing files with index.html. Refuse those: the install fails, the
+// working version stays, and the browser tries again with the new release.
+addPlugins([{
+  cacheWillUpdate: async ({ request, response }) =>
+    response.status >= 400 || isPageInsteadOfAsset(request.url, response.headers.get("content-type")) ? null : response,
+}]);
 
 // Injected at build time by vite-plugin-pwa (injectManifest).
 precacheAndRoute(self.__WB_MANIFEST);
