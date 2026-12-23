@@ -1536,12 +1536,48 @@
     {
       "slug": "mitsubishi-fuso",
       "name": "Mitsubishi Fuso",
-      "width": null,
-      "artwork": "Blocked: Commons vector identified, download refused by rate limit",
-      "file": null,
-      "source": null,
-      "rights": "Not applicable, no artwork",
-      "releaseEligible": false
+      "width": 88,
+      "artwork": "Three diamonds above the FUSO wordmark, black lettering finished in silver",
+      "file": "src/assets/badge-held/mitsubishi-fuso.webp",
+      "source": {
+        "collection": "wikimedia-commons",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/MitsubishiFUSO.svg",
+        "path": "sources/mitsubishi-fuso.png",
+        "note": "Cropped from a screenshot of the Commons logo supplied by the owner, because the original download was rate limited",
+        "sha256": "2ada53e4569a884efd614ad6b63122c721a36a0aeb12ccec3b0a2f6474d90374",
+        "original": {
+          "format": "png",
+          "width": 450,
+          "height": 449,
+          "unit": "px"
+        }
+      },
+      "rights": "Unresolved, staging only",
+      "releaseEligible": false,
+      "recipe": {
+        "layers": [
+          {
+            "part": "near:#dc3831",
+            "finish": "#cc1020",
+            "bevel": 1.1
+          },
+          {
+            "part": "dark",
+            "finish": "silver",
+            "bevel": 1.0,
+            "own_light": true
+          }
+        ],
+        "background": 24
+      },
+      "copyright": "Commons file page states Public domain. Not independently verified",
+      "trademark": "Registered mark of the manufacturer or its successor. No permission on file",
+      "output": {
+        "format": "webp",
+        "width": 192,
+        "height": 191,
+        "bytes": 7442
+      }
     }
   ]
 }
