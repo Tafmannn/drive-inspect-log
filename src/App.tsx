@@ -68,6 +68,11 @@ const DamageInspectorPreview = import.meta.env.DEV
   ? lazy(() => import("@/features/damage/pages/DamageInspectorPreview"))
   : null;
 
+// Manufacturer badge review. Synthetic data only; dead code in production builds.
+const VehicleBadgeGallery = import.meta.env.DEV || import.meta.env.VITE_APP_ENV === "staging"
+  ? lazy(() => import("@/features/badge-review/VehicleBadgeGallery"))
+  : null;
+
 // Customer portal — its own chunks; drivers and staff never download them.
 const PortalLayout = lazyNamed(() => import("@/features/portal/components/PortalLayout"), "PortalLayout");
 const PortalJobs = lazy(() => import("@/features/portal/pages/PortalJobs"));
@@ -296,6 +301,9 @@ const App = () => {
                 )}
                 {DamageInspectorPreview && (
                   <Route path="/dev/damage-inspector" element={<DamageInspectorPreview />} />
+                )}
+                {VehicleBadgeGallery && (
+                  <Route path="/dev/vehicle-badges" element={<VehicleBadgeGallery />} />
                 )}
                 <Route path="/index" element={<Navigate to="/" replace />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
