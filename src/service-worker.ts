@@ -71,8 +71,9 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/axentra-app-icon.png",
-      badge: "/axentra-app-icon.png",
+      icon: "/icon-192.png",
+      // Android shows only this image's transparency, tinted: it must not be a solid square.
+      badge: "/notification-badge.png",
       tag: `${payload.type}-${payload.jobId}`,
       data: { jobId: payload.jobId, type: payload.type },
     }),
