@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abortClash, blankForm, changesBetween, checkForm, chooseMethod, confirmRate, draftPayload, emptyPay, exampleEarnings, exampleTable, EXTRA_KINDS, defaultTry, formFromTerms, headlineText, londonInstant, notIncluded, payText, rateText, readDraft, sameRate, termRows, toRules, toTerms, tryText, vatText, type AgreementForm, type Terms } from "./agreementModel";
+import { abortClash, blankForm, changesBetween, checkForm, chooseMethod, confirmRate, draftPayload, emptyPay, exampleEarnings, exampleTable, EXTRA_KINDS, defaultTry, formFromTerms, headlineText, londonInstant, notIncluded, payText, rateText, readDraft, sameRate, termRows, toRules, toTerms, tryText, vatText, type AgreementForm, type Terms, plainDecimal } from "./agreementModel";
 import { buildAgreementPdf } from "./agreementPdf";
 
 const now = new Date("2026-12-23T12:00:00Z"), ctx = { now, latestStart: null };
@@ -153,4 +153,8 @@ it("builds a PDF record of the activated terms", () => {
   const t = toTerms(mileage("0.30", { extras: Object.assign({}, ...EXTRA_KINDS.map(k => extra(k, "5"))), expenses: ["Fuel"] }));
   const doc = buildAgreementPdf({ organisation: "Axentra Fixture", driverName: "Sam Driver", clientName: () => "Customer", agreement: { ...t, id: "v", version_no: 2, effective_from: "2027-01-04T00:00:00Z", verified_reference: "AGR-0002", reason: "Agreed increase", activated_at: "2026-12-23T20:36:00Z", activated_by_name: "Admin", rules: t.rules as never } });
   const text = doc.output(); for (const part of ["version 2", "Sam Driver", "AGR-0002", "Mileage rate", "Weekly"]) expect(text).toContain(part);
+});
+
+it("drops only trailing zeros after the decimal point", () => {
+  expect(["0.30", "100.00", "100", "0.0500", "0.00", "1050", "12.5"].map(plainDecimal)).toEqual(["0.3", "100", "100", "0.05", "0", "1050", "12.5"]);
 });

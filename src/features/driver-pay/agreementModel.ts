@@ -120,7 +120,13 @@ export function readDraft(payload: unknown): { form: AgreementForm; step: Step }
 // ---- Decimals and UK time --------------------------------------------------
 const RATE = /^(0|[1-9]\d{0,9})(\.\d{1,4})?$/;
 const units = (value: string) => { const [whole, fraction = ""] = value.split("."); return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, "0")); };
-const plainDecimal = (value: string) => value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
+/** Drops trailing zeros after the point: "0.30" is "0.3", "100.00" is "100", "100" stays "100". */
+export function plainDecimal(value: string): string {
+  if (!value.includes(".")) return value;
+  let end = value.length;
+  while (value[end - 1] === "0") end--;
+  return value.slice(0, value[end - 1] === "." ? end - 1 : end);
+}
 export const validRate = (value: string) => RATE.test(value.trim());
 export const sameRate = (a: string, b: string) => validRate(a) && validRate(b) && units(a.trim()) === units(b.trim());
 const zero = (value: string) => validRate(value) && units(value.trim()) === 0n;
@@ -285,7 +291,7 @@ export function changesBetween(before: Terms, after: Terms, clientName: (id: str
     ...(t.rules.components.some(c => DAY_KINDS.includes(c.kind)) ? [["part", { label: "Part days", value: t.rules.partial_day === "full_day" ? "Full day" : "Approved part" }] as const] : []),
     ["abort", { label: "Aborted jobs", value: abortText(t) }], ["cycle", { label: "Settlement cycle", value: cycleText(t.settlement_cycle) }],
     ["vat", { label: "VAT", value: vatText(t) }], ["currency", { label: "Currency", value: `${t.currency}, ${t.currency_exponent} decimals` }],
-    ["expenses", { label: "Expenses", value: [...t.rules.expense_policy.allowed_categories].sort().join(", ") || "Nothing" }],
+    ["expenses", { label: "Expenses", value: [...t.rules.expense_policy.allowed_categories].sort((x, y) => x.localeCompare(y)).join(", ") || "Nothing" }],
     ["receipt", { label: "Receipts", value: t.rules.expense_policy.receipt_required ? "Required" : "Not required" }],
   ]);
   const a = map(before), b = map(after);
