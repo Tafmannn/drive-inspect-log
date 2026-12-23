@@ -32,8 +32,9 @@ import { evaluateExecutableState, type ExecutableState } from "@/lib/executionRa
 import {
   Phone, MapPin, Building, UserRound, ClipboardCheck, Truck,
   FileText, ReceiptPoundSterling, QrCode, Navigation, AlertTriangle, ChevronRight,
-  Images, Loader2, MoreVertical, ShieldAlert, ChevronDown,
+  Images, Loader2, MoreVertical, ShieldAlert, ChevronDown, CalendarDays,
 } from "lucide-react";
+import { dayLabel } from "@/lib/collectionDate";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
@@ -405,6 +406,11 @@ export const JobDetail = () => {
           clientEmail={job.client_email}
           rightSlot={<EvidenceStatusBadges jobId={job.id} />}
         >
+          {dayLabel(job.job_date) && (
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+              <CalendarDays className="size-3.5 shrink-0" aria-hidden /> Collection: {dayLabel(job.job_date)}
+            </p>
+          )}
           {/* Workflow progress */}
           {activeStep && (
             <div className="flex items-center gap-1 mt-2">

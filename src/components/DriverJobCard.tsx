@@ -25,6 +25,7 @@ import { getStatusStyle } from "@/lib/statusConfig";
 import type { DriverJobSummary } from "@/lib/driverJobSummary";
 import { getWorkflowBrain } from "@/lib/workflowBrain";
 import { cn } from "@/lib/utils";
+import { dayLabel } from "@/lib/collectionDate";
 
 interface DriverJobCardProps {
   summary: DriverJobSummary;
@@ -37,19 +38,6 @@ export function mapsUrl(address: string): string {
 }
 
 const hhmm = (t: string | null | undefined) => (t ? t.slice(0, 5) : null);
-
-/** "Today", "Tomorrow", "Yesterday", or "Wed 25 Nov". */
-function dayLabel(day: string | null | undefined, today = new Date()): string | null {
-  if (!day) return null;
-  const d = new Date(`${day.slice(0, 10)}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  const t = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
-  const diff = Math.round((d.getTime() - t.getTime()) / 86_400_000);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Tomorrow";
-  if (diff === -1) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
-}
 
 function RouteLine({ kind, place, company }: { kind: "Collect" | "Deliver"; place: string; company: string | null }) {
   return (

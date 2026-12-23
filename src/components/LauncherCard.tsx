@@ -3,6 +3,7 @@
  * Three bands: recognition, context, action.
  * CTA variant governed by executable state.
  */
+import { ukDate } from "@/lib/formatDisplay";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { UKPlate } from "@/components/UKPlate";
@@ -32,7 +33,7 @@ export function LauncherCard({ job, ctaLabel, ctaVariant = "default", onPrimaryA
 
   const compressedRoute = `${job.pickup_postcode} → ${job.delivery_postcode}`;
   const restriction = job.earliest_delivery_date
-    ? `Do not deliver before ${job.earliest_delivery_date}`
+    ? `Do not deliver before ${ukDate(job.earliest_delivery_date)}`
     : null;
 
   const isBlocked = job.executable_state === "blocked";

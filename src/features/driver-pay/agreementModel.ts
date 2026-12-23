@@ -12,7 +12,7 @@ export const EXTRA_KINDS = ["minimum_job", "waiting", "weekend_uplift", "bank_ho
 export type BaseKind = typeof BASE_KINDS[number];
 export type ExtraKind = typeof EXTRA_KINDS[number];
 export type PayKind = BaseKind | ExtraKind;
-export type Method = BaseKind | "hybrid" | "";
+export type Method = BaseKind | "flat" | "hybrid" | "";
 export type Unit = "mile" | "graduated_miles" | "job" | "day" | "hour" | "week" | "month" | "night" | "percent";
 export interface Band { upTo: string; rate: string }
 export interface Pay { kind: PayKind; unit: Unit; rate: string; bands: Band[] }
@@ -51,6 +51,11 @@ export const unitWord = (unit: Unit) => unitWords[unit];
 export const DAY_KINDS: PayKind[] = ["per_day", "daily_guarantee"];
 export const AGGREGATE_KINDS: PayKind[] = [...DAY_KINDS, "retainer"];
 export const JOB_BASES: PayKind[] = ["per_mile", "per_job", "hourly"];
+/** A fee that covers the first miles of a job, then a rate for each mile after: a job rate plus mileage whose first band pays nothing. */
+export const isFlatPlusMiles = (pays: { kind: PayKind; bands?: { rate: string }[]; unit: Unit }[]) => {
+  const mile = pays.find(p => p.kind === "per_mile");
+  return pays.length === 2 && pays.some(p => p.kind === "per_job") && mile?.unit === "graduated_miles" && mile.bands?.length === 2 && zero(mile.bands[0].rate);
+};
 const isBase = (kind: PayKind): kind is BaseKind => (BASE_KINDS as readonly string[]).includes(kind);
 
 export const emptyPay = (kind: PayKind, unit: Unit = unitChoices[kind][0]): Pay => ({ kind, unit, rate: "", bands: [{ upTo: "", rate: "" }, { upTo: "", rate: "" }] });
@@ -61,6 +66,13 @@ export function blankForm(): AgreementForm {
 }
 export function chooseMethod(form: AgreementForm, method: Exclude<Method, "">): AgreementForm {
   const keep = (kind: BaseKind) => form.bases.find(b => b.kind === kind) ?? emptyPay(kind);
+  if (method === "flat") {
+    if (form.method === "flat") return form;
+    const mile = keep("per_mile");
+    return { ...form, method, bases: [keep("per_job"), { ...mile, unit: "graduated_miles", rate: "", bands: [{ upTo: "", rate: "0" }, { upTo: "", rate: mile.unit === "mile" ? mile.rate : "" }] }] };
+  }
+  // The free first miles belong to the flat fee, so mileage alone goes back to one plain rate.
+  if (form.method === "flat" && method === "per_mile") return { ...form, method, bases: [{ ...emptyPay("per_mile"), rate: keep("per_mile").bands[1].rate }] };
   if (method !== "hybrid") return { ...form, method, bases: [keep(method)] };
   const bases = form.bases.length ? form.bases : [keep("per_day")];
   return { ...form, method, bases: bases.length > 1 ? bases : [...bases, emptyPay(bases[0].kind === "per_mile" ? "per_day" : "per_mile")] };
@@ -90,7 +102,8 @@ const unstore = (c: StoredPay): Pay => ({ ...emptyPay(c.kind, c.unit), rate: c.r
 export function formFromTerms(t: Terms): AgreementForm {
   const scoped = (c: StoredPay) => !!(c.client_id || c.vehicle_type), plain = t.rules.components.filter(c => !scoped(c));
   const bases = plain.filter(c => isBase(c.kind)).map(unstore);
-  return { ...blankForm(), method: bases.length > 1 ? "hybrid" : (bases[0]?.kind as BaseKind | undefined) ?? "", bases,
+  const flat = isFlatPlusMiles(bases) && !t.rules.components.some(c => c.kind === "minimum_job");
+  return { ...blankForm(), method: flat ? "flat" : bases.length > 1 ? "hybrid" : (bases[0]?.kind as BaseKind | undefined) ?? "", bases,
     extras: Object.fromEntries(plain.filter(c => !isBase(c.kind)).map(c => [c.kind, unstore(c)])),
     specials: t.rules.components.filter(scoped).map((c, i) => ({ ...unstore(c), id: "copied-" + i, client: c.client_id ?? "", vehicle: c.vehicle_type ?? "" })),
     partialDay: t.rules.partial_day, abortMode: t.rules.abort.mode, abortRate: t.rules.abort.mode === "fixed" ? t.rules.abort.rate : "",
@@ -109,18 +122,34 @@ export function readDraft(payload: unknown): { form: AgreementForm; step: Step }
   const f = payload.form, blank = blankForm();
   if ((Object.keys(blank) as (keyof AgreementForm)[]).some(k => typeof f[k] !== typeof blank[k] || Array.isArray(f[k]) !== Array.isArray(blank[k]))) return null;
   const form = f as unknown as AgreementForm;
-  const allowed: [unknown, unknown[]][] = [[form.method, ["", "hybrid", ...BASE_KINDS]], [form.partialDay, ["full_day", "approved_fraction"]], [form.abortMode, ["full_agreed", "fixed"]],
+  const allowed: [unknown, unknown[]][] = [[form.method, ["", "flat", "hybrid", ...BASE_KINDS]], [form.partialDay, ["full_day", "approved_fraction"]], [form.abortMode, ["full_agreed", "fixed"]],
     [form.cycle, ["weekly", "monthly"]], [form.vat, ["none", "exclusive", "inclusive"]], [form.starts, ["now", "date"]], [form.exponent, [0, 1, 2, 3, 4]]];
   if (allowed.some(([value, choices]) => !choices.includes(value)) || !form.expenses.every(x => typeof x === "string")) return null;
   if (!form.bases.every(b => isPay(b) && isBase(b.kind)) || !Object.entries(form.extras).every(([k, v]) => isPay(v) && v!.kind === k && !isBase(v!.kind))) return null;
+  if (form.method === "flat" && !isFlatPlusMiles(form.bases)) return null;
   if (!form.specials.every(s => isPay(s) && typeof s.id === "string" && typeof s.client === "string" && typeof s.vehicle === "string")) return null;
   return { form, step: payload.step as Step };
 }
 
 // ---- Decimals and UK time --------------------------------------------------
 const RATE = /^(0|[1-9]\d{0,9})(\.\d{1,4})?$/;
+/** Moves a typed amount by a step, exactly, and never below zero. A blank or unreadable amount counts from zero. */
+export function bump(value: string, step: string, up: boolean): string {
+  const from = validRate(value) ? units(value.trim()) : 0n, by = units(step), next = up ? from + by : from > by ? from - by : 0n;
+  return fromUnits(next, step.split(".")[1]?.length ?? 0);
+}
+function fromUnits(value: bigint, places = 0): string {
+  const [whole, fraction = ""] = plainDecimal(`${value / 10000n}.${String(value % 10000n).padStart(4, "0")}`).split("."), shown = fraction.padEnd(places, "0");
+  return shown ? whole + "." + shown : whole;
+}
 const units = (value: string) => { const [whole, fraction = ""] = value.split("."); return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, "0")); };
-const plainDecimal = (value: string) => value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
+/** Drops trailing zeros after the point: "0.30" is "0.3", "100.00" is "100", "100" stays "100". */
+export function plainDecimal(value: string): string {
+  if (!value.includes(".")) return value;
+  let end = value.length;
+  while (value[end - 1] === "0") end--;
+  return value.slice(0, value[end - 1] === "." ? end - 1 : end);
+}
 export const validRate = (value: string) => RATE.test(value.trim());
 export const sameRate = (a: string, b: string) => validRate(a) && validRate(b) && units(a.trim()) === units(b.trim());
 const zero = (value: string) => validRate(value) && units(value.trim()) === 0n;
@@ -208,8 +237,15 @@ function specialIssues(form: AgreementForm, s: Special, i: number, clients?: { i
   return issues;
 }
 const scoreOf = (s: Special) => Number(!!s.client) + Number(!!s.vehicle.trim());
+function flatIssues(form: AgreementForm): Issue[] {
+  const fee = form.bases.find(b => b.kind === "per_job")!, [covered, after] = form.bases.find(b => b.kind === "per_mile")!.bands, issues = payIssues(fee, "per_job", "Flat fee", 1);
+  if (!validRate(covered.upTo) || zero(covered.upTo)) issues.push({ step: 1, field: "per_mile-upto-0", message: "Enter how many miles the flat fee covers.", short: "Enter the miles the flat fee covers" });
+  const problem = rateProblem(after.rate, "rate per mile");
+  if (problem) issues.push({ step: 1, field: "per_mile-band-1", message: problem[0], short: problem[1] });
+  return issues;
+}
 function rateIssues(form: AgreementForm, clients?: { id: string }[]): Issue[] {
-  const issues = form.bases.flatMap(b => payIssues(b, b.kind, kindNames[b.kind], 1));
+  const issues = form.method === "flat" ? flatIssues(form) : form.bases.flatMap(b => payIssues(b, b.kind, kindNames[b.kind], 1));
   const jobBase = form.bases.some(b => JOB_BASES.includes(b.kind));
   for (const kind of EXTRA_KINDS) {
     const pay = form.extras[kind];
@@ -242,14 +278,18 @@ export function rateText(rate: string, unit: Unit, t: Pick<Terms, "currency" | "
   const [whole, fraction = ""] = plainDecimal(rate.trim()).split("."), shown = fraction.padEnd(t.currency_exponent, "0");
   return currencySign(t.currency) + BigInt(whole).toLocaleString("en-GB") + (shown ? "." + shown : "");
 }
+/** Mileage that only starts after a set distance. */
+const freeMiles = (p: StoredPay) => p.bands?.length === 2 && zero(p.bands[0].rate) && validRate(p.bands[0].up_to ?? "") ? p.bands[0].up_to! : null;
+const afterMiles = (p: StoredPay) => `per mile after ${plainDecimal(freeMiles(p)!)} miles`;
 export function payText(p: StoredPay, t: Pick<Terms, "currency" | "currency_exponent">): string {
+  if (p.bands && freeMiles(p)) return `${rateText(p.bands[1].rate, "mile", t)} ${afterMiles(p)}`;
   if (p.bands) return p.bands.map((b, i) => rateText(b.rate, "mile", t) + (b.up_to === null ? " after" : i ? ` to ${plainDecimal(b.up_to)} miles` : ` for the first ${plainDecimal(b.up_to)} miles`)).join(", ");
   return rateText(p.rate ?? "", p.unit, t) + (p.unit === "percent" ? "" : " " + unitWord(p.unit));
 }
 const plainBases = (t: Terms) => t.rules.components.filter(c => isBase(c.kind) && !c.client_id && !c.vehicle_type);
 /** The headline as amount + unit pairs, e.g. [£90.00, per day] + [£0.15, per mile]. */
 export function headline(t: Terms): { amount: string; unit: string }[] {
-  return plainBases(t).map(c => c.bands
+  return plainBases(t).map(c => c.bands && freeMiles(c) ? { amount: rateText(c.bands[1].rate, "mile", t), unit: afterMiles(c) } : c.bands
     ? { amount: c.bands.map(b => rateText(b.rate, "mile", t)).join(" / "), unit: "per mile, in bands" }
     : { amount: rateText(c.rate ?? "", c.unit, t), unit: unitWord(c.unit) });
 }
@@ -257,20 +297,22 @@ export const headlineText = (t: Terms) => headline(t).map(h => h.amount + " " + 
 /** The figure a person must retype before activation. */
 export function confirmRate(t: Terms): { rate: string; name: string } {
   const first = plainBases(t)[0];
+  if (isFlatPlusMiles(plainBases(t))) return { rate: plainBases(t).find(c => c.kind === "per_job")!.rate ?? "", name: "flat fee" };
   return { rate: first?.bands ? first.bands[0].rate : first?.rate ?? "", name: first?.bands ? "first band rate" : first ? kindNames[first.kind].toLowerCase() : "rate" };
 }
 export const vatText = (t: Pick<Terms, "vat_mode" | "vat_rate">) => t.vat_mode === "none" ? "None" : plainDecimal(String(t.vat_rate)) + "% " + (t.vat_mode === "inclusive" ? "included" : "added");
 export const cycleText = (cycle: string) => cycle === "monthly" ? "Monthly" : "Weekly";
 export const abortText = (t: Terms) => t.rules.abort.mode === "fixed" ? rateText(t.rules.abort.rate, "job", t) + " fixed fee" : "Full agreed fee";
-export const methodText = (t: Terms) => { const b = plainBases(t); return b.length > 1 ? "Hybrid" : b[0] ? { per_mile: "Per mile", per_job: "Per job", per_day: "Daily rate", hourly: "Hourly rate", retainer: "Retainer" }[b[0].kind as BaseKind] : "None"; };
+export const methodText = (t: Terms) => { const b = plainBases(t); return isFlatPlusMiles(b) ? "Flat fee + mileage" : b.length > 1 ? "Hybrid" : b[0] ? { per_mile: "Per mile", per_job: "Per job", per_day: "Daily rate", hourly: "Hourly rate", retainer: "Retainer" }[b[0].kind as BaseKind] : "None"; };
 export function expenseText(t: Terms): string {
   const list = t.rules.expense_policy.allowed_categories;
   return list.length ? list.join(", ") : "Nothing";
 }
 const scopeText = (c: StoredPay, clientName: (id: string) => string) => [c.client_id ? clientName(c.client_id) : "", c.vehicle_type ? c.vehicle_type : ""].filter(Boolean).join(", ");
+const nameOf = (c: StoredPay, t: Terms) => c.kind === "per_job" && isFlatPlusMiles(plainBases(t)) ? "Flat fee" : kindNames[c.kind];
 export interface TermRow { key: string; label: string; value: string; off?: boolean }
 export function termRows(t: Terms, clientName: (id: string) => string = () => "Customer"): TermRow[] {
-  const rows = t.rules.components.map((c, i): TermRow => ({ key: c.kind + i, label: kindNames[c.kind] + (scopeText(c, clientName) ? ` (${scopeText(c, clientName)})` : ""), value: payText(c, t) }));
+  const rows = t.rules.components.map((c, i): TermRow => ({ key: c.kind + i, label: nameOf(c, t) + (scopeText(c, clientName) ? ` (${scopeText(c, clientName)})` : ""), value: payText(c, t) }));
   if (t.rules.components.some(c => DAY_KINDS.includes(c.kind))) rows.push({ key: "part", label: "Part days", value: t.rules.partial_day === "full_day" ? "Full day" : "Approved part" });
   rows.push({ key: "abort", label: "Aborted jobs", value: abortText(t) });
   return rows;
@@ -281,11 +323,11 @@ export interface Change { label: string; before: string | null; after: string | 
 /** Only what differs, matched by pay type and scope, so 0.3 and 0.30 are the same rate. */
 export function changesBetween(before: Terms, after: Terms, clientName: (id: string) => string = () => "Customer"): Change[] {
   const map = (t: Terms) => new Map<string, { label: string; value: string }>([
-    ...t.rules.components.map(c => [[c.kind, c.client_id?.toLowerCase() ?? "", c.vehicle_type ?? ""].join("|"), { label: kindNames[c.kind] + (scopeText(c, clientName) ? ` (${scopeText(c, clientName)})` : ""), value: payText(c, t) }] as const),
+    ...t.rules.components.map(c => [[c.kind, c.client_id?.toLowerCase() ?? "", c.vehicle_type ?? ""].join("|"), { label: nameOf(c, t) + (scopeText(c, clientName) ? ` (${scopeText(c, clientName)})` : ""), value: payText(c, t) }] as const),
     ...(t.rules.components.some(c => DAY_KINDS.includes(c.kind)) ? [["part", { label: "Part days", value: t.rules.partial_day === "full_day" ? "Full day" : "Approved part" }] as const] : []),
     ["abort", { label: "Aborted jobs", value: abortText(t) }], ["cycle", { label: "Settlement cycle", value: cycleText(t.settlement_cycle) }],
     ["vat", { label: "VAT", value: vatText(t) }], ["currency", { label: "Currency", value: `${t.currency}, ${t.currency_exponent} decimals` }],
-    ["expenses", { label: "Expenses", value: [...t.rules.expense_policy.allowed_categories].sort().join(", ") || "Nothing" }],
+    ["expenses", { label: "Expenses", value: [...t.rules.expense_policy.allowed_categories].sort((x, y) => x.localeCompare(y)).join(", ") || "Nothing" }],
     ["receipt", { label: "Receipts", value: t.rules.expense_policy.receipt_required ? "Required" : "Not required" }],
   ]);
   const a = map(before), b = map(after);
@@ -303,12 +345,17 @@ const plural = (n: string, one: string, many = one + "s") => `${plainDecimal(n)}
 function lineLabel(kind: string, x: Try, t: Terms): string {
   const only = t.rules.components.filter(c => c.kind === kind), at = only.length === 1 && only[0].rate !== undefined ? " at " + rateText(only[0].rate, only[0].unit, t) : "";
   switch (kind) {
-    case "per_mile": return plural(x.miles, "mile") + at;
+    case "per_mile": {
+      const free = only.length === 1 && freeMiles(only[0]);
+      if (!free) return plural(x.miles, "mile") + at;
+      const over = units(x.miles.trim()) - units(free);
+      return over > 0n ? `${plural(fromUnits(over), "mile")} over ${plainDecimal(free)} at ${rateText(only[0].bands![1].rate, "mile", t)}` : `No miles over ${plainDecimal(free)}`;
+    }
     case "hourly": return plural(x.hours, "hour") + at;
     case "waiting": return plural(x.wait, "hour") + " waiting";
     case "overnight": return plural(x.nights, "night") + " away";
     case "repositioning": return plural(x.reposition, "repositioning mile");
-    case "per_job": return "1 job";
+    case "per_job": return isFlatPlusMiles(plainBases(t)) ? "Flat fee" : "1 job";
     case "per_day": return "1 full day";
     case "minimum_job": return "Top-up to the job minimum";
     case "daily_guarantee": return "Top-up to the daily guarantee";
@@ -336,7 +383,8 @@ export function exampleEarnings(t: Terms, x: Try = defaultTry): Example | null {
     if (pay && !validRate(pay.rate ?? "")) return null;
     if (!results.length && !retainer) return null;
     const sum = (key: "gross_minor" | "vat_minor") => results.reduce((n, r) => n + BigInt(r[key]), 0n);
-    const lines = results.flatMap(r => r.lines).filter(l => l.amount_minor !== "0" || isBase(l.kind as PayKind)).map(l => ({ kind: l.kind, label: lineLabel(l.kind, x, t), amount: money(l.amount_minor) }));
+    const flat = isFlatPlusMiles(plainBases(t)), feeFirst = (l: { kind: string }) => flat && l.kind === "per_job" ? 0 : 1;
+    const lines = results.flatMap(r => r.lines).sort((a, b) => feeFirst(a) - feeFirst(b)).filter(l => l.amount_minor !== "0" || isBase(l.kind as PayKind)).map(l => ({ kind: l.kind, label: lineLabel(l.kind, x, t), amount: money(l.amount_minor) }));
     return { lines, vat: t.vat_mode === "none" ? null : money(sum("vat_minor")), total: money(sum("gross_minor")), totalMinor: sum("gross_minor").toString(), retainer };
   } catch { return null; }
 }
@@ -349,7 +397,10 @@ export function tryText(t: Terms, x: Try): string {
 /** Example table for the review step: by distance, else by hours. Empty when neither applies. */
 export function exampleTable(t: Terms): { label: string; total: string; minor: string; note: string | null }[] {
   const has = (k: PayKind) => plainBases(t).some(c => c.kind === k), quiet: Try = { ...defaultTry, wait: "0" };
-  const rows: [string, Try][] = has("per_mile") ? ["50", "100", "200", "300"].map(miles => [miles + " miles", { ...quiet, miles }]) : has("hourly") ? ["4", "8", "10"].map(hours => [hours + " hours", { ...quiet, hours }]) : [];
+  const mile = plainBases(t).find(c => c.kind === "per_mile"), free = mile && freeMiles(mile);
+  // A distance on each side of the point where mileage starts shows the rule at work.
+  const miles = free ? [...new Set([free, bump(free, "5", true), "100", "200", "300"])].sort((a, b) => Number(a) - Number(b)).map(plainDecimal) : ["50", "100", "200", "300"];
+  const rows: [string, Try][] = has("per_mile") ? miles.map(miles => [miles + " miles", { ...quiet, miles }]) : has("hourly") ? ["4", "8", "10"].map(hours => [hours + " hours", { ...quiet, hours }]) : [];
   return rows.flatMap(([label, x]) => {
     const e = exampleEarnings(t, x);
     if (!e) return [];
@@ -357,4 +408,33 @@ export function exampleTable(t: Terms): { label: string; total: string; minor: s
     return [{ label, total: e.total, minor: e.totalMinor, note: top ? `Includes ${top.amount} to reach the ${top.kind === "minimum_job" ? "job minimum" : "daily guarantee"}` : null }];
   });
 }
+
+// ---- Rate calculator -------------------------------------------------------
+export interface RealJob { id: string; from: string; to: string; miles: string }
+/** Pay that depends only on the job and its distance, so past jobs can be priced from their miles alone. */
+export const pricesByMiles = (t: Terms) => plainBases(t).length > 0 && plainBases(t).every(c => c.kind === "per_mile" || c.kind === "per_job") && !t.rules.components.some(c => c.kind === "daily_guarantee");
+/** Standard pay for one distance, with no waiting, premiums or special rates. */
+export const payForMiles = (t: Terms, miles: string) => exampleEarnings(t, { ...defaultTry, wait: "0", miles });
+/** Up to "count" jobs spread evenly from the shortest to the longest. */
+export function spread(jobs: RealJob[], count: number): RealJob[] {
+  const sorted = [...jobs].sort((a, b) => Number(a.miles) - Number(b.miles));
+  return sorted.length <= count ? sorted : Array.from({ length: count }, (_, i) => sorted[Math.round(i * (sorted.length - 1) / (count - 1))]);
+}
+/** Total for every job, and the average per mile. null when any job cannot be priced. */
+export function totalFor(t: Terms, jobs: RealJob[]): { total: string; perMile: string } | null {
+  const pays = jobs.map(j => payForMiles(t, j.miles)), miles = jobs.reduce((n, j) => n + units(j.miles), 0n);
+  if (!miles || pays.some(p => !p)) return null;
+  const minor = pays.reduce((n, p) => n + BigInt(p!.totalMinor), 0n), money = (m: bigint) => formatMinor({ currency: t.currency, currency_exponent: t.currency_exponent, gross_minor: String(m) });
+  return { total: money(minor), perMile: money((minor * 10000n * 2n + miles) / (2n * miles)) };
+}
+
+// ---- Signed agreement reference --------------------------------------------
+/** One reference per driver and version. Version numbers are never reused, so neither is this. */
+export const agreementReference = (driverId: string, version: number) => `AGR-${driverId.replace(/-/g, "").slice(0, 6).toUpperCase()}-V${version}`;
+/** Fills a blank reference, and renumbers one that was filled in for an earlier version. A typed reference is kept. */
+export function fillReference(form: AgreementForm, driverId: string, version: number): AgreementForm {
+  const mine = agreementReference(driverId, 0).slice(0, -1), old = form.reference.trim();
+  return !old || (old.startsWith(mine) && /^\d+$/.test(old.slice(mine.length))) ? { ...form, reference: agreementReference(driverId, version) } : form;
+}
+
 export const expenseChoices = (form: AgreementForm) => [...EXPENSE_CATEGORIES, ...form.expenses.filter(x => !(EXPENSE_CATEGORIES as readonly string[]).includes(x))];

@@ -1,3 +1,4 @@
+import { ukDate } from "@/lib/formatDisplay";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -22,7 +23,7 @@ export function PartialCorrectionForm({ org, settlement, refresh }: { org: strin
   const args = { p_org_id: org, p_line_id: line, p_corrected_net_minor: netMinor ?? "", p_corrected_vat_minor: "0" };
   return <details className="rounded-md border p-3 space-y-3"><summary className="cursor-pointer font-medium">Correct a locked item to a new amount</summary>
     <p className="text-sm text-muted-foreground">For a locked reimbursement, update the underlying expense and receipt evidence first. The server checks the exact corrected amount against the original claimant, agreement and current receipt evidence. Earnings corrections require a verified recalculation and cannot be entered here. Only the difference is posted: a reduction lowers the unpaid balance first and any already-paid excess becomes a credit; an increase is locked as a separate obligation. The original item and any statement already issued stay as they were. To remove an item entirely, use the full reversal.</p>
-    <Field label="Locked item"><select className={selectClass} value={line} onChange={e => { setLine(e.target.value); setNet(""); reset(); }}><option value="">Select item</option>{eligibleLines.map(l => <option key={l.id} value={l.id}>{l.source_date ?? "—"} · {l.event_kind ?? l.source_kind} · {moneyAmount(settlement, l.gross_minor)}</option>)}</select></Field>
+    <Field label="Locked item"><select className={selectClass} value={line} onChange={e => { setLine(e.target.value); setNet(""); reset(); }}><option value="">Select item</option>{eligibleLines.map(l => <option key={l.id} value={l.id}>{ukDate(l.source_date ?? "—")} · {l.event_kind ?? l.source_kind} · {moneyAmount(settlement, l.gross_minor)}</option>)}</select></Field>
     {chosen && <div className="grid sm:grid-cols-2 gap-3">
       <TextInput label={`Corrected reimbursement amount (${settlement.currency})`} inputMode="decimal" value={net} onChange={v => { setNet(v); reset(); }} />
       <p className="text-sm text-muted-foreground self-end">Receipt VAT is included in the reimbursement. No additional pay VAT is added.</p>
@@ -54,7 +55,7 @@ export function CorrectionHistory({ org, settlement }: { org: string; settlement
   if (!settlement.corrections.length) return null;
   return <><LoadState loading={query.isLoading} error={query.error} />
     {query.data && <Table headers={["Correction date", "Type", "Original → corrected", "Difference", "Applied reduction", "Reason"]}>{query.data.map(c => <tr key={c.id}>
-      <Cell>{c.created_at.slice(0, 10)}</Cell><Cell>{KIND_LABEL[c.correction_kind]}</Cell>
+      <Cell>{ukDate(c.created_at.slice(0, 10))}</Cell><Cell>{KIND_LABEL[c.correction_kind]}</Cell>
       <Cell>{moneyAmount(settlement, c.original_gross_minor)} → {moneyAmount(settlement, c.corrected_gross_minor ?? "0")}</Cell>
       <Cell>{moneyAmount(settlement, c.gross_delta)}</Cell><Cell>{moneyAmount(settlement, c.reduction_minor)}</Cell><Cell>{c.reason}</Cell></tr>)}</Table>}
   </>;
@@ -78,7 +79,7 @@ export function SplitLegCheck({ org, jobId, segmentId, refresh }: { org: string;
     <LoadState loading={legs.isLoading} error={legs.error} />
     {leg && <div className="text-sm space-y-1"><p>Status: <strong className={leg.status === "verified" ? "text-emerald-700 dark:text-emerald-300" : "text-destructive"}>{LEG_STATUS[leg.status]}</strong></p>
       {leg.planned_road_miles && <p>Planned road miles: <strong>{leg.planned_road_miles}</strong></p>}
-      {leg.verification && <p className="text-muted-foreground">Last check: {readableState(leg.verification.outcome)} at {leg.verification.confirmed_road_miles} mi on {leg.verification.verified_at.slice(0, 10)}{leg.verification.current ? "" : " (for an earlier handover proof)"}</p>}
+      {leg.verification && <p className="text-muted-foreground">Last check: {readableState(leg.verification.outcome)} at {leg.verification.confirmed_road_miles} mi on {ukDate(leg.verification.verified_at.slice(0, 10))}{leg.verification.current ? "" : " (for an earlier handover proof)"}</p>}
     </div>}
     {leg && (leg.status === "verification_required" || leg.status === "disputed") && <>
       <div className="grid sm:grid-cols-2 gap-3">

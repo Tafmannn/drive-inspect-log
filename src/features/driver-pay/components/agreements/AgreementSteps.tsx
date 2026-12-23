@@ -1,16 +1,16 @@
-import { useState } from "react";
-import { Ban, BedDouble, Building2, CalendarClock, CalendarDays, Car, CheckCircle2, CircleParking, Clock3, CloudFog, Droplets, Fuel, Hourglass, Layers, LockKeyhole, Milestone, MoonStar, MoreHorizontal, PartyPopper, Plus, PoundSterling, ReceiptText, RotateCw, Route, ShieldCheck, TrainFront, Utensils, Wallet, Wrench, Zap, type LucideIcon as Icon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Ban, BedDouble, Building2, CalendarClock, CalendarDays, Car, CheckCircle2, CircleParking, Clock3, CloudFog, Droplets, Fuel, Hourglass, Layers, LockKeyhole, MapPinned, Milestone, MoonStar, MoreHorizontal, PartyPopper, Plus, PoundSterling, ReceiptText, RotateCw, Route, ShieldCheck, TrainFront, Utensils, Wallet, Wrench, Zap, type LucideIcon as Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { BASE_KINDS, chooseMethod, currencySign, DAY_KINDS, defaultTry, emptyPay, exampleEarnings, expenseChoices, EXTRA_KINDS, fieldId, headlineText, issueFor, kindNames, londonInstant, payText, toRules, toTerms, ukDateTime, ukLongDate, unitChoices,
+import { BASE_KINDS, chooseMethod, currencySign, DAY_KINDS, defaultTry, emptyPay, exampleEarnings, expenseChoices, EXTRA_KINDS, fieldId, headlineText, issueFor, kindNames, londonInstant, payText, plainDecimal, rateText, toRules, toTerms, ukDateTime, ukLongDate, unitChoices, validRate,
   type AgreementForm, type BaseKind, type ExtraKind, type Issue, type Method, type Pay, type PayKind, type Special, type Terms, type Unit } from "../../agreementModel";
 import { earliestStart, nextStarts, specialKinds, type LockContext, type Locks } from "../../agreementLocks";
 import { Card, ErrorText, LockText, Pill, RateInput, Segmented, Sheet } from "./AgreementUi";
 
 export type StepProps = { form: AgreementForm; change: (next: AgreementForm) => void; issues: Issue[]; locks: Locks };
-const methods: [Exclude<Method, "">, Icon, string, string][] = [["per_mile", Route, "Per mile", "Paid on planned miles"], ["per_job", Car, "Per job", "One fee for each job"], ["per_day", CalendarDays, "Daily rate", "One fee for each day"],
+const methods: [Exclude<Method, "">, Icon, string, string][] = [["flat", MapPinned, "Flat fee + mileage", "A set fee covers the first miles, then a rate for each mile after"], ["per_mile", Route, "Per mile", "Paid on planned miles"], ["per_job", Car, "Per job", "One fee for each job"], ["per_day", CalendarDays, "Daily rate", "One fee for each day"],
   ["hourly", Clock3, "Hourly rate", "Approved hours worked"], ["retainer", Wallet, "Retainer", "Fixed weekly or monthly"], ["hybrid", Layers, "Hybrid", "Combine two or more"]];
 
 export function StructureStep({ form, change, issues, locks, context }: StepProps & { context: LockContext }) {
@@ -56,9 +56,19 @@ const extras: Record<ExtraKind, [Icon, string]> = { minimum_job: [ShieldCheck, "
   overnight: [MoonStar, "For each night away"], urgent: [Zap, "% or fixed amount"], repositioning: [RotateCw, "Approved miles between jobs"], daily_guarantee: [CalendarClock, "Tops up quiet days"] };
 const partDays: [AgreementForm["partialDay"], string][] = [["full_day", "Pay the full day"], ["approved_fraction", "Pay the approved part"]];
 
+/** Flat fee for the first miles, then a rate per mile. Stored as a job rate plus mileage whose first band pays nothing. */
+function FlatCard({ form, change, issues, previous }: Omit<StepProps, "locks"> & { previous?: string }) {
+  const fee = form.bases.find(b => b.kind === "per_job")!, mile = form.bases.find(b => b.kind === "per_mile")!, [covered, after] = mile.bands, milesError = issueFor(issues, "per_mile-upto-0");
+  const set = (pay: Pay) => change({ ...form, bases: form.bases.map(b => b.kind === pay.kind ? pay : b) });
+  return <Card icon={PoundSterling} title="Flat fee + mileage"><RateInput big label="Flat fee" value={fee.rate} unit="job" currency={form.currency} field="per_job" error={issueFor(issues, "per_job")} onChange={rate => set({ ...fee, rate })}/>
+    <div className="ag-form ag-top"><div className="ag-field"><span aria-hidden="true">Covers the first</span><div className="ag-inline full" data-bad={milesError ? true : undefined}><input id={fieldId("per_mile-upto-0")} aria-label="Miles covered by the flat fee" aria-invalid={!!milesError} inputMode="decimal" autoComplete="off" placeholder="0" value={covered.upTo} onChange={e => set({ ...mile, bands: [{ ...covered, upTo: e.target.value }, after] })}/><em>miles</em></div>{milesError && <ErrorText>{milesError}</ErrorText>}</div>
+      <div className="ag-field"><span aria-hidden="true">Then, for each mile after</span><RateInput label="Rate for each mile after" value={after.rate} unit="mile" currency={form.currency} field="per_mile-band-1" error={issueFor(issues, "per_mile-band-1")} onChange={rate => set({ ...mile, bands: [covered, { ...after, rate }] })}/></div></div>
+    {validRate(fee.rate) && validRate(covered.upTo) && validRate(after.rate) && <p className="ag-say ag-top">Jobs up to {plainDecimal(covered.upTo.trim())} miles pay <b>{rateText(fee.rate, "job", toTerms(form))}</b>. Longer jobs pay that plus <b>{rateText(after.rate, "mile", toTerms(form))}</b> for each mile over {plainDecimal(covered.upTo.trim())}.</p>}{previous && <p className="ag-was">{previous}</p>}</Card>;
+}
 function BaseCard({ form, change, issues, previous, locks }: StepProps & { previous?: string }) {
   const hybrid = form.method === "hybrid", setBase = (pay: Pay) => change({ ...form, bases: form.bases.map(b => b.kind === pay.kind ? pay : b) }), left = BASE_KINDS.filter(k => !form.bases.some(b => b.kind === k)), error = issueFor(issues, "method");
   const part = (kind: PayKind) => kind === "per_day" && <Segmented label="Part days" value={form.partialDay} options={partDays} onChange={partialDay => change({ ...form, partialDay })}/>;
+  if (form.method === "flat") return <FlatCard form={form} change={change} issues={issues} previous={previous}/>;
   if (!hybrid) { const pay = form.bases[0]; if (!pay) return null; return <Card icon={PoundSterling} title={kindNames[pay.kind]}><PayEditor big pay={pay} onChange={setBase} field={pay.kind} issues={issues} currency={form.currency} name={kindNames[pay.kind]}/>{previous && <p className="ag-was">{previous}</p>}{pay.kind === "per_day" && <div className="ag-top">{part(pay.kind)}</div>}</Card>; }
   return <Card icon={Layers} title="Hybrid pay" hint="These are added together">{form.bases.map((pay, i) => <div key={pay.kind}>{i > 0 && <hr/>}<div className="ag-part"><strong>{kindNames[pay.kind]}</strong><button type="button" className="ag-edit" aria-label={"Remove " + kindNames[pay.kind].toLowerCase()} disabled={!!locks.removeBase} onClick={() => change({ ...form, bases: form.bases.filter(b => b.kind !== pay.kind) })}>Remove</button></div>
       <PayEditor big pay={pay} onChange={setBase} field={pay.kind} issues={issues} currency={form.currency} name={kindNames[pay.kind]}/>{part(pay.kind)}</div>)}
@@ -68,6 +78,7 @@ function BaseCard({ form, change, issues, previous, locks }: StepProps & { previ
 /** Not a clash, but worth knowing before both are switched on. */
 function extraNote(form: AgreementForm, kind: ExtraKind): string | null {
   if (kind === "waiting" && form.bases.some(b => b.kind === "hourly")) return "Approve waiting separately from hours worked, or the same time is paid twice.";
+  if (kind === "minimum_job" && form.bases.some(b => b.kind === "per_mile")) return "Short jobs are raised to this amount. Mileage is not added on top of it. For a fee plus mileage, choose Flat fee + mileage in Structure.";
   if (kind === "bank_holiday_uplift" && form.extras.weekend_uplift) return "On a weekend bank holiday, only the higher premium is paid.";
   return null;
 }
@@ -80,13 +91,15 @@ function ExtrasCard({ form, change, issues, locks }: StepProps) {
       {pay && <div className="ag-sub-edit"><PayEditor pay={pay} onChange={next => set(kind, next)} field={kind} issues={issues} currency={form.currency} name={kindNames[kind] + " amount"} percentLock={locks.percent}/>{note && <p className="ag-was">{note}</p>}
         {kind === "daily_guarantee" && !form.bases.some(b => b.kind === "per_day") && <Segmented label="Part days" value={form.partialDay} options={partDays} onChange={partialDay => change({ ...form, partialDay })}/>}</div>}</div>; })}</div></Card>;
 }
+/** A special mileage rate keeps the miles the flat fee already covers, so they are not paid twice. */
+const freshSpecial = (form: AgreementForm, kind: PayKind, locks: Locks): Pay => form.method === "flat" && kind === "per_mile" ? { ...emptyPay(kind, "graduated_miles"), bands: [{ ...form.bases.find(b => b.kind === kind)!.bands[0] }, { upTo: "", rate: "" }] } : freshPay(kind, locks);
 const freshPay = (kind: PayKind, locks: Locks): Pay => emptyPay(kind, locks.percent && unitChoices[kind].includes("percent") ? "job" : undefined);
 function SpecialSheet({ form, locks, value, clients, onSave, onRemove, onClose }: { form: AgreementForm; locks: Locks; value: Special; clients: { id: string; name: string }[]; onSave: (s: Special) => void; onRemove?: () => void; onClose: () => void }) {
   const [draft, setDraft] = useState(value), kinds = specialKinds(form, locks, EXTRA_KINDS);
   const shown = kinds.includes(draft.kind) ? kinds : [draft.kind, ...kinds];
   return <Sheet open onClose={onClose} title={onRemove ? "Edit special rate" : "Add a special rate"} description="This replaces the standard rate for matching jobs. It is never added to it."><label className="ag-field"><span>Customer</span><select value={draft.client} onChange={e => setDraft({ ...draft, client: e.target.value })}><option value="">Any customer</option>{draft.client && !clients.some(c => c.id === draft.client) && <option value={draft.client}>Customer not available</option>}{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     <label className="ag-field"><span>Vehicle type</span><Input maxLength={100} placeholder="Any vehicle" value={draft.vehicle} onChange={e => setDraft({ ...draft, vehicle: e.target.value })}/><small>Match the vehicle type used on the job, such as van.</small></label>
-    <label className="ag-field"><span>Applies to</span><select value={draft.kind} onChange={e => setDraft({ ...freshPay(e.target.value as PayKind, locks), id: draft.id, client: draft.client, vehicle: draft.vehicle })}>{shown.map(k => <option key={k} value={k}>{kindNames[k]}</option>)}</select>{form.bases.some(b => b.kind === "retainer") && <small>A retainer cannot change by customer, because it covers the whole week or month.</small>}{DAY_KINDS.includes(draft.kind) && <small>Daily pay is held on any day that mixes this with another customer or vehicle type.</small>}</label>
+    <label className="ag-field"><span>Applies to</span><select value={draft.kind} onChange={e => setDraft({ ...freshSpecial(form, e.target.value as PayKind, locks), id: draft.id, client: draft.client, vehicle: draft.vehicle })}>{shown.map(k => <option key={k} value={k}>{kindNames[k]}</option>)}</select>{form.bases.some(b => b.kind === "retainer") && <small>A retainer cannot change by customer, because it covers the whole week or month.</small>}{DAY_KINDS.includes(draft.kind) && <small>Daily pay is held on any day that mixes this with another customer or vehicle type.</small>}</label>
     <div><PayEditor pay={draft} onChange={p => setDraft({ ...draft, ...p })} field="special-editor" issues={[]} currency={form.currency} name="Special rate" percentLock={locks.percent}/></div>
     <Button type="button" className="w-full" disabled={!draft.client && !draft.vehicle.trim()} onClick={() => onSave(draft)}>Save special rate</Button>{onRemove ? <Button type="button" variant="outline" className="w-full ag-danger" onClick={onRemove}>Remove special rate</Button> : <Button type="button" variant="outline" className="w-full" onClick={onClose}>Go back</Button>}</Sheet>;
 }
@@ -98,12 +111,12 @@ function SpecialsCard({ form, change, issues, locks, clients, clientName, terms 
     <div className="ag-specs">{form.specials.map(s => { const error = issueFor(issues, "special-" + s.id) ?? issues.find(i => i.field.startsWith("special-" + s.id + "-"))?.message; return <div key={s.id}><div className="ag-spec" data-bad={error ? true : undefined}><div><strong>{who(s)}</strong><p>{[kindNames[s.kind], s.vehicle.trim() || "all vehicle types"].join(", ")}</p></div><b>{payText(toRules({ ...form, bases: [], extras: {}, specials: [s] }).components[0], terms)}</b>
       <button type="button" className="ag-edit" id={fieldId("special-" + s.id)} aria-label={"Edit special rate for " + who(s)} onClick={() => setEdit({ value: s, isNew: false })}>Edit</button></div>{error && <ErrorText>{error}</ErrorText>}</div>; })}</div>
     {standard && special && <p className="ag-say ag-top">A 200-mile job pays <b>{special.total}</b> for {first.client ? clientName(first.client) : "a " + first.vehicle.trim()} and <b>{standard.total}</b> at the standard rate.</p>}
-    <Button type="button" variant="outline" className="w-full mt-3" disabled={!form.bases.length || form.specials.length >= 80} onClick={() => setEdit({ value: { ...freshPay(specialKinds(form, locks, EXTRA_KINDS)[0], locks), id: crypto.randomUUID(), client: "", vehicle: "" }, isNew: true })}><Plus/>Add a special rate</Button>
+    <Button type="button" variant="outline" className="w-full mt-3" disabled={!form.bases.length || form.specials.length >= 80} onClick={() => setEdit({ value: { ...freshSpecial(form, specialKinds(form, locks, EXTRA_KINDS)[0], locks), id: crypto.randomUUID(), client: "", vehicle: "" }, isNew: true })}><Plus/>Add a special rate</Button>
     {edit && <SpecialSheet form={form} locks={locks} value={edit.value} clients={clients} onClose={() => setEdit(null)} onSave={s => save(edit.isNew ? [...form.specials, s] : form.specials.map(x => x.id === s.id ? s : x))} onRemove={edit.isNew ? undefined : () => save(form.specials.filter(x => x.id !== edit.value.id))}/>}</Card>;
 }
-export function RatesStep(props: StepProps & { clients: { id: string; name: string }[]; clientName: (id: string) => string; previous?: { version: number; terms: Terms } }) {
+export function RatesStep(props: StepProps & { clients: { id: string; name: string }[]; clientName: (id: string) => string; previous?: { version: number; terms: Terms }; calculator?: ReactNode }) {
   const { form, change, issues, locks, previous } = props, abortError = issueFor(issues, "abort");
-  return <><BaseCard {...props} previous={previous && `Version ${previous.version} pays ${headlineText(previous.terms)}`}/><ExtrasCard {...props}/>
+  return <><BaseCard {...props} previous={previous && `Version ${previous.version} pays ${headlineText(previous.terms)}`}/>{props.calculator}<ExtrasCard {...props}/>
     <Card icon={Ban} title="Aborted jobs"><div id={fieldId("abort")} tabIndex={-1}><Segmented label="Driver is paid" value={form.abortMode} options={[["full_agreed", "Full agreed fee"], ["fixed", "Fixed fee"]]} locked={locks.fullAbort ? { option: "full_agreed", reason: locks.fullAbort } : null} onChange={abortMode => change({ ...form, abortMode })}/></div>
       {form.abortMode === "fixed" ? <div className="ag-top"><RateInput big label="Fixed fee for aborted jobs" value={form.abortRate} unit="job" currency={form.currency} field="abort-rate" error={abortError} onChange={abortRate => change({ ...form, abortRate })}/><p className="ag-was">{locks.fullAbort ? "Required. " : ""}Enter 0 if aborted jobs are not paid.</p></div>
         : abortError && <ErrorText>{abortError}</ErrorText>}</Card>

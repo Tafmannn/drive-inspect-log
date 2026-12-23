@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abortClash, blankForm, changesBetween, checkForm, chooseMethod, confirmRate, draftPayload, emptyPay, exampleEarnings, exampleTable, EXTRA_KINDS, defaultTry, formFromTerms, headlineText, londonInstant, notIncluded, payText, rateText, readDraft, sameRate, termRows, toRules, toTerms, tryText, vatText, type AgreementForm, type Terms } from "./agreementModel";
+import { agreementReference, bump, fillReference, isFlatPlusMiles, methodText, payForMiles, pricesByMiles, spread, totalFor, abortClash, blankForm, changesBetween, checkForm, chooseMethod, confirmRate, draftPayload, emptyPay, exampleEarnings, exampleTable, EXTRA_KINDS, defaultTry, formFromTerms, headlineText, londonInstant, notIncluded, payText, rateText, readDraft, sameRate, termRows, toRules, toTerms, tryText, vatText, type AgreementForm, type Terms, plainDecimal } from "./agreementModel";
 import { buildAgreementPdf } from "./agreementPdf";
 
 const now = new Date("2026-12-23T12:00:00Z"), ctx = { now, latestStart: null };
@@ -153,4 +153,48 @@ it("builds a PDF record of the activated terms", () => {
   const t = toTerms(mileage("0.30", { extras: Object.assign({}, ...EXTRA_KINDS.map(k => extra(k, "5"))), expenses: ["Fuel"] }));
   const doc = buildAgreementPdf({ organisation: "Axentra Fixture", driverName: "Sam Driver", clientName: () => "Customer", agreement: { ...t, id: "v", version_no: 2, effective_from: "2027-01-04T00:00:00Z", verified_reference: "AGR-0002", reason: "Agreed increase", activated_at: "2026-12-23T20:36:00Z", activated_by_name: "Admin", rules: t.rules as never } });
   const text = doc.output(); for (const part of ["version 2", "Sam Driver", "AGR-0002", "Mileage rate", "Weekly"]) expect(text).toContain(part);
+});
+
+it("drops only trailing zeros after the decimal point", () => {
+  expect(["0.30", "100.00", "100", "0.0500", "0.00", "1050", "12.5"].map(plainDecimal)).toEqual(["0.3", "100", "100", "0.05", "0", "1050", "12.5"]);
+});
+
+describe("flat fee plus mileage", () => {
+  const flat = (fee = "35", upTo = "30", rate = "0.35", change: Partial<AgreementForm> = {}): AgreementForm => { const f = chooseMethod({ ...blankForm(), startAt: "2027-01-04T00:00" }, "flat"); return { ...f, bases: [{ ...f.bases[0], rate: fee }, { ...f.bases[1], bands: [{ upTo, rate: "0" }, { upTo: "", rate }] }], ...change }; };
+  const t = toTerms(flat());
+  it.each([["10.2", "£35.00"], ["29.9", "£35.00"], ["30", "£35.00"], ["30.1", "£35.04"], ["35", "£36.75"], ["50", "£42.00"], ["100", "£59.50"], ["200", "£94.50"], ["300", "£129.50"]])("pays %s miles as %s", (miles, total) => { expect(payForMiles(t, miles)?.total).toBe(total); });
+  it("stores terms the database already accepts, and reads them back as the same choice", () => {
+    expect(t.rules).toMatchObject({ base_stack: "additive", components: [{ kind: "per_job", unit: "job", rate: "35" }, { kind: "per_mile", unit: "graduated_miles", bands: [{ up_to: "30", rate: "0" }, { up_to: null, rate: "0.35" }] }] });
+    expect(formFromTerms(t).method).toBe("flat"); expect(toRules(formFromTerms(t))).toEqual(t.rules); expect(checkForm(flat(), ctx)).toEqual([]);
+    expect(readDraft(JSON.parse(JSON.stringify(draftPayload(flat(), 1))))?.form).toEqual(flat()); expect(readDraft(draftPayload({ ...flat(), bases: mileage().bases }, 1))).toBeNull();
+  });
+  it("reads plainly everywhere", () => {
+    expect(headlineText(t)).toBe("£35.00 per job + £0.35 per mile after 30 miles"); expect(methodText(t)).toBe("Flat fee + mileage"); expect(confirmRate(t)).toEqual({ rate: "35", name: "flat fee" });
+    expect(termRows(t).slice(0, 2)).toMatchObject([{ label: "Flat fee", value: "£35.00 per job" }, { label: "Mileage rate", value: "£0.35 per mile after 30 miles" }]);
+    expect(payForMiles(t, "35")?.lines.map(l => l.label)).toEqual(["Flat fee", "5 miles over 30 at £0.35"]); expect(payForMiles(t, "30")?.lines[1]).toMatchObject({ label: "No miles over 30", amount: "£0.00" });
+    expect(exampleTable(t).map(r => [r.label, r.total])).toEqual([["30 miles", "£35.00"], ["35 miles", "£36.75"], ["100 miles", "£59.50"], ["200 miles", "£94.50"], ["300 miles", "£129.50"]]);
+  });
+  it("asks for each missing figure, and refuses zero miles or a zero rate", () => {
+    const fields = (f: AgreementForm) => checkForm(f, ctx).map(i => i.field);
+    expect(fields(flat("", "", ""))).toEqual(["per_job", "per_mile-upto-0", "per_mile-band-1"]); expect(fields(flat("35", "0", "0"))).toEqual(["per_mile-upto-0", "per_mile-band-1"]); expect(payForMiles(toTerms(flat("35", "30", "")), "50")).toBeNull();
+  });
+  it("carries the mileage rate in and out without leaving free miles behind", () => {
+    const f = chooseMethod(mileage("0.35"), "flat"); expect(f.bases[1].bands).toEqual([{ upTo: "", rate: "0" }, { upTo: "", rate: "0.35" }]); expect(isFlatPlusMiles(f.bases)).toBe(true); expect(chooseMethod(f, "flat")).toBe(f);
+    expect(chooseMethod(flat(), "per_mile").bases).toEqual([expect.objectContaining({ unit: "mile", rate: "0.35" })]); expect(chooseMethod(flat(), "per_job").bases).toEqual([expect.objectContaining({ rate: "35" })]);
+  });
+});
+
+describe("rate calculator", () => {
+  it("steps typed amounts exactly and never below zero", () => { expect([bump("0.35", "0.01", true), bump("0.29", "0.01", true), bump("35", "1", false), bump("0.3055", "0.01", true), bump("", "5", true), bump("3", "5", false), bump("30", "5", true)]).toEqual(["0.36", "0.30", "34", "0.3155", "5", "0", "35"]); });
+  it("prices real jobs only when distance alone decides the pay", () => {
+    expect(pricesByMiles(toTerms(mileage()))).toBe(true); expect(pricesByMiles(toTerms(chooseMethod(mileage(), "hybrid")))).toBe(false); expect(pricesByMiles(toTerms(blankForm()))).toBe(false);
+    const job = (miles: string) => ({ id: miles, from: "A", to: "B", miles }), jobs = ["300", "20", "100", "50", "200"].map(job);
+    expect(spread(jobs, 3).map(j => j.miles)).toEqual(["20", "100", "300"]); expect(spread(jobs, 9)).toHaveLength(5);
+    expect(totalFor(toTerms(mileage("0.30")), jobs)).toEqual({ total: "£201.00", perMile: "£0.30" }); expect(totalFor(toTerms(mileage("")), jobs)).toBeNull(); expect(totalFor(toTerms(mileage()), [])).toBeNull();
+  });
+});
+
+it("fills the signed agreement reference, renumbers its own and keeps a typed one", () => {
+  const id = "7f3a19c2-0000-4000-8000-000000000001", ref = (reference: string) => fillReference({ ...blankForm(), reference }, id, 3).reference;
+  expect(agreementReference(id, 2)).toBe("AGR-7F3A19-V2"); expect(ref("")).toBe("AGR-7F3A19-V3"); expect(ref("AGR-7F3A19-V2")).toBe("AGR-7F3A19-V3"); expect(ref("AGR-0007")).toBe("AGR-0007"); expect(ref("AGR-7F3A19-V2 signed")).toBe("AGR-7F3A19-V2 signed");
 });

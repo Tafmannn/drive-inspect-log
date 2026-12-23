@@ -49,3 +49,11 @@ cancellation makes two versions adjacent. A first agreement has no start restric
 Rates lock at assignment, so a boundary alone cannot stop mixing: a job assigned before the start but dated after it keeps
 the old version. Review lists those jobs and offers the first start after them. Jobs assigned later, but before the start,
 can still cause it; approval then holds that day or period rather than paying it wrongly.
+
+## Flat fee + mileage, calculator and reference
+- "Flat fee + mileage" pays a fee that covers the first miles of a job, then a rate for each mile after. It is stored as
+  `per_job` plus `per_mile` bands whose first band pays 0, so the pay engine and database need no change. It differs from
+  a minimum job payment, which only tops short jobs up. The minimum is locked when a flat fee is used.
+- The rate calculator edits the draft's own rates and prices the organisation's latest 50 jobs with a measured route
+  (`jobs.route_distance_miles`, read only). It shows only where distance alone decides the pay.
+- The signed agreement reference is filled in as `AGR-<first 6 of driver id>-V<version>`. A typed reference is kept.

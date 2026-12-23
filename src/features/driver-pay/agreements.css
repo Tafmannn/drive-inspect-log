@@ -154,3 +154,15 @@
 .ag-auto{display:flex;gap:10px;align-items:flex-start;padding:12px 16px;border-radius:14px;background:var(--pay-tint);font-size:14px;line-height:1.45}.ag-auto>svg{color:var(--pay-accent);margin-top:1px}.ag-auto>div{flex:1}.ag-auto strong{font-weight:650}.ag-auto p{color:var(--pay-muted)}
 .pay-shell .ag-auto button,.pay-shell .ag-need button{color:var(--pay-accent);font-weight:600;font-size:14px;min-height:44px}.pay-shell .ag-auto button{margin:-10px 0}.pay-shell .ag-need button{text-align:left}
 .ag select:disabled{opacity:.6}
+/* Flat fee method and rate calculator. */
+.ag-kinds button:first-child{grid-column:1/-1}
+.ag-field>.ag-inline{margin-top:0}
+.ag-dials{display:grid;gap:4px}.ag-dials>div{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600}
+.ag-dials>div>div{display:flex;align-items:center}.ag-dials output{min-width:76px;text-align:center;font-size:17px;font-weight:650;color:var(--pay-accent);font-variant-numeric:tabular-nums}
+.pay-shell .ag-dials button{display:grid;place-items:center;width:44px;height:44px;border:1px solid hsl(var(--input));border-radius:12px;color:var(--pay-accent);touch-action:manipulation}.pay-shell .ag-dials button:disabled{opacity:.4;cursor:not-allowed}
+.ag-slide{border-top:1px solid var(--pay-edge);margin-top:12px;padding-top:14px;font-size:14px}.ag-slide b{font-weight:650}
+.pay-shell .ag-slide input[type=range]{display:block;width:100%;height:44px;min-height:44px;padding:0;border:0;background:none;accent-color:var(--pay-accent)}
+.ag-pays{display:flex;justify-content:space-between;align-items:center;background:var(--pay-tint);border-radius:12px;padding:10px 14px;margin:10px 0 18px;font-weight:600}.ag-pays strong{font-size:24px;letter-spacing:-.03em;font-weight:650;color:var(--pay-good)}
+.ag-real{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.ag-real :is(th,td){padding:9px 0;border-top:1px solid var(--pay-edge);text-align:right;font-weight:400;vertical-align:top}.ag-real :is(th,td)+:is(th,td){padding-left:12px;white-space:nowrap}
+.ag-real th:first-child{text-align:left}.ag-real thead th{border:0;padding-top:0;font-size:12px;color:var(--pay-muted)}.ag-real b{font-weight:650;color:var(--pay-accent)}.ag-real td:not(:last-child){color:var(--pay-muted)}
+.ag-real small{display:block;font-size:12px;font-weight:400;color:var(--pay-muted)}.ag-real tfoot th{font-weight:600}

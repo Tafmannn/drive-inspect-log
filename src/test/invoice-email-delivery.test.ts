@@ -40,7 +40,7 @@ describe("invoice plain-text alternative", () => {
     const t = renderInvoiceEmailText(base);
     expect(t).toContain("Dear Revillo Automotive,");
     expect(t).toContain("Amount due: £1290.85");
-    expect(t).toContain("Due date: 2026-12-04");
+    expect(t).toContain("Due date: 04/12/2026");
     expect(t).toContain("https://x.supabase.co/a.pdf?token=t&download=");
     expect(t).toContain("https://x.supabase.co/a.zip?token=t&download=");
     expect(t).not.toContain("&amp;");

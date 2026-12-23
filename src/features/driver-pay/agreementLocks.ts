@@ -55,6 +55,7 @@ export const earliestStart = (ctx: LockContext) => ctx.latestStart && new Date(c
 function extraLock(form: AgreementForm, kind: ExtraKind): string | null {
   const special = (k: PayKind) => form.specials.some(s => s.kind === k), only = (k: PayKind) => form.bases.length === 1 && form.bases[0].kind === k;
   if (!form.bases.length) return null;
+  if (kind === "minimum_job" && form.method === "flat") return "Not needed: every job already pays the flat fee";
   if (kind === "minimum_job" && !hasJobPay(form)) return "Needs mileage, job or hourly pay to top up";
   if (kind === "minimum_job" && only("per_job") && !special("per_job")) return "Not needed: every job already pays the job rate";
   if (kind === "daily_guarantee" && form.bases.some(b => b.kind === "per_day") && !hasJobPay(form) && !special("per_day")) return "Not needed: the daily rate already sets the day's pay";

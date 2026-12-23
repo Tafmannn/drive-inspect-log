@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { locksFor, settle, type LockContext } from "../../agreementLocks";
-import { checkForm, defaultTry, draftPayload, fieldId, headlineText, startInstant, termsOf, toTerms, ukDate, ukLongDate, ukTime, type AgreementForm, type Issue, type Step } from "../../agreementModel";
+import { checkForm, defaultTry, draftPayload, fieldId, fillReference, pricesByMiles, headlineText, startInstant, termsOf, toTerms, ukDate, ukLongDate, ukTime, type AgreementForm, type Issue, type Step } from "../../agreementModel";
 import { downloadAgreement } from "../../agreementPdf";
-import { usePayQueryKey } from "./agreementQueries";
+import { usePayQueryKey, useRealJobs } from "./agreementQueries";
 import { useAction } from "../../usePayAction";
 import { payRpc, type Agreement, type AgreementHistory, type Driver } from "../../workspaceApi";
 import { Notice } from "../PayShared";
 import { Card, EarnBar, ErrorSummary, Row, Sheet, TryJob } from "./AgreementUi";
+import { RateCalculator } from "./RateCalculator";
 import { ExpensesStep, RatesStep, StructureStep } from "./AgreementSteps";
 import { ConfirmSheet, DraftPill, PolicyCard, ReviewStep, VerifyCard, Who, type Checks } from "./AgreementReview";
 
@@ -22,12 +23,13 @@ export function AgreementWizard({ org, orgName, driver, history, start, refresh,
   const [facts] = useState(() => { const latest = history.versions[0], current = history.versions.find(v => v.state === "active") ?? latest; return { latest, previous: current && { version: current.version_no, terms: termsOf(current) }, version: Math.max(0, ...[...history.versions, ...history.cancelled].map(v => v.version_no)) + 1, rates: new Map(history.versions.map(v => [v.version_no, termsOf(v)])) }; });
   const context: LockContext = { now: new Date(), latestStart: facts.latest?.effective_from ?? null, latestTerms: facts.latest ? termsOf(facts.latest) : null };
   // Copied terms and saved drafts can predate a rule or a newer version, so they are settled on opening.
-  const [opened] = useState(() => settle(start.form, null, context)), [auto, setAuto] = useState<{ notes: string[]; before: AgreementForm | null; after: AgreementForm } | null>(() => opened.notes.length ? { notes: opened.notes, before: null, after: opened.form } : null);
+  const [opened] = useState(() => settle(fillReference(start.form, driver.id, facts.version), null, context)), [auto, setAuto] = useState<{ notes: string[]; before: AgreementForm | null; after: AgreementForm } | null>(() => opened.notes.length ? { notes: opened.notes, before: null, after: opened.form } : null);
   const [form, setForm] = useState(opened.form), [step, setStep] = useState<Step>(start.step), [revision, setRevision] = useState(start.revision), [saved, setSaved] = useState(() => JSON.stringify(opened.form));
   const [attempted, setAttempted] = useState<Step | -1>(-1), [checks, setChecks] = useState<Checks>([false, false]), [sample, setSample] = useState(defaultTry), [sheet, setSheet] = useState<"try" | "confirm" | "leave" | null>(null);
   const [active, setActive] = useState<Agreement | null>(null), [leftover, setLeftover] = useState(false), save = useAction(refresh), activate = useAction(refresh), top = useRef<HTMLDivElement>(null), key = usePayQueryKey(org);
   const clientsQuery = useQuery({ queryKey: key("clients"), queryFn: async () => { const { data, error } = await supabase.from("clients").select("id,name").eq("org_id", org).order("name"); if (error) throw new Error(error.message); return data ?? []; } });
   const jobs = useQuery({ queryKey: key("agreement-jobs", driver.id), enabled: step === 3 && !active, queryFn: () => payRpc("driver_pay_agreement_upcoming_jobs", { p_org_id: org, p_driver_profile_id: driver.id }) });
+  const realJobs = useRealJobs(org, step === 1);
   const clients = clientsQuery.data ?? [], clientName = (id: string) => clients.find(c => c.id.toLowerCase() === id.toLowerCase())?.name ?? "Customer";
   const issues = checkForm(form, { ...context, latestVersion: facts.latest?.version_no }, clientsQuery.data);
   const terms = toTerms(form), dirty = !active && JSON.stringify(form) !== saved;
@@ -61,7 +63,7 @@ export function AgreementWizard({ org, orgName, driver, history, start, refresh,
       <ol className="ag-steps">{steps.map((s, i) => <li key={s} data-state={i < step ? "done" : i === step ? "now" : "next"} aria-current={i === step ? "step" : undefined}><i/><span>{i < step && <Check aria-label="Done"/>}{s}</span></li>)}</ol></div>
     <div className={"ag-grid" + (aside || step === 3 ? "" : " solo")}><div className="space-y-4">{auto && <div className="ag-auto" role="status"><LockKeyhole aria-hidden="true"/><div><strong>Changed to avoid a clash</strong>{auto.notes.map(n => <p key={n}>{n}</p>)}</div>{auto.before && form === auto.after && <button type="button" onClick={() => { setForm(auto.before!); setAuto(null); }}>Undo</button>}</div>}<ErrorSummary issues={shown} onPick={pick}/>
       {step === 0 && <><Card><Who name={driver.name} version={facts.version} previous={facts.previous?.version}/></Card><StructureStep {...stepProps} context={context}/></>}
-      {step === 1 && <RatesStep {...stepProps} clients={clients} clientName={clientName} previous={facts.previous}/>}{step === 2 && <ExpensesStep {...stepProps}/>}
+      {step === 1 && <RatesStep {...stepProps} clients={clients} clientName={clientName} previous={facts.previous} calculator={pricesByMiles(terms) && <RateCalculator form={form} change={change} terms={terms} previous={facts.previous} jobs={realJobs} miles={sample.miles} onMiles={miles => setSample({ ...sample, miles })}/>}/>}{step === 2 && <ExpensesStep {...stepProps}/>}
       {step === 3 && <ReviewStep form={form} context={context} onStart={startAt => change({ ...form, starts: "date", startAt })} previous={facts.previous} version={facts.version} driverName={driver.name} jobs={jobs} clientName={clientName} rates={facts.rates} onEdit={() => go(1)}/>}
       {step < 3 && <>{saveNote}{step > 0 && <button type="button" className="ag-save" disabled={save.busy} onClick={() => void saveDraft()}>Save draft</button>}<div className={"ag-foot" + (step === 1 ? " stick" : "")}>{step === 1 && <EarnBar terms={terms} value={sample} onChange={() => setSheet("try")}/>}<div>{step ? <Button type="button" variant="outline" onClick={() => go((step - 1) as Step)}>Back</Button> : <Button type="button" variant="outline" disabled={save.busy} onClick={() => void saveDraft()}>Save draft</Button>}
         <Button type="button" disabled={!!shown.length} onClick={next}>{["Continue to rates", "Continue to expenses", "Review agreement"][step]}<ChevronRight/></Button></div></div></>}</div>

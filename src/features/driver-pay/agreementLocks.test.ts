@@ -72,3 +72,8 @@ it("leaves every combination of options either calculable or flagged, and is sta
   }
   expect(calculated).toBe(31 * 10 * 2);
 });
+
+it("switches off a job minimum when a flat fee already sets one", () => {
+  const f = { ...paid("per_mile"), extras: extra("minimum_job", "35") }, { form, notes } = settle(chooseMethod(f, "flat"), f);
+  expect(form.extras.minimum_job).toBeUndefined(); expect(notes.join()).toContain("already pays the flat fee"); expect(settle(form, form)).toEqual({ form, notes: [] });
+});

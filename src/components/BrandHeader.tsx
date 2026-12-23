@@ -25,11 +25,11 @@ export function BrandLockup() {
             style={{ width: MARK.w * k, height: MARK_HEIGHT }}
           >
             <img
-              src="/axentra-logo-lockup.webp"
+              src="/axentra-logo-lockup-white.webp"
               alt=""
               decoding="async"
               draggable={false}
-              className="absolute max-w-none select-none brightness-0 invert"
+              className="absolute max-w-none select-none"
               style={{ width: SRC_W * k, height: SRC_H * k, left: -MARK.x * k, top: -MARK.y * k }}
             />
           </span>

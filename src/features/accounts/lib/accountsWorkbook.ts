@@ -2,6 +2,7 @@
  * The accountant's summary workbook: one tab per question an accountant
  * asks — how much came in, from whom, what went out, and who still owes.
  */
+import { ukDate } from "@/lib/formatDisplay";
 import {
   EXPENSE_HEADERS,
   SALES_HEADERS,
@@ -48,8 +49,8 @@ export function buildAccountsSheets(
     widths: [38, 16, 70],
     rows: [
       ["Business", "", meta.businessName ?? ""],
-      ["Period", "", `${period.label}: ${period.from} to ${period.to}`],
-      ["Prepared on", "", meta.generatedOn],
+      ["Period", "", `${period.label}: ${ukDate(period.from)} to ${ukDate(period.to)}`],
+      ["Prepared on", "", ukDate(meta.generatedOn)],
       ["VAT registered", "", meta.vatRegistered ? "Yes" : "No - no VAT charged on sales"],
       [],
       [{ bold: "Income (sales, excluding VAT)" }, money(summary.income), `${summary.invoiceCount} invoice(s), net of ${summary.creditNoteCount} credit note(s). By invoice date.`],

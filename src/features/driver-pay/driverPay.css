@@ -7,7 +7,7 @@
 .dark :is(.pay-shell,.pay-directory) {
   --pay-accent:#80b4ff; --pay-edge:#2b394b; --pay-panel:#131d2b; --pay-tint:#192d48;
   --pay-muted:#b3c1d4; --pay-good:#86e8c4; --pay-risk:#ffacb7; --pay-review:#c1bdff;
-  color:#f1f5fb; color-scheme:dark;
+  color:#f1f5fb; color-scheme:only dark;
 }
 .pay-shell :is(section,.pay-summary) {
   background:var(--pay-panel); border:1px solid var(--pay-edge);

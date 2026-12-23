@@ -218,7 +218,7 @@ export const PendingUploads = () => {
                 <p className="text-[13px] text-muted-foreground">
                   {totalPending} upload{totalPending !== 1 ? "s" : ""} remaining
                   {job.lastErrorAt && (
-                    <> · Last error {new Date(job.lastErrorAt).toLocaleString()}</>
+                    <> · Last error {new Date(job.lastErrorAt).toLocaleString("en-GB")}</>
                   )}
                 </p>
                 <Button

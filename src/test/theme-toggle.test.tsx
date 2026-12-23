@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { ThemeProvider } from "next-themes";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ThemeSync } from "@/hooks/useThemeMode";
 
 function renderToggle() {
   return render(
@@ -12,6 +13,43 @@ function renderToggle() {
     </ThemeProvider>,
   );
 }
+
+describe("ThemeSync (whole app)", () => {
+  const original = window.matchMedia;
+  const phoneDark = () => {
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+      matches: q.includes("prefers-color-scheme: dark"), media: q,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(),
+    }));
+  };
+  const renderApp = () => render(
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem enableColorScheme={false}>
+      <ThemeSync /><ThemeToggle />
+    </ThemeProvider>,
+  );
+  const scheme = () => document.querySelector('meta[name="color-scheme"]')?.getAttribute("content");
+  beforeEach(() => {
+    window.localStorage.clear();
+    document.head.innerHTML = '<meta name="color-scheme" content="only light">';
+  });
+  afterEach(() => { window.matchMedia = original; window.localStorage.clear(); });
+
+  it("follows a dark phone when nothing was chosen, and blocks recolouring", async () => {
+    phoneDark();
+    renderApp();
+    await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true));
+    expect(scheme()).toBe("only dark");
+    expect(screen.getByRole("radio", { name: /dark/i }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("keeps an explicit Light choice on a dark phone", async () => {
+    phoneDark();
+    renderApp();
+    fireEvent.click(screen.getByRole("radio", { name: /light/i }));
+    await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(false));
+    expect(scheme()).toBe("only light");
+  });
+});
 
 describe("ThemeToggle", () => {
   it("offers Light, Dark and follow-system options", () => {
