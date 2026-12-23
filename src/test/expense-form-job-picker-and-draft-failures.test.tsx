@@ -191,3 +191,20 @@ describe("ExpenseForm edit load failure", () => {
     }
   });
 });
+
+describe("ExpenseForm receipt camera on Android", () => {
+  it("opens the camera inside the page instead of leaving the app", async () => {
+    const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 10; K) Mobile");
+    const getUserMedia = vi.fn(() => new Promise<MediaStream>(() => {}));
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+    try {
+      renderForm();
+      fireEvent.click(await screen.findByRole("button", { name: "Take a photo of a receipt" }));
+      expect(await screen.findByRole("dialog", { name: "Receipt" })).toBeInTheDocument();
+      expect(getUserMedia).toHaveBeenCalled();
+    } finally {
+      ua.mockRestore();
+      Reflect.deleteProperty(navigator, "mediaDevices");
+    }
+  });
+});

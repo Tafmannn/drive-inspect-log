@@ -27,6 +27,7 @@ vi.mock("@/hooks/useDriverGate", () => ({
 }));
 
 import { InspectionFlow } from "@/pages/InspectionFlow";
+import { missingStandardPhotos, PHOTO_TYPES_BY_INSPECTION } from "@/features/inspection/inspectionFormConfig";
 
 function renderAt(step: number, data: Record<string, unknown> = {}, type: "pickup" | "delivery" = "pickup") {
   // An active same-session draft restores silently at its saved step.
@@ -219,5 +220,27 @@ describe("Review step", () => {
     renderAt(6, { odometer: "1", fuelLevel: "Full" });
     expect(screen.getByText("Not stated")).toBeInTheDocument();
     expect(screen.queryByText(/None found/)).toBeNull();
+  });
+
+  it("names the photos still missing and goes back to the photo step", () => {
+    renderAt(6, { odometer: "1", fuelLevel: "Full" });
+    expect(screen.getByRole("alert")).toHaveTextContent(/Front, Rear, Driver Side, Passenger Side, Interior, Dashboard, Fuel Gauge/);
+    fireEvent.click(screen.getByRole("button", { name: "Add missing photos" }));
+    expect(screen.getByText(/Step 3 of 6/)).toBeInTheDocument();
+  });
+
+  it("delivery goes back to its own photo step", () => {
+    job.status = "pickup_complete";
+    job.has_pickup_inspection = true;
+    renderAt(5, { odometer: "1", fuelLevel: "Full" }, "delivery");
+    fireEvent.click(screen.getByRole("button", { name: "Add missing photos" }));
+    expect(screen.getByText(/Step 2 of 5/)).toBeInTheDocument();
+  });
+
+  it("only lists what is missing", () => {
+    const file = new File(["x"], "p.jpg");
+    const all = Object.fromEntries(PHOTO_TYPES_BY_INSPECTION.pickup.map((p) => [p.key, file]));
+    expect(missingStandardPhotos("pickup", { standardPhotos: all })).toEqual([]);
+    expect(missingStandardPhotos("pickup", { standardPhotos: { ...all, pickup_exterior_driver_side: null } })).toEqual(["Driver Side"]);
   });
 });
