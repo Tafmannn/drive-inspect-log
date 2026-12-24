@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const h = vi.hoisted(() => {
@@ -23,13 +23,14 @@ const h = vi.hoisted(() => {
     };
     return builder;
   });
-  return { tables, updates, update, toast, from };
+  const restoreJob = vi.fn(async () => undefined);
+  return { tables, updates, update, toast, from, restoreJob };
 });
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: h.from } }));
 vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
 vi.mock("@/lib/jobPricingApi", () => ({ withPricing: async (rows: unknown) => rows }));
-vi.mock("@/lib/api", () => ({ archiveJob: vi.fn(), restoreJob: vi.fn() }));
+vi.mock("@/lib/api", () => ({ archiveJob: vi.fn(), restoreJob: h.restoreJob }));
 vi.mock("@/components/AppHeader", () => ({
   AppHeader: ({ children }: { children?: React.ReactNode }) => <header>{children}</header>,
 }));
@@ -76,7 +77,7 @@ describe("JobMasterList", () => {
   it("reordering swaps the two jobs' sort_order", async () => {
     h.tables.jobs = { data: [job("a", 1), job("b", 2)], error: null };
     renderWithClient(<JobMasterList />);
-    await screen.findByText("REG-a");
+    await screen.findAllByText("REG-a");
     fireEvent.click(screen.getAllByRole("button", { name: "Move job down" })[0]);
     await waitFor(() => expect(h.update).toHaveBeenCalledTimes(2));
     expect(h.update).toHaveBeenCalledWith("jobs", { sort_order: 2 });
@@ -88,11 +89,88 @@ describe("JobMasterList", () => {
     h.tables.jobs = { data: [job("a", 1), job("b", 2)], error: null };
     h.updates.push({ data: null, error: null }, { data: null, error: { message: "permission denied" } });
     renderWithClient(<JobMasterList />);
-    await screen.findByText("REG-b");
+    await screen.findAllByText("REG-b");
     fireEvent.click(screen.getAllByRole("button", { name: "Move job up" })[1]);
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Could not reorder jobs", description: "permission denied", variant: "destructive",
     })));
+  });
+
+  it("phone cards show status, client, route and price without sideways scrolling", async () => {
+    h.tables.jobs = { data: [{ ...job("a", 1), priority: "Urgent", total_price: 145 }, job("b", 2)], error: null };
+    renderWithClient(<JobMasterList />);
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    expect(list.className).toMatch(/md:hidden/);
+    const [first] = within(list).getAllByRole("listitem");
+    expect(within(first).getByText("REG-a")).toBeInTheDocument();
+    expect(within(first).getByText("Booked")).toBeInTheDocument();
+    expect(within(first).getByText("Urgent")).toBeInTheDocument();
+    expect(within(first).getByText("£145.00")).toBeInTheDocument();
+    expect(within(first).getByText("Acme")).toBeInTheDocument();
+    expect(within(first).getByText(/Leeds → York/)).toBeInTheDocument();
+    // The wide table is kept for tablet and desktop only.
+    const tableBox = screen.getByRole("table").closest(".md\\:block");
+    expect(tableBox).not.toBeNull();
+    expect(tableBox!.className).toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it("phone card actions reorder and ask before archiving", async () => {
+    h.tables.jobs = { data: [job("a", 1), job("b", 2)], error: null };
+    renderWithClient(<JobMasterList />);
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    expect(within(list).getByRole("button", { name: "Move job REG-a up" })).toBeDisabled();
+    fireEvent.click(within(list).getByRole("button", { name: "Move job REG-a down" }));
+    await waitFor(() => expect(h.update).toHaveBeenCalledTimes(2));
+    fireEvent.click(within(list).getByRole("button", { name: "Move job REG-b up" }));
+    await waitFor(() => expect(h.update).toHaveBeenCalledTimes(4));
+    fireEvent.click(within(list).getAllByRole("button", { name: /Archive/ })[0]);
+    expect(await screen.findByText("Archive Job?")).toBeInTheDocument();
+  });
+
+  it("hides routine priority in any case, follows the status map and omits a missing price", async () => {
+    h.tables.jobs = { data: [{ ...job("a", 1), priority: "normal" }, { ...job("b", 2), status: "in_transit", priority: "high" }], error: null };
+    renderWithClient(<JobMasterList />);
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    const [a, b] = within(list).getAllByRole("listitem");
+    expect(within(a).queryByText(/normal/i)).toBeNull();
+    expect(within(a).getByText("Booked").className).toMatch(/text-neutral/); // ready = neutral
+    expect(within(b).getByText("En Route").className).toMatch(/text-info/); // moving = blue
+    expect(within(b).getByText("high").className).toMatch(/text-warning/);
+    expect(within(a).queryByText("—")).toBeNull();
+  });
+
+  it("a low priority gets a neutral pill", async () => {
+    h.tables.jobs = { data: [{ ...job("a", 1), priority: "Low" }], error: null };
+    renderWithClient(<JobMasterList />);
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    expect(within(list).getByText("Low").className).toMatch(/text-neutral/);
+  });
+
+  it("tapping a phone card opens that job", async () => {
+    h.tables.jobs = { data: [job("a", 1)], error: null };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/jobs/master"]}>
+          <Routes>
+            <Route path="/jobs/master" element={<JobMasterList />} />
+            <Route path="/jobs/:id" element={<p>Job page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open job REG-a" }));
+    expect(await screen.findByText("Job page")).toBeInTheDocument();
+  });
+
+  it("the archived view offers Restore on phone cards", async () => {
+    h.tables.jobs = { data: [{ ...job("a", 1), is_hidden: true }], error: null };
+    renderWithClient(<JobMasterList />);
+    fireEvent.click(await screen.findByRole("button", { name: /View Archived/ }));
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    expect(within(list).queryByRole("button", { name: /Archive/ })).toBeNull();
+    fireEvent.click(await within(list).findByRole("button", { name: /Restore/ }));
+    await waitFor(() => expect(h.restoreJob).toHaveBeenCalledWith("a"));
   });
 });
 
