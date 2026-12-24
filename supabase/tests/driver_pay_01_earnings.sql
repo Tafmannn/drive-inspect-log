@@ -276,7 +276,7 @@ SELECT pg_temp.approve(pg_temp.record('settlement'));
 SELECT pg_temp.denied($q$SELECT public.driver_pay_review_settlement_draft('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),'weekly',date_trunc('week',now())::date-14)$q$,'DRIVER_PAY_CUTOFF_REQUIRED');
 SELECT pg_temp.denied($q$SELECT public.driver_pay_set_pilot_cutoff('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),current_date,'Ref','Reason',gen_random_uuid())$q$,'PERMISSION_DENIED|DRIVER_PAY_SUPER_ADMIN_ONLY');
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
-SELECT pg_temp.denied($q$SELECT public.driver_pay_set_pilot_cutoff('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),current_date-30,'Ref','Reason',gen_random_uuid())$q$,'DRIVER_PAY_NO_HISTORICAL_CUTOFF');
+SELECT pg_temp.denied($q$SELECT public.driver_pay_set_pilot_cutoff('d0300000-0000-0000-0000-000000000a01',(SELECT driver_id FROM fixture_driver WHERE label='settle'),current_date-400,'Ref','Reason',gen_random_uuid())$q$,'DRIVER_PAY_CUTOFF_TOO_OLD');
 RESET ROLE;
 -- Trusted synthetic historical cutoff only; public RPC cannot backdate.
 INSERT INTO driver_pay.settlement_cutoffs(org_id,driver_profile_id,starts_on,verified_reference,reason,created_by,request_id)
@@ -423,4 +423,5 @@ RESET ROLE;
 \ir driver_pay_06_payment_credit_guard.sql
 \ir driver_pay_06g_negative_period_credit.sql
 \ir driver_pay_07_statement_presentation.sql
+\ir driver_pay_09_backdated_agreements.sql
 ROLLBACK;

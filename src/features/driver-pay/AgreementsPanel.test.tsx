@@ -2,7 +2,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { AgreementHistory, AgreementRecord, UpcomingJob } from "./workspaceApi";
+import type { AgreementHistory, AgreementRecord, CompletedJob, UpcomingJob } from "./workspaceApi";
 
 const mock = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), download: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mock.rpc, from: mock.from } }));
@@ -14,15 +14,17 @@ const drivers = [{ id: "driver-1", name: "Sam Driver", active: true }, { id: "dr
 const rules = (rate: string) => ({ schema_version: 1, base_stack: "single", rounding: "half_up_per_component", partial_day: "full_day", hourly_breaks: "approved_net_hours", abort: { mode: "full_agreed" }, expense_policy: { allowed_categories: ["Fuel"], receipt_required: true }, components: [{ kind: "per_mile", unit: "mile", rate }] });
 const version = (n: number, state: AgreementRecord["state"], rate: string, from: string, more: Partial<AgreementRecord> = {}): AgreementRecord => ({ id: "v" + n, version_no: n, state, effective_from: from, settlement_cycle: "weekly", currency: "GBP", currency_exponent: 2, vat_mode: "none", vat_rate: 0, verified_reference: "AGR-000" + n, reason: "Reason " + n, rules: rules(rate), activated_at: "2026-12-01T09:14:00Z", activated_by_name: "Example Admin", ...more });
 const v1 = version(1, "active", "0.28", "2026-12-01T00:00:00Z"), empty: AgreementHistory = { versions: [], cancelled: [], draft: null };
-let histories: Record<string, AgreementHistory>, jobs: UpcomingJob[], fail: Record<string, string>;
+let histories: Record<string, AgreementHistory>, jobs: UpcomingJob[], done: CompletedJob[], fail: Record<string, string>;
 const future = `${new Date().getUTCFullYear() + 1}-01-04T00:00`;
 beforeEach(() => {
-  vi.clearAllMocks(); histories = { "driver-1": { versions: [v1], cancelled: [], draft: null }, "driver-2": empty, "driver-3": empty }; jobs = []; fail = {};
+  vi.clearAllMocks(); histories = { "driver-1": { versions: [v1], cancelled: [], draft: null }, "driver-2": empty, "driver-3": empty }; jobs = []; done = []; fail = {};
   const result = { data: [{ id: "11111111-1111-4111-8111-111111111111", name: "Example Customer" }], error: null }, chain: Record<string, unknown> = {}; Object.assign(chain, { select: () => chain, eq: () => chain, order: async () => result }); mock.from.mockReturnValue(chain);
   mock.rpc.mockImplementation(async (name: string, a: Record<string, unknown>) => {
     if (fail[name]) return { data: null, error: { message: fail[name] } };
     if (name === "driver_pay_agreement_history") return { data: histories[a.p_driver_profile_id as string], error: null };
     if (name === "driver_pay_agreement_upcoming_jobs") return { data: jobs, error: null };
+    if (name === "driver_pay_completed_jobs") return { data: done, error: null };
+    if (name === "driver_pay_plan_completed_jobs") return { data: (a.p_job_ids as string[]).map(id => ({ job_id: id, issue: id === "c2" ? "DRIVER_PAY_ROUTE_MILES_REQUIRED" : null })), error: null };
     if (name === "driver_pay_save_agreement_draft") return { data: { id: "d", revision: Number(a.p_expected_revision) + 1, updated_at: "2026-12-23T12:00:00Z" }, error: null };
     if (name === "driver_pay_activate_agreement_version") return { data: { ...v1, version_no: 2, id: "v2", effective_from: a.p_effective_from ?? "2026-12-23T12:00:00Z", activated_at: "2026-12-23T12:00:00Z", rules: a.p_rules, verified_reference: a.p_verified_reference }, error: null };
     return { data: { ok: true }, error: null };
@@ -59,6 +61,23 @@ describe("agreements", () => {
       p_rules: { ...rules("0.30"), expense_policy: { allowed_categories: ["Fuel", "Tolls"], receipt_required: true }, components: [{ kind: "per_mile", unit: "mile", rate: "0.30" }, { kind: "minimum_job", unit: "job", rate: "25.00" }] } }]);
     expect(calls("driver_pay_discard_agreement_draft")).toHaveLength(0); click("View history"); await screen.findByText("Version history"); expect(focus).toHaveBeenLastCalledWith(false);
   });
+  const finished = (id: string, day: string, more: Partial<CompletedJob> = {}): CompletedJob => ({ id, reference: "AX-" + id, vehicle_reg: "AB12 CDE", status: "completed", pickup_city: "Leeds", delivery_city: "York", started_at: day + "T09:00:00Z", version_no: 1, issue: null, ...more });
+  it("covers finished jobs from before the first agreement, with the date filled in", async () => {
+    const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10), began = version(1, "active", "0.28", day(2) + "T20:21:00Z");
+    histories["driver-1"] = { versions: [began], cancelled: [], draft: null }; done = [finished("c1", day(5), { version_no: null, issue: "DRIVER_PAY_NO_AGREEMENT_AT_COLLECTION" }), finished("c3", day(20), { version_no: null, issue: "DRIVER_PAY_NO_AGREEMENT_AT_COLLECTION" })];
+    await open(); expect(await screen.findByText(/2 finished jobs were collected before any agreement started/)).toBeInTheDocument(); click(/^Add an agreement from/);
+    expect(await screen.findByLabelText(/^Start date and time/)).toHaveValue(day(20) + "T00:00"); expect(screen.getByText(/Covers finished jobs collected from then until version 1 starts/)).toBeInTheDocument();
+    await toReview(); expect(screen.getByText("Version 2, covers the time before version 1")).toBeInTheDocument(); expect(screen.getByText(/covers past work and cannot be edited or cancelled/)).toBeInTheDocument(); verify(); click("Activate agreement");
+    await screen.findByText(/The start date has passed, so it cannot be cancelled/); type("Type the mileage rate to confirm", "0.28"); click(/^Activate from/); await screen.findByText(/covers finished jobs collected from .* until version 1 starts/);
+    expect(calls("driver_pay_activate_agreement_version")[0].p_effective_from).toContain(day(20) + "T00:00"); click("Add finished jobs"); await screen.findByText("Version history");
+  });
+  it("adds only the ticked finished jobs, and says why one was refused", async () => {
+    done = [finished("c1", "2026-12-10"), finished("c2", "2026-12-09"), finished("c4", "2026-12-08"), finished("c5", "2026-12-07", { version_no: null, started_at: null, issue: "DRIVER_PAY_COLLECTION_TIME_REQUIRED" })];
+    await open(); const go = await screen.findByRole("button", { name: "Add 3 jobs to pay" }); expect(go).toBeDisabled(); expect(screen.getByText("No collection inspection time is recorded.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Add AX-c4" })); type("Reason for adding finished jobs", "Earlier work"); click("Add 2 jobs to pay");
+    expect(await screen.findByText(/1 finished job added/)).toBeInTheDocument(); expect(screen.getByText(/AX-c2: Route miles are missing/)).toBeInTheDocument();
+    expect(calls("driver_pay_plan_completed_jobs")).toEqual([{ p_org_id: "org-1", p_driver_profile_id: "driver-1", p_job_ids: ["c1", "c2"], p_reason: "Earlier work", p_request_id: expect.any(String) }]);
+  });
   it("supports rate bands", async () => {
     await open(); click("Create new version"); click("On activation"); click("Continue to rates"); await screen.findByRole("heading", { name: "Set the rates" }); click("Rate bands"); type("Band 1 ends at, miles", "50"); type("Band 1 rate per mile", "0.80"); type("Rate after the last band", "0.55");
     click("Continue to expenses"); await screen.findByRole("heading", { name: "Choose expenses" }); click("Review agreement"); await screen.findByRole("heading", { name: "Review agreement" }); expect(screen.getByText(/starts immediately and cannot be edited or cancelled/)).toBeInTheDocument(); verify(); click("Activate agreement");
@@ -82,7 +101,7 @@ describe("agreements", () => {
     const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
     jobs = [{ id: "j", reference: "AX-7", job_date: day(20), pickup_city: "A", delivery_city: "B", rate_state: "locked", version_no: 1, locked_at: null }];
     await open(); click("Create new version"); click("On activation"); expect(screen.getByRole("button", { name: "On activation" })).toHaveAttribute("aria-pressed", "true");
-    click(/^Retainer/); expect(screen.getByRole("button", { name: "On activation" })).toBeDisabled(); expect(screen.getByRole("button", { name: "On activation" })).toHaveAccessibleDescription(/midnight on a Monday because of the retainer/); const select = screen.getByLabelText("Start date") as HTMLSelectElement; expect(select.options).toHaveLength(13); expect(select.value).toMatch(/T00:00$/);
+    click(/^Retainer/); expect(screen.getByRole("button", { name: "On activation" })).toBeDisabled(); expect(screen.getByRole("button", { name: "On activation" })).toHaveAccessibleDescription(/midnight on a Monday because of the retainer/); const select = screen.getByLabelText("Start date") as HTMLSelectElement; expect(select.options).toHaveLength(39); expect(select.value).toMatch(/T00:00$/);
     click("Undo"); expect(screen.getByRole("button", { name: "On activation" })).toHaveAttribute("aria-pressed", "true"); expect(screen.queryByText("Changed to avoid a clash")).toBeNull();
     click(/^Retainer/); const first = (screen.getByLabelText("Start date") as HTMLSelectElement).value; click("Continue to rates"); await screen.findByRole("heading", { name: "Set the rates" }); type("Retainer", "300"); type("Fixed fee for aborted jobs", "0"); click("Continue to expenses"); await screen.findByRole("heading", { name: "Choose expenses" }); click("Review agreement");
     expect(await screen.findByText(/1 job on or after the start date keeps the old agreement/)).toBeInTheDocument(); click(/^Start on Monday/); expect(screen.queryByText(/keeps the old agreement/)).toBeNull(); verify(); click("Activate agreement"); await screen.findByRole("dialog"); type(/to confirm$/, "300"); click(/^Activate for/); await screen.findByRole("heading", { name: "Agreement activated" });

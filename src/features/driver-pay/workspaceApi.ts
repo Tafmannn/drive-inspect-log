@@ -97,6 +97,8 @@ export async function driverStatementAction(body:{action:"archive"|"send";org_id
  if(error)throw new Error(error.message);
  return data;
 }
+/** A finished job with no pay plan. "issue" says why it cannot be added yet. */
+export interface CompletedJob { id: string; reference: string; vehicle_reg: string; status: string; pickup_city: string | null; delivery_city: string | null; started_at: string | null; version_no: number | null; issue: string | null }
 type Scope = { p_org_id: string };
 type DriverScope = Scope & { p_driver_profile_id: string };
 type Requested = { p_request_id: string; p_reason: string };
@@ -177,6 +179,8 @@ interface Contracts {
   driver_pay_activate_agreement_version: [DriverScope & Requested & { p_effective_from: string | null; p_verified_reference: string; p_currency: string; p_currency_exponent: number; p_vat_mode: string; p_vat_rate: number; p_settlement_cycle: string; p_rules: Json }, Agreement];
   driver_pay_agreement_history: [DriverScope, AgreementHistory];
   driver_pay_agreement_upcoming_jobs: [DriverScope, UpcomingJob[]];
+  driver_pay_completed_jobs: [DriverScope, CompletedJob[]];
+  driver_pay_plan_completed_jobs: [DriverScope & Requested & { p_job_ids: string[] }, { job_id: string; issue: string | null }[]];
   driver_pay_save_agreement_draft: [DriverScope & { p_payload: Json; p_expected_revision: number }, { id: string; revision: number; updated_at: string }];
   driver_pay_discard_agreement_draft: [DriverScope & { p_expected_revision: number }, Json];
   driver_pay_cancel_agreement_version: [Scope & Requested & { p_version_id: string }, Json];
@@ -222,8 +226,14 @@ const explainedStates: Record<string, string> = {
   DRIVER_PAY_CANCEL_LATER_VERSION_FIRST: "Cancelling this would leave the next version starting part-way through a pay period. Cancel the later version first.",
   DRIVER_PAY_AGREEMENT_ALREADY_STARTED: "This version has already started, so it cannot be cancelled. Create a new version to change the rate.",
   DRIVER_PAY_AGREEMENT_CANCELLED: "This version was cancelled. Review the terms and activate again.",
-  DRIVER_PAY_EFFECTIVE_DATE_NOT_INCREASING: "Another version already starts at or after this time. Choose a later start date.",
-  DRIVER_PAY_EFFECTIVE_DATE_IN_PAST: "The start time has passed. Choose a time in the future.",
+  DRIVER_PAY_EFFECTIVE_DATE_NOT_INCREASING: "Another version already starts at or after this time. Choose another start date.",
+  DRIVER_PAY_EFFECTIVE_DATE_TOO_OLD: "An agreement can start up to a year ago. Choose a later date.",
+  DRIVER_PAY_BACKDATE_TERMS_MISMATCH: "These terms would change part-way through a pay period when the next version starts. Keep that version's settlement cycle and currency, without daily or retainer pay.",
+  DRIVER_PAY_NO_AGREEMENT_AT_COLLECTION: "Collected before any agreement started.",
+  DRIVER_PAY_COLLECTION_TIME_REQUIRED: "No collection inspection time is recorded.",
+  DRIVER_PAY_ROUTE_MILES_REQUIRED: "Route miles are missing. Check the route on the job first.",
+  DRIVER_PAY_PAST_SPLIT_NOT_SUPPORTED: "A split journey must be planned before work starts.",
+  DRIVER_PAY_CUTOFF_TOO_OLD: "Choose a date within the last year.",
   DRIVER_PAY_DRIVER_NOT_FOUND_OR_INACTIVE: "This driver is not active, so their agreement cannot be changed.",
   DRIVER_PAY_UNUSED_CREDIT_AVAILABLE: "This driver has unused correction or negative-period credit that can pay this settlement. Apply available credit first, then record only the remaining cash.",
   DRIVER_PAY_ENTITLEMENT_REVERSED: "This line was corrected to zero after verified review. A zero entitlement is final and cannot be revised again.",

@@ -51,7 +51,7 @@ SELECT pg_temp.expect_error('SELECT pg_temp.activate()','DRIVER_PAY_ORGANISATION
 SELECT pg_temp.as_user('d0100000-0000-0000-0000-0000000000a9');
 SELECT pg_temp.expect_error('SELECT pg_temp.activate()','ACTOR_NOT_ACTIVE');
 SELECT pg_temp.as_user('d0100000-0000-0000-0000-0000000000a1');
-SELECT pg_temp.expect_error($q$SELECT pg_temp.activate(p_effective=>now()-interval '1 day')$q$,'DRIVER_PAY_EFFECTIVE_DATE_IN_PAST');
+SELECT pg_temp.expect_error($q$SELECT pg_temp.activate(p_effective=>now()-interval '367 days')$q$,'DRIVER_PAY_EFFECTIVE_DATE_TOO_OLD');
 SELECT pg_temp.expect_error($q$SELECT pg_temp.activate(p_driver=>'d0100000-0000-0000-0000-00000000dd09')$q$,'DRIVER_PAY_DRIVER_NOT_FOUND_OR_INACTIVE');
 SELECT pg_temp.expect_error($q$SELECT pg_temp.activate(jsonb_set(pg_temp.rules(),'{components,0,rate}','"NaN"'))$q$,'DRIVER_PAY_INVALID_RATE_OR_UNIT');
 SELECT pg_temp.expect_error($q$SELECT pg_temp.activate(jsonb_set(pg_temp.rules(),'{components,0,rate}','0.6'))$q$,'DRIVER_PAY_INVALID_RATE_OR_UNIT');

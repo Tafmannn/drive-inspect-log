@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE_KINDS, EXTRA_KINDS, blankForm, checkForm, chooseMethod, emptyPay, exampleEarnings, toTerms, type AgreementForm, type BaseKind, type ExtraKind, type Terms } from "./agreementModel";
-import { fitsBoundary, locksFor, nextStarts, settle, specialKinds, startRule } from "./agreementLocks";
+import { fitsBoundary, locksFor, neighbours, nextStarts, pastStarts, settle, specialKinds, startRule } from "./agreementLocks";
 import { calculateDriverPayV1 } from "./calculationV1";
 
 const now = new Date("2026-12-23T12:00:00Z"), client = "11111111-1111-4111-8111-111111111111";
@@ -73,6 +73,27 @@ it("leaves every combination of options either calculable or flagged, and is sta
   expect(calculated).toBe(31 * 10 * 2);
 });
 
+describe("a start in the past", () => {
+  const mile: AgreementForm = { ...chooseMethod(blankForm(), "per_mile"), bases: [{ ...emptyPay("per_mile"), rate: "0.35" }], starts: "date" }, at = new Date("2026-12-24T21:00:00Z");
+  const v = (version: number, start: string, form = mile) => ({ version, start, terms: toTerms(form) }), midDay = v(1, "2026-12-23T20:21:00Z");
+  const check = (form: AgreementForm, versions = [midDay]) => checkForm({ ...form, reference: "R", reason: "R" }, { now: at, latestStart: versions[versions.length - 1]?.start ?? null, latestTerms: versions[versions.length - 1]?.terms, latestVersion: 1, versions }).filter(i => i.field === "startAt").map(i => i.message);
+  it("covers the time before a version that already started, back to a year", () => {
+    expect(check({ ...mile, startAt: "2026-12-01T00:00" })).toEqual([]); expect(check({ ...mile, startAt: "2026-12-01T00:00" }, [])).toEqual([]);
+    expect(check({ ...mile, startAt: "2025-12-01T00:00" })).toEqual(["Choose a date within the last year."]);
+    expect(check({ ...mile, startAt: "2026-12-23T20:21" })).toEqual(["Version 1 already starts then. Choose another date."]);
+    expect(neighbours({ now: at, versions: [midDay, v(2, "2026-12-01T00:00:00Z")] }, "2026-12-10T00:00:00Z")).toMatchObject({ before: { version: 2 }, after: { version: 1 } });
+  });
+  it("refuses terms that would change part-way through a day or period", () => {
+    const daily: AgreementForm = { ...chooseMethod(mile, "per_day"), bases: [{ ...emptyPay("per_day"), rate: "90" }], startAt: "2026-12-01T00:00" };
+    expect(check(daily)[0]).toMatch(/run until version 1 starts, 23 Dec 2026, 20:21, which is part-way/); expect(check({ ...mile, cycle: "monthly", startAt: "2026-12-01T00:00" })).toHaveLength(1);
+    expect(check(daily, [v(1, "2026-12-23T00:00:00Z")])).toEqual([]);
+  });
+  it("keeps a chosen past date, and offers only usable ones", () => {
+    const weekly: AgreementForm = { ...chooseMethod(mile, "retainer"), bases: [{ ...emptyPay("retainer"), rate: "300" }], startAt: "2026-12-07T00:00" }, ctx = { now: at, latestStart: "2026-11-02T00:00:00Z", latestTerms: toTerms(mile), versions: [v(1, "2026-11-02T00:00:00Z")] };
+    expect(settle(weekly, null, ctx).form.startAt).toBe("2026-12-07T00:00"); expect(settle({ ...weekly, startAt: "2026-12-08T00:00" }, null, ctx).form.startAt).toBe("2026-12-14T00:00");
+    expect(pastStarts(["week"], at, 3)).toEqual(["2026-12-21T00:00", "2026-12-14T00:00", "2026-12-07T00:00"]); expect(pastStarts(["month"], at, 99)).toHaveLength(12);
+  });
+});
 it("switches off a job minimum when a flat fee already sets one", () => {
   const f = { ...paid("per_mile"), extras: extra("minimum_job", "35") }, { form, notes } = settle(chooseMethod(f, "flat"), f);
   expect(form.extras.minimum_job).toBeUndefined(); expect(notes.join()).toContain("already pays the flat fee"); expect(settle(form, form)).toEqual({ form, notes: [] });

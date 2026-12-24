@@ -47,7 +47,7 @@ function PlanReview({org,job,drivers,refresh}:{org:string;job:JobCost;drivers:Dr
  const action=useAction(refresh);
  const split=mode==="split"?legs.map((l,i)=>({driver_profile_id:i===0?job.driver_profile_id:l.driver,planned_road_miles:l.miles,route_reference:l.reference,...(i<legs.length-1?{handover_address:l.handover}:{})})):null;
  const invalid=mode==="split"&&legs.some((l,i)=>!l.miles.trim()||!l.reference.trim()||(i>0&&!l.driver)||(i<legs.length-1&&!l.handover.trim()));
- return <ControlSection title={`Financial plan – ${job.reference}`} description="Only a pre-work run can be planned or rebound. The operational job assignment is not changed here.">
+ return <ControlSection title={`Financial plan – ${job.reference}`} description="Plan a job before work starts, or once it is finished. A finished job takes the agreement in force when it was collected. The operational job assignment is not changed here.">
  {job.segments.length? <div className="grid gap-3">{job.segments.map(segment=><Rebind key={segment.id} org={org} segment={segment} drivers={drivers} refresh={refresh}/>)}</div>:
  <div className="space-y-3"><Field label="Plan type"><select className={selectClass} value={mode} onChange={e=>setMode(e.target.value)}><option value="single">Single driver / route</option><option value="split">Split journey</option></select></Field>
  {mode==="split"&&<SplitPlan first={job.driver_profile_id??""} drivers={drivers} legs={legs} setLegs={setLegs}/>}

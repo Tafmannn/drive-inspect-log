@@ -194,8 +194,8 @@ describe("driver pay workspace",()=>{
  it("requires super admin to explicitly choose organisation and exposes a cutoff form",async()=>{
   mock.isSuperAdmin=true;renderWorkspace();await screen.findByText("Select an organisation to access its driver pay workspace.");
   expect(mock.rpc).not.toHaveBeenCalled();change("Organisation","org-1");await screen.findByText("AX-123");click("Settlements");
-  fireEvent.click(await screen.findByText("Configure a future pilot cutoff (super admin)"));
-  const details=screen.getByText("Configure a future pilot cutoff (super admin)").closest("details")!;
+  fireEvent.click(await screen.findByText("Set the first pay date (super admin)"));
+  const details=screen.getByText("Set the first pay date (super admin)").closest("details")!;
   fireEvent.change(within(details).getByLabelText("Driver"),{target:{value:second.id}});
   fireEvent.change(within(details).getByLabelText("Evidence / agreement reference"),{target:{value:"Verified cutoff"}});
   fireEvent.change(within(details).getByLabelText("Reason"),{target:{value:"Pilot sign-off"}});
