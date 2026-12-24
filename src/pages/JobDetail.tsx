@@ -54,6 +54,7 @@ import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { PricingAuditTimeline } from "@/components/PricingAuditTimeline";
 import { JobPriceEditor } from "@/components/JobPriceEditor";
 import { RoleScope, EvidenceHealthBanner, JobHeaderCard, DriverNote } from "@/components/ui-kit";
+import { AddDamagePhotos } from "@/features/jobs/components/AddDamagePhotos";
 import { AddMissingPhoto } from "@/features/jobs/components/AddMissingPhoto";
 import { findMissingPhotos } from "@/features/jobs/lib/missingPhotos";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
@@ -89,7 +90,10 @@ function derivePrimaryCta(
     case "assigned":
       return { label: "Start Pickup", route: (id) => `/inspection/${id}/pickup` };
     case "pickup_in_progress":
-      return { label: "Continue Pickup", route: (id) => `/inspection/${id}/pickup` };
+      // Collection already submitted: the only step left is delivery.
+      return hasPickup && !hasDelivery
+        ? { label: "Start Delivery", route: (id) => `/inspection/${id}/delivery` }
+        : { label: "Continue Pickup", route: (id) => `/inspection/${id}/pickup` };
     case "pickup_complete":
     case "in_transit":
       return hasDelivery
@@ -137,7 +141,7 @@ export const JobDetail = () => {
   const { jobId } = useParams<{ jobId: string }>();
   const [searchParams] = useSearchParams();
   const goBack = useSafeBack("/jobs", searchParams);
-  const { data: job, isLoading, isError, refetch: refetchJob } = useJob(jobId ?? "");
+  const { data: job, isLoading, isError, refetch: refetchJob } = useJob(jobId ?? "", { live: true });
   const { data: allActiveJobs } = useActiveJobs();
   const { data: jobExpenses } = useJobExpenses(jobId ?? "");
   const { isAdmin, isSuperAdmin } = useAuth();
@@ -679,6 +683,7 @@ export const JobDetail = () => {
               <AddMissingPhoto key={job.id} job={job} />
             </Section>
           )}
+          {!isAborted && job.inspections.length > 0 && <AddDamagePhotos key={`damage:${job.id}`} job={job} />}
           </RoleScope>
         </TabsContent>
         {canAdmin && <TabsContent value="finance" className="space-y-3">
