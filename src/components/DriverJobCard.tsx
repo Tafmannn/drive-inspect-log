@@ -25,6 +25,7 @@ import { getStatusStyle } from "@/lib/statusConfig";
 import type { DriverJobSummary } from "@/lib/driverJobSummary";
 import { getWorkflowBrain } from "@/lib/workflowBrain";
 import { cn } from "@/lib/utils";
+import { dayLabel } from "@/lib/collectionDate";
 
 interface DriverJobCardProps {
   summary: DriverJobSummary;
@@ -37,19 +38,6 @@ export function mapsUrl(address: string): string {
 }
 
 const hhmm = (t: string | null | undefined) => (t ? t.slice(0, 5) : null);
-
-/** "Today", "Tomorrow", "Yesterday", or "Wed 25 Nov". */
-function dayLabel(day: string | null | undefined, today = new Date()): string | null {
-  if (!day) return null;
-  const d = new Date(`${day.slice(0, 10)}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  const t = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
-  const diff = Math.round((d.getTime() - t.getTime()) / 86_400_000);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Tomorrow";
-  if (diff === -1) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
-}
 
 function RouteLine({ kind, place, company }: { kind: "Collect" | "Deliver"; place: string; company: string | null }) {
   return (
@@ -129,26 +117,24 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
           <UKPlate size="compact" reg={summary.vehicle_reg} />
         </div>
 
-        <div>
-          {vehicle && (
-            <div className="flex min-w-0 items-center gap-2.5">
-              {showBadge && <VehicleBrandBadge compact inline make={job.vehicle_make} />}
-              <p className="min-w-0 text-[15px] font-semibold leading-5 text-foreground [overflow-wrap:anywhere]">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {/* Centred on the whole text block, not just the vehicle name. */}
+          {showBadge && vehicle && <VehicleBrandBadge compact inline make={job.vehicle_make} />}
+          <div className="min-w-0 flex-1">
+            {vehicle && (
+              <p className="text-[15px] font-semibold leading-5 text-foreground [overflow-wrap:anywhere]">
                 {vehicle}
               </p>
-            </div>
-          )}
-          <div className={cn(
-            "job-meta flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-[13px] font-medium text-muted-foreground",
-            showBadge && vehicle && "pl-[46px]",
-          )}>
-            <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">{summary.client_name}</span>
-            {when.length > 0 && (
-              <p className="flex min-w-0 items-center gap-1">
-                <CalendarDays className="size-3.5 shrink-0" aria-hidden />
-                {when.join(" · ")}
-              </p>
             )}
+            <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-[13px] font-medium text-muted-foreground">
+              <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">{summary.client_name}</span>
+              {when.length > 0 && (
+                <p className="flex min-w-0 items-center gap-1">
+                  <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+                  {when.join(" · ")}
+                </p>
+              )}
+            </div>
           </div>
         </div>
 

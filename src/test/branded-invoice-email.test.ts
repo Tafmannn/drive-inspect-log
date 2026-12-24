@@ -10,7 +10,7 @@ describe("Axentra invoice email branding", () => {
     expect(html).toContain("£1650.47");
     expect(html).toContain("Customer &amp; Co");
     expect(html).toContain("AX26-1007");
-    expect(html).toContain("2026-12-24");
+    expect(html).toContain("24/12/2026");
     expect(html).toContain('href="' + base.downloadHref + '"');
     expect(html).toContain('href="' + base.packHref + '"');
     expect(html).toContain("Download Complete Invoice Pack (ZIP)");

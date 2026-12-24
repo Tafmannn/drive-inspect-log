@@ -8,6 +8,8 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
+    /* "only": no browser may recolour this theme (see index.html). */
+    color-scheme: only light;
     --background: 216 33% 97%;
     /* Phase 1a (Concept A, docs/ui-redesign-review/04-design-system.md): light-theme
        values only. The .dark block below is intentionally NOT changed. */
@@ -107,7 +109,7 @@ All colors MUST be HSL.
   .dark {
     /* Native controls/scrollbars match our dark theme (next-themes no longer
        sets an inline color-scheme; see App.tsx). */
-    color-scheme: dark;
+    color-scheme: only dark;
     --background: 218 59% 11%;
     --foreground: 210 40% 98%;
 
@@ -383,7 +385,6 @@ All colors MUST be HSL.
     .job-actions:has(> button:nth-child(4)) > button { width: 100%; }
     .job-surface .axentra-uk-plate--standard { --axentra-plate-width: 138px; }
     .job-surface .job-ready { padding-inline: 6px; }
-    .job-surface .job-meta { padding-left: 0; }
     .job-surface .job-action { gap: 4px; padding-inline: 4px; }
   }
 }

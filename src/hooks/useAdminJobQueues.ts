@@ -13,6 +13,7 @@ import { qk } from "@/lib/queryKeys";
 import {
   groupJobsByQueue,
   resolveDriverName,
+  staleCollectionFilter,
   staleThresholdIso,
 } from "@/features/jobs/selectors";
 import { listAcknowledgedEvidenceJobIds } from "@/lib/evidenceAckApi";
@@ -103,7 +104,7 @@ export function useAdminJobQueueKpis() {
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).is("driver_id", null).is("driver_name", null),
         supabase.from("jobs").select("id", { count: "exact", head: true })
-          .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThreshold),
+          .eq("is_hidden", false).in("status", ACTIVE_STATUSES as string[]).lt("updated_at", staleThreshold).or(staleCollectionFilter()),
       ]);
       // A failed count is `null` (unknown), never 0: a silent zero would
       // read as "nothing unassigned / nothing to review".

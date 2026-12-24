@@ -1,3 +1,4 @@
+import { ukDate } from "@/lib/formatDisplay";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Json } from "@/integrations/supabase/types";
@@ -121,7 +122,7 @@ export function VerifiedEarningCorrection({ org, settlement, refresh, resolveDay
     <summary className="cursor-pointer font-medium">Recalculate locked earnings</summary>
     <p className="text-sm text-muted-foreground">Correct evidenced work facts only. Rates, planned mileage, driver and agreement stay locked. The server rechecks approved days and retainers. Any change to a locked daily guarantee is included in the same approval. Another administrator must approve the calculated difference.</p>
     <Field label="Locked earning"><select className={selectClass} value={line} disabled={reading.busy} onChange={e => { setLine(e.target.value); setLoaded(null); }}>
-      <option value="">Select earning</option>{lines.map(l => <option key={l.id} value={l.id}>{l.source_date ?? "—"} · {l.event_kind} · {moneyAmount(settlement, l.current_gross_minor ?? l.gross_minor)}</option>)}
+      <option value="">Select earning</option>{lines.map(l => <option key={l.id} value={l.id}>{ukDate(l.source_date ?? "—")} · {l.event_kind} · {moneyAmount(settlement, l.current_gross_minor ?? l.gross_minor)}</option>)}
     </select></Field>
     <ActionButton busy={reading.busy} disabled={!lines.some(l => l.id === line)} onClick={() => void reading.run(line, async () => {
       setLoaded(null);
@@ -130,7 +131,7 @@ export function VerifiedEarningCorrection({ org, settlement, refresh, resolveDay
     <ActionFeedback action={reading} />
     {data && <>
       <Link className="text-sm text-primary underline" to={`/jobs/${data.job_id}?from=/control/driver-pay`}>Open job evidence before recording or approving</Link>
-      {data.unlocked_day && <Notice>The daily amount for {data.unlocked_day.date} is awaiting a settlement lock. If this correction changes the top-up, review the original draft first and reload this earning after approval.
+      {data.unlocked_day && <Notice>The daily amount for {ukDate(data.unlocked_day.date)} is awaiting a settlement lock. If this correction changes the top-up, review the original draft first and reload this earning after approval.
         {resolveDay && <button type="button" className="block underline min-h-11" onClick={() => { if (data.unlocked_day) resolveDay(data.unlocked_day.id); }}>Find original settlement draft</button>}
       </Notice>}
       <ReviewProposal key={data.proposal?.id} org={org} line={line} data={data} refresh={() => { setLoaded(null); refresh(); }} />

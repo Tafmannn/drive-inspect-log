@@ -5,6 +5,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { E2E_TEST_MODE } from "@/lib/runtimeMode";
 import { APP_BUILD } from "@/lib/buildInfo";
+import { getDeviceInfo } from "@/lib/deviceInfo";
 
 export type LogSeverity = "info" | "warn" | "error";
 
@@ -55,6 +56,8 @@ export async function logClientEvent(
       method(tag, event, message ?? "", context ?? "");
     }
 
+    const device = await getDeviceInfo();
+
     // Always persist to client_logs (best-effort)
     // IMPORTANT: use null (not undefined) so org_id survives JSON serialisation
     await supabase.from("client_logs").insert({
@@ -73,6 +76,8 @@ export async function logClientEvent(
         app_build: APP_BUILD.commit,
         app_built_at: APP_BUILD.builtAt,
         app_env: APP_BUILD.env,
+        // Phone, system and browser, so a fault on one kind of phone shows up.
+        device,
       },
     } as any);
   } catch {
@@ -85,6 +90,7 @@ export async function logClientEvent(
  */
 export function installGlobalErrorHandlers(): void {
   if (typeof window === "undefined") return;
+  void getDeviceInfo(); // ready before any error, so a crash and quick reload still gets logged
 
   window.addEventListener("unhandledrejection", (e) => {
     logClientEvent("unhandled_promise_rejection", "error", {

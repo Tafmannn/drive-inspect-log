@@ -66,7 +66,7 @@ const responses:Record<string,unknown>={
  driver_pay_approve_adjustment:{ok:true},driver_pay_plan_job_segments:[segment],driver_pay_rebind_segment:{ok:true},
  driver_pay_list_expense_reviews:[expense,{...expense,id:"expense-2",state:"not_reimbursable",funded_by:"company_card",segment_ids:[]}],driver_pay_review_expense:{...earning,fingerprint:"expense-hash",expense_date:"2026-12-10",category:"Fuel",receipts:[{id:"r1"}],gross_minor:"1234"},driver_pay_approve_expense:{ok:true},
  driver_pay_list_settlement_drafts:[draft],driver_pay_review_settlement_draft:snapshot,driver_pay_prepare_settlement_draft:draft,driver_pay_set_pilot_cutoff:{ok:true},
- driver_pay_list_agreement_versions:[{id:"version",version_no:1,effective_from:"2026-12-01T00:00:00Z",settlement_cycle:"weekly",currency:"GBP",verified_reference:"Signed fixture",rules:{components:[{kind:"per_mile",rate:"0.60"}]}}],driver_pay_activate_agreement_version:{ok:true},
+ driver_pay_agreement_history:{versions:[],cancelled:[],draft:null},
  driver_pay_workspace_leg_documents:[{id:"document-p",stage:"pickup",captured_at:"2026-12-10T09:00:00Z",review_status:"pending"},{id:"document-d",stage:"delivery",captured_at:"2026-12-10T10:00:00Z",review_status:"pending"}],driver_pay_register_split_evidence:{ok:true},
 };
 function setupClient(){
@@ -148,7 +148,7 @@ describe("driver pay workspace",()=>{
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_expense",expect.objectContaining({p_fingerprint:"expense-hash",p_expense_id:expense.id}));
  });
  it("previews a settlement with exceptions, saves a revision and inspects history without paying",async()=>{
-  renderWorkspace();await openTab("Settlements");await screen.findByText("Cutoff: 2026-12-01");
+  renderWorkspace();await openTab("Settlements");await screen.findByText("Cutoff: 01/12/2026");
   const section=screen.getByText("Prepare settlement draft").closest("section")!;
   fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});
   change("Period start","2026-12-07");click("Review draft");await screen.findByText("Draft source set reviewed.");
@@ -168,21 +168,6 @@ describe("driver pay workspace",()=>{
   click("Save reviewed drafts");
   await waitFor(()=>expect(within(bulk).getAllByText("Saved")).toHaveLength(2));
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_prepare_settlement_draft",expect.objectContaining({p_driver_profile_id:second.id,p_fingerprint:"draft-hash"}));
- });
- it("supports graduated bands and scoped terms",async()=>{
-  renderWorkspace();await openTab("Agreements");change("Driver",driver.id);await screen.findByText("Signed fixture");
-  change("Unit","graduated_miles");change("Up to miles","50");
-  const rates=screen.getAllByLabelText("Rate per mile");fireEvent.change(rates[0],{target:{value:"0.80"}});fireEvent.change(rates[1],{target:{value:"0.55"}});
-  change("Evidence / agreement reference","Banded signed agreement");change("Reason","New rates");
-  fireEvent.click(screen.getByLabelText(/I have verified the signed agreement/));click("Activate verified agreement");await called("driver_pay_activate_agreement_version");
-  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_activate_agreement_version",expect.objectContaining({p_rules:expect.objectContaining({components:[{kind:"per_mile",unit:"graduated_miles",bands:[{up_to:"50",rate:"0.80"},{up_to:null,rate:"0.55"}]}]})}));
- });
- it("activates structured verified agreement with selected expense category",async()=>{
-  renderWorkspace();await openTab("Agreements");change("Driver",driver.id);await screen.findByText("Signed fixture");
-  change("Exact rate","0.60");change("Evidence / agreement reference","Signed new version");change("Reason","Future agreement");
-  fireEvent.click(screen.getByLabelText("Fuel"));fireEvent.click(screen.getByLabelText(/I have verified the signed agreement/));
-  click("Activate verified agreement");await called("driver_pay_activate_agreement_version");
-  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_activate_agreement_version",expect.objectContaining({p_rules:expect.objectContaining({expense_policy:{allowed_categories:["Fuel"],receipt_required:true},components:[{kind:"per_mile",unit:"mile",rate:"0.60"}]})}));
  });
  it("requires super admin to explicitly choose organisation and exposes a cutoff form",async()=>{
   mock.isSuperAdmin=true;renderWorkspace();await screen.findByText("Select an organisation to access its driver pay workspace.");
@@ -326,7 +311,7 @@ describe("Batch 03 draft automation",()=>{
 });
 
 it("reviews and explicitly approves final leaver reconciliation",async()=>{
- renderWorkspace();await openTab("Final settlement");await screen.findByText("2026-12-16");
+ renderWorkspace();await openTab("Final settlement");await screen.findByText("16/12/2026");
  change("Driver",driver.id);change("Verified last service date","2026-12-16");click("Review final settlement");
  await screen.findByText("Final reconciliation reviewed.");
  change("Evidence / agreement reference","Verified departure");change("Reason","Last service reconciled");
@@ -480,7 +465,7 @@ it("shows missing mapping, then prevents a package review until one is verified"
 });
 it("shows issued handoffs and downloads only the saved package",async()=>{
  mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_list_accounting_packages"?[{...packageFixture,handoff:{handed_off_on:"2026-12-16",external_reference:"EXTERNAL-1"}}]:responses[name]??{},error:null}));
- renderWorkspace();await openTab("Reports");await screen.findByText(/External handoff recorded: 2026-12-16/);
+ renderWorkspace();await openTab("Reports");await screen.findByText(/External handoff recorded: 16\/12\/2026/);
  expect(screen.queryByRole("button",{name:"Confirm external handoff"})).not.toBeInTheDocument();
  const create=vi.fn((_blob:Blob)=> "blob:fixture"),revoke=vi.fn();
  vi.stubGlobal("URL",class extends URL {static createObjectURL=create;static revokeObjectURL=revoke;});const anchor=vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(()=>{});

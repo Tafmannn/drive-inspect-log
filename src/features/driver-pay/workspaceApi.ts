@@ -15,7 +15,11 @@ export interface DraftItem extends Money { kind: string; source_id: string; sour
 export interface DraftSnapshot { fingerprint: string; cutoff: string; period: { starts_on: string; ends_before: string; cycle: string }; items: DraftItem[]; exceptions: { kind: string; source_id: string; exception: string }[]; reconciliation?: (Money & { kind: string; source_id: string; original_draft_id: string; state: string })[]; totals: Money[] }
 export interface Draft { status?: string; locked_id?: string | null; id: string; revision: number; created_at: string; latest: boolean; period: { starts_on: string; ends_before: string; cycle: string; driver_profile_id: string }; snapshot: DraftSnapshot }
 export interface Cutoff { driver_profile_id: string; starts_on: string }
-export interface Agreement { id: string; version_no: number; effective_from: string; settlement_cycle: string; currency: string; verified_reference: string; rules: Json }
+export interface Agreement { id: string; version_no: number; effective_from: string; settlement_cycle: string; currency: string; currency_exponent: number; vat_mode: string; vat_rate: number|string; verified_reference: string; reason: string; rules: Json; activated_at: string }
+export interface AgreementRecord extends Agreement { state: "active"|"scheduled"|"ended"|"cancelled"; activated_by_name: string|null; cancelled_at?: string; cancel_reason?: string; cancelled_by_name?: string|null }
+export interface AgreementDraft { revision: number; payload: Json; updated_at: string; updated_by_name: string|null }
+export interface AgreementHistory { versions: AgreementRecord[]; cancelled: AgreementRecord[]; draft: AgreementDraft|null }
+export interface UpcomingJob { id: string; reference: string; job_date: string|null; pickup_city: string; delivery_city: string; rate_state: "locked"|"missing"|"open"; version_no: number|null; locked_at: string|null }
 export interface LegDocument { id: string; stage: string; captured_at: string; review_status: string }
 
 
@@ -170,7 +174,12 @@ interface Contracts {
   driver_pay_prepare_settlement_draft: [DraftScope & Requested & { p_fingerprint: string }, Json];
   driver_pay_set_pilot_cutoff: [DriverScope & Requested & { p_starts_on: string; p_verified_reference: string }, Json];
   driver_pay_list_agreement_versions: [DriverScope, Agreement[]];
-  driver_pay_activate_agreement_version: [DriverScope & Requested & { p_effective_from: string | null; p_verified_reference: string; p_currency: string; p_currency_exponent: number; p_vat_mode: string; p_vat_rate: number; p_settlement_cycle: string; p_rules: Json }, Json];
+  driver_pay_activate_agreement_version: [DriverScope & Requested & { p_effective_from: string | null; p_verified_reference: string; p_currency: string; p_currency_exponent: number; p_vat_mode: string; p_vat_rate: number; p_settlement_cycle: string; p_rules: Json }, Agreement];
+  driver_pay_agreement_history: [DriverScope, AgreementHistory];
+  driver_pay_agreement_upcoming_jobs: [DriverScope, UpcomingJob[]];
+  driver_pay_save_agreement_draft: [DriverScope & { p_payload: Json; p_expected_revision: number }, { id: string; revision: number; updated_at: string }];
+  driver_pay_discard_agreement_draft: [DriverScope & { p_expected_revision: number }, Json];
+  driver_pay_cancel_agreement_version: [Scope & Requested & { p_version_id: string }, Json];
 }
 
 // The checked-in generated types predate Batch 01. Keep the new isolated
@@ -203,6 +212,16 @@ export function mileageVariance(planned: string | null, actual: string | null): 
 }
 // Codes whose fix is an action, not just a label, get a full sentence.
 const explainedStates: Record<string, string> = {
+  DRIVER_PAY_DRAFT_CHANGED: "This draft was changed on another screen, so it was not overwritten. Go back to Agreements to open the latest draft.",
+  DRIVER_PAY_FIXED_ABORT_FEE_REQUIRED: "Daily, guaranteed and retainer pay need a fixed fee for aborted jobs.",
+  DRIVER_PAY_START_BOUNDARY_REQUIRED: "This change would mix two agreements in one day or pay period. Go back to Structure and choose one of the listed start dates.",
+  DRIVER_PAY_JOB_PAY_REQUIRED: "A minimum job payment or percentage needs mileage, job or hourly pay to work from.",
+  DRIVER_PAY_CANCEL_LATER_VERSION_FIRST: "Cancelling this would leave the next version starting part-way through a pay period. Cancel the later version first.",
+  DRIVER_PAY_AGREEMENT_ALREADY_STARTED: "This version has already started, so it cannot be cancelled. Create a new version to change the rate.",
+  DRIVER_PAY_AGREEMENT_CANCELLED: "This version was cancelled. Review the terms and activate again.",
+  DRIVER_PAY_EFFECTIVE_DATE_NOT_INCREASING: "Another version already starts at or after this time. Choose a later start date.",
+  DRIVER_PAY_EFFECTIVE_DATE_IN_PAST: "The start time has passed. Choose a time in the future.",
+  DRIVER_PAY_DRIVER_NOT_FOUND_OR_INACTIVE: "This driver is not active, so their agreement cannot be changed.",
   DRIVER_PAY_UNUSED_CREDIT_AVAILABLE: "This driver has unused correction or negative-period credit that can pay this settlement. Apply available credit first, then record only the remaining cash.",
   DRIVER_PAY_ENTITLEMENT_REVERSED: "This line was corrected to zero after verified review. A zero entitlement is final and cannot be revised again.",
 };

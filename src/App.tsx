@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { ThemeProvider } from "next-themes";
+import { ThemeSync } from "@/hooks/useThemeMode";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { DevRoleBanner } from "@/components/DevRoleBanner";
 import { OfflineBanner } from "@/components/OfflineBanner";
@@ -66,6 +67,11 @@ const DamageDiagramGallery = import.meta.env.DEV
   : null;
 const DamageInspectorPreview = import.meta.env.DEV
   ? lazy(() => import("@/features/damage/pages/DamageInspectorPreview"))
+  : null;
+
+// Manufacturer badge review. Synthetic data only; dead code in production builds.
+const VehicleBadgeGallery = import.meta.env.DEV || import.meta.env.VITE_APP_ENV === "staging"
+  ? lazy(() => import("@/features/badge-review/VehicleBadgeGallery"))
   : null;
 
 // Customer portal — its own chunks; drivers and staff never download them.
@@ -268,11 +274,11 @@ function getDevOverrideRoles(): import("@/context/AuthContext").AppRole[] {
 const App = () => {
   const overrideRoles = getDevOverrideRoles();
 
-  // defaultTheme="light" (not "system"): the app has always rendered light,
-  // so existing users keep what they have until they opt in via the
-  // Appearance switch — which includes a follow-system option.
+  // ThemeSync decides light or dark (the user's choice, else the phone's
+  // setting); next-themes only applies it.
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem enableColorScheme={false} disableTransitionOnChange>
+    <ThemeSync />
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
@@ -296,6 +302,9 @@ const App = () => {
                 )}
                 {DamageInspectorPreview && (
                   <Route path="/dev/damage-inspector" element={<DamageInspectorPreview />} />
+                )}
+                {VehicleBadgeGallery && (
+                  <Route path="/dev/vehicle-badges" element={<VehicleBadgeGallery />} />
                 )}
                 <Route path="/index" element={<Navigate to="/" replace />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />

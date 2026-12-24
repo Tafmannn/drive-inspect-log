@@ -10,11 +10,25 @@
     <!-- Home-screen / standalone-app behavior (no browser chrome once launched) -->
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0b1c3f" />
-    <!-- Declares that Axentra ships its own dark theme, so Android browsers in
-         dark mode (Chrome "dark theme for sites", Samsung Internet) don't
-         force-darken the light theme into flat grey. next-themes'
-         enableColorScheme is off in App.tsx for the same reason. -->
-    <meta name="color-scheme" content="light dark" />
+    <!-- "only" stops Samsung Internet and Chrome recolouring the app with their
+         own dark filter. The script picks light or dark before first paint with
+         the same rules as src/hooks/useThemeMode.ts, which then keeps it in step. -->
+    <meta name="color-scheme" content="only light" />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem("axentra-theme-mode");
+          var h = new Date().getHours();
+          var dark = mode === "dark" ||
+            (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches) ||
+            (mode === "auto" && (h < 7 || h >= 19));
+          localStorage.setItem("theme", dark ? "dark" : "light");
+          if (!dark) return;
+          document.documentElement.classList.add("dark");
+          document.querySelector('meta[name="color-scheme"]').setAttribute("content", "only dark");
+        } catch (e) { /* storage blocked: the app applies the theme once it loads */ }
+      })();
+    </script>
     <link rel="apple-touch-icon" href="/axentra-app-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

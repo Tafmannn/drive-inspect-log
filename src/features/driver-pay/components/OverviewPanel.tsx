@@ -1,3 +1,4 @@
+import { ukDate } from "@/lib/formatDisplay";
 import { RecordFilter, RecordToggle } from "./RecordTools";
 import { PaySummary } from "./PaySummary";
 import { useAction } from "../usePayAction";
@@ -15,7 +16,7 @@ type Props={org:string;drivers:Driver[];jobs:JobCost[];refresh:()=>void};
 const plannedLabel:Record<string,string>={operational_route_only:"Not locked",locked_segments:"Rate-plan route",unknown:"Unknown"};
 function MileageTable({ jobs, drivers,choose }: {jobs:JobCost[];drivers:Driver[];choose:(j:JobCost)=>void}) {
  return <div className="pay-mileage"><Table headers={["Job","Driver","Planned road mi","Odometer mi","Variance","Direct earnings","Logged expenses","Financial plan"]}>
-  {jobs.map(j=><tr key={j.id}><Cell><Link className="font-medium text-primary hover:underline" to={`/jobs/${j.id}?from=/control/driver-pay`}>{j.reference}</Link><div className="text-xs text-muted-foreground">{j.job_date??"No date"}</div><UKPlate reg={j.vehicle_reg} size="table"/></Cell>
+  {jobs.map(j=><tr key={j.id}><Cell><Link className="font-medium text-primary hover:underline" to={`/jobs/${j.id}?from=/control/driver-pay`}>{j.reference}</Link><div className="text-xs text-muted-foreground">{ukDate(j.job_date??"No date")}</div><UKPlate reg={j.vehicle_reg} size="table"/></Cell>
    <Cell>{driverName(drivers,j.driver_profile_id)}</Cell><Cell>{j.planned_miles??"—"}<div className="text-xs text-muted-foreground">{plannedLabel[j.planned_source]??"Unknown"}</div></Cell>
    <Cell>{j.odometer_miles??"—"}</Cell><Cell>{mileageVariance(j.planned_miles,j.odometer_miles)}</Cell>
    <Cell secondary>{j.direct_earnings.length?j.direct_earnings.map(m=><div key={m.currency+":"+m.currency_exponent}>{formatMinor(m)}</div>):"—"}</Cell>

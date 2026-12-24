@@ -106,7 +106,7 @@ export function AdminPendingUploads() {
                 <TableCell className="text-sm">{g.pendingCount}</TableCell>
                 <TableCell className="text-sm text-destructive">{g.failedCount}</TableCell>
                 <TableCell className="text-[13px] text-muted-foreground">
-                  {g.lastErrorAt ? new Date(g.lastErrorAt).toLocaleString() : "—"}
+                  {g.lastErrorAt ? new Date(g.lastErrorAt).toLocaleString("en-GB") : "—"}
                 </TableCell>
                 <TableCell className="text-right">
                   <Button
