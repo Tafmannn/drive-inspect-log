@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { authenticateCaller, corsHeaders, inactiveAccountError } from "../_shared/auth.ts";
 import { pickAppOrigin } from "../_shared/appOrigin.ts";
-import { resolveLogoUrl } from "../_shared/podEmail.ts";
+import { resolveLightEmailLogoUrl } from "../_shared/podEmail.ts";
 import { invoiceEmailSubject, renderInvoiceEmailHtml, renderInvoiceEmailText } from "../_shared/invoiceEmail.ts";
 import { emailDeliveryGate } from "../_shared/deliveryGuard.ts";
 import { resolveReplyTo, senderFor, SENDER_NOT_CONFIGURED } from "../_shared/emailSender.ts";
@@ -229,10 +229,23 @@ serve(async (req) => {
       downloadHref = signedPdf;
       packHref = signedPack;
     }
+    // The email goes out as the organisation that owns the invoice. Without its
+    // details nothing is sent, rather than sending under another company's name.
+    const { data: org, error: orgError } = await admin
+      .from("organisations")
+      .select("name, branding_name, logo_url, primary_colour, main_contact_email")
+      .eq("id", invoice.org_id)
+      .maybeSingle();
+    const operatorName = (org?.branding_name || org?.name || "").trim();
+    if (orgError || !operatorName) {
+      return new Response(JSON.stringify({ error: "ORGANISATION_UNAVAILABLE" }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const operator = { name: operatorName, primaryColour: org?.primary_colour, contactEmail: org?.main_contact_email };
     const issueDate = String(invoice.issue_date ?? invoice.created_at ?? "").slice(0, 10);
-    const subject = invoiceEmailSubject(String(invoice.invoice_number ?? ""), invoice.document_type);
+    const subject = invoiceEmailSubject(String(invoice.invoice_number ?? ""), invoice.document_type, operator);
     const emailContent = {
-      logoUrl: resolveLogoUrl('/axentra-logo.png', pickAppOrigin(Deno.env.get('APP_URL'), Deno.env.get('APP_ALLOWED_ORIGINS'), req.headers.get('origin'))),
+      operator,
+      logoUrl: resolveLightEmailLogoUrl(operatorName, org?.logo_url, pickAppOrigin(Deno.env.get('APP_URL'), Deno.env.get('APP_ALLOWED_ORIGINS'), req.headers.get('origin'))),
       invoiceNumber: String(invoice.invoice_number ?? ""),
       documentType: invoice.document_type,
       clientName: String(invoice.client_name ?? ""),
@@ -248,11 +261,6 @@ serve(async (req) => {
 
     // Replies go to the org's monitored contact address — the same Reply-To
     // the POD and customer-status emails already use — not the sending address.
-    const { data: org } = await admin
-      .from("organisations")
-      .select("main_contact_email")
-      .eq("id", invoice.org_id)
-      .maybeSingle();
     const replyTo = resolveReplyTo([org?.main_contact_email]);
 
     // Every recipient, copies included, must pass the environment guard (staging never

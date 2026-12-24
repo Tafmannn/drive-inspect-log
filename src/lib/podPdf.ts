@@ -10,6 +10,7 @@ import {
   formatUkPhone,
   toCollectionModel,
 } from "./podReportModel";
+import { isAxentraBrand } from "../../supabase/functions/_shared/emailBrand";
 import { layoutPodPdf, type PdfImage, type PdfImageFormat, type PodOrgDetails } from "./podPdfLayout";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -345,12 +346,14 @@ async function buildPhotoThumbnailCache(
 /**
  * The Axentra lockup (mark, wordmark, tagline) as a transparent PNG made for
  * the dark navy PDF banner. Transparency is kept so it sits cleanly on the
- * banner's gradient. Null when it can't be loaded; the layout then draws a
- * text wordmark instead.
+ * banner's gradient. Any other operator gets the logo saved on its own
+ * organisation, never Axentra's. Null when there is none or it can't be
+ * loaded; the layout then draws the operator's name instead.
  */
-async function loadLogo(): Promise<CachedImage | null> {
+async function loadLogo(org: PodOrg): Promise<CachedImage | null> {
   try {
-    const url = "/brand/axentra-logo-on-dark.png";
+    const url = isAxentraBrand(org.name) ? "/brand/axentra-logo-on-dark.png" : org.logoUrl;
+    if (!url) return null;
     const resolved = (await resolveImageUrlAsync(url)) ?? url;
     const dataUrl = await fetchImageAsDataUrl(resolved);
     if (!dataUrl) return null;
@@ -594,8 +597,10 @@ async function tryBuildAndUploadPhotosZip(job: JobWithRelations): Promise<string
   }
 }
 
-/** Contact details printed in the POD's header and footer when the org has none. */
-const FALLBACK_ORG: PodOrgDetails = {
+type PodOrg = PodOrgDetails & { logoUrl?: string | null };
+
+/** Axentra's own details: used for its PODs only, wherever its organisation profile has a gap. */
+const FALLBACK_ORG: PodOrg = {
   name: "Axentra Vehicles",
   email: "info@axentravehicles.com",
   phone: "07577 791633",
@@ -604,25 +609,44 @@ const FALLBACK_ORG: PodOrgDetails = {
   vatNumber: null,
 };
 
+/** An operator whose details could not be read: say nothing rather than name the wrong company. */
+const UNKNOWN_ORG: PodOrg = {
+  name: "Vehicle logistics provider",
+  email: null,
+  phone: null,
+  address: null,
+  companyNumber: null,
+  vatNumber: null,
+};
+
+/** Axentra's organisation id (the seeded first organisation). */
+const AXENTRA_ORG_ID = "a0000000-0000-0000-0000-000000000001";
+
 /** Best-effort: the operator's name and contact details for the POD. Never throws. */
-async function loadPodOrgDetails(job: JobWithRelations): Promise<PodOrgDetails> {
+async function loadPodOrgDetails(job: JobWithRelations): Promise<PodOrg> {
+  let fallback = FALLBACK_ORG;
   try {
     const { supabase } = await import("@/integrations/supabase/client");
     const orgId =
       (job as JobWithRelations & { org_id?: string | null }).org_id ?? (await resolveAuthoritativeOrgId(supabase));
     if (!orgId) return FALLBACK_ORG;
+    if (orgId !== AXENTRA_ORG_ID) fallback = UNKNOWN_ORG;
     const { data } = await supabase
       .from("organisations")
-      .select("name, branding_name, legal_name, main_contact_email, main_contact_phone, trading_address, registered_address, company_number, vat_number, vat_registered")
+      .select("name, branding_name, legal_name, logo_url, main_contact_email, main_contact_phone, trading_address, registered_address, company_number, vat_number, vat_registered")
       .eq("id", orgId)
       .maybeSingle();
-    if (!data) return FALLBACK_ORG;
+    if (!data) return fallback;
     const t = (v: string | null | undefined) => (v ?? "").trim() || null;
     const companyNumber = t(data.company_number);
+    const name = t(data.branding_name) ?? t(data.name) ?? fallback.name;
+    // Axentra's email and phone fill gaps on Axentra's own PODs, nobody else's.
+    const gaps = isAxentraBrand(name) ? FALLBACK_ORG : UNKNOWN_ORG;
     return {
-      name: t(data.branding_name) ?? t(data.name) ?? FALLBACK_ORG.name,
-      email: t(data.main_contact_email) ?? FALLBACK_ORG.email,
-      phone: formatUkPhone(t(data.main_contact_phone)) ?? FALLBACK_ORG.phone,
+      name,
+      logoUrl: t(data.logo_url),
+      email: t(data.main_contact_email) ?? gaps.email,
+      phone: formatUkPhone(t(data.main_contact_phone)) ?? gaps.phone,
       address: t(data.trading_address) ?? t(data.registered_address),
       // "00000000" is a placeholder, not a real Companies House number.
       companyNumber: companyNumber && !/^0+$/.test(companyNumber) ? companyNumber : null,
@@ -630,7 +654,7 @@ async function loadPodOrgDetails(job: JobWithRelations): Promise<PodOrgDetails> 
     };
   } catch (error) {
     debugLog("POD org details unavailable", error);
-    return FALLBACK_ORG;
+    return fallback;
   }
 }
 
@@ -648,11 +672,10 @@ export async function generatePodPdf(
   const photos = getCanonicalPhotoGroups(job);
   const allPhotos = [...photos.pickupPhotos, ...photos.deliveryPhotos, ...photos.damagePhotos];
 
-  const [signatures, thumbs, logo, org] = await Promise.all([
+  const [signatures, thumbs, { org, logo }] = await Promise.all([
     buildSignatureImageCache(pickup, delivery, { jobId: job.id }),
     buildPhotoThumbnailCache(allPhotos),
-    loadLogo(),
-    loadPodOrgDetails(job),
+    loadPodOrgDetails(job).then(async (org) => ({ org, logo: await loadLogo(org) })),
   ]);
 
   const built = buildPodReportModel(job, photos);

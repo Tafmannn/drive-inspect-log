@@ -1,4 +1,4 @@
-import { EMAIL_BRAND, emailDate, renderEmailBrandFooter, renderEmailBrandHeader } from "./emailBrand.ts";
+import { EMAIL_BRAND, type EmailOperator, emailButtonColour, emailDate, emailOperator, isAxentraBrand, renderEmailBrandFooter, renderEmailBrandHeader } from "./emailBrand.ts";
 
 function escapeHtml(s: string): string {
   return s
@@ -13,8 +13,9 @@ function fmtGbp(n: number): string {
   return `£${n.toFixed(2)}`;
 }
 
-export function invoiceEmailSubject(invoiceNumber: string, documentType?: string | null): string {
-  return `Axentra ${documentType === "credit_note" ? "Credit Note" : "Invoice"} ${invoiceNumber}`;
+export function invoiceEmailSubject(invoiceNumber: string, documentType?: string | null, operator?: EmailOperator | null): string {
+  const { name } = emailOperator(operator);
+  return `${isAxentraBrand(name) ? "Axentra" : name} ${documentType === "credit_note" ? "Credit Note" : "Invoice"} ${invoiceNumber}`;
 }
 
 export function renderInvoiceEmailHtml(opts: {
@@ -27,7 +28,10 @@ export function renderInvoiceEmailHtml(opts: {
   downloadHref: string;
   packHref?: string;
   logoUrl: string | null;
+  /** Whose invoice this is. Omitted: Axentra. */
+  operator?: EmailOperator | null;
 }): string {
+  const operator = emailOperator(opts.operator);
   const { invoiceNumber, clientName, total, issueDate, dueDate, downloadHref, packHref, logoUrl } = opts;
   const isCredit = opts.documentType === "credit_note";
   const documentLabel = isCredit ? "credit note" : "invoice";
@@ -48,7 +52,7 @@ export function renderInvoiceEmailHtml(opts: {
       <tr>
         <td align="center">
           <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="width:100%;max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;">
-            ${renderEmailBrandHeader("Axentra Vehicle Logistics", logoUrl)}
+            ${renderEmailBrandHeader(operator.name, logoUrl)}
             <tr>
               <td style="padding:24px 32px 32px;color:#172F52;font-size:15px;line-height:1.6;">
                 <p style="margin:0 0 16px;">Dear ${escapeHtml(clientName.trim() || "Customer")},</p>
@@ -60,17 +64,17 @@ export function renderInvoiceEmailHtml(opts: {
                 ${totalLine}
                 <p style="margin:0 0 24px;text-align:center;">
                   <a href="${downloadHref}"
-                     style="background:#172F52;color:#ffffff;text-decoration:none;padding:13px 20px;border-radius:8px;font-weight:bold;display:block;">
+                     style="background:${emailButtonColour(operator.name, operator.primaryColour)};color:#ffffff;text-decoration:none;padding:13px 20px;border-radius:8px;font-weight:bold;display:block;">
                     Download ${titleLabel} PDF
                   </a>
                 </p>
                 ${packHref ? `<p style="margin:0 0 24px;text-align:center;"><a href="${packHref}" style="background:${EMAIL_BRAND.secondaryButton};color:#ffffff;text-decoration:none;padding:13px 20px;border-radius:8px;font-weight:bold;display:block;">Download Complete ${titleLabel} Pack (ZIP)</a></p><p style="margin:0 0 16px;">${isCredit ? "The pack contains the credit note and its supporting documents where applicable." : "The pack contains the invoice and its supporting receipts and proof of delivery where applicable."}</p>` : ""}
                 <p style="margin:0 0 16px;color:#576B85;font-size:13px;">Links expire in 30 days.</p>
                 <p style="margin:0 0 16px;">${isCredit ? "This credit note records a credit to your account. No payment is requested by this document." : "Payment details are shown on the invoice. Please use the invoice number as your payment reference."}</p>
-                <p style="margin:24px 0 0;">Kind regards,<br/>Axentra Vehicle Logistics</p>
+                <p style="margin:24px 0 0;">Kind regards,<br/>${escapeHtml(operator.name)}</p>
               </td>
             </tr>
-            ${renderEmailBrandFooter("Axentra Vehicle Logistics", "info@axentravehicles.com")}
+            ${renderEmailBrandFooter(operator.name, operator.contactEmail)}
           </table>
         </td>
       </tr>
@@ -93,7 +97,9 @@ export function renderInvoiceEmailText(opts: {
   dueDate: string | null;
   downloadHref: string;
   packHref?: string;
+  operator?: EmailOperator | null;
 }): string {
+  const operator = emailOperator(opts.operator);
   const isCredit = opts.documentType === "credit_note";
   const titleLabel = isCredit ? "Credit Note" : "Invoice";
   const unescape = (h: string) => h.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
@@ -121,8 +127,8 @@ export function renderInvoiceEmailText(opts: {
       : "Payment details are shown on the invoice. Please use the invoice number as your payment reference.",
     "",
     "Kind regards,",
-    "Axentra Vehicle Logistics",
-    "info@axentravehicles.com",
+    operator.name,
+    ...(operator.contactEmail?.trim() ? [operator.contactEmail.trim()] : []),
   ];
   return lines.join("\n");
 }

@@ -16,6 +16,8 @@ import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authenticateCaller, corsHeaders, inactiveAccountError, jsonRes } from "../_shared/auth.ts";
 import { findAuthUserByEmail } from "../_shared/adminUsers.ts";
 import { appTokenLink, brandLogoUrl, portalInviteIntroHtml, renderActionEmailHtml, resolveRedirectUrl, sendBrandedEmail } from "../_shared/brandedEmail.ts";
+import { type EmailOperator, emailOperator } from "../_shared/emailBrand.ts";
+import { resolveReplyTo } from "../_shared/emailSender.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -47,9 +49,11 @@ async function sendPortalEmail(opts: {
   actionLink: string;
   isResend: boolean;
   logoUrl: string | null;
+  operator: EmailOperator;
 }) {
   return sendBrandedEmail({
     to: opts.to,
+    replyTo: resolveReplyTo([emailOperator(opts.operator).contactEmail]),
     subject: opts.isResend
       ? `Your ${opts.operatorName} customer portal link`
       : `You've been invited to the ${opts.operatorName} customer portal`,
@@ -57,6 +61,7 @@ async function sendPortalEmail(opts: {
       firstName: opts.firstName,
       introHtml: portalInviteIntroHtml(opts.operatorName, opts.clientName),
       logoUrl: opts.logoUrl,
+      operator: opts.operator,
       eyebrow: "Customer portal",
       buttonLabel: opts.isResend ? "Set my password" : "Set up my portal access",
       actionLink: opts.actionLink,
@@ -122,12 +127,16 @@ serve(async (req) => {
       return jsonRes({ users: withSignIn, linked_jobs: linkedJobs ?? 0, client_active: client.is_active });
     }
 
-    const { data: org } = await admin
+    const { data: org, error: orgError } = await admin
       .from("organisations")
-      .select("name, branding_name")
+      .select("name, branding_name, logo_url, primary_colour, main_contact_email")
       .eq("id", client.org_id)
       .maybeSingle();
-    const operatorName = org?.branding_name || org?.name || "Axentra";
+    // Never send an email under the wrong company's name.
+    if (orgError || !org) return jsonRes({ error: "Could not load the organisation's details. Please try again." }, 503);
+    const operatorName = org.branding_name?.trim() || org.name?.trim() || "Axentra";
+    const operator: EmailOperator = { name: operatorName, primaryColour: org.primary_colour, contactEmail: org.main_contact_email };
+    const logoUrl = brandLogoUrl(req, operatorName, org.logo_url);
     const redirectTo = resolveRedirectUrl(req, "/welcome");
 
     // ── INVITE ──
@@ -168,7 +177,7 @@ serve(async (req) => {
         authUserId = linkData.user.id;
         const sent = await sendPortalEmail({
           to: email, firstName, operatorName, clientName,
-          actionLink: appTokenLink(redirectTo, linkData.properties, { portal: "1" }), isResend: false, logoUrl: brandLogoUrl(req),
+          actionLink: appTokenLink(redirectTo, linkData.properties, { portal: "1" }), isResend: false, logoUrl, operator,
         });
         inviteEmail = sent.ok ? "sent" : "failed";
         if (!sent.ok) console.error("portal invite email failed", sent.detail);
@@ -245,7 +254,7 @@ serve(async (req) => {
         }
         const sent = await sendPortalEmail({
           to: target.email, firstName: target.first_name, operatorName, clientName,
-          actionLink: appTokenLink(redirectTo, linkData.properties, { portal: "1" }), isResend: true, logoUrl: brandLogoUrl(req),
+          actionLink: appTokenLink(redirectTo, linkData.properties, { portal: "1" }), isResend: true, logoUrl, operator,
         });
         if (!sent.ok) return jsonRes({ error: "EMAIL_SEND_FAILED" }, 500);
       } else {

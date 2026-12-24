@@ -26,3 +26,4 @@ Verify tests/typecheck and actual rendered inbox messages (Apple Mail and Gmail,
 - The driver pay statement email uses the shared design (`_shared/statementEmail.ts`). It carries no amounts.
 - The driver pay agreement PDF follows the invoice and pay statement design.
 - The POD/POC PDF keeps its dark navy banner by the owner's choice (24 December 2026).
+- An operator other than Axentra never shows Axentra's logo, name or contact details on its invoices, credit notes, POD/POC PDFs, invoice emails or customer portal invites. It gets its own `organisations.logo_url`, or its name as text when it has none. Stored file names still start with `AXENTRA_`, because storage paths are checked against that prefix. Sender addresses are shared.

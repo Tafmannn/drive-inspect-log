@@ -39,13 +39,13 @@ export function resolveRedirectUrl(req: Request, path: string): string {
  * the app (same asset as the POD email). null when no app origin is known;
  * the template then falls back to a text wordmark.
  */
-export function brandLogoUrl(req: Request): string | null {
+export function brandLogoUrl(req: Request, operatorName = "Axentra Vehicle Logistics", operatorLogo: string | null = null): string | null {
   const origin = pickAppOrigin(
     Deno.env.get("APP_URL"),
     Deno.env.get("APP_ALLOWED_ORIGINS"),
     req.headers.get("origin"),
   );
-  return resolveLightEmailLogoUrl("Axentra Vehicle Logistics", null, origin);
+  return resolveLightEmailLogoUrl(operatorName, operatorLogo, origin);
 }
 
 export { renderActionEmailHtml, portalInviteIntroHtml, appTokenLink, SUPPORT_EMAIL } from "./actionEmail.ts";
@@ -55,6 +55,8 @@ export async function sendBrandedEmail(opts: {
   to: string;
   subject: string;
   html: string;
+  /** Where replies go. Omitted: Axentra support. null: no reply-to at all. */
+  replyTo?: string | null;
 }): Promise<{ ok: boolean; id?: string | null; detail?: unknown }> {
   const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
   if (!RESEND_API_KEY) return { ok: false, detail: "RESEND_API_KEY not configured" };
@@ -64,6 +66,7 @@ export async function sendBrandedEmail(opts: {
   const fromAddress = senderFor("auth");
   if (!fromAddress) return { ok: false, detail: SENDER_NOT_CONFIGURED };
 
+  const replyTo = opts.replyTo === undefined ? REPLY_TO_SUPPORT : opts.replyTo;
   const gate = emailDeliveryGate(opts.to);
   if (!gate.send) return { ok: false, detail: gate.reason };
 
@@ -80,7 +83,7 @@ export async function sendBrandedEmail(opts: {
       html: opts.html,
       // Replies (e.g. "this link expired") reach the monitored support inbox
       // named in the email footer rather than the sending-only address.
-      reply_to: REPLY_TO_SUPPORT,
+      ...(replyTo ? { reply_to: replyTo } : {}),
     }),
   });
   if (!resp.ok) {

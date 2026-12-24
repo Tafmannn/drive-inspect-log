@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable, { type CellHookData, type RowInput } from "jspdf-autotable";
+import { isAxentraBrand } from "../../supabase/functions/_shared/emailBrand";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -82,6 +83,11 @@ export interface InvoiceBusinessDetails {
   vatNumber?: string | null;
 }
 
+export interface InvoiceBrand {
+  name?: string | null;
+  logoUrl?: string | null;
+}
+
 export interface ReceiptImage {
   ref: string;
   caption: string;      // e.g. "JOB-1042 | Fuel | 2 November 2026 | £54.60"
@@ -104,6 +110,11 @@ export interface InvoiceData {
   route?: string;
   vatRate?: number;
   logoUrl?: string;
+  /**
+   * Who is issuing the document. Any operator other than Axentra gets its own
+   * logo, or its name when it has none; never the Axentra logo.
+   */
+  brand?: InvoiceBrand;
   /** Client's own reference / purchase order number */
   clientRef?: string;
   /** Banner sub-line for multi-job invoices, e.g. "7 jobs | 2-12 Nov 2026" */
@@ -266,6 +277,19 @@ export async function loadInvoiceLogo(preferred?: string): Promise<CachedImage |
   return null;
 }
 
+/** The issuing operator's name when it is not Axentra, otherwise null. */
+function otherOperator(data: InvoiceData): string | null {
+  const name = (data.brand?.name ?? "").trim();
+  return name && !isAxentraBrand(name) ? name : null;
+}
+
+/** The logo for this document. Another operator never falls back to the Axentra files. */
+export async function loadInvoiceBrandLogo(data: InvoiceData): Promise<CachedImage | null> {
+  if (!otherOperator(data)) return loadInvoiceLogo(data.logoUrl);
+  const own = data.brand?.logoUrl?.trim();
+  return own ? loadImg(own) : null;
+}
+
 /* ------------------------------------------------------------------ */
 /*  1. Header Banner — Premium Seamless                                */
 /* ------------------------------------------------------------------ */
@@ -283,6 +307,7 @@ function drawHeaderBanner(
 
   // --- Left side: logo at ~45% of content width ---
   const contentW = PAGE_W - MARGIN * 2;
+  let drewLogo = false;
   if (logo) {
     try {
       const padY = 4;
@@ -294,7 +319,16 @@ function drawHeaderBanner(
       const logoX = MARGIN;
       const logoY = (bannerH - rh) / 2;
       doc.addImage(logo.dataUrl, logo.format, logoX, logoY, rw, rh);
+      drewLogo = true;
     } catch { /* graceful fallback */ }
+  }
+  const operator = otherOperator(data);
+  if (operator && !drewLogo) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(18);
+    doc.setTextColor(...THEME.sectionTitle);
+    const lines = (doc.splitTextToSize(sanitize(operator), contentW * 0.48) as string[]).slice(0, 3);
+    doc.text(lines, MARGIN, bannerH / 2 + 2 - (lines.length - 1) * 3.6);
   }
 
   // --- Right side: INVOICE title + prominent number ---
@@ -1264,7 +1298,7 @@ function drawFooters(doc: jsPDF, data: InvoiceData): void {
 
 export async function generateInvoicePdf(data: InvoiceData): Promise<Blob> {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-  const logo = await loadInvoiceLogo(data.logoUrl);
+  const logo = await loadInvoiceBrandLogo(data);
 
   continuationHeader = (d) => drawContinuationHeader(d, data, "Invoice continued");
   let y = drawHeaderBanner(doc, data, logo);

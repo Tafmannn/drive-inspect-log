@@ -46,6 +46,7 @@ function toPdfData(inv: PortalInvoiceDetail) {
   });
   return {
     ...base,
+    brand: { name: inv.operator.name, logoUrl: inv.operator.logo_url },
     business: {
       name: inv.operator.legal_name || inv.operator.name,
       address: inv.operator.registered_address,

@@ -16,6 +16,22 @@ export function isAxentraBrand(name: string): boolean {
   return /^axentra(?: vehicles?| vehicle logistics)?$/i.test(name.trim());
 }
 
+/** The organisation an email is sent for, as read from `organisations`. */
+export interface EmailOperator {
+  name: string;
+  primaryColour?: string | null;
+  contactEmail?: string | null;
+}
+
+/** Axentra's identity on its own invoice and account emails. */
+const AXENTRA_OPERATOR: EmailOperator = { name: "Axentra Vehicle Logistics", contactEmail: "info@axentravehicles.com" };
+
+/** Axentra (or no operator given) keeps its fixed identity; anyone else is shown as themselves. */
+export function emailOperator(operator?: EmailOperator | null): EmailOperator {
+  const name = (operator?.name ?? "").trim();
+  return !operator || !name || isAxentraBrand(name) ? AXENTRA_OPERATOR : { ...operator, name };
+}
+
 function escape(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
