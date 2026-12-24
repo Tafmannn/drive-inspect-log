@@ -147,6 +147,28 @@ describe("driver pay workspace",()=>{
   click("Approve reimbursement");await called("driver_pay_approve_expense");
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_expense",expect.objectContaining({p_fingerprint:"expense-hash",p_expense_id:expense.id}));
  });
+ it("shows the repaid share and asks who agreed a claim before it can be approved",async()=>{
+  mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_review_expense"?{...responses[name] as object,category:"Taxi",gross_minor:"617",claimed_minor:"1234",repaid_percent:"50",prior_approval_required:true}:responses[name]??{},error:null}));
+  renderWorkspace();await openTab("Expenses");await screen.findByText("company card");
+  click("Review");click("Review eligibility");await screen.findByText("Reimbursement £6.17");
+  expect(screen.getByText("The agreement repays 50% of the £12.34 claimed.")).toBeInTheDocument();
+  change("Reason","Paid personally");change("Evidence / agreement reference","Receipt R1");
+  expect(screen.getByRole("button",{name:"Approve reimbursement"})).toBeDisabled();
+  change("Who agreed this before the driver paid, and when?","Ops, 10 Dec by phone");
+  click("Approve reimbursement");await called("driver_pay_approve_expense");
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_expense",expect.objectContaining({p_prior_approval:"Ops, 10 Dec by phone"}));
+ });
+ it("asks whether the driver reached collection before an abort can be recorded",async()=>{
+  mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_review_segment_evidence"?{...responses[name] as object,event:"abort",abort_stage_required:true,abort_from_status:"assigned",waiting_free_minutes:"30"}:responses[name]??{},error:null}));
+  renderWorkspace();await openTab("Earnings");
+  change("Job","job-1");change("Segment","segment-1");click("Review current evidence");await screen.findByText("Current evidence retrieved.");
+  expect(screen.getByText(/first 30 minutes are taken off/)).toBeInTheDocument();expect(screen.getByText(/may still have been there/)).toBeInTheDocument();
+  fireEvent.change(screen.getAllByLabelText("Evidence / agreement reference")[0],{target:{value:"Log"}});fireEvent.change(screen.getAllByLabelText("Reason")[0],{target:{value:"Checked"}});
+  expect(screen.getByRole("button",{name:"Record reviewed work"})).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/Did the driver reach collection/),{target:{value:"true"}});
+  click("Record reviewed work");await called("driver_pay_record_segment_work");
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_record_segment_work",expect.objectContaining({p_approved_facts:{abort_at_collection:true}}));
+ });
  it("previews a settlement with exceptions, saves a revision and inspects history without paying",async()=>{
   renderWorkspace();await openTab("Settlements");await screen.findByText("Cutoff: 01/12/2026");
   const section=screen.getByText("Prepare settlement draft").closest("section")!;

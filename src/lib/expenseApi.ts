@@ -10,11 +10,19 @@ export const EXPENSE_CATEGORIES = [
   'Maintenance / Tyres',
   'Accommodation',
   'Food & Drink',
+  'Train',
+  'Coach',
+  'Bus / Underground',
+  'Taxi',
   'Public Transport',
   'Misc / Other',
 ] as const;
 
 export type ExpenseCategory = typeof EXPENSE_CATEGORIES[number];
+
+/** Categories offered for new choices. "Public Transport" was split into its four kinds, so it only shows where it is already used. */
+export const expenseCategoryOptions = (used: readonly string[] = []): string[] =>
+  EXPENSE_CATEGORIES.filter((c) => c !== 'Public Transport' || used.includes(c));
 
 export const POD_EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'Fuel',
@@ -25,6 +33,10 @@ export const POD_EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'Maintenance / Tyres',
   'Accommodation',
   'Food & Drink',
+  'Train',
+  'Coach',
+  'Bus / Underground',
+  'Taxi',
   'Public Transport',
 ];
 

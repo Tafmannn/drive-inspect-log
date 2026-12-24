@@ -36,6 +36,8 @@ echo "Driver pay 05 finance activity alerts (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_05_finance_alerts.sql)
 echo "Driver pay 07 agreement drafts, cancel before start and upcoming jobs (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_07_agreement_workflow.sql)
+echo "Driver pay 08 subcontractor terms (rollback)"
+(cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_08_subcontractor_terms.sql)
 echo "Driver pay 00B rollback + re-apply rehearsal (rollback)"
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f driver_pay_00b_rollback.sql)
 (cd supabase/tests && psql -X -v ON_ERROR_STOP=1 -f api_role_ddl_privileges.sql)
