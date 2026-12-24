@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const h = vi.hoisted(() => {
@@ -23,13 +23,14 @@ const h = vi.hoisted(() => {
     };
     return builder;
   });
-  return { tables, updates, update, toast, from };
+  const restoreJob = vi.fn(async () => undefined);
+  return { tables, updates, update, toast, from, restoreJob };
 });
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: h.from } }));
 vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
 vi.mock("@/lib/jobPricingApi", () => ({ withPricing: async (rows: unknown) => rows }));
-vi.mock("@/lib/api", () => ({ archiveJob: vi.fn(), restoreJob: vi.fn() }));
+vi.mock("@/lib/api", () => ({ archiveJob: vi.fn(), restoreJob: h.restoreJob }));
 vi.mock("@/components/AppHeader", () => ({
   AppHeader: ({ children }: { children?: React.ReactNode }) => <header>{children}</header>,
 }));
@@ -120,6 +121,8 @@ describe("JobMasterList", () => {
     expect(within(list).getByRole("button", { name: "Move job REG-a up" })).toBeDisabled();
     fireEvent.click(within(list).getByRole("button", { name: "Move job REG-a down" }));
     await waitFor(() => expect(h.update).toHaveBeenCalledTimes(2));
+    fireEvent.click(within(list).getByRole("button", { name: "Move job REG-b up" }));
+    await waitFor(() => expect(h.update).toHaveBeenCalledTimes(4));
     fireEvent.click(within(list).getAllByRole("button", { name: /Archive/ })[0]);
     expect(await screen.findByText("Archive Job?")).toBeInTheDocument();
   });
@@ -134,6 +137,40 @@ describe("JobMasterList", () => {
     expect(within(b).getByText("En Route").className).toMatch(/text-info/); // moving = blue
     expect(within(b).getByText("high").className).toMatch(/text-warning/);
     expect(within(a).queryByText("—")).toBeNull();
+  });
+
+  it("a low priority gets a neutral pill", async () => {
+    h.tables.jobs = { data: [{ ...job("a", 1), priority: "Low" }], error: null };
+    renderWithClient(<JobMasterList />);
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    expect(within(list).getByText("Low").className).toMatch(/text-neutral/);
+  });
+
+  it("tapping a phone card opens that job", async () => {
+    h.tables.jobs = { data: [job("a", 1)], error: null };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/jobs/master"]}>
+          <Routes>
+            <Route path="/jobs/master" element={<JobMasterList />} />
+            <Route path="/jobs/:id" element={<p>Job page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open job REG-a" }));
+    expect(await screen.findByText("Job page")).toBeInTheDocument();
+  });
+
+  it("the archived view offers Restore on phone cards", async () => {
+    h.tables.jobs = { data: [{ ...job("a", 1), is_hidden: true }], error: null };
+    renderWithClient(<JobMasterList />);
+    fireEvent.click(await screen.findByRole("button", { name: /View Archived/ }));
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    expect(within(list).queryByRole("button", { name: /Archive/ })).toBeNull();
+    fireEvent.click(await within(list).findByRole("button", { name: /Restore/ }));
+    await waitFor(() => expect(h.restoreJob).toHaveBeenCalledWith("a"));
   });
 });
 
