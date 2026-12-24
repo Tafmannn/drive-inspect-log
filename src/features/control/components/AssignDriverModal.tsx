@@ -21,10 +21,11 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, Search, UserCheck, X, ShieldAlert, Navigation } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { notifyJobAssigned } from "@/lib/pushApi";
-import type { OnboardingRecord } from "@/lib/onboardingApi";
 import { isFeatureEnabled } from "@/lib/featureFlags";
 import { calculateRoute } from "@/lib/mapsApi";
 import { rankDriverCandidates } from "@/lib/driverAssignmentSuggestion";
+import { checkDriverEligibility } from "@/lib/driverEligibility";
+import { useAssignableDrivers, type DriverOption } from "../hooks/useAssignableDrivers";
 
 interface AssignDriverModalProps {
   open: boolean;
@@ -32,52 +33,6 @@ interface AssignDriverModalProps {
   jobId: string;
   jobRef: string;
   currentDriverId?: string | null;
-}
-
-interface DriverOption {
-  id: string;
-  user_id: string;
-  full_name: string;
-  display_name: string | null;
-  phone: string | null;
-  is_active: boolean;
-  trade_plate_number: string | null;
-  licence_expiry: string | null;
-  home_postcode: string | null;
-  max_daily_distance: number | null;
-}
-
-interface DriverEligibility {
-  eligible: boolean;
-  reason?: string;
-}
-
-function checkDriverEligibility(
-  driver: DriverOption,
-  onboardingMap: Map<string, OnboardingRecord>,
-): DriverEligibility {
-  const today = new Date().toISOString().slice(0, 10);
-
-  // Check licence expiry
-  if (driver.licence_expiry && driver.licence_expiry < today) {
-    return { eligible: false, reason: "Licence expired" };
-  }
-
-  // Check onboarding record if exists
-  const onboarding = onboardingMap.get(driver.user_id);
-  if (onboarding) {
-    if (onboarding.status === "rejected") {
-      return { eligible: false, reason: "Onboarding rejected" };
-    }
-    if (onboarding.status === "pending_review") {
-      return { eligible: false, reason: "Pending review" };
-    }
-    if (onboarding.status === "draft") {
-      return { eligible: false, reason: "Onboarding incomplete" };
-    }
-  }
-
-  return { eligible: true };
 }
 
 export function AssignDriverModal({
@@ -115,22 +70,8 @@ export function AssignDriverModal({
     staleTime: 30_000,
   });
 
-  const { data: drivers, isLoading: driversLoading } = useQuery({
-    queryKey: ["assign-driver-list"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("driver_profiles")
-        .select("id, user_id, full_name, display_name, phone, is_active, trade_plate_number, licence_expiry, home_postcode, max_daily_distance, archived_at")
-        .eq("is_active", true)
-        .is("archived_at", null)
-        .order("full_name", { ascending: true })
-        .limit(100);
-      if (error) throw error;
-      return (data ?? []) as DriverOption[];
-    },
-    enabled: open,
-    staleTime: 30_000,
-  });
+  // Drivers plus the onboarding records used for the compliance check.
+  const { drivers, driversLoading, onboardingMap } = useAssignableDrivers(open);
 
   // Proximity ranking — advisory only, never hides a driver. A driver with
   // no home_postcode, or whose route lookup fails, simply ranks after
@@ -166,29 +107,6 @@ export function AssignDriverModal({
     (rankedCandidates ?? []).forEach((c, i) => map.set(c.driverId, { ...c, order: i }));
     return map;
   }, [rankedCandidates]);
-
-  // Load onboarding records for compliance checks
-  const { data: onboardingRecords } = useQuery({
-    queryKey: ["assign-driver-onboarding"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("driver_onboarding")
-        .select("*")
-        .in("status", ["draft", "pending_review", "rejected"]);
-      if (error) throw error;
-      return (data ?? []) as OnboardingRecord[];
-    },
-    enabled: open,
-    staleTime: 30_000,
-  });
-
-  const onboardingMap = useMemo(() => {
-    const map = new Map<string, OnboardingRecord>();
-    for (const r of onboardingRecords ?? []) {
-      if (r.linked_user_id) map.set(r.linked_user_id, r);
-    }
-    return map;
-  }, [onboardingRecords]);
 
   const assignMutation = useMutation({
     mutationFn: async (driver: DriverOption) => {

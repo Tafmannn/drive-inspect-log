@@ -18,6 +18,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAttentionData } from "@/features/attention/hooks/useAttentionData";
+import { cn } from "@/lib/utils";
 import type { AttentionFiltersState } from "@/features/attention/types/exceptionTypes";
 
 const DEFAULT_FILTERS: AttentionFiltersState = {
@@ -52,7 +53,10 @@ function persistSeenIds(ids: Set<string>): void {
   }
 }
 
-export function NotificationsPopover() {
+export function NotificationsPopover({ triggerClassName, iconClassName = "h-4 w-4 text-muted-foreground" }: {
+  triggerClassName?: string;
+  iconClassName?: string;
+} = {}) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [seenIds, setSeenIds] = useState<Set<string>>(() => loadSeenIds());
@@ -90,7 +94,7 @@ export function NotificationsPopover() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-11 w-11 sm:h-8 sm:w-8 relative"
+          className={cn("h-11 w-11 sm:h-8 sm:w-8 relative", triggerClassName)}
           aria-label={
             unseenCount > 0
               ? `Notifications (${unseenCount} unread)`
@@ -99,7 +103,7 @@ export function NotificationsPopover() {
               : "Notifications"
           }
         >
-          <Bell className="h-4 w-4 text-muted-foreground" />
+          <Bell className={iconClassName} />
           {unseenCount > 0 && (
             <span aria-hidden className="pointer-events-none absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none tabular-nums text-destructive-foreground ring-2 ring-background shadow-sm sm:-right-1 sm:-top-1">
               {unseenCount > 99 ? "99+" : unseenCount}

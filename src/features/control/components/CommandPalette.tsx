@@ -2,7 +2,7 @@
  * Command Palette (⌘K) for the Control Centre.
  * Searches navigation items and jobs by reg/ref.
  */
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,15 +16,9 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { useControlNavigation } from "../hooks/useControlNavigation";
-import {
-  LayoutDashboard, Truck, ClipboardCheck, Users, ShieldCheck,
-  PoundSterling, Settings, Crown, Search,
-} from "lucide-react";
-
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  LayoutDashboard, Truck, ClipboardCheck, Users, ShieldCheck,
-  PoundSterling, Settings, Crown,
-};
+import { LayoutDashboard, Search } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { NAV_ICONS } from "../config/navIcons";
 
 function useJobSearch(query: string) {
   return useQuery({
@@ -46,9 +40,14 @@ function useJobSearch(query: string) {
 export function CommandPalette({
   open,
   onOpenChange,
+  placeholder = "Search pages, jobs by reg…",
+  renderAnswers,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  placeholder?: string;
+  /** Extra results shown first, for example answers from today's plan. */
+  renderAnswers?: (query: string, go: (path: string) => void) => ReactNode;
 }) {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
@@ -60,7 +59,7 @@ export function CommandPalette({
     group.items.map((item) => ({
       ...item,
       groupLabel: group.label,
-      Icon: ICON_MAP[item.icon] ?? LayoutDashboard,
+      Icon: NAV_ICONS[item.icon] ?? LayoutDashboard,
     }))
   );
 
@@ -81,12 +80,19 @@ export function CommandPalette({
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput
-        placeholder="Search pages, jobs by reg…"
+        placeholder={placeholder}
         value={search}
         onValueChange={setSearch}
       />
-      <CommandList>
+      <CommandList
+        className={renderAnswers && cn(
+          "[&:has([data-plan-answer])_[cmdk-empty]]:hidden",
+          "[&_[cmdk-item][data-selected=true]]:bg-primary-soft [&_[cmdk-item][data-selected=true]]:text-foreground",
+        )}
+      >
         <CommandEmpty>No results found.</CommandEmpty>
+
+        {renderAnswers?.(search, handleSelect)}
 
         <CommandGroup heading="Pages">
           {navItems.map((item) => (

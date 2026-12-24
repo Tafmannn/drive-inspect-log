@@ -1,0 +1,65 @@
+/* Desktop Command Center (1024px and up). The navy frame is the brand surface and looks the
+   same in both themes; everything on the sheet uses the app's colour tokens. */
+.cc-frame {
+  --cc-navy: 219 59% 18%;
+  --cc-navy-line: 220 44% 27%;
+  --cc-active: 213 62% 37%;
+  --cc-on-navy: 217 45% 88%;
+  --cc-on-navy-quiet: 218 35% 72%;
+  --cc-bar: calc(60px + env(safe-area-inset-top, 0px));
+  background: hsl(var(--cc-navy));
+}
+.cc-top {
+  height: var(--cc-bar);
+  padding-top: env(safe-area-inset-top, 0px);
+  background: linear-gradient(90deg, hsl(var(--cc-navy)) 0%, #173e80 48%, #24599c 100%);
+}
+.cc-side { background: hsl(var(--cc-navy)); color: hsl(var(--cc-on-navy)); padding-top: env(safe-area-inset-top, 0px); }
+.cc-side__quiet { color: hsl(var(--cc-on-navy-quiet)); }
+.cc-side__line { border-color: hsl(var(--cc-navy-line)); }
+.cc-side__link { color: hsl(var(--cc-on-navy)); }
+.cc-side__link[aria-current="page"] { background: hsl(var(--cc-active)); color: #fff; font-weight: 600; }
+.cc-frame :is(.cc-top, .cc-side) :focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: none; }
+@media (hover: hover) {
+  .cc-side__link:not([aria-current="page"]):hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+}
+/* Today's plan */
+.cc-board {
+  --cc-label: 164px;
+  --cc-untimed: 0px;
+  --cc-road: var(--primary);
+  --cc-plan-bg: 214 71% 89%;
+  --cc-plan-ink: 217 68% 23%;
+  --cc-open-bg: 44 77% 80%;
+  --cc-open-ink: 42 89% 15%;
+  --cc-over-bg: 353 63% 88%;
+  --cc-over-ink: 353 67% 31%;
+}
+.cc-board[data-untimed="true"] { --cc-untimed: 152px; }
+.dark .cc-board {
+  --cc-plan-bg: 215 48% 33%;
+  --cc-plan-ink: 212 80% 92%;
+  --cc-open-bg: 42 52% 32%;
+  --cc-open-ink: 45 90% 88%;
+  --cc-over-bg: 353 42% 36%;
+  --cc-over-ink: 353 90% 92%;
+}
+.cc-lane { display: grid; grid-template-columns: var(--cc-label) var(--cc-untimed) minmax(0, 1fr); }
+.cc-hours { left: calc(var(--cc-label) + var(--cc-untimed)); }
+.cc-bar { clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%); }
+/* A short move keeps its registration readable and drops the route line. */
+.cc-tone { container-type: inline-size; }
+@container (max-width: 92px) { .cc-bar__route { display: none; } }
+.cc-tone[data-stage="road"], .cc-tone[data-stage="collecting"] { background: hsl(var(--cc-road)); color: hsl(var(--primary-foreground)); }
+.cc-tone[data-stage="planned"] { background: hsl(var(--cc-plan-bg)); color: hsl(var(--cc-plan-ink)); }
+.cc-tone[data-stage="unassigned"] { background: hsl(var(--cc-open-bg)); color: hsl(var(--cc-open-ink)); }
+.cc-tone[data-stage="delivered"] { background: hsl(var(--border)); color: hsl(var(--foreground)); }
+.cc-tone[data-stage="over"] { background: hsl(var(--cc-over-bg)); color: hsl(var(--cc-over-ink)); }
+@media (min-width: 1200px) {
+  .cc-board { --cc-label: 180px; }
+}
+@media (min-width: 1500px) {
+  .cc-board { --cc-label: 196px; }
+  .cc-board[data-untimed="true"] { --cc-untimed: 176px; }
+}
+.cc-new { color: #173e80; }

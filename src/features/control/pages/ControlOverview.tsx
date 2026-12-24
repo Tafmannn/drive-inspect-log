@@ -22,6 +22,8 @@ import {
   type DispatchBoardRow,
 } from "../hooks/useAdminControlData";
 import { AssignDriverModal } from "../components/AssignDriverModal";
+import { DesktopOverview } from "../desktop/DesktopOverview";
+import { useIsDesktop } from "../hooks/useIsDesktop";
 import { useAttentionData } from "@/features/attention/hooks/useAttentionData";
 import { AttentionQueue } from "@/features/attention/components/AttentionQueue";
 import { Button } from "@/components/ui/button";
@@ -186,13 +188,20 @@ function actionsCol(acts: RowActions): CompactColumn<DispatchBoardRow> {
 // ─── Main component ──────────────────────────────────────────────────
 
 export function ControlOverview() {
-  const navigate = useNavigate();
+  const isDesktop = useIsDesktop();
 
   // Safety net for customer status emails: send anything still queued
   // (e.g. a submit whose nudge was lost). Throttled inside the helper.
   useEffect(() => {
     kickCustomerNotifications();
   }, []);
+
+  return isDesktop ? <DesktopOverview /> : <TouchOverview />;
+}
+
+/** Phones and small tablets. */
+function TouchOverview() {
+  const navigate = useNavigate();
   const { data: kpis, isLoading: kpisLoading, isError: kpisError, refetch: refetchKpis } = useAdminKpis();
   const { data: dispatch, isLoading: dispatchLoading } = useDispatchBoard();
   const { data: unassigned, isLoading: unassignedLoading } = useUnassignedQueue();
