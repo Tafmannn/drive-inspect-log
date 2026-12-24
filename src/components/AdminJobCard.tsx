@@ -88,8 +88,8 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
       <div className="flex items-center justify-between gap-1.5 px-3.5 pt-3.5 pb-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <span
-            style={statusStyle.label === "READY" ? undefined : { backgroundColor: statusStyle.backgroundColor, color: statusStyle.color }}
-            className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyle.label === "READY" ? "job-ready" : ""}`}
+            data-status-tone={statusStyle.tone}
+            className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold"
           >
             {statusStyle.label === "READY" ? "Ready" : statusStyle.label}
           </span>

@@ -270,7 +270,7 @@ export default function DriverOnboardingWizard() {
     if (step < STEPS.length) {
       setStep(step + 1);
     } else {
-      toast({ title: "Driver onboarding saved" });
+      toast({ title: "Driver onboarding saved", variant: "success" });
       // replace: true — the wizard's step state isn't in the URL, so
       // leaving it on the back stack would reopen a fresh step-1 wizard
       // instead of returning to wherever the admin came from.

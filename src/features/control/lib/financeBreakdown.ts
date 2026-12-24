@@ -18,6 +18,9 @@ const CATEGORY_COLORS: Record<string, string> = {
   "Public Transport": "#eb6834",
 };
 
+/** Train, coach, bus and taxi share one slice and its hue, as they did before they were recorded separately. */
+const TRANSPORT = new Set(["Train", "Coach", "Bus / Underground", "Taxi"]);
+
 export const OTHER_COLOR = "#898781";
 export const OTHER_LABEL = "Other";
 const MAX_NAMED_SLICES = 5;
@@ -35,7 +38,7 @@ export interface CategorySlice {
 export function buildCategorySlices(rows: { category: string; amount: number }[]): CategorySlice[] {
   const map = new Map<string, { amount: number; count: number }>();
   for (const r of rows) {
-    const key = r.category?.trim() || "Uncategorised";
+    const name = r.category?.trim() || "Uncategorised", key = TRANSPORT.has(name) ? "Public Transport" : name;
     const entry = map.get(key) ?? { amount: 0, count: 0 };
     entry.amount += Number(r.amount) || 0;
     entry.count += 1;

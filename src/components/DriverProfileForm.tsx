@@ -110,7 +110,7 @@ export function DriverProfileForm({ userId, orgId }: { userId: string; orgId: st
       );
       if (error) throw error;
       setEditing(false);
-      toast({ title: "Driver profile saved" });
+      toast({ title: "Driver profile saved", variant: "success" });
     } catch (e) {
       toast({ title: "Save failed", description: String(e), variant: "destructive" });
     } finally {

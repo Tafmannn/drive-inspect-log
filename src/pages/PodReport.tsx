@@ -171,7 +171,7 @@ export const PodReport = () => {
       // and enforces transition. Direct status updates are forbidden.
       await completeJobRpc(job.id, "Confirmed via POD report");
       invalidateForEvent(qc, "pod_approved", [["job", job.id]]);
-      toast({ title: "Review confirmed — job completed" });
+      toast({ title: "Review confirmed — job completed", variant: "success" });
     } catch (e: any) {
       toast({ title: "Failed to confirm", description: e.message, variant: "destructive" });
     } finally {

@@ -14,7 +14,7 @@ const S = 10000n;
 const RATE = /^(0|[1-9]\d{0,9})(\.\d{1,4})?$(?![\s\S])/;
 const SIGNED_RATE = /^-?(0|[1-9]\d{0,9})(\.\d{1,4})?$(?![\s\S])/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\s\S])/i;
-const INPUT_KEYS = new Set(['event','client_id','vehicle_type','scope_confirmed','planned_miles','approved_hours','approved_wait_hours','approved_overnights','approved_reposition_miles','weekend','bank_holiday','urgent','day_fraction','day_other_base_minor','retainer_period','adjustment_amount','adjustment_reason','agreed_abort_hours']);
+const INPUT_KEYS = new Set(['event','client_id','vehicle_type','scope_confirmed','planned_miles','approved_hours','approved_wait_hours','approved_overnights','approved_reposition_miles','weekend','bank_holiday','urgent','day_fraction','day_other_base_minor','retainer_period','adjustment_amount','adjustment_reason','agreed_abort_hours','abort_at_collection']);
 const AGGREGATES = ['per_day','daily_guarantee','retainer'];
 const fail = (code: string): never => { throw new Error('DRIVER_PAY_CALC_' + code); };
 const record = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -123,6 +123,8 @@ type Engine = {
   deferred: string[];
   limit: bigint;
   minor: (product: bigint) => bigint;
+  /** An exact fraction of a product, rounded once. */
+  ratio: (product: bigint, denominator: bigint) => bigint;
   pick: (kind: string) => Obj | undefined;
   line: (kind: string, amount: bigint) => void;
 };
@@ -130,6 +132,7 @@ function newEngine(rules: Rules, ctx: Engine['ctx'], factor: bigint, limit: bigi
   const lines: Line[] = [];
   return {rules,ctx,lines,deferred:[],limit,
     minor: product => round(product*factor,S*S),
+    ratio: (product,denominator) => round(product*factor,S*S*denominator),
     pick: kind => component(rules.components,kind,ctx),
     line: (kind,amount) => { lines.push({kind,amount_minor:amount.toString()}); }};
 }
@@ -222,6 +225,7 @@ function supplementFee(e: Engine, c: Obj, kind: string, base: Base): bigint {
   }
   const n = supplementQuantity(e,kind);
   if (kind === 'overnight' && n%S !== 0n) return fail('INVALID_OVERNIGHTS');
+  if (kind === 'waiting' && own(c,'free_minutes')) return e.ratio(max(n*60n-quantity(c,'free_minutes'),0n)*quantity(c,'rate'),60n);
   return e.minor(n*quantity(c,'rate'));
 }
 function enabledSupplement(e: Engine, kind: string, weekend: boolean, holiday: boolean): boolean {
@@ -266,7 +270,10 @@ function segment(e: Engine): bigint {
 function abort(e: Engine): bigint {
   const policy = record(e.rules.abort) ? e.rules.abort : {};
   if (policy.mode === 'fixed') {
-    const fee = e.minor(quantity(policy,'rate')*S);
+    if (own(policy,'stage') && policy.stage !== 'collection') return fail('INVALID_ABORT_POLICY');
+    const rate = e.minor(quantity(policy,'rate')*S);
+    // Collection-only fee: a reviewer must say whether the driver got there.
+    const fee = own(policy,'stage') && !flag(e.ctx,'abort_at_collection') ? 0n : rate;
     e.line('abort_fixed',fee);
     return fee;
   }

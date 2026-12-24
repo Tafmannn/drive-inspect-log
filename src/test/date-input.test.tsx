@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { parseUkDate, ukDate } from "@/lib/formatDisplay";
 import { renderInvoiceEmailText } from "../../supabase/functions/_shared/invoiceEmail";
@@ -63,5 +64,62 @@ describe("<Input type=\"date\">", () => {
     type("01/11/2026"); expect(real().validity.rangeUnderflow).toBe(true);
     type("24/12/2026"); expect(real().checkValidity()).toBe(true);
     expect(screen.queryByText("Enter the date as DD/MM/YYYY.")).not.toBeInTheDocument();
+  });
+
+  const openCalendar = () => fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+  const day = (n: string) => screen.getAllByRole("gridcell", { name: n }).find((d) => !d.className.includes("opacity-60"))!;
+
+  it("closes the calendar as soon as a day is picked, including the day already chosen", () => {
+    const onChange = vi.fn();
+    render(<Input aria-label="Date" type="date" defaultValue="2026-12-24" onChange={(e) => onChange(e.target.value)} />);
+    openCalendar();
+    expect(screen.getByRole("dialog", { name: "Choose a date" })).toBeInTheDocument();
+    fireEvent.click(day("9"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(box().value).toBe("09/12/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-09");
+    openCalendar(); fireEvent.click(day("9"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(box().value).toBe("09/12/2026");
+  });
+
+  it("won't pick a day outside the allowed range, and clears only optional dates", () => {
+    const { unmount } = render(<Input aria-label="Date" type="date" defaultValue="2026-12-24" min="2026-12-10" max="2026-12-28" />);
+    openCalendar();
+    expect(day("9")).toBeDisabled(); expect(day("29")).toBeDisabled(); expect(day("10")).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(box().value).toBe(""); expect(real().value).toBe("");
+    unmount();
+    render(<Input aria-label="Date" type="date" defaultValue="2026-12-24" required />);
+    openCalendar();
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+  });
+
+  it("doesn't count browsing the months as editing the form", () => {
+    const edited = vi.fn();
+    render(<form onChange={edited}><Input aria-label="Date" type="date" defaultValue="2026-12-24" /></form>);
+    openCalendar();
+    fireEvent.change(screen.getByRole("combobox", { name: /year/i }), { target: { value: "2028" } });
+    expect(edited).not.toHaveBeenCalled();
+    fireEvent.click(day("5"));
+    expect(edited).toHaveBeenCalled();
+    expect(box().value).toBe("05/12/2028");
+  });
+
+  it("keeps the calendar button inside the box when a page sets its own layout", () => {
+    render(<Input aria-label="Date" type="date" className="block" />);
+    expect(box().parentElement).toHaveClass("flex");
+    expect(box().parentElement).not.toHaveClass("block");
+  });
+});
+
+describe("calendar inside another pop-up", () => {
+  it("closes on its own, leaving the pop-up behind it open", () => {
+    render(<Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Payment</DialogTitle><Input aria-label="Date" type="date" defaultValue="2026-12-24" /></DialogContent></Dialog>);
+    fireEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Choose a date" })).getByRole("gridcell", { name: "9" }));
+    expect(screen.queryByRole("dialog", { name: "Choose a date" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Payment" })).toBeInTheDocument();
+    expect(box().value).toBe("09/12/2026");
   });
 });

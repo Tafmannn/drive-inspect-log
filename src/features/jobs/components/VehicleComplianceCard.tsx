@@ -10,6 +10,7 @@ import { lookupMotView, viewNotices, statusText, statusTone, decisionText, ukDis
 import { resolveVehicleIdentity, type VehicleIdentity } from "@/lib/vehicleIdentity";
 import { historyWarnings } from "@/lib/motHistory";
 import type { MotHistory } from "@/lib/motHistory";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 function noticePrefix(severity: ComplianceSeverity, message = "") {
   if (message.startsWith("Do not drive")) return "";
@@ -274,7 +275,7 @@ export function VehicleComplianceCard({ registration, earliestDelivery, collecti
       <Button type="button" size="sm" variant="outline" disabled={busy || !registration.trim() || !online} onClick={() => void refresh()}><RefreshCw className={`h-4 w-4 mr-1 ${busy ? "animate-spin" : ""}`} />{busy ? "Checking…" : "Check vehicle"}</Button>
     </div>
     {compact && <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setExpanded(false)}>Hide compliance details</Button>}
-    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    {error && <InlineError variant="field">{error}</InlineError>}
     {busy || waiting ? <output className="block text-xs text-muted-foreground">Checking MOT and Road Tax…</output> : <VehicleComplianceSummary registration={registration} result={result} earliestDelivery={earliestDelivery} collectionMiles={collectionMiles} />}
   </section>;
 }

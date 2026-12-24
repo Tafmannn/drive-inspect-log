@@ -8,7 +8,7 @@ export function ListLoadError({ noun, online = true, onRetry }: {
   if (!online) return <OfflineListState noun={noun} />;
   return (
     <div role="alert" className="text-center py-12 space-y-3">
-      <AlertCircle className="mx-auto h-10 w-10 text-muted-foreground" />
+      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-danger-soft ring-1 ring-destructive/15"><AlertCircle className="h-7 w-7 text-destructive" strokeWidth={2.25} aria-hidden /></span>
       <p className="text-sm font-semibold">Unable to load {noun}</p>
       <p className="text-sm text-muted-foreground">Please retry. This does not mean there are no records.</p>
       <Button type="button" variant="outline" onClick={() => void onRetry()} className="min-h-11">Try again</Button>

@@ -1,4 +1,5 @@
 import * as React from "react"
+import { AlertCircle } from "lucide-react"
 import * as LabelPrimitive from "@radix-ui/react-label"
 import { Slot } from "@radix-ui/react-slot"
 import {
@@ -155,9 +156,15 @@ const FormMessage = React.forwardRef<
     <p
       ref={ref}
       id={formMessageId}
-      className={cn("text-sm font-medium text-destructive", className)}
+      className={cn(
+        error
+          ? "flex items-start gap-1.5 text-[13px] font-medium leading-snug text-destructive"
+          : "text-sm font-medium text-destructive",
+        className,
+      )}
       {...props}
     >
+      {error && <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2.25} aria-hidden />}
       {body}
     </p>
   )

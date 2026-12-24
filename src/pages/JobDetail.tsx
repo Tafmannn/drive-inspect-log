@@ -32,7 +32,7 @@ import { evaluateExecutableState, type ExecutableState } from "@/lib/executionRa
 import {
   Phone, MapPin, Building, UserRound, ClipboardCheck, Truck,
   FileText, ReceiptPoundSterling, QrCode, Navigation, AlertTriangle, ChevronRight,
-  Images, Loader2, MoreVertical, ShieldAlert, ChevronDown, CalendarDays,
+  Images, Loader2, MoreVertical, ShieldAlert, ChevronDown, CalendarDays, KeyRound, StickyNote,
 } from "lucide-react";
 import { dayLabel } from "@/lib/collectionDate";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,7 @@ import { resolveMediaUrlAsync } from "@/lib/mediaResolver";
 import { PricingSuggestionPanel } from "@/components/PricingSuggestionPanel";
 import { PricingAuditTimeline } from "@/components/PricingAuditTimeline";
 import { JobPriceEditor } from "@/components/JobPriceEditor";
-import { RoleScope, EvidenceHealthBanner, JobHeaderCard } from "@/components/ui-kit";
+import { RoleScope, EvidenceHealthBanner, JobHeaderCard, DriverNote } from "@/components/ui-kit";
 import { AddMissingPhoto } from "@/features/jobs/components/AddMissingPhoto";
 import { findMissingPhotos } from "@/features/jobs/lib/missingPhotos";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
@@ -548,7 +548,7 @@ export const JobDetail = () => {
           </div>
         </Section>
         {canAdmin && !isAborted && evidenceHealth.level !== "green" && <Button variant="outline" className="w-full min-h-11 justify-between text-warning border-warning/30" onClick={() => setTab("evidence")}><span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Evidence needs attention</span><ChevronRight className="h-4 w-4" /></Button>}
-        {job.job_notes && <Section><SectionLabel>Job Notes</SectionLabel><p className="text-sm text-muted-foreground whitespace-pre-wrap">{job.job_notes}</p></Section>}
+        {job.job_notes && <DriverNote label="Job notes" icon={StickyNote} className="shadow-sm">{job.job_notes}</DriverNote>}
         <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams))}><ReceiptPoundSterling className="h-4 w-4 mr-2" />Expenses{jobExpenses?.length ? ` (${jobExpenses.length})` : ""}</Button>
         {showPrimaryCta && !isAborted && <div aria-hidden className="h-[65px]" />}
         </TabsContent>
@@ -823,12 +823,6 @@ function ContactRow({
   );
 }
 
-function NoteStrip({ text }: { text: string }) {
-  return (
-    <p className="text-xs text-muted-foreground italic pl-6 leading-snug">{text}</p>
-  );
-}
-
 /**
  * A route leg (Collect From / Deliver To) as a card with a coloured left
  * accent so pickup and delivery read apart at a glance, plain-text address,
@@ -878,8 +872,12 @@ function LegCard({
           Time: {timeFrom}{timeTo ? ` – ${timeTo}` : ""}
         </p>
       )}
-      {notes && <NoteStrip text={notes} />}
-      {accessNotes && <NoteStrip text={`Access: ${accessNotes}`} />}
+      {(notes || accessNotes) && (
+        <div className="space-y-2 pt-1">
+          {notes && <DriverNote label={title === "Collect From" ? "Collection notes" : "Delivery notes"}>{notes}</DriverNote>}
+          {accessNotes && <DriverNote label="Access" icon={KeyRound}>{accessNotes}</DriverNote>}
+        </div>
+      )}
       <div className="flex gap-2 mt-2">
         <Button
           variant="outline"

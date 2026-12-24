@@ -308,7 +308,7 @@ export const JobForm = () => {
       toast({ title: "Draft could not be saved", description: "Keep this screen open and try again. Your booking has not been created.", variant: "destructive" });
       return;
     }
-    toast({ title: "Draft saved on this device", description: "No job has been created." });
+    toast({ title: "Draft saved on this device", description: "No job has been created.", variant: "info" });
     navigate(backTarget, { replace: true });
   };
   const leaveBooking = () => {
@@ -389,7 +389,7 @@ export const JobForm = () => {
         }
         latestSaveDraft.current();
       });
-      toast({ title: "Draft restored." });
+      toast({ title: "Draft restored.", variant: "info" });
     }
     setShowDraftPrompt(false);
   };

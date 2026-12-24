@@ -160,7 +160,7 @@ export default function PortalJobs() {
       {requestHref && (
         <Button
           asChild
-          className="h-11 w-full rounded-xl bg-[#1E4FA8] text-[15px] font-semibold shadow-[0_1px_2px_rgb(30_79_168/0.25),0_6px_16px_-8px_rgb(30_79_168/0.6)] hover:bg-[#1a4594] active:scale-[0.99] motion-reduce:transform-none sm:w-auto sm:px-5"
+          className="h-11 w-full rounded-xl bg-primary text-[15px] font-semibold shadow-[0_1px_2px_rgb(30_79_168/0.25),0_6px_16px_-8px_rgb(30_79_168/0.6)] hover:bg-primary/90 active:scale-[0.99] motion-reduce:transform-none sm:w-auto sm:px-5"
         >
           <a href={requestHref}>
             <Plus className="mr-1.5 h-[18px] w-[18px]" aria-hidden /> Request a move
@@ -238,12 +238,12 @@ export default function PortalJobs() {
                   aria-label={filterCount ? `Filters (${filterCount} on)` : "Filters"}
                   className={cn(
                     "relative h-11 w-11 shrink-0 rounded-xl border-slate-200 bg-white p-0 dark:border-border dark:bg-card",
-                    filterCount > 0 && "border-[#1E4FA8]/50 text-[#1E4FA8]",
+                    filterCount > 0 && "border-primary/50 text-primary",
                   )}
                 >
                   <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden />
                   {filterCount > 0 && (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1E4FA8] px-1 text-[10px] font-semibold text-white">
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
                       {filterCount}
                     </span>
                   )}
@@ -262,7 +262,7 @@ export default function PortalJobs() {
                         className={cn(
                           "min-h-8 rounded-lg border px-2.5 text-[13px] font-medium",
                           activeStage === s
-                            ? "border-[#1E4FA8] bg-blue-50 text-[#1E4FA8] dark:bg-primary/15 dark:text-primary"
+                            ? "border-primary bg-primary-soft text-primary dark:bg-primary/15"
                             : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-border dark:text-muted-foreground",
                         )}
                       >
@@ -310,7 +310,7 @@ export default function PortalJobs() {
                 type="button"
                 onClick={exportCsv}
                 disabled={list.length === 0}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 font-medium text-[#1E4FA8] hover:bg-blue-50 disabled:pointer-events-none disabled:opacity-40 dark:text-primary dark:hover:bg-primary/10"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 font-medium text-primary hover:bg-primary-soft disabled:pointer-events-none disabled:opacity-40 dark:text-primary dark:hover:bg-primary/10"
               >
                 <Download className="h-4 w-4" aria-hidden /> Download CSV
               </button>

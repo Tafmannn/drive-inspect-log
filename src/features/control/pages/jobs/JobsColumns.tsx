@@ -116,7 +116,7 @@ export function buildJobColumns(actions: JobsColumnActions): CompactColumn<JobCo
         return (
           <div className="flex flex-col gap-0.5">
             <span
-              style={{ backgroundColor: s.backgroundColor, color: s.color }}
+              data-status-tone={s.tone}
               className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase whitespace-nowrap w-fit"
             >
               {s.label}

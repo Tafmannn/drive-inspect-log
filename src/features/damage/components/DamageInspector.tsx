@@ -421,7 +421,7 @@ export function DamageInspector(props: DamageInspectorProps) {
                 return (
                   <li key={d.tempId}>
                     <button type="button" onClick={() => openExisting(d.tempId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50">
-                      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white", d.severity === "severe" ? "bg-red-600" : "bg-primary")}>
+                      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white", d.severity === "severe" ? "bg-destructive" : "bg-primary")}>
                         {i + 1}
                       </span>
                       <span className="h-14 w-16 shrink-0 overflow-hidden rounded-xl border bg-muted">
@@ -438,7 +438,7 @@ export function DamageInspector(props: DamageInspectorProps) {
                             </span>
                           )}
                           <span className="text-xs">{photoCount} photo{photoCount === 1 ? "" : "s"}</span>
-                          {!d.panelId && <span className="text-xs text-amber-700">Not linked to a panel</span>}
+                          {!d.panelId && <span className="text-xs text-warning">Not linked to a panel</span>}
                         </span>
                       </span>
                       <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
@@ -462,10 +462,10 @@ export function DamageInspector(props: DamageInspectorProps) {
             onClick={() => onNoDamageConfirmedChange(!noDamageConfirmed)}
             className={cn(
               "mx-auto mt-4 flex min-h-[48px] w-full max-w-sm items-center gap-3 rounded-2xl border px-4 text-left text-sm font-medium transition-colors",
-              noDamageConfirmed ? "border-emerald-600 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" : "hover:bg-muted",
+              noDamageConfirmed ? "border-success bg-success-soft text-success" : "hover:bg-muted",
             )}
           >
-            <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border", noDamageConfirmed && "border-emerald-600 bg-emerald-600 text-white")}>
+            <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border", noDamageConfirmed && "border-success bg-success text-success-foreground")}>
               {noDamageConfirmed && <Check className="h-4 w-4" />}
             </span>
             {noDamageConfirmed ? (

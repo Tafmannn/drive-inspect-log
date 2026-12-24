@@ -213,7 +213,7 @@ function OnboardingDetail({
     try {
       await updateOnboarding(recordId, { status: "pending_review" } as any);
       invalidateOnboarding();
-      toast({ title: "Submitted for review" });
+      toast({ title: "Submitted for review", variant: "success" });
       onBack();
     } catch {
       toast({ title: "Failed", variant: "destructive" });
@@ -244,7 +244,7 @@ function OnboardingDetail({
       await uploadOnboardingDoc(recordId, docTarget, file);
       invalidateOnboarding();
       qc.invalidateQueries({ queryKey: ["admin-onboarding-detail", recordId] });
-      toast({ title: "Document uploaded" });
+      toast({ title: "Document uploaded", variant: "success" });
     } catch {
       toast({ title: "Upload failed", variant: "destructive" });
     } finally {

@@ -209,7 +209,7 @@ function UserRow({ user, onClick }: { user: UserProfile; onClick: () => void }) 
           <AccountStatusBadge status={user.account_status} />
           {isArchived && <ArchivedBadge />}
           {user.is_protected && (
-            <span className="text-[9px] text-amber-600 font-semibold">🔒</span>
+            <span className="text-[9px] text-warning font-semibold">🔒</span>
           )}
         </div>
         <span className="text-[10px] text-muted-foreground truncate block">{user.email}</span>

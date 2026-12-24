@@ -10,12 +10,12 @@ import { ActionButton, ActionFeedback, Confirm, Field, Notice, selectClass, Text
 
 const QUANTITIES = [
   ["approved_hours", "Approved working hours"],
-  ["approved_wait_hours", "Waiting hours"],
+  ["approved_wait_hours", "Total waiting hours"],
   ["approved_overnights", "Overnight count"],
   ["approved_reposition_miles", "Approved repositioning miles"],
   ["agreed_abort_hours", "Agreed abort hours"],
 ] as const;
-const FLAGS = [["bank_holiday", "Bank holiday"], ["urgent", "Urgent job"]] as const;
+const FLAGS = [["bank_holiday", "Bank holiday"], ["urgent", "Urgent job"], ["abort_at_collection", "Reached collection before the abort"]] as const;
 
 function FactComparison({ original, proposed }: { original: Record<string, Json>; proposed: Record<string, Json> }) {
   return <dl className="grid sm:grid-cols-2 gap-2 text-sm">

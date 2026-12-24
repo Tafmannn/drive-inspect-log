@@ -8,6 +8,7 @@ import { AlertTriangle, ChevronRight, Link2 } from "lucide-react";
 import { useClients } from "@/hooks/useClients";
 import { cn } from "@/lib/utils";
 import { useReadyToBill } from "../hooks/useReadyToBill";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 function gbp(n: number): string {
   return `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -29,9 +30,9 @@ export function ReadyToBillPanel({ selectedClientId, onSelect }: Props) {
   if (isLoading) return <p className="text-xs text-muted-foreground">Checking what's ready to bill…</p>;
   if (error) {
     return (
-      <p className="text-xs text-destructive" role="alert">
+      <InlineError variant="field">
         Could not work out what's ready to bill: {(error as Error).message}
-      </p>
+      </InlineError>
     );
   }
   if (!data || (data.clients.length === 0 && data.selfBilled.length === 0 && data.unlinked === 0)) {

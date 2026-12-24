@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { DriverNote } from "@/components/ui-kit/DriverNote";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DamageInspector } from "@/features/damage/components/DamageInspector";
@@ -43,6 +44,7 @@ import {
   Smartphone,
   CheckCircle2,
   PenLine,
+  MessageSquareText,
 } from "lucide-react";
 import { useJob, useSubmitInspection } from "@/hooks/useJobs";
 import { uploadInspectionSignatures } from "@/lib/uploadInspectionSignatures";
@@ -515,7 +517,7 @@ export const InspectionFlow = () => {
       setFormState(prev => ({ ...prev, ...fields, damages: mergeRestoredDamages(prev.damages, fields.damages) }));
       const restoredStep = restoreInspectionStep(type, _currentStep, _stepOrderVersion);
       if (restoredStep !== null) setCurrentStep(restoredStep);
-      toast({ title: "Draft restored." });
+      toast({ title: "Draft restored.", variant: "info" });
     }
     markSessionActive();
     setShowDraftPrompt(false);
@@ -1366,6 +1368,7 @@ export const InspectionFlow = () => {
           toast({
             title: `${pendingCount} photo${pendingCount > 1 ? "s" : ""} queued for upload`,
             description: "They'll upload automatically in the background.",
+            variant: "info",
           });
         }
 
@@ -1701,7 +1704,7 @@ export const InspectionFlow = () => {
                   {darkPhotoKeys.has(pt.key) && (
                     <span
                       role="status"
-                      className="absolute inset-x-0 bottom-0 rounded-b bg-amber-500 px-1 py-0.5 text-center text-[11px] font-medium text-black"
+                      className="absolute inset-x-0 bottom-0 rounded-b bg-warning px-1 py-0.5 text-center text-[11px] font-semibold text-warning-foreground"
                     >
                       Too dark — retake
                     </span>
@@ -1939,9 +1942,9 @@ export const InspectionFlow = () => {
         )}
 
         {missingPhotos.length > 0 && (
-          <div role="alert" className="space-y-3 rounded-2xl border border-amber-500/50 bg-amber-500/10 p-4">
+          <div role="alert" className="space-y-3 rounded-2xl border border-warning-border bg-warning-soft p-4">
             <p className="flex items-start gap-2 text-sm">
-              <AlertTriangle aria-hidden className="h-5 w-5 shrink-0 text-amber-600" />
+              <AlertTriangle aria-hidden className="h-5 w-5 shrink-0 text-warning" />
               <span>
                 <strong className="block">Missing photos</strong>
                 {missingPhotos.join(", ")}. Add them now, while you are with the vehicle.
@@ -2032,10 +2035,7 @@ export const InspectionFlow = () => {
               })}
             </div>
             {formState.notes && (
-              <div className="text-xs">
-                <span className="font-medium">Notes:</span>{" "}
-                <span className="text-muted-foreground">{formState.notes}</span>
-              </div>
+              <DriverNote label="Driver notes">{formState.notes}</DriverNote>
             )}
           </Card>
         )}
@@ -2079,10 +2079,7 @@ export const InspectionFlow = () => {
               })}
             </div>
             {savedPickup.notes && (
-              <div className="text-xs">
-                <span className="font-medium">Notes:</span>{" "}
-                <span className="text-muted-foreground">{savedPickup.notes}</span>
-              </div>
+              <DriverNote label="Driver notes">{savedPickup.notes}</DriverNote>
             )}
           </details>
         )}
@@ -2274,17 +2271,31 @@ export const InspectionFlow = () => {
           )}
         </StepSection>
 
-        <Card className="space-y-2 rounded-2xl border-primary/20 bg-primary/5 p-4">
-          <Label htmlFor="notes" className="text-base font-semibold">Driver notes <span className="font-normal text-muted-foreground">(optional)</span></Label>
-          <div>
-            <Textarea
-              id="notes"
-              placeholder="Anything else worth recording?"
-              value={formState.notes}
-              onChange={(e) => updateField("notes", e.target.value)}
-              className="min-h-[88px] bg-card text-base"
-            />
+        {/* Driver notes: optional, but must read as an invitation, not small print.
+            docs/visual-refinement/DESIGN_SYSTEM.md#driver-notes */}
+        <Card className="space-y-3 rounded-2xl p-4">
+          <div className="flex items-start justify-between gap-3">
+            <Label htmlFor="notes" className="flex items-center gap-2 text-base font-semibold leading-tight">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary" aria-hidden>
+                <MessageSquareText className="h-4 w-4" />
+              </span>
+              Driver notes
+            </Label>
+            <span className="shrink-0 rounded-full border border-neutral-border bg-neutral-soft px-2 py-0.5 text-xs font-medium text-neutral">
+              Optional
+            </span>
           </div>
+          <p id="notes-help" className="text-[13px] leading-snug text-muted-foreground">
+            Anything the next person should know. Shown on the report.
+          </p>
+          <Textarea
+            id="notes"
+            aria-describedby="notes-help"
+            placeholder="e.g. Keys left with reception, light scuff not caused in transit…"
+            value={formState.notes}
+            onChange={(e) => updateField("notes", e.target.value)}
+            className="min-h-[112px] resize-y rounded-xl border-primary/25 bg-card text-base leading-relaxed shadow-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-0"
+          />
         </Card>
       </div>
     );

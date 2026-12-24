@@ -114,7 +114,7 @@ export function SuperAdminOrgs() {
     setCreating(true);
     try {
       await createOrganisation(newName.trim());
-      toast({ title: "Organisation created" });
+      toast({ title: "Organisation created", variant: "success" });
       setNewName(""); setShowCreate(false); load();
     } catch (e: any) {
       toast({ title: "Failed", description: e.message, variant: "destructive" });
@@ -272,7 +272,7 @@ export function SuperAdminJobs() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span
-                        style={{ backgroundColor: s.backgroundColor, color: s.color }}
+                        data-status-tone={s.tone}
                         className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
                       >
                         {s.label}

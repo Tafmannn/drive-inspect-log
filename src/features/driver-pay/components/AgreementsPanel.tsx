@@ -4,7 +4,7 @@ import { CalendarClock, CheckCircle2, ChevronRight, Clock3, Copy, Download, File
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { blankForm, cycleText, expenseText, formFromTerms, headlineText, readDraft, termRows, termsOf, toTerms, ukDate, ukDateTime, ukTime, vatText } from "../agreementModel";
+import { blankForm, cycleText, expenseText, formFromTerms, headlineText, priorApprovalText, readDraft, termRows, termsOf, toTerms, ukDate, ukDateTime, ukTime, vatText } from "../agreementModel";
 import { downloadAgreement } from "../agreementPdf";
 import { useAction } from "../usePayAction";
 import { payRpc, type AgreementHistory, type AgreementRecord, type Driver } from "../workspaceApi";
@@ -21,7 +21,7 @@ const savedBy = (name: string | null, at: string) => `${name ? "Saved by " + nam
 function HistorySheet({ item, onClose, onPdf, clientName }: { item: AgreementRecord; onClose: () => void; onPdf: () => void; clientName: (id: string) => string }) {
   const t = termsOf(item);
   return <Sheet open onClose={onClose} title={"Version " + item.version_no}><div><Pill tone={stateTone[item.state]}>{stateText[item.state]}</Pill></div><dl><Row k={item.state === "cancelled" ? "Was due to start" : "Starts"} v={ukDateTime(item.effective_from)}/>{termRows(t, clientName).map(r => <Row key={r.key} k={r.label} v={r.value}/>)}
-    <Row k="Settlement cycle" v={cycleText(t.settlement_cycle)}/><Row k="VAT" v={vatText(t)}/><Row k="Expenses" v={expenseText(t)}/><Row k="Receipt" v={t.rules.expense_policy.receipt_required ? "Required" : "Not required"}/><Row k="Reference" v={item.verified_reference}/><Row k="Reason" v={item.reason}/><Row k="Activated" v={`${item.activated_by_name ? item.activated_by_name + ", " : ""}${ukDateTime(item.activated_at)}`}/>
+    <Row k="Settlement cycle" v={cycleText(t.settlement_cycle)}/><Row k="VAT" v={vatText(t)}/><Row k="Expenses" v={expenseText(t)}/>{priorApprovalText(t) && <Row k="Agree first" v={priorApprovalText(t)}/>}<Row k="Receipt" v={t.rules.expense_policy.receipt_required ? "Required" : "Not required"}/><Row k="Reference" v={item.verified_reference}/><Row k="Reason" v={item.reason}/><Row k="Activated" v={`${item.activated_by_name ? item.activated_by_name + ", " : ""}${ukDateTime(item.activated_at)}`}/>
     {item.cancelled_at && <><Row k="Cancelled" v={`${item.cancelled_by_name ? item.cancelled_by_name + ", " : ""}${ukDateTime(item.cancelled_at)}`}/><Row k="Cancel reason" v={item.cancel_reason}/></>}</dl>
     {item.state !== "cancelled" && <Button type="button" variant="outline" className="w-full" onClick={onPdf}><Download/>Download PDF</Button>}<Button type="button" variant="outline" className="w-full" onClick={onClose}>Close</Button></Sheet>;
 }

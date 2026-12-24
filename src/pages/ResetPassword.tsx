@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Lock, CheckCircle2 } from "lucide-react";
+import { InlineError } from "@/components/ui-kit/InlineError";
 import { newPasswordProblem, useEmailLinkSession } from "@/hooks/useEmailLinkSession";
 
 export const ResetPassword = () => {
@@ -79,7 +80,7 @@ export const ResetPassword = () => {
             </div>
           ) : hasSession === false ? (
             <div className="space-y-4">
-              <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+              <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
                 {linkError ||
                   "This reset link is invalid or has already been used. Password reset links only work once — please request a new one."}
               </div>
@@ -135,9 +136,9 @@ export const ResetPassword = () => {
               </div>
 
               {error && (
-                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+                <InlineError surface="dark">
                   {error}
-                </div>
+                </InlineError>
               )}
 
               <Button

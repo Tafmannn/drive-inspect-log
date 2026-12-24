@@ -18,6 +18,7 @@ import { toast } from "@/hooks/use-toast";
 import type { JobAbort } from "../api/abortApi";
 import { useAmendApprovedAbortClaim, useReviewAbortClaim } from "../hooks/useAbort";
 import { abortErrorMessage, approvalAmountProblem, isAbortFeeReviewLocked } from "../lib/abortRules";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 const money = (value: number | null | undefined): string =>
   value == null ? "Not set" : "£" + Number(value).toFixed(2);
@@ -93,10 +94,10 @@ function PendingFeeReview({ jobId, abort }: Readonly<PendingProps>) {
         </Button>
       </div>
       {amountProblem && amount.trim() !== "" && (
-        <p className="text-[12px] text-destructive" role="alert">{amountProblem}</p>
+        <InlineError variant="field">{amountProblem}</InlineError>
       )}
       {abort.agreed_price != null && Number(amount) > abort.agreed_price && (
-        <p className="text-xs text-amber-600">
+        <p className="text-xs text-warning">
           Above the original agreed price of {money(abort.agreed_price)}. Client confirmation is required.
         </p>
       )}
@@ -204,9 +205,9 @@ function LockedFeeReview({ jobId, abort, invoiced, paid }: Readonly<Props>) {
                 <Input id="abort-amend-amount" aria-label="Corrected Abort fee amount"
                   inputMode="decimal" value={correctedAmount} disabled={amend.isPending}
                   onChange={(event) => setCorrectedAmount(event.target.value)} />
-                {amountProblem && <p role="alert" className="text-xs text-destructive">{amountProblem}</p>}
+                {amountProblem && <InlineError variant="field">{amountProblem}</InlineError>}
                 {abort.agreed_price != null && Number(correctedAmount) > abort.agreed_price && (
-                  <p className="text-xs text-amber-600">
+                  <p className="text-xs text-warning">
                     Above the original agreed price of {money(abort.agreed_price)}.
                   </p>
                 )}

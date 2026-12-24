@@ -79,7 +79,7 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
       <div className="flex items-center justify-between px-3 pt-3 pb-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <span
-            style={{ backgroundColor: s.backgroundColor, color: s.color }}
+            data-status-tone={s.tone}
             className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase leading-none shrink-0"
           >
             {s.label}

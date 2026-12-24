@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { hapticSuccess, hapticError } from "@/lib/haptics";
 import { useCreateExpense, useUpdateExpense, useUploadReceipt } from "@/hooks/useExpenses";
-import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
+import { expenseCategoryOptions } from "@/lib/expenseApi";
 import { supabase } from "@/integrations/supabase/client";
 import { Fuel, Car, CircleParking, TrainFront, Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
 import type { Job } from "@/lib/types";
@@ -29,6 +29,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 type PendingReceipt = { id: string; file: File; preview: string };
 type ExistingReceipt = { id: string; url: string };
@@ -436,7 +437,7 @@ function ExpenseFormPage() {
         await checkpoint();
       }
 
-      toast({ title: "Saved", description: "Expense has been saved successfully." });
+      toast({ title: "Saved", description: "Expense has been saved successfully.", variant: "success" });
       hapticSuccess();
       await clearDraftAndNavigateBack();
     } catch (err) {
@@ -532,11 +533,11 @@ function ExpenseFormPage() {
                   <Input className="h-14 text-2xl font-semibold tabular-nums md:text-2xl" placeholder="0.00" id="amount" type="number" inputMode="decimal" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
                 </div>
                 <div role="group" aria-label="Quick categories" className="grid grid-cols-4 gap-1.5">
-                  {([["Fuel", Fuel], ["Parking", CircleParking], ["Public Transport", TrainFront], ["Tolls", Car]] as const).map(([name, Icon]) => (
+                  {([["Fuel", Fuel], ["Parking", CircleParking], ["Train", TrainFront], ["Tolls", Car]] as const).map(([name, Icon]) => (
                     <Button key={name} type="button" variant={category === name ? "default" : "outline"}
                       className="h-16 min-w-0 flex-col gap-1 px-0 text-xs" aria-pressed={category === name}
                       onClick={() => setCategory(name)}>
-                      <Icon className="h-4 w-4" />{name === "Public Transport" ? "Travel" : name}
+                      <Icon className="h-4 w-4" />{name}
                     </Button>
                   ))}
                 </div>
@@ -547,7 +548,7 @@ function ExpenseFormPage() {
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
-                    {EXPENSE_CATEGORIES.map((cat) => (
+                    {expenseCategoryOptions([category]).map((cat) => (
                       <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                     ))}
                   </SelectContent>
@@ -640,7 +641,7 @@ function ExpenseFormPage() {
               </div>
               </div>
             </details>
-            {saveError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{saveError}</p>}
+            {saveError && <InlineError>{saveError}</InlineError>}
             <div className="flex gap-3">
               <Button type="button" variant="outline" className="flex-1 min-h-[44px]" onClick={handleBack}>Cancel</Button>
               <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError))}>
