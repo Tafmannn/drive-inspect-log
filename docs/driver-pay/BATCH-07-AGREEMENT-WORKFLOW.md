@@ -44,7 +44,7 @@ restricts start dates (`startRule`). Locked options stay visible with the reason
 
 `20261223230000_driver_pay_07b_agreement_rule_locks.sql` enforces the parts that would break calculation or settlement
 with a trigger on `agreement_versions`: job pay for minimums and percentages, and period boundaries, including when a
-cancellation makes two versions adjacent. A first agreement has no start restriction.
+cancellation makes two versions adjacent. A first agreement has no start restriction. Past starts: see BATCH-09-BACKDATED-AGREEMENTS.md.
 
 Rates lock at assignment, so a boundary alone cannot stop mixing: a job assigned before the start but dated after it keeps
 the old version. Review lists those jobs and offers the first start after them. Jobs assigned later, but before the start,

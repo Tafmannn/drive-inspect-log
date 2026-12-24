@@ -7,7 +7,19 @@ import { AGGREGATE_KINDS, DAY_KINDS, JOB_BASES, emptyPay, kindNames, londonInsta
 
 export type Boundary = "day" | "week" | "month";
 export interface StartRule { needs: Boundary[]; text: string }
-export interface LockContext { now: Date; latestStart: string | null; latestTerms?: Terms | null }
+export interface VersionStart { version: number; start: string; terms: Terms }
+/** "latest" is the version that starts last. "versions" lets a past start find the versions either side of it. */
+export interface LockContext { now: Date; latestStart: string | null; latestTerms?: Terms | null; versions?: VersionStart[] }
+export const BACKDATE_DAYS = 366;
+/** The versions that would sit immediately before and after a start. Null means now. */
+export function neighbours(ctx: Pick<LockContext, "now" | "versions"> | undefined, start: string | null): { before?: VersionStart; after?: VersionStart } {
+  const at = (start ? new Date(start) : ctx?.now ?? new Date()).getTime(), time = (v: VersionStart) => new Date(v.start).getTime();
+  const sorted = [...(ctx?.versions ?? [])].sort((a, b) => time(a) - time(b));
+  return { before: sorted.filter(v => time(v) < at).pop(), after: sorted.find(v => time(v) > at) };
+}
+const termsBefore = (ctx: LockContext | undefined, form: AgreementForm) => ctx?.versions ? neighbours(ctx, startInstant(form)).before?.terms ?? null : ctx?.latestTerms;
+/** The start rule against the version this one would follow. */
+export const ruleFor = (form: AgreementForm, ctx?: LockContext) => startRule(form, termsBefore(ctx, form));
 export interface Locks { fullAbort: string | null; extras: Partial<Record<ExtraKind, string>>; percent: string | null; startNow: string | null; start: StartRule | null; removeBase: string | null }
 
 const kindsOf = (form: AgreementForm) => [...form.bases, ...Object.values(form.extras), ...form.specials].map(p => p!.kind);
@@ -39,6 +51,15 @@ export function fitsBoundary(startAt: string, needs: Boundary[]): boolean {
   const day = new Date(startAt.slice(0, 10) + "T00:00:00Z");
   return (!needs.includes("week") || day.getUTCDay() === 1) && (!needs.includes("month") || day.getUTCDate() === 1);
 }
+/** The last UK midnights that satisfy the rule and may still be used, newest first. */
+export function pastStarts(needs: Boundary[], now: Date, count: number): string[] {
+  const found: string[] = [], day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  for (let i = 0; i < BACKDATE_DAYS && found.length < count; i++, day.setUTCDate(day.getUTCDate() - 1)) {
+    const local = day.toISOString().slice(0, 10) + "T00:00", at = londonInstant(local);
+    if (at && new Date(at) <= now && fitsBoundary(local, needs)) found.push(local);
+  }
+  return found;
+}
 /** The next UK midnights that satisfy the rule, strictly after the given instant. */
 export function nextStarts(needs: Boundary[], after: Date, count: number): string[] {
   const found: string[] = [], day = new Date(Date.UTC(after.getUTCFullYear(), after.getUTCMonth(), after.getUTCDate()));
@@ -62,7 +83,7 @@ function extraLock(form: AgreementForm, kind: ExtraKind): string | null {
   return null;
 }
 export function locksFor(form: AgreementForm, ctx?: LockContext): Locks {
-  const kinds = kindsOf(form), what = kinds.includes("per_day") ? "Daily pay has" : kinds.includes("retainer") ? "A retainer has" : "A daily guarantee has", start = startRule(form, ctx?.latestTerms);
+  const kinds = kindsOf(form), what = kinds.includes("per_day") ? "Daily pay has" : kinds.includes("retainer") ? "A retainer has" : "A daily guarantee has", start = ruleFor(form, ctx);
   const extras: Locks["extras"] = {};
   for (const kind of ["minimum_job", "daily_guarantee"] as const) { const reason = extraLock(form, kind); if (reason) extras[kind] = reason; }
   return { fullAbort: usesAggregates(form) ? what + " no amount for a single job, so aborted jobs need a fixed fee." : null, extras,
@@ -101,9 +122,9 @@ export function settle(next: AgreementForm, previous: AgreementForm | null, ctx?
   else if (previous && usesAggregates(previous) && !form.abortRate.trim()) form.abortMode = "full_agreed";
   if (!kindsOf(form).some(k => DAY_KINDS.includes(k))) form.partialDay = "full_day";
   if (form.currency.trim().toUpperCase() === "GBP") form.exponent = 2;
-  const rule = startRule(form, ctx?.latestTerms);
+  const rule = ruleFor(form, ctx);
   if (rule && ctx && (form.starts === "now" || (startInstant(form) && !fitsBoundary(form.startAt, rule.needs)))) {
-    const chosen = startInstant(form), earliest = earliestStart(ctx), from = chosen && new Date(chosen) > earliest ? new Date(chosen) : earliest, [first] = nextStarts(rule.needs, from, 1);
+    const chosen = startInstant(form), earliest = earliestStart(ctx), from = chosen && (new Date(chosen) > earliest || new Date(chosen) <= ctx.now) ? new Date(chosen) : earliest, [first] = nextStarts(rule.needs, from, 1);
     form.starts = "date"; form.startAt = first ?? ""; if (first) notes.push(`Start moved to ${ukLongDate(londonInstant(first)!)}.`);
   }
   return { form, notes };

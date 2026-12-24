@@ -5,7 +5,7 @@
 import { EXPENSE_CATEGORIES, expenseCategoryOptions } from "@/lib/expenseApi";
 import { calculateDriverPayV1, type CalculationTerms } from "./calculationV1";
 import { formatMinor, type Agreement } from "./workspaceApi";
-import { fitsBoundary, locksFor, pointlessTopUp, startRule, usesAggregates } from "./agreementLocks";
+import { BACKDATE_DAYS, neighbours, ruleFor, type LockContext, fitsBoundary, locksFor, pointlessTopUp, startRule, usesAggregates } from "./agreementLocks";
 
 export const BASE_KINDS = ["per_mile", "per_job", "per_day", "hourly", "retainer"] as const;
 export const EXTRA_KINDS = ["minimum_job", "waiting", "weekend_uplift", "bank_holiday_uplift", "overnight", "urgent", "repositioning", "daily_guarantee"] as const;
@@ -216,7 +216,15 @@ function payIssues(pay: Pay, field: string, name: string, step: Step, allowZero 
 /** Daily, guaranteed and retainer pay have no per-job amount, so an abort needs a fixed fee. */
 export const abortClash = (form: AgreementForm) => form.abortMode === "full_agreed" && usesAggregates(form);
 
-export interface CheckContext { now: Date; latestStart: string | null; latestVersion?: number; latestTerms?: Terms | null }
+export interface CheckContext extends LockContext { latestVersion?: number }
+/** A past start covers finished jobs up to the next version, so it must fit against that version too. */
+function pastStartIssue(form: AgreementForm, start: string, ctx: CheckContext, add: (field: string, message: string, short: string) => void) {
+  if (ctx.now.getTime() - new Date(start).getTime() > BACKDATE_DAYS * 86400000) return add("startAt", "Choose a date within the last year.", "Choose a later start date");
+  const same = ctx.versions?.find(v => new Date(v.start).getTime() === new Date(start).getTime());
+  if (same) return add("startAt", `Version ${same.version} already starts then. Choose another date.`, "Choose another start date");
+  const { after } = neighbours(ctx, start), rule = after && startRule(form, after.terms);
+  if (after && rule && !fitsBoundary(londonLocal(new Date(after.start)), rule.needs)) add("startAt", `These terms would run until version ${after.version} starts, ${ukDateTime(after.start)}, which is part-way through a pay period. Keep its settlement cycle and currency, without daily or retainer pay, or start on activation instead.`, "Match the version that follows");
+}
 function structureIssues(form: AgreementForm, ctx: CheckContext): Issue[] {
   const issues: Issue[] = [], add = (field: string, message: string, short: string) => issues.push({ step: 0, field, message, short });
   if (!form.method) add("method", "Choose how this driver is paid.", "Choose how this driver is paid");
@@ -226,12 +234,12 @@ function structureIssues(form: AgreementForm, ctx: CheckContext): Issue[] {
   else if (form.currency.trim().toUpperCase() === "GBP" && form.exponent !== 2) add("currency", "GBP always uses 2 decimal places.", "Correct the currency");
   const start = startInstant(form);
   if (form.starts === "date" && !start) add("startAt", form.startAt ? "That time does not exist in the UK. Choose another." : "Choose when this version starts.", "Choose a start date");
-  else if (start && new Date(start) <= ctx.now) add("startAt", "Choose a time in the future, or start on activation.", "Choose a later start date");
+  else if (start && new Date(start) <= ctx.now) pastStartIssue(form, start, ctx, add);
   else if (ctx.latestStart && (start ? new Date(start) : ctx.now) <= new Date(ctx.latestStart)) {
     const which = ctx.latestVersion ? "Version " + ctx.latestVersion : "The latest version";
     add("startAt", `${which} starts ${ukDateTime(ctx.latestStart)}. Choose a later date, or cancel it first.`, "Choose a later start date");
   }
-  const rule = startRule(form, ctx.latestTerms);
+  const rule = ruleFor(form, ctx);
   if (rule && !issues.some(i => i.field === "startAt") && (form.starts === "now" || !fitsBoundary(form.startAt, rule.needs))) add("startAt", rule.text, "Choose one of the listed start dates");
   return issues;
 }

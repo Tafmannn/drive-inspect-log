@@ -23,9 +23,9 @@ function DraftPreview({snapshot}:{snapshot:DraftSnapshot}) {
 function CutoffForm({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
  const [driver,setDriver]=useState(""),[date,setDate]=useState(londonDate()),[reason,setReason]=useState(""),[reference,setReference]=useState("");
  const action=useAction(refresh);
- return <details className="rounded-md border p-3 space-y-3"><summary className="cursor-pointer text-sm font-medium">Configure a future pilot cutoff (super admin)</summary>
- <p className="text-xs text-muted-foreground">This excludes earlier service dates. Set only after opening balances and pilot dates have been verified. It cannot be overwritten.</p>
- <div className="grid sm:grid-cols-2 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={setDriver}/><Field label="First eligible service date"><Input type="date" min={londonDate()} value={date} onChange={e=>setDate(e.target.value)}/></Field></div>
+ return <details className="rounded-md border p-3 space-y-3"><summary className="cursor-pointer text-sm font-medium">Set the first pay date (super admin)</summary>
+ <p className="text-xs text-muted-foreground">Settlements include work done from this date, which can be up to a year ago. Work before it is never settled here, so choose the first day you have not already paid for. It cannot be changed afterwards.</p>
+ <div className="grid sm:grid-cols-2 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={setDriver}/><Field label="First eligible service date"><Input type="date" min={londonDate(new Date(Date.now()-365*86400000))} value={date} onChange={e=>setDate(e.target.value)}/></Field></div>
  <ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/>
  <ActionButton busy={action.busy} disabled={!driver||!date||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([driver,date,reference,reason]),id=>payRpc("driver_pay_set_pilot_cutoff",{p_org_id:org,p_driver_profile_id:driver,p_starts_on:date,p_verified_reference:reference,p_reason:reason,p_request_id:id}),"Driver cutoff configured; no settlement approved.")}>Set cutoff</ActionButton><ActionFeedback action={action}/></details>;
 }

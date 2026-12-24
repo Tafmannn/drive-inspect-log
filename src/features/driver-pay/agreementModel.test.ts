@@ -63,8 +63,8 @@ describe("checks", () => {
     expect(messages(mileage("0.3", { specials: [s("a", { client: "gone" })] }))).toEqual(["Remove a special rate"]);
     expect(messages({ ...chooseMethod(mileage("0.3", { specials: [s("a", { client })] }), "per_job"), bases: [{ ...emptyPay("per_job"), rate: "40" }] })).toEqual(["Remove a special rate"]);
   });
-  it("requires a future start after any version that is already scheduled", () => {
-    expect(messages(mileage("0.3", { startAt: "2026-12-23T11:59" }))).toEqual(["Choose a later start date"]);
+  it("allows a past start, but not a future one before a scheduled version", () => {
+    expect(messages(mileage("0.3", { startAt: "2026-12-23T11:59" }))).toEqual([]);
     const scheduled = { now, latestStart: "2027-02-01T00:00:00Z", latestVersion: 3 };
     expect(checkForm(mileage(), scheduled)[0].message).toBe("Version 3 starts 1 Feb 2027, 00:00. Choose a later date, or cancel it first.");
     expect(messages(mileage("0.3", { starts: "now" }), scheduled)).toEqual(["Choose a later start date"]);
