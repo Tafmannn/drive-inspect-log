@@ -1,7 +1,7 @@
 -- Batch 07: display details are frozen beside the payload, whitelisted, and
 -- never take part in the current/duplicate decisions. Runs inside
 -- driver_pay_01_earnings.sql, after its ledger fixtures exist (rolled back).
-\ir ../migrations/20261223090000_driver_pay_07_statement_presentation.sql
+\ir ../migrations/20261224010000_driver_pay_07_statement_presentation.sql
 CREATE TEMP TABLE presentation_test AS
  SELECT s.id settlement_id,NULL::jsonb doc FROM driver_pay.locked_settlements s
  WHERE s.org_id=pg_temp.ledger_org() AND NOT driver_pay.unreversed_hold(s.id)

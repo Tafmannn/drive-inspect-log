@@ -14,7 +14,7 @@
 -- Still excluded, as before: mileage, variance, rates, job/customer revenue,
 -- customer names, street addresses, evidence paths, internal reasons, audit.
 --
--- Forward-only. Rollback: supabase/rollback/20261223090000_driver_pay_07_statement_presentation.down.sql
+-- Forward-only. Rollback: supabase/rollback/20261224010000_driver_pay_07_statement_presentation.down.sql
 
 -- NULL on a statement issued before this migration; the PDF then falls back to
 -- the descriptions in its payload.

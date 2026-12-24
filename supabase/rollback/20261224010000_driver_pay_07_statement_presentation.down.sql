@@ -1,4 +1,4 @@
--- Rollback of 20261223090000_driver_pay_07_statement_presentation.sql.
+-- Rollback of 20261224010000_driver_pay_07_statement_presentation.sql.
 -- Issued statements are immutable history: once one carries display details,
 -- dropping them would change it, so a forward fix is required instead.
 DO $$ BEGIN

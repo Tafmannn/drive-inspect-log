@@ -19,13 +19,13 @@ Owner approved layout option A and its content on 23 Dec 2026.
 
 ## Release order
 
-1. Migration `20261223090000_driver_pay_07_statement_presentation.sql`.
+1. Migration `20261224010000_driver_pay_07_statement_presentation.sql`.
 2. Edge Function `driver-statement`.
 3. Front end.
 
 Each step works with the previous version of the others: a statement without display
 details falls back to its stored wording. An archived PDF is never re-rendered.
-Driver Pay itself stays off (see BATCH-06-CONTINUATION.md).
+Driver Pay has been on in production since 19 Dec 2026 (`app_settings.DRIVER_PAY_ENABLED`).
 
 Tests: `src/features/driver-pay/statementPdf.test.ts` and
 `supabase/tests/driver_pay_07_statement_presentation.sql` (run from
