@@ -1,4 +1,4 @@
-import { EMAIL_BRAND, emailBrandColour, isAxentraBrand, renderEmailBrandHeader } from "./emailBrand.ts";
+import { EMAIL_BRAND, emailBrandColour, emailButtonColour, isAxentraBrand, renderEmailBrandHeader } from "./emailBrand.ts";
 
 // Proof of Delivery email: branded content, recipient rules, link checks.
 //
@@ -147,6 +147,7 @@ export interface RenderedPodEmail {
 export function renderPodEmail(input: PodEmailInput): RenderedPodEmail {
   const operator = (input.operator.name || "").trim() || "Your vehicle logistics provider";
   const brand = emailBrandColour(operator, input.operator.primaryColour);
+  const button = emailButtonColour(operator, input.operator.primaryColour);
   const logo = safeHttpsUrl(input.operator.logoUrl);
   const reg = (input.job.reg || "").trim().toUpperCase() || "Your vehicle";
   const ref = (input.job.ref || "").trim();
@@ -212,7 +213,7 @@ export function renderPodEmail(input: PodEmailInput): RenderedPodEmail {
     .join("");
 
   const podButton = podUrl
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto 12px;"><tr><td style="border-radius:8px;background:${brand};">
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto 12px;"><tr><td style="border-radius:8px;background:${button};">
          <a href="${escapeHtml(podUrl)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;font-weight:bold;text-decoration:none;border-radius:8px;">Download ${docName} (PDF)</a>
        </td></tr></table>`
     : "";
@@ -253,7 +254,7 @@ export function renderPodEmail(input: PodEmailInput): RenderedPodEmail {
             <p style="margin:0 0 16px;">Questions about this ${isCollection ? "collection" : "delivery"}? Please ${escapeHtml(contactLine)}.</p>
             <p style="margin:0;">Kind regards,<br><strong>${escapeHtml(operator)}</strong></p>
           </td></tr>
-          <tr><td style="padding:18px 32px;background:#f9fafb;border-top:1px solid #D4E2F0;color:#576B85;font-size:12px;line-height:1.6;text-align:center;">
+          <tr><td style="padding:18px 32px;background:#F8FAFD;border-top:1px solid #D4E2F0;color:#576B85;font-size:12px;line-height:1.6;text-align:center;">
             <strong style="color:#172F52;">${escapeHtml(operator)}</strong>${footerBits ? `<br>${footerBits}` : ""}${address ? `<br>${escapeHtml(address)}` : ""}
           </td></tr>
         </table>

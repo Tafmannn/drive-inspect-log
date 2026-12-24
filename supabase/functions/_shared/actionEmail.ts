@@ -1,4 +1,4 @@
-import { renderEmailBrandHeader } from "./emailBrand.ts";
+import { renderEmailBrandFooter, renderEmailBrandHeader } from "./emailBrand.ts";
 
 // Axentra-branded action email template (invite, portal access, password
 // reset). Pure and Deno-free so vitest can import it
@@ -22,7 +22,7 @@ export const SUPPORT_EMAIL = "info@axentravehicles.com";
 /**
  * Axentra-branded action email (invite, portal access, password reset).
  * Table layout with bgcolor attributes and colour-scheme hints to support
- * the shared light banner and blue button in Gmail/Apple Mail.
+ * the shared light banner and navy button in Gmail/Apple Mail.
  */
 export function renderActionEmailHtml(opts: {
   firstName: string | null;
@@ -62,8 +62,8 @@ export function renderActionEmailHtml(opts: {
                 <p style="margin:0 0 28px;color:${INK};">${opts.introHtml}</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 28px;">
                   <tr>
-                    <td align="center" bgcolor="${COBALT}" style="background-color:${COBALT};border-radius:8px;">
-                      <a href="${href}" style="display:inline-block;padding:14px 32px;color:#ffffff;background-color:${COBALT};border-radius:10px;font-size:16px;font-weight:bold;text-decoration:none;">${escapeHtml(opts.buttonLabel)}</a>
+                    <td align="center" bgcolor="${INK}" style="background-color:${INK};border-radius:8px;">
+                      <a href="${href}" style="display:inline-block;padding:14px 32px;color:#ffffff;background-color:${INK};border-radius:8px;font-size:16px;font-weight:bold;text-decoration:none;">${escapeHtml(opts.buttonLabel)}</a>
                     </td>
                   </tr>
                 </table>
@@ -74,12 +74,7 @@ export function renderActionEmailHtml(opts: {
                 </p>
               </td>
             </tr>
-            <tr>
-              <td bgcolor="#F6F8FB" style="background-color:#F6F8FB;padding:20px 32px;border-top:1px solid #E3E8EF;color:${MUTED};font-size:12px;line-height:1.6;">
-                <strong style="color:${INK};">Axentra Vehicle Logistics</strong><br>
-                Questions? Contact <a href="mailto:${SUPPORT_EMAIL}" style="color:${COBALT};">${SUPPORT_EMAIL}</a>.
-              </td>
-            </tr>
+            ${renderEmailBrandFooter("Axentra Vehicle Logistics", SUPPORT_EMAIL)}
           </table>
         </td>
       </tr>

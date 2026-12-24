@@ -5,7 +5,10 @@ export const EMAIL_BRAND = {
   page: "#F4F7FA",
   border: "#D4E2F0",
   accent: "#2B7DC9",
+  /** Fill for a second button: white text needs 4.5:1, which the accent just misses. */
+  secondaryButton: "#2571B8",
   pale: "#EEF4FA",
+  footer: "#F8FAFD",
   logoPath: "/axentra-logo.png",
 } as const;
 
@@ -20,6 +23,28 @@ function escape(s: string): string {
 export function emailBrandColour(name: string, configured?: string | null): string {
   if (isAxentraBrand(name)) return EMAIL_BRAND.accent;
   return configured && /^#[0-9a-f]{6}$/i.test(configured.trim()) ? configured.trim() : EMAIL_BRAND.ink;
+}
+
+/** Fill of an email's main button: navy for Axentra, as on the approved invoice email. */
+export function emailButtonColour(name: string, configured?: string | null): string {
+  return isAxentraBrand(name) ? EMAIL_BRAND.ink : emailBrandColour(name, configured);
+}
+
+/** "2026-12-24" as "24 December 2026", as printed on the PDFs. Anything else is returned as it is. */
+export function emailDate(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  return m && month ? `${Number(m[3])} ${month} ${m[1]}` : value;
+}
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** Closing strip: who sent this and where to ask. */
+export function renderEmailBrandFooter(name: string, contactEmail?: string | null): string {
+  const mail = (contactEmail ?? "").trim();
+  const contact = mail
+    ? `<br>Questions? Contact <a href="mailto:${escape(mail)}" style="color:${EMAIL_BRAND.accent};">${escape(mail)}</a>.`
+    : "";
+  return `<tr><td bgcolor="${EMAIL_BRAND.footer}" style="background:${EMAIL_BRAND.footer};padding:20px 32px;border-top:1px solid ${EMAIL_BRAND.border};color:${EMAIL_BRAND.muted};font-size:12px;line-height:1.6;"><strong style="color:${EMAIL_BRAND.ink};">${escape(name)}</strong>${contact}</td></tr>`;
 }
 
 export function renderEmailBrandHeader(name: string, logoUrl?: string | null): string {

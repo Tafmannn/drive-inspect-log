@@ -1,4 +1,4 @@
-import { renderEmailBrandHeader } from "./emailBrand.ts";
+import { EMAIL_BRAND, emailDate, renderEmailBrandFooter, renderEmailBrandHeader } from "./emailBrand.ts";
 
 function escapeHtml(s: string): string {
   return s
@@ -11,12 +11,6 @@ function escapeHtml(s: string): string {
 
 function fmtGbp(n: number): string {
   return `£${n.toFixed(2)}`;
-}
-
-/** "2026-12-24" → "24/12/2026". Anything else is returned as it is. */
-function ukDate(value: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : value;
 }
 
 export function invoiceEmailSubject(invoiceNumber: string, documentType?: string | null): string {
@@ -41,7 +35,7 @@ export function renderInvoiceEmailHtml(opts: {
   const amountLabel = isCredit ? "Total credit" : "Amount due";
   const displayTotal = total != null && isCredit ? Math.abs(total) : total;
   const dueLine = !isCredit && dueDate
-    ? `<p style="margin:0 0 4px;"><strong>Due date:</strong> ${escapeHtml(ukDate(dueDate))}</p>`
+    ? `<p style="margin:0 0 4px;"><strong>Due date:</strong> ${escapeHtml(emailDate(dueDate))}</p>`
     : "";
   const totalLine = displayTotal != null
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0 24px;"><tr><td bgcolor="#EEF4FA" style="background:#EEF4FA;border:1px solid #D4E2F0;border-radius:8px;padding:16px;color:#183B60;"><span style="font-size:13px;">${amountLabel}</span><br><strong style="font-size:28px;line-height:1.3;">${escapeHtml(fmtGbp(displayTotal))}</strong></td></tr></table>`
@@ -61,7 +55,7 @@ export function renderInvoiceEmailHtml(opts: {
                 <p style="margin:0 0 16px;">
                   Please find your ${documentLabel} <strong>${escapeHtml(invoiceNumber)}</strong> below.
                 </p>
-                <p style="margin:0 0 4px;"><strong>${titleLabel} date:</strong> ${escapeHtml(ukDate(issueDate))}</p>
+                <p style="margin:0 0 4px;"><strong>${titleLabel} date:</strong> ${escapeHtml(emailDate(issueDate))}</p>
                 ${dueLine}
                 ${totalLine}
                 <p style="margin:0 0 24px;text-align:center;">
@@ -70,12 +64,13 @@ export function renderInvoiceEmailHtml(opts: {
                     Download ${titleLabel} PDF
                   </a>
                 </p>
-                ${packHref ? `<p style="margin:0 0 24px;text-align:center;"><a href="${packHref}" style="background:#2B7DC9;color:#ffffff;text-decoration:none;padding:13px 20px;border-radius:8px;font-weight:bold;display:block;">Download Complete ${titleLabel} Pack (ZIP)</a></p><p style="margin:0 0 16px;">${isCredit ? "The pack contains the credit note and its supporting documents where applicable." : "The pack contains the invoice and its supporting receipts and proof of delivery where applicable."}</p>` : ""}
+                ${packHref ? `<p style="margin:0 0 24px;text-align:center;"><a href="${packHref}" style="background:${EMAIL_BRAND.secondaryButton};color:#ffffff;text-decoration:none;padding:13px 20px;border-radius:8px;font-weight:bold;display:block;">Download Complete ${titleLabel} Pack (ZIP)</a></p><p style="margin:0 0 16px;">${isCredit ? "The pack contains the credit note and its supporting documents where applicable." : "The pack contains the invoice and its supporting receipts and proof of delivery where applicable."}</p>` : ""}
                 <p style="margin:0 0 16px;color:#576B85;font-size:13px;">Links expire in 30 days.</p>
                 <p style="margin:0 0 16px;">${isCredit ? "This credit note records a credit to your account. No payment is requested by this document." : "Payment details are shown on the invoice. Please use the invoice number as your payment reference."}</p>
-                <p style="margin:24px 0 0;">Kind regards,<br/>Axentra Vehicle Logistics<br/>info@axentravehicles.com</p>
+                <p style="margin:24px 0 0;">Kind regards,<br/>Axentra Vehicle Logistics</p>
               </td>
             </tr>
+            ${renderEmailBrandFooter("Axentra Vehicle Logistics", "info@axentravehicles.com")}
           </table>
         </td>
       </tr>
@@ -108,8 +103,8 @@ export function renderInvoiceEmailText(opts: {
     "",
     `Please find your ${isCredit ? "credit note" : "invoice"} ${opts.invoiceNumber} below.`,
     "",
-    `${titleLabel} date: ${ukDate(opts.issueDate)}`,
-    ...(!isCredit && opts.dueDate ? [`Due date: ${ukDate(opts.dueDate)}`] : []),
+    `${titleLabel} date: ${emailDate(opts.issueDate)}`,
+    ...(!isCredit && opts.dueDate ? [`Due date: ${emailDate(opts.dueDate)}`] : []),
     ...(total ? [`${isCredit ? "Total credit" : "Amount due"}: ${total}`] : []),
     "",
     `Download ${titleLabel} PDF:`,

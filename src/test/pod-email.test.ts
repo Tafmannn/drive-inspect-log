@@ -34,7 +34,7 @@ describe("renderPodEmail", () => {
     const e = renderPodEmail(base);
     expect(e.subject).toBe("Proof of Delivery – YD66 OWP (AX0070)");
     expect(e.html).toContain('src="https://app.axentra.test/email/axentra-logo-email.jpg"');
-    expect(e.html).toContain("background:#2B7DC9");
+    expect(e.html).toContain("background:#172F52");
     expect(e.html).toContain("YD66 OWP has been delivered");
     expect(e.html).toContain("Hello Sam Jones,");
     expect(e.html).toContain("YD66 OWP · Ford Focus");
@@ -164,7 +164,7 @@ describe("POD/POC email banner", () => {
       expect(e.html).toContain('bgcolor="#FFFFFF"');
       expect(e.html).toContain("#F4F7FA");
       expect(e.html).not.toContain("#060606");
-      expect(e.html).toContain("background:#2B7DC9");
+      expect(e.html).toContain("background:#172F52");
     }
   });
 
