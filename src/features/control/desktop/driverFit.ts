@@ -6,7 +6,7 @@
  * time is said plainly and never counted as "near" or "in time".
  */
 import type { DayPlan, PlacedJob, PlanDriver } from "./dayPlan";
-import { lastDelivery } from "./dayPlan";
+import { lastDelivery, minutesPastCollection } from "./dayPlan";
 import { clock, duration, plural } from "./planTime";
 
 export interface DriverOrigin {
@@ -102,7 +102,8 @@ export function assessDriver(driver: PlanDriver, plan: DayPlan, target: PlacedJo
   if (driver.blockedReason) return { ...fit, verdict: "blocked", short: driver.blockedReason };
   const clash = clashingJob(plan, target, driver.id);
   if (clash) return { ...fit, verdict: "busy", short: `On ${clash.reg} then` };
-  if (target.collectByMin == null) return fit;
+  // Once the agreed time has gone nobody can make it, so the question becomes who is nearest.
+  if (target.collectByMin == null || minutesPastCollection(target, plan)) return fit;
   if (origin.freeUnknown) return { ...fit, verdict: "unsure", short: "Not clear when free" };
   if (leg?.minutes == null) return { ...fit, verdict: "unsure" };
   const today = workDay(target, plan.today) === plan.today;
@@ -132,7 +133,7 @@ const TIGHT_MINUTES = 15;
 const rounded = (miles: number) => plural(Math.round(miles), "mile");
 
 /** The reason for a suggestion, in one or two plain sentences. */
-export function fitReason(fit: DriverFit): string {
+export function fitReason(fit: DriverFit, target: PlacedJob): string {
   const { origin, driver } = fit;
   if (fit.miles == null) return "";
   const from = origin.kind === "after"
@@ -141,7 +142,7 @@ export function fitReason(fit: DriverFit): string {
       ? `${driver.name}'s last drop today was in ${origin.city}, ${rounded(fit.miles)} from this collection.`
       : `${driver.name} has nothing before this, and home is ${rounded(fit.miles)} from the collection.`;
   if (fit.spareMin != null) return `${from} That leaves ${fit.spareMin < TIGHT_MINUTES ? "only " : ""}${duration(fit.spareMin)} to spare${fit.spareMin < TIGHT_MINUTES ? ", so any delay would make it late" : ""}.`;
-  return `${from} There is no collection time on this job, so check the timing.`;
+  return `${from} ${target.collectFrom || target.collectTo ? "The agreed collection time has passed" : "There is no collection time on this job"}, so check the timing.`;
 }
 
 const outward = (postcode: string) => postcode.trim().toUpperCase().replace(/\s*\d[A-Z]{2}$/, "").trim();

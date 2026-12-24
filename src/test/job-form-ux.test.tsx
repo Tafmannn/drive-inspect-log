@@ -220,4 +220,62 @@ describe("JobForm UX", () => {
     expect(overview).toHaveTextContent("LL61 5UJ");
     expect(overview).toHaveTextContent("Job price £12,500.50");
   });
+
+  describe("collection time", () => {
+    const goToReview = async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: /Final review/ }).at(-1)!);
+      return screen.findByRole("region", { name: "Final booking review" });
+    };
+    const confirmAndSave = async () => {
+      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByRole("button", { name: "Update Job" }));
+      await waitFor(() => expect(updateJob).toHaveBeenCalledTimes(1));
+      return updateJob.mock.calls[0][0].input;
+    };
+    const edit = (over: object) => {
+      mockUseJob.mockReturnValue({ data: { ...savedJob, job_date: "2026-11-20", ...over }, isLoading: false });
+      updateJob.mockResolvedValue(savedJob);
+      renderForm("/jobs/job-1/edit");
+      fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+      return screen.getByLabelText("Collection time") as HTMLInputElement;
+    };
+
+    it("saves the time, and shows it in the final review first", async () => {
+      fireEvent.change(edit({}), { target: { value: "14:30" } });
+      expect(await goToReview()).toHaveTextContent("Collection time14:30");
+      expect(await confirmAndSave()).toMatchObject({ job_date: "2026-11-20", pickup_time_from: "14:30" });
+    });
+
+    it("loads a saved time and can clear it", async () => {
+      const time = edit({ pickup_time_from: "09:00:00" });
+      expect(time.value).toBe("09:00");
+      fireEvent.change(time, { target: { value: "" } });
+      expect(await goToReview()).toHaveTextContent("Collection timeNot set");
+      expect((await confirmAndSave()).pickup_time_from).toBeNull();
+    });
+
+    it("leaves a job's other times alone", async () => {
+      edit({ pickup_time_from: "09:00", pickup_time_to: "12:00" });
+      await goToReview();
+      const input = await confirmAndSave();
+      expect(input.pickup_time_from).toBe("09:00");
+      expect(input).not.toHaveProperty("pickup_time_to");
+    });
+
+    it("is optional, but needs a date and a real time", () => {
+      const check = (values: Record<string, string>, isEdit = false) => validateBooking(values, { isEdit, clientSelected: true, oneOff: false });
+      expect(check({ job_date: "2026-11-20" }).pickup_time_from).toBeUndefined();
+      expect(check({ job_date: "2026-11-20", pickup_time_from: "14:30" }).pickup_time_from).toBeUndefined();
+      expect(check({ job_date: "2026-11-20", pickup_time_from: "25:00" }).pickup_time_from).toMatch(/like 14:30/);
+      expect(check({ pickup_time_from: "14:30" }, true).job_date).toMatch(/date this collection time is for/);
+      expect(check({ pickup_time_from: "14:30" }).job_date).toBe("Collection date is required");
+    });
+
+    it("survives a saved draft", async () => {
+      saveDraft(draftKey("newJob", "create"), { vehicle_reg: "AB21 CDE", pickup_time_from: "08:15" });
+      renderForm("/jobs/new");
+      fireEvent.click(await screen.findByRole("button", { name: "Restore Draft" }));
+      await waitFor(() => expect(field("pickup_time_from").value).toBe("08:15"));
+    });
+  });
 });

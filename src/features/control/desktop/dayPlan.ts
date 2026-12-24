@@ -97,6 +97,15 @@ export interface DayPlan {
   counts: { moves: number; road: number; toCollect: number; delivered: number; unassigned: number };
 }
 
+/** "at 14:00" for an agreed collection time, "by 16:00" when it is the end of a window. */
+export const collectText = (job: PlacedJob) => (job.collectByMin == null ? "" : `${job.collectTo ? "by" : "at"} ${clock(job.collectByMin)}`);
+
+/** Minutes since today's agreed collection time, for a move nobody has started. 0 when it is still ahead or there is none. */
+export function minutesPastCollection(job: PlacedJob, plan: Pick<DayPlan, "today" | "nowMin">): number {
+  const waiting = job.stage === "planned" || job.stage === "unassigned";
+  return waiting && job.collectByMin != null && job.jobDate?.slice(0, 10) === plan.today ? Math.max(0, plan.nowMin - job.collectByMin) : 0;
+}
+
 export const UNASSIGNED_LANE = "unassigned";
 
 const DELIVERED: string[] = [JOB_STATUS.DELIVERY_COMPLETE, JOB_STATUS.POD_READY, JOB_STATUS.COMPLETED];
@@ -174,7 +183,7 @@ function packRows(jobs: PlacedJob[]): { timed: (PlacedJob & { row: number })[]; 
   return { timed, rows: Math.max(1, ends.length) };
 }
 
-function laneNote(jobs: PlacedJob[], driver: PlanDriver | null): string {
+function laneNote(jobs: PlacedJob[], driver: PlanDriver | null, day: Pick<DayPlan, "today" | "nowMin">): string {
   const road = jobs.find((j) => j.stage === "road");
   if (road) {
     if (road.status === JOB_STATUS.DELIVERY_IN_PROGRESS) return `Delivering in ${road.deliveryCity}`;
@@ -184,8 +193,8 @@ function laneNote(jobs: PlacedJob[], driver: PlanDriver | null): string {
   if (jobs.some((j) => j.stage === "collecting")) return "Collecting now";
   const planned = jobs.filter((j) => j.stage === "planned");
   if (planned.length) {
-    const next = planned.map((j) => j.startMin).filter((m): m is number => m != null).sort((a, b) => a - b)[0];
-    return next != null ? `Collects at ${clock(next)}` : `${plural(planned.length, "collection")} to do`;
+    const next = planned.filter((j) => j.startMin != null).sort((a, b) => (a.startMin ?? 0) - (b.startMin ?? 0))[0];
+    return next ? (minutesPastCollection(next, day) ? `Was due ${collectText(next)}` : `Collects at ${clock(next.startMin ?? 0)}`) : `${plural(planned.length, "collection")} to do`;
   }
   const last = lastDelivery(jobs);
   if (last) return last.endMin != null ? `Free since ${clock(last.endMin)}` : "Free";
@@ -205,12 +214,12 @@ function laneRank(lane: Lane): number {
   return lane.driver?.blockedReason ? 5 : 4;
 }
 
-function buildLanes(jobs: PlacedJob[], drivers: PlanDriver[]): Lane[] {
+function buildLanes(jobs: PlacedJob[], drivers: PlanDriver[], day: Pick<DayPlan, "today" | "nowMin">): Lane[] {
   const lane = (id: string, name: string, driver: PlanDriver | null, own: PlacedJob[]): Lane => ({
     id, name, driver,
     ...packRows(own.filter((j) => j.startMin != null)),
     untimed: own.filter((j) => j.startMin == null),
-    note: id === UNASSIGNED_LANE ? `${own.length} to assign` : laneNote(own, driver),
+    note: id === UNASSIGNED_LANE ? `${own.length} to assign` : laneNote(own, driver, day),
   });
   const known = new Set(drivers.map((d) => d.id));
   const lanes = drivers.map((d) => lane(d.id, d.name, d, jobs.filter((j) => j.driverId === d.id && j.stage !== "unassigned")));
@@ -254,7 +263,7 @@ export function buildDayPlan(input: { jobs: PlanJob[]; drivers: PlanDriver[]; to
   const count = (...stages: Stage[]) => jobs.filter((j) => stages.includes(j.stage)).length;
   return {
     today, nowMin, jobs, upcoming, drivers,
-    lanes: buildLanes(jobs, drivers),
+    lanes: buildLanes(jobs, drivers, { today, nowMin }),
     axis: buildAxis(jobs, nowMin),
     counts: {
       moves: jobs.length,

@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type WheelEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { resolveBackTarget } from "@/lib/navigationUtils";
+import { resolveBackTarget, withFrom } from "@/lib/navigationUtils";
 import { AppHeader } from "@/components/AppHeader";
 import { FormSkeleton } from "@/components/skeletons";
 import { JobCreatedWithFollowupError } from "@/lib/jobCreationError";
@@ -684,7 +684,8 @@ export const JobForm = () => {
       if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)) continue;
       if (control.willValidate && !control.validity.valid && (control.name || control.id)) {
         const key = control.name || control.id;
-        result[key] ??= control.validationMessage || "Check this value.";
+        // A half-typed time reads as empty, so without this it would be dropped silently.
+        result[key] ??= control.type === "time" ? "Finish the time, or clear it." : control.validationMessage || "Check this value.";
       }
     }
     return result;
@@ -802,6 +803,7 @@ export const JobForm = () => {
       })(),
 
       job_date: getStr(data, "job_date") || null,
+      pickup_time_from: getStr(data, "pickup_time_from") || null,
       earliest_delivery_date: getStr(data, "earliest_delivery_date") || null,
       // Driver assignment — canonical FK + display name
       driver_id: selectedDriverId ?? null,
@@ -891,7 +893,7 @@ export const JobForm = () => {
         toast({ title: `Job ${updRef} updated.` });
         hapticSuccess();
         await clearBackLayers();
-        navigate(`/jobs/${jobId}`, { replace: true });
+        navigate(withFrom(`/jobs/${jobId}`, searchParams), { replace: true });
       } else {
         const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob, finalReviewConfirmed: true });
         clearSavedDraft();
@@ -1052,7 +1054,7 @@ export const JobForm = () => {
   };
   const getSummaries = () => ({
     vehicle: { primary: [snapshot.vehicle_reg?.trim().toUpperCase(), getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, clientSummary(), snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
-    pickup: { ...addressSummary("pickup"), secondary: [dayLabel(snapshot.job_date) ?? "Add collection date", addressSummary("pickup").secondary].join(" · ") },
+    pickup: { ...addressSummary("pickup"), secondary: [[dayLabel(snapshot.job_date) ?? "Add collection date", snapshot.pickup_time_from].filter(Boolean).join(" "), addressSummary("pickup").secondary].join(" · ") },
     delivery: addressSummary("delivery"),
     operations: { primary: routeSummary(), secondary: [selectedDriverName || "No driver assigned", priceSummary()].filter(Boolean).join(" · ") },
   });
@@ -1070,7 +1072,7 @@ export const JobForm = () => {
       ["Registration", snapshot.vehicle_reg], ["Make", getEffectiveMake()], ["Model", getEffectiveModel()],
       ["Colour", snapshot.vehicle_colour], ["Year", snapshot.vehicle_year], ["Body type", BODY_TYPE_LABELS[bodyType as keyof typeof BODY_TYPE_LABELS]],
     ],
-    pickup: [["Collection date", dayLabel(snapshot.job_date) ? `${dayLabel(snapshot.job_date)} (${ukDate(snapshot.job_date)})` : undefined], ...reviewAddress("pickup")],
+    pickup: [["Collection date", dayLabel(snapshot.job_date) ? `${dayLabel(snapshot.job_date)} (${ukDate(snapshot.job_date)})` : undefined], ["Collection time", snapshot.pickup_time_from], ...reviewAddress("pickup")],
     delivery: [...reviewAddress("delivery"), ["Earliest delivery", ukDate(snapshot.earliest_delivery_date)]],
     operations: [
       ["Route", routeSummary()], ["Driver", selectedDriverName || "Unassigned — assign later"],
@@ -1413,21 +1415,40 @@ export const JobForm = () => {
             <h3 className="font-semibold text-lg">{title}</h3>
             {isPickup && (
             <div>
-              <Label htmlFor="job_date_text" className="text-sm font-medium">
-                Collection date{isEdit ? "" : " *"}
-              </Label>
-              <Input
-                {...fieldA11y("job_date")}
-                // The visible box needs an id that differs from the hidden field's name, or namedItem() finds both.
-                id="job_date_text"
-                name="job_date"
-                type="date"
-                defaultValue={existingJob?.job_date ?? ""}
-                className="mt-1 min-w-0 max-w-full w-full"
-              />
-              <ErrorText field="job_date" />
+              {/* Stacked on the narrowest phones, where a full date would not fit in half the width. */}
+              <div className="grid gap-3 min-[360px]:grid-cols-2">
+                <div className="min-w-0">
+                  <Label htmlFor="job_date_text" className="text-sm font-medium">
+                    Collection date{isEdit ? "" : " *"}
+                  </Label>
+                  <Input
+                    {...fieldA11y("job_date")}
+                    // The visible box needs an id that differs from the hidden field's name, or namedItem() finds both.
+                    id="job_date_text"
+                    name="job_date"
+                    type="date"
+                    defaultValue={existingJob?.job_date ?? ""}
+                    className="mt-1 min-w-0 max-w-full w-full"
+                  />
+                  <ErrorText field="job_date" />
+                </div>
+                <div className="min-w-0">
+                  <Label htmlFor="pickup_time_from" className="text-sm font-medium">
+                    Collection time
+                  </Label>
+                  <Input
+                    {...fieldA11y("pickup_time_from")}
+                    id="pickup_time_from"
+                    name="pickup_time_from"
+                    type="time"
+                    defaultValue={existingJob?.pickup_time_from?.slice(0, 5) ?? ""}
+                    className="mt-1 block min-w-0 max-w-full w-full appearance-none tabular-nums"
+                  />
+                  <ErrorText field="pickup_time_from" />
+                </div>
+              </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Sets the driver's job order. The job isn't flagged as stale before this day.
+                Sets the driver's job order. The job isn't flagged as stale before this day. Leave the time empty if none is agreed.
               </p>
               {!isEdit && snapshot.job_date && snapshot.job_date < ukToday() && (
                 <p className="mt-1 text-xs text-warning">This date is in the past. Check it before saving.</p>

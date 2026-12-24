@@ -140,9 +140,18 @@ describe("driver suggestions", () => {
       ["Late", "3h 40m too late"], ["Busy", "On K then"], ["Blocked", "Licence expired"],
     ]);
     expect(bestFit(ranked)?.driver.id).toBe("Near");
-    expect(fitReason(ranked[0])).toBe("Near Test has nothing before this, and home is 12 miles from the collection. That leaves 2h 30m to spare.");
+    expect(fitReason(ranked[0], pick(p))).toBe("Near Test has nothing before this, and home is 12 miles from the collection. That leaves 2h 30m to spare.");
     expect(bestFit(rankFits([assessDriver(people[5], p, pick(p), undefined)]))).toBeNull();
-    expect(fitReason(assessDriver(people[0], p, pick(p), { miles: 80, minutes: 175 }))).toContain("That leaves only 5m to spare, so any delay would make it late.");
+    expect(fitReason(assessDriver(people[0], p, pick(p), { miles: 80, minutes: 175 }), pick(p))).toContain("That leaves only 5m to spare, so any delay would make it late.");
+  });
+
+  it("looks for the nearest driver once the agreed time has gone, and says so", () => {
+    const p = plan([job({ id: "t", collectFrom: "11:00" })]); // it is 12:00
+    const fit = assessDriver(p.drivers[0], p, pick(p), { miles: 5, minutes: 10 });
+    expect([fit.verdict, fit.spareMin]).toEqual(["unchecked", null]);
+    expect(fitReason(fit, pick(p))).toContain("The agreed collection time has passed, so check the timing.");
+    const old = plan([job({ id: "t", collectFrom: "15:00", jobDate: "2026-11-18" })]);
+    expect(fitReason(assessDriver(old.drivers[0], old, pick(old), { miles: 5, minutes: 10 }), pick(old))).toContain("The agreed collection time has passed");
   });
 
   it("does not trust a free time that is already slipping", () => {
@@ -158,8 +167,8 @@ describe("driver suggestions", () => {
     const p = plan([job({ id: "t" })]);
     const fit = assessDriver(p.drivers[0], p, pick(p), { miles: 1.2, minutes: 5 });
     expect([fit.verdict, fit.spareMin]).toEqual(["unchecked", null]);
-    expect(fitReason(fit)).toContain("There is no collection time on this job");
-    expect(fitReason(fit)).toContain("1 mile from the collection");
+    expect(fitReason(fit, pick(p))).toContain("There is no collection time on this job");
+    expect(fitReason(fit, pick(p))).toContain("1 mile from the collection");
   });
 
   it("puts a driver over their own daily limit behind the others", () => {
@@ -223,6 +232,31 @@ describe("decisions", () => {
 
   it("reduces alert titles to their kind", () => {
     expect(["Licence expires in 5d", "Expired: insurance", "12 older completed jobs with no price"].map(alertKind)).toEqual(["Licence expires", "Expired", "older completed jobs with no price"]);
+  });
+});
+
+describe("missed collections", () => {
+  const list = (jobs: PlanJob[], now = "12:00") =>
+    buildDecisions({ plan: plan(jobs, undefined, now), pods: [], podTotal: 0, exceptions: [], staleIds: new Set(), nowMs: Date.parse(at(now)) }).map((d) => [d.id, d.when, d.tone]);
+  const planned = { driverId: "Sam", driverName: "Sam Test", collectFrom: "11:45" };
+
+  it("raises a collection nobody has started half an hour after its time, not before", () => {
+    expect(list([job({ id: "a", ...planned })])).toEqual([]);
+    expect(list([job({ id: "a", ...planned })], "12:15")).toEqual([["overdue:a", "Due 11:45", "warning"]]);
+    expect(list([job({ id: "a", ...planned, collectTo: "14:00" })], "13:00")).toEqual([]); // still inside its window
+    expect(list([job({ id: "a", ...planned, collectFrom: null })], "18:00")).toEqual([]); // no time, no claim
+    expect(list([job({ id: "a", ...planned, status: "pickup_in_progress" })], "13:00")).toEqual([]);
+  });
+
+  it("does not list it twice when a late driver already explains it", () => {
+    const late = job({ id: "b", status: "in_transit", driverId: "Sam", driverName: "Sam Test", collectedAt: at("08:00"), routeMinutes: 60 });
+    expect(list([late, job({ id: "a", ...planned })], "12:30").map((d) => d[0])).toEqual(["road:b"]);
+  });
+
+  it("puts a job with no driver first once its time has gone", () => {
+    expect(list([job({ id: "a", collectFrom: "11:30" }), job({ id: "b", collectFrom: "15:00" })])).toEqual([["assign:a", "Due 11:30", "danger"], ["assign:b", "Today 15:00", "warning"]]);
+    const note = (now: string) => plan([job({ id: "a", ...planned })], undefined, now).lanes.find((l) => l.id === "Sam")?.note;
+    expect([note("11:00"), note("12:00")]).toEqual(["Collects at 11:45", "Was due at 11:45"]);
   });
 });
 

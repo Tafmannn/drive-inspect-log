@@ -151,6 +151,28 @@ describe("desktop Command Center", () => {
     await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("Choose for AB1"));
   });
 
+  it("shows the agreed time, or links to the form to add one", () => {
+    const first = open();
+    expect(panel().getByText("Collects today at 14:00")).toBeInTheDocument();
+    expect(panel().queryByRole("link", { name: "Add a time" })).not.toBeInTheDocument();
+    first.unmount();
+    setPlan([job({ id: "ab1", collectFrom: null })]);
+    open();
+    expect(panel().getByText(/Collects today, no time set/)).toBeInTheDocument();
+    expect(panel().getByRole("link", { name: "Add a time" })).toHaveAttribute("href", "/jobs/ab1/edit?from=/control");
+  });
+
+  it("never claims a missed job had no time, and says when a time can't be met", () => {
+    setPlan([job({ id: "ab1", jobDate: "2026-11-19" })]);
+    const first = open();
+    expect(panel().getByText(/Was due yesterday at 14:00/)).toBeInTheDocument();
+    first.unmount();
+    setPlan([job({ id: "ab1", collectFrom: "10:10" })]); // 10 minutes away; the nearest driver needs 20
+    open();
+    expect(panel().getByText("Nobody who is free would get there for 10:10.")).toBeInTheDocument();
+    expect(panel().getByRole("button", { name: "Choose a driver" })).toBeInTheDocument();
+  });
+
   it("never says all clear when the alerts could not be loaded", () => {
     setPlan([job({ id: "ab1", driverId: "sam", driverName: "Sam Reed" })]);
     const ok = open();

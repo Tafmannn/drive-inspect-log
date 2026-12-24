@@ -85,7 +85,7 @@ export function WorkTable({ plan, done, doneLoading, onRetryDone }: { plan: DayP
                 <td className={cn(TD, "truncate")}>{job.driverName ?? "No driver"}</td>
                 <td className={TD}><Journey job={job} /></td>
                 <td className={cn(TD, "tabular-nums")}>{job.expectedMin != null ? <span className="font-semibold">{clock(job.expectedMin)}</span> : <span className="text-muted-foreground">Not known</span>}</td>
-                <td className={cn(TD, CHECK[check.tone])}>{check.text}</td>
+                <td className={cn(TD, CHECK[check.tone])}>{check.text.replace("over route time", "over route")}</td>
               </Row>
             );
           })}

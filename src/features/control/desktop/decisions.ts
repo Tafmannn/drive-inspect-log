@@ -5,8 +5,8 @@
  */
 import type { AttentionException, ExceptionSeverity } from "@/features/attention/types/exceptionTypes";
 import { dayLabel } from "@/lib/collectionDate";
-import { againstPlan, nextAtRisk, OVERRUN_MINUTES, type DayPlan, type PlacedJob } from "./dayPlan";
-import { countWord, plural } from "./planTime";
+import { againstPlan, minutesPastCollection, nextAtRisk, OVERRUN_MINUTES, type DayPlan, type PlacedJob } from "./dayPlan";
+import { clock, countWord, plural } from "./planTime";
 
 export type DecisionTone = "danger" | "warning" | "info";
 
@@ -41,18 +41,23 @@ export interface PodRow {
 
 const FROM = "from=/control";
 export const jobHref = (id: string) => `/jobs/${id}?${FROM}`;
+export const jobEditHref = (id: string) => `/jobs/${id}/edit?${FROM}`;
 export const routeText = (job: PlacedJob) => `${job.pickupCity} to ${job.deliveryCity}`;
 
-const isPast = (job: PlacedJob, today: string) => !!job.jobDate && job.jobDate.slice(0, 10) < today;
+/** How long after an agreed collection time an unstarted job is worth raising. */
+const MISSED_MINUTES = 30;
+
+export const isPast = (job: PlacedJob, today: string) => !!job.jobDate && job.jobDate.slice(0, 10) < today;
 
 function assignDecision(job: PlacedJob, plan: DayPlan): Decision {
-  const past = isPast(job, plan.today);
+  const past = isPast(job, plan.today) || minutesPastCollection(job, plan) > 0;
   const future = !!job.jobDate && job.jobDate.slice(0, 10) > plan.today;
   return {
     id: `assign:${job.id}`, kind: "assign", tone: past ? "danger" : future ? "info" : "warning",
     rank: past ? 0 : future ? 50 : 10,
     title: `${job.reg} has no driver`, detail: routeText(job),
-    when: dayLabel(job.jobDate, plan.today) ?? "No date", job,
+    when: minutesPastCollection(job, plan) ? `Due ${clock(job.collectByMin ?? 0)}`
+      : [dayLabel(job.jobDate, plan.today) ?? "No date", job.collectByMin != null ? clock(job.collectByMin) : ""].filter(Boolean).join(" "), job,
   };
 }
 
@@ -64,15 +69,19 @@ function roadDecision(job: PlacedJob, plan: DayPlan): Decision | null {
   return {
     id: `road:${job.id}`, kind: "road", tone: late || next ? "danger" : "warning", rank: late || next ? 5 : 15,
     title: late ? `${job.reg} is running late` : `${job.reg} is taking longer than its route`,
-    detail: `${job.driverName ?? "No driver"}, ${routeText(job)}`, when: check.text, job, nextJob: next,
+    detail: `${job.driverName ?? "No driver"}, ${routeText(job)}`, when: check.text.replace(" route time", ""), job, nextJob: next,
   };
 }
+
+/** Past its day, or well past today's agreed time. A driver who has arrived may still be a few minutes from starting. */
+const isOverdue = (job: PlacedJob, plan: DayPlan) =>
+  job.stage === "planned" && (isPast(job, plan.today) || minutesPastCollection(job, plan) >= MISSED_MINUTES);
 
 function overdueDecision(job: PlacedJob, plan: DayPlan): Decision {
   return {
     id: `overdue:${job.id}`, kind: "overdue", tone: "warning", rank: 12,
     title: `${job.reg} has not been collected`, detail: `${job.driverName ?? "No driver"}, ${routeText(job)}`,
-    when: `Due ${(dayLabel(job.jobDate, plan.today) ?? "").replace(/^(Yesterday)$/, "yesterday")}`, job,
+    when: `Due ${isPast(job, plan.today) ? (dayLabel(job.jobDate, plan.today) ?? "").replace(/^(Yesterday)$/, "yesterday") : clock(job.collectByMin ?? 0)}`, job,
   };
 }
 
@@ -155,7 +164,9 @@ export interface DecisionInput {
 
 export function buildDecisions({ plan, pods, podTotal, exceptions, staleIds, nowMs }: DecisionInput): Decision[] {
   const road = plan.jobs.map((j) => (j.stage === "road" ? roadDecision(j, plan) : null)).filter((d): d is Decision => !!d);
-  const overdue = plan.jobs.filter((j) => j.stage === "planned" && isPast(j, plan.today)).map((j) => overdueDecision(j, plan));
+  // A collection that a late driver is about to miss is already part of that driver's decision.
+  const explained = new Set(road.map((d) => d.nextJob?.id));
+  const overdue = plan.jobs.filter((j) => isOverdue(j, plan) && !explained.has(j.id)).map((j) => overdueDecision(j, plan));
   const tomorrow = new Date(Date.parse(`${plan.today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const toAssign = [
     ...plan.jobs.filter((j) => j.stage === "unassigned"),
@@ -175,7 +186,7 @@ export function buildDecisions({ plan, pods, podTotal, exceptions, staleIds, now
       items: stale.map((j) => ({ key: j.id, label: j.reg, detail: `${j.driverName ?? "No driver"}, ${routeText(j)}`, href: jobHref(j.id) })),
     });
   }
-    // Same urgency: earliest collection first, and jobs with no time after those with one.
+  // Same urgency: earliest collection first, and jobs with no time after those with one.
   const start = (d: Decision) => d.job?.startMin ?? Number.MAX_SAFE_INTEGER;
   return out.sort((a, b) => a.rank - b.rank || start(a) - start(b) || a.title.localeCompare(b.title));
 }

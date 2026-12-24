@@ -99,7 +99,7 @@ function AssignGhost({ fit, plan, target, onAssign, assigning, className, style 
     <button
       type="button" disabled={assigning} onClick={() => onAssign(fit)} style={style}
       title={`Give ${target.reg} to ${fit.driver.name}`}
-      className={cn("truncate rounded-[7px] border border-dashed border-primary bg-card px-2 text-xs font-semibold text-primary transition-colors hover:bg-primary-soft disabled:opacity-60", className)}
+      className={cn("truncate rounded-[7px] border border-dashed border-primary bg-card px-1 text-xs font-semibold text-primary transition-colors hover:bg-primary-soft disabled:opacity-60", className)}
     >
       Assign {buttonName(fit.driver, plan.drivers)}
     </button>

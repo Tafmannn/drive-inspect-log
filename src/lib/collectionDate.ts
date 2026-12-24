@@ -42,3 +42,8 @@ export function dayLabel(day: string | null | undefined, today: string = ukToday
   if (diff === -1) return "Yesterday";
   return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 }
+
+/** "Pickup at 14:00" for an agreed time, "Pickup from 09:00" when it opens a window. */
+export function pickupTimeText(job: { pickup_time_from?: string | null; pickup_time_to?: string | null }): string | null {
+  return job.pickup_time_from ? `Pickup ${job.pickup_time_to ? "from" : "at"} ${job.pickup_time_from}` : null;
+}

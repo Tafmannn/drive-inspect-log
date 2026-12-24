@@ -11,11 +11,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { dayLabel } from "@/lib/collectionDate";
 import type { DayPlan, PlacedJob } from "./dayPlan";
-import { againstPlan } from "./dayPlan";
-import { jobHref, type Decision } from "./decisions";
+import { againstPlan, collectText, minutesPastCollection } from "./dayPlan";
+import { isPast, jobEditHref, jobHref, type Decision } from "./decisions";
 import { buttonName, findRunPair, fitReason, type DriverFit } from "./driverFit";
 import type { DriverFits } from "./useDriverFits";
-import { clock, countWord, duration, plural } from "./planTime";
+import { clock, countWord, duration, parseClock, plural } from "./planTime";
 
 const SHOWN = 5;
 const DOT = { danger: "bg-destructive", warning: "bg-warning", info: "bg-info" } as const;
@@ -62,7 +62,10 @@ const quiet = `${small} hover:bg-muted hover:text-foreground`;
 
 function AssignBody({ job, plan, fits, actions }: { job: PlacedJob; plan: DayPlan; fits: DriverFits; actions: PanelActions }) {
   const { best, ranked, loading, mapsOff, driversFailed } = fits;
-  const collects = job.jobDate && job.jobDate.slice(0, 10) < plan.today ? "Was due" : "Collects";
+  const missed = isPast(job, plan.today) || minutesPastCollection(job, plan) > 0;
+  // The plan drops the time once its day has gone, but the job still has it.
+  const oldTime = parseClock(job.collectTo ?? job.collectFrom);
+  const time = collectText(job) || (oldTime != null ? `at ${clock(oldTime)}` : "");
   const pair = findRunPair(job, plan);
   const others = ranked.filter((f) => f !== best);
   const label = dayLabel(job.jobDate, plan.today);
@@ -71,9 +74,10 @@ function AssignBody({ job, plan, fits, actions }: { job: PlacedJob; plan: DayPla
   return (
     <>
       <Facts>
-        {job.collectByMin != null
-          ? <Fact tone="ok">{collects} {day} by {clock(job.collectByMin)}</Fact>
-          : <Fact tone="none">{day ? `${collects} ${day}, no time set` : "No collection date or time set"}</Fact>}
+        <Fact tone={missed ? "alert" : time && day ? "ok" : "none"}>
+          {day ? `${missed ? "Was due" : "Collects"} ${day}${time ? ` ${time}` : ", no time set"}` : "No collection date set"}
+          {(missed || !time || !day) && <>. <Link to={jobEditHref(job.id)} className="font-semibold text-primary hover:underline">{!day ? "Add a date" : missed ? "Change it" : "Add a time"}</Link></>}
+        </Fact>
         {job.routeMinutes != null || job.routeMiles != null
           ? <Fact tone="ok">{[job.routeMiles != null ? plural(Math.round(job.routeMiles), "mile") : "", job.routeMinutes != null ? `about ${duration(job.routeMinutes)} on the road` : ""].filter(Boolean).join(", ")}</Fact>
           : <Fact tone="none">Route length not known</Fact>}
@@ -82,7 +86,7 @@ function AssignBody({ job, plan, fits, actions }: { job: PlacedJob; plan: DayPla
         {!!best?.otherUntimed && <Fact tone="none">{best.driver.name} has {plural(best.otherUntimed, "other collection")} that day with no time set</Fact>}
       </Facts>
       {loading ? <Skeleton className="h-[104px] w-full rounded-[10px]" /> : best ? (
-        <Suggestion title={`Give ${job.reg} to ${best.driver.name}`} reason={fitReason(best)}>
+        <Suggestion title={`Give ${job.reg} to ${best.driver.name}`} reason={fitReason(best, job)}>
           <Button size="sm" className={small} disabled={actions.assigning} onClick={() => actions.assign([job], best)}><span className="truncate">Assign {buttonName(best.driver, plan.drivers)}</span></Button>
           {/* Only from the first leg: the distance shown is to this job's collection. */}
           {pair?.first === job && <Button variant="outline" size="sm" className={quiet} disabled={actions.assigning} onClick={() => actions.assign([pair.first, pair.second], best)}>Assign both</Button>}
@@ -94,6 +98,7 @@ function AssignBody({ job, plan, fits, actions }: { job: PlacedJob; plan: DayPla
             {driversFailed ? "Driver records couldn't be loaded, so there is no suggestion."
               : mapsOff ? "Distances are switched off in settings, so there is no suggestion."
               : ranked.some((f) => f.verdict === "fits" || f.verdict === "unchecked") ? "No driver has a known distance to this collection, so there is no suggestion."
+              : ranked.some((f) => f.verdict === "late") ? `Nobody who is free would get there ${collectText(job).replace(/^at /, "for ")}.`
               : "No driver is free and cleared for this one."}
           </p>
           {choose}
@@ -125,7 +130,7 @@ function RoadBody({ decision, plan }: { decision: Decision; plan: DayPlan }) {
       <Facts>
         {job.startMin != null && <Fact tone="ok">Collected at {clock(job.startMin)}{job.routeMinutes != null ? `, on a route of about ${duration(job.routeMinutes)}` : ""}</Fact>}
         <Fact tone={check.tone === "danger" ? "alert" : "none"}>{check.text}{job.deliverByMin != null ? `, due by ${clock(job.deliverByMin)}` : ""}</Fact>
-        {decision.nextJob && <Fact tone="alert">{job.driverName} is due to collect {decision.nextJob.reg} by {clock(decision.nextJob.collectByMin ?? 0)}</Fact>}
+        {decision.nextJob && <Fact tone="alert">{job.driverName} is due to collect {decision.nextJob.reg} {collectText(decision.nextJob)}</Fact>}
         {job.deliverByMin == null && <Fact tone="none">No delivery time was agreed, so this may only be a break or a wait</Fact>}
       </Facts>
       <Suggestion title={`Ask ${job.driverName ?? "the driver"} for an update`} reason={phone ? `Phone ${phone}` : "No phone number on file"}>
@@ -169,13 +174,14 @@ function ListBody({ decision, actions }: { decision: Decision; actions: PanelAct
   );
 }
 
-function OverdueBody({ decision, actions }: { decision: Decision; actions: PanelActions }) {
+function OverdueBody({ decision, plan, actions }: { decision: Decision; plan: DayPlan; actions: PanelActions }) {
   const job = decision.job!;
+  const past = isPast(job, plan.today);
   return (
     <>
       <Facts>
-        <Fact tone="alert">The collection day has passed and the collection has not been started</Fact>
-        <Fact tone="none">If it is going ahead later, change the collection date on the job</Fact>
+        <Fact tone="alert">{past ? "The collection day has passed" : `It was due ${collectText(job)}`} and the collection has not been started</Fact>
+        <Fact tone="none">If it is going ahead later, <Link to={jobEditHref(job.id)} className="font-semibold text-primary hover:underline">change the collection {past ? "date" : "time"}</Link></Fact>
       </Facts>
       <div className="flex flex-wrap gap-2">
         <Button asChild size="sm" className={small}><Link to={jobHref(job.id)}>Open job</Link></Button>
@@ -188,7 +194,7 @@ function OverdueBody({ decision, actions }: { decision: Decision; actions: Panel
 function DecisionBody({ decision, plan, fits, actions }: { decision: Decision; plan: DayPlan; fits: DriverFits; actions: PanelActions }) {
   if (decision.kind === "assign" && decision.job) return <AssignBody job={decision.job} plan={plan} fits={fits} actions={actions} />;
   if (decision.kind === "road") return <RoadBody decision={decision} plan={plan} />;
-  if (decision.kind === "overdue") return <OverdueBody decision={decision} actions={actions} />;
+  if (decision.kind === "overdue") return <OverdueBody decision={decision} plan={plan} actions={actions} />;
   return <ListBody decision={decision} actions={actions} />;
 }
 

@@ -79,6 +79,22 @@ describe("driver job order", () => {
   });
 });
 
+describe("collection time on the driver's list", () => {
+  beforeEach(() => { vi.setSystemTime(new Date(`${TODAY}T13:45:00`)); });
+  const reason = (over: Parameters<typeof job>[1]) => {
+    const ranked = rankJobs([job("a", over)], TODAY);
+    return [ranked[0].execution_reason, deriveJobSummaries(ranked)[0].recommendation_reason];
+  };
+  it("shows an agreed time as 'at' and a window as 'from'", () => {
+    expect(reason({ job_date: TODAY, pickup_time_from: "14:00" })[0]).toBe("Pickup at 14:00");
+    expect(reason({ job_date: TODAY, pickup_time_from: "14:00", pickup_time_to: "16:00" })[0]).toBe("Pickup from 14:00");
+  });
+  it("never lets a time hide an overdue day, or follow the vehicle after it is collected", () => {
+    expect(reason({ job_date: YESTERDAY, pickup_time_from: "09:00" })).toEqual(["Collection was due Yesterday", "Collection was due Yesterday"]);
+    for (const text of reason({ job_date: TODAY, pickup_time_from: "09:00", status: "in_transit", has_pickup_inspection: true })) expect(text).not.toMatch(/Pickup/);
+  });
+});
+
 describe("booking", () => {
   const opts = { clientSelected: true, oneOff: false };
   it("requires a collection date on new bookings only", () => {
