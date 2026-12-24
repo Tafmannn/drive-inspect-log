@@ -1,11 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { jsPDF } from "npm:jspdf@4.2.1";
-import autoTable from "npm:jspdf-autotable@5.0.8";
+import { autoTable } from "npm:jspdf-autotable@5.0.8";
 import { authenticateCaller,corsHeaders,inactiveAccountError,jsonRes } from "../_shared/auth.ts";
 import { emailDeliveryGate } from "../_shared/deliveryGuard.ts";
 import { resolveSender } from "../_shared/emailSender.ts";
-import { renderDriverStatement,statementProviderOutcome,statementSendEnabled,type DriverStatementPdf } from "../_shared/driverStatementPdf.ts";
+import { renderDriverStatement,statementProviderOutcome,statementReference,statementSendEnabled,type DriverStatementPdf } from "../_shared/driverStatementPdf.ts";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function rpc(client:SupabaseClient,name:string,args:Record<string,unknown>) {
@@ -15,7 +15,7 @@ async function rpc(client:SupabaseClient,name:string,args:Record<string,unknown>
 }
 async function archive(user:SupabaseClient,admin:SupabaseClient,actor:string,org:string,id:string) {
  const scope={p_org_id:org,p_statement_id:id},source=await rpc(user,"driver_pay_statement_source",scope) as DriverStatementPdf&{payload_hash:string};
- const doc=renderDriverStatement(new jsPDF(),autoTable,source);
+ const doc=renderDriverStatement(new jsPDF({unit:"mm",format:"a4",compress:true}),autoTable,source);
  const dataUri=doc.output("datauristring");
  const encoded=dataUri.slice(dataUri.indexOf(",")+1);
  return await rpc(admin,"driver_pay_archive_statement_pdf",{...scope,p_actor:actor,p_payload_hash:source.payload_hash,p_pdf_base64:encoded});
@@ -35,7 +35,7 @@ async function sendManual(user:SupabaseClient,admin:SupabaseClient,actor:string,
  try {
   const result=await fetch("https://api.resend.com/emails",{
    method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"driver-statement-"+q.id},
-   body:JSON.stringify({from:sender,to:[claim.email],subject:"Your Axentra settlement statement",text:"Please find your settlement statement attached. Contact Axentra directly with any questions.",attachments:[{filename:"driver-settlement-"+claim.statement_id+".pdf",content:claim.pdf_base64}]}),
+   body:JSON.stringify({from:sender,to:[claim.email],subject:"Your Axentra pay statement",text:"Please find your pay statement attached. Contact Axentra directly with any questions.",attachments:[{filename:"AXENTRA_PAY_"+statementReference(claim.statement_id)+".pdf",content:claim.pdf_base64}]}),
    signal:AbortSignal.timeout(25000)
   });
   const response=await result.json().catch(()=>({}));

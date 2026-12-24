@@ -263,7 +263,7 @@ describe("Batch 02 financial controls",()=>{
   expect(moneyAmount(locked,"123")).toBe("£1.23");
   expect(settlementLabel({...locked,period:null,kind:"urgent_reimbursement"})).toContain("urgent reimbursement");
   expect(financeCsv([["=SUM(1,1)","-20",'a"b',null]])).toBe('"\'=SUM(1,1)","-20","a""b",""');
-  const pdf=buildStatementPdf(statement);const bytes=pdf.output();expect(bytes.startsWith("%PDF-")).toBe(true);expect(bytes).toContain("Driver settlement statement");expect(bytes).not.toContain("odometer");
+  const pdf=buildStatementPdf(statement);const bytes=pdf.output();expect(bytes.startsWith("%PDF-")).toBe(true);expect(bytes).toContain("/Title (Pay statement ");expect(bytes).not.toContain("odometer");
  });
 });
 describe("money, time, retry contract",()=>{
@@ -382,6 +382,17 @@ it("refuses missing or invalid archived PDF responses",async()=>{
  expect(await screen.findByText(/PDF archive unavailable/i)).toBeInTheDocument();
  mock.invoke.mockResolvedValue({data:{pdf_base64:btoa("not pdf")},error:null});click("Download archived PDF");
  expect(await screen.findByText(/Invalid archived PDF/i)).toBeInTheDocument();
+});
+it("saves an archived PDF under its statement number",async()=>{
+ const saved:string[]=[];
+ mock.invoke.mockResolvedValue({data:{},error:null});
+ renderWorkspace();await openTab("Settlements");await screen.findByRole("button",{name:"Inspect locked settlement"});click("Inspect locked settlement");
+ await screen.findByRole("button",{name:"Download archived PDF"});const anchor=vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(function(this:HTMLAnchorElement){saved.push(this.download);});
+ vi.stubGlobal("URL",class extends URL {static createObjectURL=()=>"blob:test";static revokeObjectURL=()=>undefined;});
+ mock.invoke.mockResolvedValue({data:{pdf_base64:btoa("%PDF-1.4 test")},error:null});click("Download archived PDF");
+ expect(await screen.findByText("Private archived PDF downloaded.")).toBeInTheDocument();
+ expect(saved).toHaveLength(1);expect(saved[0]).toMatch(/^AXENTRA_PAY_[^a-z]{1,8}\.pdf$/);
+ anchor.mockRestore();vi.unstubAllGlobals();
 });
 
 
