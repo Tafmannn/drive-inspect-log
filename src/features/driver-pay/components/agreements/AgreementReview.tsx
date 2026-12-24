@@ -46,28 +46,45 @@ export function ReviewStep({ form, context, onStart, previous, version, driverNa
       <div className="ag-bars">{table.map(r => <div key={r.label}><span>{r.label}</span><i aria-hidden="true"><b style={{ width: Number(r.minor) / top * 100 + "%" }}/></i><strong>{r.total}</strong>{r.note && <small>{r.note}</small>}</div>)}</div></Card>}
     <PolicyCard terms={terms}/></>;
 }
-export function Who({ name, version, previous, before }: { name: string; version: number; previous?: number; before?: number }) {
-  return <div className="ag-who"><span aria-hidden="true">{name.split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase()}</span><div><strong>{name}</strong><p>{before ? `Version ${version}, covers the time before version ${before}` : previous ? `Version ${version}, replaces version ${previous}` : `First agreement, version ${version}`}</p></div></div>;
+function versionText(version: number, previous?: number, before?: number): string {
+  if (before) return `Version ${version}, covers the time before version ${before}`;
+  return previous ? `Version ${version}, replaces version ${previous}` : `First agreement, version ${version}`;
+}
+export function Who({ name, version, previous, before }: Readonly<{ name: string; version: number; previous?: number; before?: number }>) {
+  return <div className="ag-who"><span aria-hidden="true">{name.split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase()}</span><div><strong>{name}</strong><p>{versionText(version, previous, before)}</p></div></div>;
 }
 export type Checks = [boolean, boolean];
+const hasPassed = (start: string | null) => !!start && new Date(start) <= new Date();
+function promiseText(form: AgreementForm): string {
+  if (form.starts === "now") return "I understand that this version starts immediately and cannot be edited or cancelled.";
+  return hasPassed(startInstant(form)) ? "I understand that this version covers past work and cannot be edited or cancelled." : "I understand that once it starts, this version cannot be edited or cancelled.";
+}
+function stakesText(start: string | null): string {
+  if (!start) return "It starts immediately and cannot be cancelled. A change needs a new version.";
+  return hasPassed(start) ? "The start date has passed, so it cannot be cancelled. Jobs are only paid once you add and approve them." : "You can cancel it until it starts. After that, a change needs a new version.";
+}
+function activateText(start: string | null): string {
+  if (!start) return "Activate now";
+  return (hasPassed(start) ? "Activate from " : "Activate for ") + new Date(start).toLocaleDateString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long" });
+}
 export function VerifyCard({ form, change, checks, setChecks, blocked, busy, error, onActivate, onBack, onSave, saving, first, saved }: { form: AgreementForm; change: (f: AgreementForm) => void; checks: Checks; setChecks: (c: Checks) => void; blocked: boolean; busy: boolean; error: string; onActivate: () => void; onBack: () => void; onSave: () => void; saving: boolean; first: boolean; saved: string }) {
-  const ready = !blocked && !!form.reference.trim() && !!form.reason.trim() && checks.every(Boolean), now = form.starts === "now", start = startInstant(form), past = !!start && new Date(start) <= new Date();
+  const ready = !blocked && !!form.reference.trim() && !!form.reason.trim() && checks.every(Boolean);
   const blank = [!form.reference.trim() && "reference", !form.reason.trim() && "reason"].filter(Boolean).join(" and "), tick = checks.every(Boolean) ? "" : "tick both boxes";
   const todo = [blank && "add the " + blank, tick].filter(Boolean).join(", then ").replace(/^./, c => c.toUpperCase()) + ".";
   return <div className="space-y-4"><Card icon={ShieldCheck} title="Confirm and activate"><div className="ag-form one"><div className="ag-field"><label className="ag-field"><span>Signed agreement reference</span><Input aria-describedby="agreement-reference-help" maxLength={500} placeholder={first ? "e.g. AGR-0001" : "e.g. AGR-0002"} value={form.reference} onChange={e => change({ ...form, reference: e.target.value })}/></label><small id="agreement-reference-help">Filled in for you. Write it on the driver's signed copy so the two can be matched, or replace it with your own.</small></div>
       <label className="ag-field"><span>Reason for this version</span><textarea rows={2} maxLength={1000} placeholder={first ? "e.g. New driver joining" : "e.g. Agreed rate increase"} value={form.reason} onChange={e => change({ ...form, reason: e.target.value })}/></label></div>
     <div className="ag-checks"><label><Checkbox checked={checks[0]} onCheckedChange={v => setChecks([v === true, checks[1]])}/><span>I have checked the signed agreement, rates, start date and expense policy.</span></label>
-      <label><Checkbox checked={checks[1]} onCheckedChange={v => setChecks([checks[0], v === true])}/><span>{past ? "I understand that this version covers past work and cannot be edited or cancelled." : now ? "I understand that this version starts immediately and cannot be edited or cancelled." : "I understand that once it starts, this version cannot be edited or cancelled."}</span></label></div>
+      <label><Checkbox checked={checks[1]} onCheckedChange={v => setChecks([checks[0], v === true])}/><span>{promiseText(form)}</span></label></div>
     {!ready && <p className="ag-need"><AlertTriangle aria-hidden="true"/>{blocked ? "Fix the problems listed above first." : todo}</p>}{error && <Notice error>{error}</Notice>}{saved && <Notice>{saved}</Notice>}
     <Button type="button" className="w-full" disabled={!ready || busy} onClick={onActivate}><LockKeyhole/>Activate agreement</Button><div className="ag-two"><Button type="button" variant="outline" onClick={onBack}>Back</Button><Button type="button" variant="outline" disabled={saving} onClick={onSave}>Save draft</Button></div></Card>
     <p className="ag-note"><Info aria-hidden="true"/>Drivers are paid only after the job evidence has been approved.</p></div>;
 }
 export function ConfirmSheet({ form, version, driverName, busy, error, onClose, onConfirm }: { form: AgreementForm; version: number; driverName: string; busy: boolean; error: string; onClose: () => void; onConfirm: () => void }) {
-  const [typed, setTyped] = useState(""), terms = toTerms(form), start = startInstant(form), must = confirmRate(terms), ok = sameRate(typed, must.rate), past = !!start && new Date(start) <= new Date(), label = `Type the ${must.name} to confirm`;
-  return <Sheet open onClose={() => { if (!busy) onClose(); }} title={`Activate version ${version}?`} description={past ? "The start date has passed, so it cannot be cancelled. Jobs are only paid once you add and approve them." : start ? "You can cancel it until it starts. After that, a change needs a new version." : "It starts immediately and cannot be cancelled. A change needs a new version."}>
+  const [typed, setTyped] = useState(""), terms = toTerms(form), start = startInstant(form), must = confirmRate(terms), ok = sameRate(typed, must.rate), label = `Type the ${must.name} to confirm`;
+  return <Sheet open onClose={() => { if (!busy) onClose(); }} title={`Activate version ${version}?`} description={stakesText(start)}>
     <div className="ag-stake"><Headline terms={terms}/><p>{start ? <>From <b>{ukLongDate(start)}, {ukTime(start)}</b></> : <b>From the moment you activate</b>}</p><p>{driverName}, paid {form.cycle}, {form.vat === "none" ? "no VAT" : "VAT " + vatText(terms)}</p></div>
     <label className="ag-field"><span>{label}</span><div className="ag-inline full"><span>{currencySign(terms.currency)}</span><input inputMode="decimal" autoComplete="off" aria-label={label} value={typed} onChange={e => setTyped(e.target.value)}/>{ok && <CheckCircle2 aria-label="Matches"/>}</div></label>
-    {error && <Notice error>{error}</Notice>}<Button type="button" className="w-full" disabled={!ok || busy} onClick={onConfirm}><LockKeyhole/>{busy ? "Activating…" : start ? (past ? "Activate from " : "Activate for ") + new Date(start).toLocaleDateString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long" }) : "Activate now"}</Button>
+    {error && <Notice error>{error}</Notice>}<Button type="button" className="w-full" disabled={!ok || busy} onClick={onConfirm}><LockKeyhole/>{busy ? "Activating…" : activateText(start)}</Button>
     <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={onClose}>Go back</Button></Sheet>;
 }
 export const DraftPill = () => <Pill tone="quiet">Draft</Pill>;

@@ -217,13 +217,29 @@ function payIssues(pay: Pay, field: string, name: string, step: Step, allowZero 
 export const abortClash = (form: AgreementForm) => form.abortMode === "full_agreed" && usesAggregates(form);
 
 export interface CheckContext extends LockContext { latestVersion?: number }
+type StartProblem = [message: string, short: string] | null;
 /** A past start covers finished jobs up to the next version, so it must fit against that version too. */
-function pastStartIssue(form: AgreementForm, start: string, ctx: CheckContext, add: (field: string, message: string, short: string) => void) {
-  if (ctx.now.getTime() - new Date(start).getTime() > BACKDATE_DAYS * 86400000) return add("startAt", "Choose a date within the last year.", "Choose a later start date");
-  const same = ctx.versions?.find(v => new Date(v.start).getTime() === new Date(start).getTime());
-  if (same) return add("startAt", `Version ${same.version} already starts then. Choose another date.`, "Choose another start date");
+function pastStartIssue(form: AgreementForm, start: string, ctx: CheckContext): StartProblem {
+  const at = new Date(start).getTime();
+  if (ctx.now.getTime() - at > BACKDATE_DAYS * 86400000) return ["Choose a date within the last year.", "Choose a later start date"];
+  const same = ctx.versions?.find(v => new Date(v.start).getTime() === at);
+  if (same) return [`Version ${same.version} already starts then. Choose another date.`, "Choose another start date"];
   const { after } = neighbours(ctx, start), rule = after && startRule(form, after.terms);
-  if (after && rule && !fitsBoundary(londonLocal(new Date(after.start)), rule.needs)) add("startAt", `These terms would run until version ${after.version} starts, ${ukDateTime(after.start)}, which is part-way through a pay period. Keep its settlement cycle and currency, without daily or retainer pay, or start on activation instead.`, "Match the version that follows");
+  if (!after || !rule || fitsBoundary(londonLocal(new Date(after.start)), rule.needs)) return null;
+  return [`These terms would run until version ${after.version} starts, ${ukDateTime(after.start)}, which is part-way through a pay period. Keep its settlement cycle and currency, without daily or retainer pay, or start on activation instead.`, "Match the version that follows"];
+}
+function comingStartIssue(start: string | null, ctx: CheckContext): StartProblem {
+  if (!ctx.latestStart || (start ? new Date(start) : ctx.now) > new Date(ctx.latestStart)) return null;
+  const which = ctx.latestVersion ? "Version " + ctx.latestVersion : "The latest version";
+  return [`${which} starts ${ukDateTime(ctx.latestStart)}. Choose a later date, or cancel it first.`, "Choose a later start date"];
+}
+function startIssue(form: AgreementForm, ctx: CheckContext): StartProblem {
+  const start = startInstant(form);
+  if (form.starts === "date" && !start) return [form.startAt ? "That time does not exist in the UK. Choose another." : "Choose when this version starts.", "Choose a start date"];
+  const problem = start && new Date(start) <= ctx.now ? pastStartIssue(form, start, ctx) : comingStartIssue(start, ctx);
+  if (problem) return problem;
+  const rule = ruleFor(form, ctx);
+  return rule && (form.starts === "now" || !fitsBoundary(form.startAt, rule.needs)) ? [rule.text, "Choose one of the listed start dates"] : null;
 }
 function structureIssues(form: AgreementForm, ctx: CheckContext): Issue[] {
   const issues: Issue[] = [], add = (field: string, message: string, short: string) => issues.push({ step: 0, field, message, short });
@@ -232,15 +248,8 @@ function structureIssues(form: AgreementForm, ctx: CheckContext): Issue[] {
   if (form.vat !== "none" && (!validRate(form.vatRate) || units(form.vatRate.trim()) > 1000000n)) add("vatRate", "Enter a VAT rate from 0 to 100.", "Enter the VAT rate");
   if (!/^[A-Z]{3}$/i.test(form.currency.trim())) add("currency", "Use a 3-letter currency code, such as GBP.", "Correct the currency");
   else if (form.currency.trim().toUpperCase() === "GBP" && form.exponent !== 2) add("currency", "GBP always uses 2 decimal places.", "Correct the currency");
-  const start = startInstant(form);
-  if (form.starts === "date" && !start) add("startAt", form.startAt ? "That time does not exist in the UK. Choose another." : "Choose when this version starts.", "Choose a start date");
-  else if (start && new Date(start) <= ctx.now) pastStartIssue(form, start, ctx, add);
-  else if (ctx.latestStart && (start ? new Date(start) : ctx.now) <= new Date(ctx.latestStart)) {
-    const which = ctx.latestVersion ? "Version " + ctx.latestVersion : "The latest version";
-    add("startAt", `${which} starts ${ukDateTime(ctx.latestStart)}. Choose a later date, or cancel it first.`, "Choose a later start date");
-  }
-  const rule = ruleFor(form, ctx);
-  if (rule && !issues.some(i => i.field === "startAt") && (form.starts === "now" || !fitsBoundary(form.startAt, rule.needs))) add("startAt", rule.text, "Choose one of the listed start dates");
+  const start = startIssue(form, ctx);
+  if (start) issues.push({ step: 0, field: "startAt", message: start[0], short: start[1] });
   return issues;
 }
 function specialIssues(form: AgreementForm, s: Special, i: number, clients?: { id: string }[]): Issue[] {

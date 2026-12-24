@@ -12,12 +12,17 @@ import { Card } from "./AgreementUi";
 import { usePayQueryKey } from "./agreementQueries";
 
 const NO_AGREEMENT = "DRIVER_PAY_NO_AGREEMENT_AT_COLLECTION";
-const count = (n: number) => `${n} finished ${n === 1 ? "job" : "jobs"}`;
-function JobLine({ job }: { job: CompletedJob }) {
-  return <><div><strong>{job.reference}</strong><p>{job.pickup_city ?? "Unknown"} to {job.delivery_city ?? "Unknown"}</p></div><div><strong>{job.started_at ? ukShortDay(job.started_at) : "No date"}</strong><p>{job.issue ? job.status === "aborted" ? "Aborted" : "Not added" : `${job.status === "aborted" ? "Aborted, version" : "Version"} ${job.version_no}`}</p></div></>;
+const plural = (n: number) => n === 1 ? "1 job" : `${n} jobs`, count = (n: number) => n === 1 ? "1 finished job" : `${n} finished jobs`;
+function stateText(job: CompletedJob): string {
+  const aborted = job.status === "aborted";
+  if (job.issue) return aborted ? "Aborted" : "Not added";
+  return `${aborted ? "Aborted, version" : "Version"} ${job.version_no}`;
+}
+function JobLine({ job }: Readonly<{ job: CompletedJob }>) {
+  return <><div><strong>{job.reference}</strong><p>{job.pickup_city ?? "Unknown"} to {job.delivery_city ?? "Unknown"}</p></div><div><strong>{job.started_at ? ukShortDay(job.started_at) : "No date"}</strong><p>{stateText(job)}</p></div></>;
 }
 /** Finished jobs with no pay plan. Adding one locks its rate; its evidence is still approved in Earnings. */
-export function CompletedJobsCard({ org, driver, active, hasDraft, refresh, onBackdate }: { org: string; driver: string; active: boolean; hasDraft: boolean; refresh: () => void; onBackdate: (startAt: string) => void }) {
+export function CompletedJobsCard({ org, driver, active, hasDraft, refresh, onBackdate }: Readonly<{ org: string; driver: string; active: boolean; hasDraft: boolean; refresh: () => void; onBackdate: (startAt: string) => void }>) {
   const key = usePayQueryKey(org), query = useQuery({ queryKey: key("completed-jobs", driver), queryFn: () => payRpc("driver_pay_completed_jobs", { p_org_id: org, p_driver_profile_id: driver }) });
   const [left, setLeft] = useState<string[]>([]), [reason, setReason] = useState(""), [result, setResult] = useState<{ added: number; refused: string[] } | null>(null), action = useAction(refresh);
   const jobs = query.data ?? [], ready = jobs.filter(j => !j.issue), chosen = ready.filter(j => !left.includes(j.id)), uncovered = jobs.filter(j => j.issue === NO_AGREEMENT), blocked = jobs.filter(j => j.issue && j.issue !== NO_AGREEMENT);
@@ -37,7 +42,7 @@ export function CompletedJobsCard({ org, driver, active, hasDraft, refresh, onBa
     {!!ready.length && <><h3 className="ag-sub">{count(ready.length)} ready to add</h3><p className="ag-say">Each takes the agreement in force when it was collected. Untick any job you have already paid.</p>
       <div className="ag-pick">{ready.map(j => <label key={j.id}><Checkbox aria-label={"Add " + j.reference} checked={!left.includes(j.id)} onCheckedChange={v => setLeft(v === true ? left.filter(x => x !== j.id) : [...left, j.id])}/><JobLine job={j}/></label>)}</div>
       <label className="ag-field ag-top"><span>Reason for adding finished jobs</span><Input maxLength={1000} placeholder="e.g. Work done before the agreement was entered" value={reason} onChange={e => setReason(e.target.value)}/></label>
-      <Button type="button" className="w-full mt-3" disabled={!active || !chosen.length || !reason.trim() || action.busy} onClick={add}>{action.busy ? "Adding…" : `Add ${chosen.length} ${chosen.length === 1 ? "job" : "jobs"} to pay`}</Button></>}
+      <Button type="button" className="w-full mt-3" disabled={!active || !chosen.length || !reason.trim() || action.busy} onClick={add}>{action.busy ? "Adding…" : `Add ${plural(chosen.length)} to pay`}</Button></>}
     {action.error && <Notice error>{action.error}</Notice>}
     {!!blocked.length && <><h3 className="ag-sub"><AlertTriangle aria-hidden="true"/>{count(blocked.length)} cannot be added yet</h3><div className="ag-jobs">{blocked.map(j => <div key={j.id}><JobLine job={j}/><p className="ag-why">{readableState(j.issue!)}</p></div>)}</div></>}</Card>;
 }

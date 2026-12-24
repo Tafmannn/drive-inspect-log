@@ -15,7 +15,8 @@ export const BACKDATE_DAYS = 366;
 export function neighbours(ctx: Pick<LockContext, "now" | "versions"> | undefined, start: string | null): { before?: VersionStart; after?: VersionStart } {
   const at = (start ? new Date(start) : ctx?.now ?? new Date()).getTime(), time = (v: VersionStart) => new Date(v.start).getTime();
   const sorted = [...(ctx?.versions ?? [])].sort((a, b) => time(a) - time(b));
-  return { before: sorted.filter(v => time(v) < at).pop(), after: sorted.find(v => time(v) > at) };
+  const earlier = sorted.filter(v => time(v) < at);
+  return { before: earlier[earlier.length - 1], after: sorted.find(v => time(v) > at) };
 }
 const termsBefore = (ctx: LockContext | undefined, form: AgreementForm) => ctx?.versions ? neighbours(ctx, startInstant(form)).before?.terms ?? null : ctx?.latestTerms;
 /** The start rule against the version this one would follow. */
@@ -102,6 +103,15 @@ export function pointlessTopUp(form: AgreementForm, kind: "minimum_job" | "daily
 }
 
 // ---- Settling --------------------------------------------------------------
+/** Moves a start that breaks the boundary rule to the next allowed one. A chosen past date is never pushed into the future. */
+function settleStart(form: AgreementForm, ctx: LockContext, notes: string[]) {
+  const rule = ruleFor(form, ctx), chosen = startInstant(form);
+  if (!rule || (form.starts !== "now" && (!chosen || fitsBoundary(form.startAt, rule.needs)))) return;
+  const earliest = earliestStart(ctx), usable = chosen && (new Date(chosen) > earliest || new Date(chosen) <= ctx.now);
+  const [first = ""] = nextStarts(rule.needs, usable ? new Date(chosen) : earliest, 1);
+  form.starts = "date"; form.startAt = first;
+  if (first) notes.push(`Start moved to ${ukLongDate(londonInstant(first)!)}.`);
+}
 /** Moves a form off every clashing option. "previous" lets a forced choice be released again. Typed amounts are never reused for a different unit. */
 export function settle(next: AgreementForm, previous: AgreementForm | null, ctx?: LockContext): { form: AgreementForm; notes: string[] } {
   const notes: string[] = [], form: AgreementForm = { ...next, extras: { ...next.extras }, specials: [...next.specials] };
@@ -122,10 +132,6 @@ export function settle(next: AgreementForm, previous: AgreementForm | null, ctx?
   else if (previous && usesAggregates(previous) && !form.abortRate.trim()) form.abortMode = "full_agreed";
   if (!kindsOf(form).some(k => DAY_KINDS.includes(k))) form.partialDay = "full_day";
   if (form.currency.trim().toUpperCase() === "GBP") form.exponent = 2;
-  const rule = ruleFor(form, ctx);
-  if (rule && ctx && (form.starts === "now" || (startInstant(form) && !fitsBoundary(form.startAt, rule.needs)))) {
-    const chosen = startInstant(form), earliest = earliestStart(ctx), from = chosen && (new Date(chosen) > earliest || new Date(chosen) <= ctx.now) ? new Date(chosen) : earliest, [first] = nextStarts(rule.needs, from, 1);
-    form.starts = "date"; form.startAt = first ?? ""; if (first) notes.push(`Start moved to ${ukLongDate(londonInstant(first)!)}.`);
-  }
+  if (ctx) settleStart(form, ctx, notes);
   return { form, notes };
 }
