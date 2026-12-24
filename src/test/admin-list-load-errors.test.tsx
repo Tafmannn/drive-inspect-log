@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -76,7 +76,7 @@ describe("JobMasterList", () => {
   it("reordering swaps the two jobs' sort_order", async () => {
     h.tables.jobs = { data: [job("a", 1), job("b", 2)], error: null };
     renderWithClient(<JobMasterList />);
-    await screen.findByText("REG-a");
+    await screen.findAllByText("REG-a");
     fireEvent.click(screen.getAllByRole("button", { name: "Move job down" })[0]);
     await waitFor(() => expect(h.update).toHaveBeenCalledTimes(2));
     expect(h.update).toHaveBeenCalledWith("jobs", { sort_order: 2 });
@@ -88,11 +88,52 @@ describe("JobMasterList", () => {
     h.tables.jobs = { data: [job("a", 1), job("b", 2)], error: null };
     h.updates.push({ data: null, error: null }, { data: null, error: { message: "permission denied" } });
     renderWithClient(<JobMasterList />);
-    await screen.findByText("REG-b");
+    await screen.findAllByText("REG-b");
     fireEvent.click(screen.getAllByRole("button", { name: "Move job up" })[1]);
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Could not reorder jobs", description: "permission denied", variant: "destructive",
     })));
+  });
+
+  it("phone cards show status, client, route and price without sideways scrolling", async () => {
+    h.tables.jobs = { data: [{ ...job("a", 1), priority: "Urgent", total_price: 145 }, job("b", 2)], error: null };
+    renderWithClient(<JobMasterList />);
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    expect(list.className).toMatch(/md:hidden/);
+    const [first] = within(list).getAllByRole("listitem");
+    expect(within(first).getByText("REG-a")).toBeInTheDocument();
+    expect(within(first).getByText("Booked")).toBeInTheDocument();
+    expect(within(first).getByText("Urgent")).toBeInTheDocument();
+    expect(within(first).getByText("£145.00")).toBeInTheDocument();
+    expect(within(first).getByText("Acme")).toBeInTheDocument();
+    expect(within(first).getByText(/Leeds → York/)).toBeInTheDocument();
+    // The wide table is kept for tablet and desktop only.
+    const tableBox = screen.getByRole("table").closest(".md\\:block");
+    expect(tableBox).not.toBeNull();
+    expect(tableBox!.className).toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it("phone card actions reorder and ask before archiving", async () => {
+    h.tables.jobs = { data: [job("a", 1), job("b", 2)], error: null };
+    renderWithClient(<JobMasterList />);
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    expect(within(list).getByRole("button", { name: "Move job REG-a up" })).toBeDisabled();
+    fireEvent.click(within(list).getByRole("button", { name: "Move job REG-a down" }));
+    await waitFor(() => expect(h.update).toHaveBeenCalledTimes(2));
+    fireEvent.click(within(list).getAllByRole("button", { name: /Archive/ })[0]);
+    expect(await screen.findByText("Archive Job?")).toBeInTheDocument();
+  });
+
+  it("hides routine priority in any case, follows the status map and omits a missing price", async () => {
+    h.tables.jobs = { data: [{ ...job("a", 1), priority: "normal" }, { ...job("b", 2), status: "in_transit", priority: "high" }], error: null };
+    renderWithClient(<JobMasterList />);
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    const [a, b] = within(list).getAllByRole("listitem");
+    expect(within(a).queryByText(/normal/i)).toBeNull();
+    expect(within(a).getByText("Booked").className).toMatch(/text-neutral/); // ready = neutral
+    expect(within(b).getByText("En Route").className).toMatch(/text-info/); // moving = blue
+    expect(within(b).getByText("high").className).toMatch(/text-warning/);
+    expect(within(a).queryByText("—")).toBeNull();
   });
 });
 

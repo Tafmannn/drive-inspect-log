@@ -22,6 +22,7 @@ import { toast } from "@/hooks/use-toast";
 import type { Job } from "@/lib/types";
 import { JOB_STATUS } from "@/lib/statusConfig";
 import { archiveJob, restoreJob } from "@/lib/api";
+import { TONE_CLASS, jobStatusTone } from "@/lib/statusTones";
 
 const STATUS_OPTIONS = [
   JOB_STATUS.READY_FOR_PICKUP, JOB_STATUS.PICKUP_COMPLETE,
@@ -41,22 +42,21 @@ const STATUS_LABELS: Record<string, string> = {
 };
 const PRIORITY_ORDER: Record<string, number> = { Urgent: 0, High: 1, Normal: 2, Low: 3 };
 
+/** Status colours follow the shared status map (ready = neutral, moving = blue, done = green). */
 function statusColor(status: string) {
-  switch (status) {
-    case JOB_STATUS.READY_FOR_PICKUP: return "bg-primary/10 text-primary";
-    case JOB_STATUS.IN_TRANSIT: return "bg-warning/10 text-warning";
-    case JOB_STATUS.DELIVERY_COMPLETE: case JOB_STATUS.POD_READY: return "bg-success/10 text-success";
-    case JOB_STATUS.CANCELLED: return "bg-destructive/10 text-destructive";
-    case JOB_STATUS.ABORTED: return "bg-warning/10 text-warning";
-    default: return "bg-muted text-muted-foreground";
-  }
+  return TONE_CLASS[jobStatusTone(status)];
+}
+
+/** Priority is stored inconsistently ("Normal" / "normal"); only non-routine priorities get a pill. */
+function showPriority(priority: string | null | undefined): priority is string {
+  return !!priority && priority.trim().toLowerCase() !== "normal";
 }
 
 function priorityColor(priority: string | null) {
-  switch (priority) {
-    case "Urgent": return "bg-destructive/10 text-destructive";
-    case "High": return "bg-warning/10 text-warning";
-    default: return "bg-muted text-muted-foreground";
+  switch (priority?.trim().toLowerCase()) {
+    case "urgent": return TONE_CLASS.danger;
+    case "high": return TONE_CLASS.warning;
+    default: return TONE_CLASS.neutral;
   }
 }
 
@@ -198,7 +198,57 @@ export function JobMasterList() {
         {isLoading ? <DashboardSkeleton /> : isError && !jobs ? <ListLoadError noun="jobs" onRetry={refetch} /> : filtered.length === 0 ? (
           <p className="text-center py-12 text-sm text-muted-foreground">No jobs found.</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border">
+          <>
+          {/* Phones: one card per job so status, client and route are visible without
+              scrolling sideways. The full table takes over from tablet width (md). */}
+          <ul className="space-y-2 md:hidden" aria-label="Jobs">
+            {filtered.map((job, idx) => {
+              const ref = job.sheet_job_id || job.external_job_number || job.id.slice(0, 8);
+              const open = () => navigate(`/jobs/${job.id}`);
+              return (
+                <li key={job.id} className="rounded-xl border border-border bg-card shadow-sm">
+                  <button type="button" onClick={open} aria-label={`Open job ${ref}`}
+                    className="block w-full rounded-t-xl px-3 pt-3 pb-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[13px] font-semibold">{ref}</span>
+                      <Badge variant="outline" className={`text-[12px] ${statusColor(job.status)}`}>{STATUS_LABELS[job.status] || job.status}</Badge>
+                      {showPriority(job.priority) && (
+                        <Badge variant="outline" className={`text-[12px] ${priorityColor(job.priority)}`}>{job.priority}</Badge>
+                      )}
+                      {job.total_price != null && (
+                        <span className="ml-auto text-[13px] font-medium tabular-nums">£{job.total_price.toFixed(2)}</span>
+                      )}
+                    </div>
+                    <p className="mt-1.5 truncate text-sm font-medium">{job.client_name || job.pickup_company || "—"}</p>
+                    <p className="mt-0.5 text-[13px] text-muted-foreground">
+                      {job.pickup_city || "—"} → {job.delivery_city || "—"}
+                      <span aria-hidden="true"> · </span>
+                      {job.job_date ? new Date(job.job_date).toLocaleDateString("en-GB") : "No date"}
+                    </p>
+                  </button>
+                  <div className="flex items-center gap-1 border-t border-border px-1.5 py-1">
+                    <Button size="icon" variant="ghost" className="h-11 w-11" disabled={idx === 0} aria-label={`Move job ${ref} up`} onClick={() => void moveJob(job.id, "up")}>
+                      <ArrowUp className="w-4 h-4" />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="h-11 w-11" disabled={idx === filtered.length - 1} aria-label={`Move job ${ref} down`} onClick={() => void moveJob(job.id, "down")}>
+                      <ArrowDown className="w-4 h-4" />
+                    </Button>
+                    <span className="ml-auto" />
+                    {showArchived ? (
+                      <Button size="sm" variant="ghost" className="h-11 gap-1 text-xs" onClick={() => restoreMutation.mutate(job.id)}>
+                        <RotateCcw className="w-3.5 h-3.5" /> Restore
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="ghost" className="h-11 gap-1 text-xs text-destructive" onClick={() => setConfirmArchive(job)}>
+                        <Archive className="w-3.5 h-3.5" /> Archive
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -237,7 +287,7 @@ export function JobMasterList() {
                       <Badge variant="outline" className={`text-[13px] ${statusColor(job.status)}`}>{STATUS_LABELS[job.status] || job.status}</Badge>
                     </TableCell>
                     <TableCell onClick={() => navigate(`/jobs/${job.id}`)}>
-                      {job.priority && job.priority !== "Normal" && (
+                      {showPriority(job.priority) && (
                         <Badge variant="outline" className={`text-[13px] ${priorityColor(job.priority)}`}>{job.priority}</Badge>
                       )}
                     </TableCell>
@@ -263,6 +313,7 @@ export function JobMasterList() {
               </TableBody>
             </Table>
           </div>
+          </>
         )}
       </div>
 
