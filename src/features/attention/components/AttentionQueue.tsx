@@ -1,7 +1,7 @@
 /**
  * Attention Queue — exception cards with action hierarchy and age escalation.
  * Primary action is visually dominant. Ack/Snooze are secondary.
- * Age escalation: 0-24h normal, 24-72h escalated border, 72h+ highest urgency.
+ * High/critical items escalate with age (24h, 72h); medium/low only show their age.
  */
 
 import { useState } from "react";
@@ -19,6 +19,7 @@ import { invalidateForEvent } from "@/lib/mutationEvents";
 import { toast } from "@/hooks/use-toast";
 import { Check, Clock, Loader2, AlertTriangle } from "lucide-react";
 import type { AttentionException } from "../types/exceptionTypes";
+import { escalationLevel, type EscalationLevel } from "../escalation";
 import { cn } from "@/lib/utils";
 
 const sevVariant: Record<string, "destructive" | "secondary" | "outline"> = {
@@ -47,28 +48,23 @@ function humanAge(isoDate: string): string {
   return `${days}d ago`;
 }
 
-function ageHours(isoDate: string): number {
-  return (Date.now() - new Date(isoDate).getTime()) / 3_600_000;
-}
+const escalationClasses: Record<EscalationLevel, string> = {
+  urgent: "border-destructive/60 bg-destructive/5 ring-1 ring-destructive/20",
+  escalated: "border-warning/50 bg-warning/5",
+  none: "border-border bg-card",
+};
 
-/** Returns escalation CSS classes based on age thresholds */
-function escalationClasses(isoDate: string): string {
-  const hrs = ageHours(isoDate);
-  if (hrs >= 72) return "border-destructive/60 bg-destructive/5 ring-1 ring-destructive/20";
-  if (hrs >= 24) return "border-warning/50 bg-warning/5";
-  return "border-border bg-card";
-}
+const escalationRank: Record<EscalationLevel, number> = { urgent: 0, escalated: 1, none: 2 };
 
-function EscalationBadge({ isoDate }: { isoDate: string }) {
-  const hrs = ageHours(isoDate);
-  if (hrs >= 72) {
+function EscalationBadge({ level }: { level: EscalationLevel }) {
+  if (level === "urgent") {
     return (
       <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-destructive bg-destructive/10 px-1.5 py-0.5 rounded-full">
         <AlertTriangle className="h-2.5 w-2.5" /> URGENT
       </span>
     );
   }
-  if (hrs >= 24) {
+  if (level === "escalated") {
     return (
       <span className="inline-flex items-center gap-0.5 text-[9px] font-medium text-warning bg-warning/10 px-1.5 py-0.5 rounded-full">
         <Clock className="h-2.5 w-2.5" /> ESCALATED
@@ -140,25 +136,20 @@ export function AttentionQueue({ exceptions, showOrg, loading, acknowledged = fa
     );
   }
 
-  // Sort: 72h+ items within same severity band float to top
-  const sorted = [...exceptions].sort((a, b) => {
-    const aHrs = ageHours(a.createdAt);
-    const bHrs = ageHours(b.createdAt);
-    const aEsc = aHrs >= 72 ? 0 : aHrs >= 24 ? 1 : 2;
-    const bEsc = bHrs >= 72 ? 0 : bHrs >= 24 ? 1 : 2;
-    if (aEsc !== bEsc) return aEsc - bEsc;
-    return 0; // preserve existing severity sort from engine
-  });
+  // Escalated items float to the top; ties keep the engine's severity order.
+  const sorted = exceptions
+    .map(e => ({ e, level: escalationLevel(e.severity, e.createdAt) }))
+    .sort((a, b) => escalationRank[a.level] - escalationRank[b.level]);
 
   return (
     <>
       <div className="space-y-2.5">
-        {sorted.map(e => (
+        {sorted.map(({ e, level }) => (
           <div
             key={e.id}
             className={cn(
               "rounded-xl border p-4 space-y-2.5 transition-colors",
-              escalationClasses(e.createdAt),
+              escalationClasses[level],
               acknowledged && "opacity-60"
             )}
           >
@@ -172,7 +163,7 @@ export function AttentionQueue({ exceptions, showOrg, loading, acknowledged = fa
                 {e.jobNumber && <span className="text-xs font-mono text-muted-foreground">{e.jobNumber}</span>}
               </div>
               <div className="flex items-center gap-1.5">
-                <EscalationBadge isoDate={e.createdAt} />
+                <EscalationBadge level={level} />
                 <span className="text-xs text-muted-foreground">{humanAge(e.createdAt)}</span>
               </div>
             </div>
