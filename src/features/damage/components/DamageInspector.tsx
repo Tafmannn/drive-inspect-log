@@ -525,11 +525,12 @@ function SavedDamageList({ items, onRemove }: { items: DamageItem[]; onRemove?: 
         const { label, legacy } = savedDamageLabel(r);
         return (
           <li key={r.id} className={cn("flex justify-between gap-3", onRemove && "items-center")}>
-            <span className="min-w-0 truncate">
+            <span className={cn("min-w-0", !onRemove && "truncate")}>
               {label}
+              {onRemove && <span className="block text-muted-foreground">{savedDamageDescription(r)}</span>}
               {legacy && <span className="text-xs text-muted-foreground"> (legacy location)</span>}
             </span>
-            <span className={cn("text-muted-foreground", onRemove ? "min-w-0 flex-1 text-right" : "shrink-0")}>{savedDamageDescription(r)}</span>
+            {!onRemove && <span className="shrink-0 text-muted-foreground">{savedDamageDescription(r)}</span>}
             {onRemove && (
               <Button type="button" variant="ghost" className="min-h-11 shrink-0 px-2 text-destructive" aria-label={`Remove ${label}`} onClick={() => onRemove(r)}>
                 Remove
