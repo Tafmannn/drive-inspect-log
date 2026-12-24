@@ -82,6 +82,7 @@ const PortalInvoices = lazy(() => import("@/features/portal/pages/PortalInvoices
 const PortalInvoiceDetail = lazy(() => import("@/features/portal/pages/PortalInvoiceDetail"));
 
 const JobMasterList = lazyNamed(() => import("./pages/JobMasterList"), "JobMasterList");
+const AddDamage = lazyNamed(() => import("./pages/AddDamage"), "AddDamage");
 const JobForm = lazyNamed(() => import("./pages/JobForm"), "JobForm");
 const PodReport = lazyNamed(() => import("./pages/PodReport"), "PodReport");
 const AdminDashboard = lazyNamed(() => import("./pages/AdminDashboard"), "AdminDashboard");
@@ -332,6 +333,7 @@ const App = () => {
                 <Route path="/jobs/pending" element={<ProtectedRoute><PendingJobs /></ProtectedRoute>} />
                 <Route path="/jobs/:jobId" element={<ProtectedRoute><JobDetail /></ProtectedRoute>} />
                 <Route path="/jobs/:jobId/edit" element={<ProtectedRoute><AdminRoute><JobForm /></AdminRoute></ProtectedRoute>} />
+                <Route path="/jobs/:jobId/damage/:stage" element={<ProtectedRoute><AdminRoute><AddDamage /></AdminRoute></ProtectedRoute>} />
                 <Route path="/jobs/:jobId/pod" element={<ProtectedRoute><PodReport /></ProtectedRoute>} />
                 <Route path="/inspection/:jobId/:inspectionType" element={<ProtectedRoute><InspectionFlow /></ProtectedRoute>} />
                 <Route path="/pending-uploads" element={<ProtectedRoute><PendingUploads /></ProtectedRoute>} />

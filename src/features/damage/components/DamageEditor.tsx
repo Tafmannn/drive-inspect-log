@@ -32,11 +32,13 @@ interface Props {
   captureAttr?: "environment";
   onPhotoAdded?: (photo: DamagePhotoDraft) => void;
   onPhotoRemoved?: (photo: DamagePhotoDraft) => void;
+  /** Get a chosen file ready; may throw a message to show if it can't be used. */
+  preparePhoto?: (file: File) => Promise<File>;
 }
 
 export function DamageEditor({
   value, onChange, onSave, onCancel, onDelete, isNew, number, availablePanels,
-  captureAttr, onPhotoAdded, onPhotoRemoved,
+  captureAttr, onPhotoAdded, onPhotoRemoved, preparePhoto = prepareCapturedPhoto,
 }: Props) {
   const uid = useId();
   const [showErrors, setShowErrors] = useState(false);
@@ -44,6 +46,7 @@ export function DamageEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [removePhoto, setRemovePhoto] = useState<DamagePhotoDraft | null>(null);
   const [processing, setProcessing] = useState(0);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const { intercept: interceptCamera, camera } = useInAppCamera(captureAttr ? "Phone camera" : "Gallery");
   const fileRef = useRef<HTMLInputElement>(null);
   const missing = validateDamage(value);
@@ -60,13 +63,16 @@ export function DamageEditor({
   const addFiles = async (files: Iterable<File> | null) => {
     const list = Array.from(files ?? []);
     if (!list.length) return;
+    setPhotoError(null);
     setProcessing((n) => n + list.length);
     for (const f of list) {
       try {
-        const safe = await prepareCapturedPhoto(f);
+        const safe = await preparePhoto(f);
         const photo: DamagePhotoDraft = { id: newId("ph"), file: safe, previewUrl: URL.createObjectURL(safe) };
         onChange({ ...valueRef.current, photos: [...(valueRef.current.photos ?? []), photo] });
         onPhotoAdded?.(photo);
+      } catch (e) {
+        setPhotoError(e instanceof Error && e.message ? e.message : "That photo could not be opened. Try again.");
       } finally {
         setProcessing((n) => n - 1);
       }
@@ -264,6 +270,7 @@ export function DamageEditor({
         />
       </div>
 
+      {photoError && <InlineError>{photoError}</InlineError>}
       {showErrors && missing.length > 0 && (
         <InlineError>
           Still needed: {missing.join(", ")}

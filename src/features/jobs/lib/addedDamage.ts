@@ -26,18 +26,11 @@ export function submittedStages(job: { inspections?: JobInspection[] | null }): 
   });
 }
 
-export interface AddedPhoto { id: string; file: File }
-
-/**
- * Safe to retry with the same ids: `damageId` fixes the damage row and each
- * photo id fixes its storage path, so nothing is duplicated.
- */
-export async function addDamage(
-  jobId: string, stage: DamageStage, draft: DamageItemDraft, photos: AddedPhoto[], damageId: string,
-): Promise<void> {
+/** Safe to retry with the same draft: its ids fix the damage row and photo paths, so nothing is duplicated. */
+export async function addDamage(jobId: string, stage: DamageStage, draft: DamageItemDraft): Promise<void> {
   const { inspection } = stage;
   const runId = inspection.run_id ?? null;
-  const located = !!draft.panelId;
+  const photos = draft.photos ?? [];
 
   // Files first: a lost connection here leaves no half-saved damage on the job.
   const stored = [];
@@ -45,12 +38,10 @@ export async function addDamage(
     stored.push(await storageService.uploadImage(p.file, `jobs/${jobId}/${stage.type}/damage_close_up/admin_${p.id}`));
   }
 
-  // No spot was tapped on a diagram, so there is no position to record.
-  const row = { ...buildDamagePayloadItem(withLegacyFields(draft)), x: null, y: null } as Record<string, unknown>;
-  for (const key of ["area", "location", "item"]) row[key] ||= null;
+  const row = buildDamagePayloadItem(withLegacyFields(draft));
   delete row.photo_url; // set by the database when the photo is linked
   const { error } = await supabase.from("damage_items").upsert(
-    { ...row, id: damageId, inspection_id: inspection.id, org_id: inspection.org_id ?? await getOrgId(), run_id: runId } as never,
+    { ...row, id: draft.tempId, inspection_id: inspection.id, org_id: inspection.org_id ?? await getOrgId(), run_id: runId } as never,
     { onConflict: "id" },
   );
   if (error) throw error;
@@ -60,7 +51,7 @@ export async function addDamage(
       job_id: jobId,
       inspection_id: inspection.id,
       run_id: runId,
-      damage_item_id: damageId,
+      damage_item_id: draft.tempId,
       type: "damage_close_up",
       url: s.url,
       thumbnail_url: s.thumbnailUrl ?? null,
@@ -77,6 +68,6 @@ export async function addDamage(
 
   // Everything is saved by now; a failed history note must not look like a failure.
   await logJobActivity(jobId, "damage_added_by_admin", undefined, undefined,
-    `${stage.label} damage added after submission: ${located ? damageLabelWithSide(draft) : "location not given"} (${photos.length} photo${photos.length === 1 ? "" : "s"})`,
+    `${stage.label} damage added after submission: ${damageLabelWithSide(draft)} (${photos.length} photo${photos.length === 1 ? "" : "s"})`,
   ).catch(() => {});
 }
