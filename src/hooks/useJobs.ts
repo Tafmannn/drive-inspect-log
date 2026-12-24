@@ -66,6 +66,9 @@ export function useDashboardCounts(driverProfileId?: string | null) {
   });
 }
 
+/** Refresh rate for job screens left open. Pauses when the app is in the background. */
+const LIVE_MS = 60_000;
+
 // ─── Job lists ───────────────────────────────────────────────────────
 
 export function useActiveJobs() {
@@ -73,6 +76,7 @@ export function useActiveJobs() {
     queryKey: ["jobs", "active"],
     queryFn: () => api.listActiveJobs(),
     staleTime: 30_000,
+    refetchInterval: LIVE_MS,
   });
 }
 
@@ -92,12 +96,14 @@ export function usePendingJobs() {
 
 // ─── Single job ──────────────────────────────────────────────────────
 
-export function useJob(jobId: string) {
+/** `live`: keep refreshing while on screen, so office changes show up by themselves. */
+export function useJob(jobId: string, { live = false }: { live?: boolean } = {}) {
   return useQuery({
     queryKey: ["job", jobId],
     queryFn: () => api.getJobWithRelations(jobId),
     enabled: !!jobId,
     staleTime: 30_000,
+    refetchInterval: live ? LIVE_MS : false,
   });
 }
 

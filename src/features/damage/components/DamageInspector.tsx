@@ -39,6 +39,12 @@ export interface DamageInspectorProps {
   onPhotoRemoved?: (damageTempId: string, photo: DamagePhotoDraft) => void;
   onDamageDeleted?: (damage: DamageItemDraft) => void;
   onDamageRestored?: (damage: DamageItemDraft) => void;
+  preparePhoto?: (file: File) => Promise<File>;
+  /**
+   * Adding to an inspection already submitted: the damage saved on it, listed
+   * for reference in place of the "no damage" confirmation.
+   */
+  alreadyRecorded?: DamageItem[];
 }
 
 /** Labels for the viewer's left/right edge of each view (vehicle-relative). */
@@ -72,8 +78,9 @@ export function DamageInspector(props: DamageInspectorProps) {
   const {
     inspectionType, damages, onDamagesChange, bodyType: resolution, onChooseBodyType,
     noDamageConfirmed, onNoDamageConfirmedChange, referenceDamages = [], captureAttr,
-    onPhotoAdded, onPhotoRemoved, onDamageDeleted, onDamageRestored,
+    onPhotoAdded, onPhotoRemoved, onDamageDeleted, onDamageRestored, preparePhoto, alreadyRecorded,
   } = props;
+  const firstNumber = (alreadyRecorded?.length ?? 0) + 1;
   const bodyType = resolution.bodyType;
   const wide = useMediaQuery("(min-width: 1024px)");
   const [view, setView] = useState<ViewId>("top");
@@ -118,10 +125,10 @@ export function DamageInspector(props: DamageInspectorProps) {
       p.x += n * 9;
     }
     if (pending && selected) {
-      out.push({ key: "__pending", number: damages.length + 1, x: pending[0], y: pending[1], active: true });
+      out.push({ key: "__pending", number: damages.length + firstNumber, x: pending[0], y: pending[1], active: true });
     }
     return out;
-  }, [diagram, damages, view, activeKey, pending, selected]);
+  }, [diagram, damages, view, activeKey, pending, selected, firstNumber]);
 
   const damagedPanels = useMemo(() => new Set(damages.map((d) => d.panelId).filter(Boolean) as string[]), [damages]);
 
@@ -255,9 +262,10 @@ export function DamageInspector(props: DamageInspectorProps) {
       onCancel={() => closeEditor(true)}
       onDelete={editing.isNew ? undefined : deleteEditing}
       isNew={editing.isNew}
-      number={editing.isNew ? damages.length + 1 : damages.findIndex((d) => d.tempId === editing.draft.tempId) + 1}
+      number={editing.isNew ? damages.length + firstNumber : damages.findIndex((d) => d.tempId === editing.draft.tempId) + 1}
       availablePanels={available}
       captureAttr={captureAttr}
+      preparePhoto={preparePhoto}
       onPhotoAdded={(p) => onPhotoAdded?.(editing.draft.tempId, p)}
       onPhotoRemoved={(p) => onPhotoRemoved?.(editing.draft.tempId, p)}
     />
@@ -449,6 +457,13 @@ export function DamageInspector(props: DamageInspectorProps) {
             </ul>
           )}
         </section>
+      ) : alreadyRecorded ? (
+        alreadyRecorded.length > 0 && (
+          <section className="rounded-3xl border bg-card p-4 shadow-sm">
+            <h3 className="mb-2 text-lg font-bold tracking-tight">Recorded damages ({alreadyRecorded.length})</h3>
+            <SavedDamageList items={alreadyRecorded} />
+          </section>
+        )
       ) : (
         <section className="rounded-3xl border border-dashed bg-card p-5 text-center">
           <p className="font-semibold">No damage recorded</p>
@@ -483,20 +498,7 @@ export function DamageInspector(props: DamageInspectorProps) {
           <p className="mb-2 text-xs text-muted-foreground">
             For comparison only. Record anything you see now, including damage that was already there.
           </p>
-          <ul className="space-y-1.5 text-sm">
-            {referenceDamages.map((r) => {
-              const { label, legacy } = savedDamageLabel(r);
-              return (
-                <li key={r.id} className="flex justify-between gap-3">
-                  <span className="min-w-0 truncate">
-                    {label}
-                    {legacy && <span className="text-xs text-muted-foreground"> (legacy location)</span>}
-                  </span>
-                  <span className="shrink-0 text-muted-foreground">{savedDamageDescription(r)}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <SavedDamageList items={referenceDamages} />
         </section>
       )}
 
@@ -512,6 +514,25 @@ export function DamageInspector(props: DamageInspectorProps) {
         </Drawer>
       )}
     </div>
+  );
+}
+
+function SavedDamageList({ items }: { items: DamageItem[] }) {
+  return (
+    <ul className="space-y-1.5 text-sm">
+      {items.map((r) => {
+        const { label, legacy } = savedDamageLabel(r);
+        return (
+          <li key={r.id} className="flex justify-between gap-3">
+            <span className="min-w-0 truncate">
+              {label}
+              {legacy && <span className="text-xs text-muted-foreground"> (legacy location)</span>}
+            </span>
+            <span className="shrink-0 text-muted-foreground">{savedDamageDescription(r)}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

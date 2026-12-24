@@ -10,6 +10,7 @@ import { kickCustomerNotifications } from "@/lib/customerNotifyApi";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
 import { overviewStatus, STATUS_TONE_CLASS } from "../overviewStatus";
+import { exceptionsTile } from "@/features/attention/escalation";
 import { QuickActionsBar } from "../components/shared/QuickActionsBar";
 import { CompactTable, type CompactColumn } from "../components/shared/CompactTable";
 import {
@@ -203,7 +204,7 @@ export function ControlOverview() {
   const [assignTarget, setAssignTarget] = useState<{ jobId: string; jobRef: string; driverId: string | null } | null>(null);
 
   const exceptions = attentionData?.exceptions ?? [];
-  const highSevCount = exceptions.filter(e => e.severity === "critical" || e.severity === "high").length;
+  const exceptionsKpi = exceptionsTile(exceptions.map((e) => e.severity));
 
   // Stable action callbacks shared by all dispatch tables
   const rowActions: RowActions = useMemo(() => ({
@@ -246,7 +247,7 @@ export function ControlOverview() {
   const kpiItems = [
     { label: "Ready to Dispatch", value: kpis?.readyToDispatch, icon: Send, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
     { label: "In Transit", value: kpis?.inTransit, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
-    { label: "Exceptions", value: highSevCount, icon: AlertTriangle, variant: highSevCount > 0 ? "destructive" as const : "default" as const, loading: attentionLoading, onClick: scrollToAttention, ariaLabel: `Exceptions: ${highSevCount}. Jump to attention queue.` },
+    { label: "Exceptions", value: exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, onClick: scrollToAttention, ariaLabel: `Exceptions: ${exceptionsKpi.value}. Jump to attention queue.` },
     { label: "POD Review", value: kpis?.podReview, icon: ClipboardCheck, variant: "default" as const, loading: kpisLoading, href: "/control/pod-review" },
     { label: "Completed Today", value: kpis?.completedToday, icon: CheckCircle, variant: "success" as const, loading: kpisLoading, href: "/control/jobs?view=completed" },
     { label: "Unassigned", value: kpis?.unassigned, icon: UserX, variant: "default" as const, loading: kpisLoading, href: "/control/jobs?view=unassigned" },

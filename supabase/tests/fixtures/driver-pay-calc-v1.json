@@ -2303,5 +2303,835 @@
       "vat_minor": "0",
       "gross_minor": "1250"
     }
+  },
+  {
+    "id": "free-waiting-within",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "50",
+      "approved_wait_hours": "0.5"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "0"
+        },
+        {
+          "kind": "per_job",
+          "amount_minor": "2500"
+        },
+        {
+          "kind": "waiting",
+          "amount_minor": "0"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "2500",
+      "vat_minor": "0",
+      "gross_minor": "2500"
+    }
+  },
+  {
+    "id": "free-waiting-after",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "60",
+      "approved_wait_hours": "0.75"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "300"
+        },
+        {
+          "kind": "per_job",
+          "amount_minor": "2500"
+        },
+        {
+          "kind": "waiting",
+          "amount_minor": "250"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "3050",
+      "vat_minor": "0",
+      "gross_minor": "3050"
+    }
+  },
+  {
+    "id": "free-waiting-exact-quotient",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "9.99",
+          "unit": "hour",
+          "free_minutes": "20"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "0",
+      "approved_wait_hours": "0.8333"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "0"
+        },
+        {
+          "kind": "per_job",
+          "amount_minor": "2500"
+        },
+        {
+          "kind": "waiting",
+          "amount_minor": "499"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "2999",
+      "vat_minor": "0",
+      "gross_minor": "2999"
+    }
+  },
+  {
+    "id": "free-waiting-half-penny",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "0.1",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "0",
+      "approved_wait_hours": "0.55"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "segment",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "per_mile",
+          "amount_minor": "0"
+        },
+        {
+          "kind": "per_job",
+          "amount_minor": "2500"
+        },
+        {
+          "kind": "waiting",
+          "amount_minor": "1"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "2501",
+      "vat_minor": "0",
+      "gross_minor": "2501"
+    }
+  },
+  {
+    "id": "free-waiting-missing-hours",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "60"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:approved_wait_hours"
+  },
+  {
+    "id": "free-waiting-bad-minutes",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": 30
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "segment",
+      "planned_miles": "60",
+      "approved_wait_hours": "1"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:free_minutes"
+  },
+  {
+    "id": "abort-at-collection",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "abort",
+      "abort_at_collection": true
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "abort",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "abort_fixed",
+          "amount_minor": "2500"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "2500",
+      "vat_minor": "0",
+      "gross_minor": "2500"
+    }
+  },
+  {
+    "id": "abort-before-collection",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "abort",
+      "abort_at_collection": false
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "abort",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "abort_fixed",
+          "amount_minor": "0"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "0",
+      "vat_minor": "0",
+      "gross_minor": "0"
+    }
+  },
+  {
+    "id": "abort-stage-unknown",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "abort"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_FLAG:abort_at_collection"
+  },
+  {
+    "id": "abort-stage-invalid",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "delivery"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "abort",
+      "abort_at_collection": true
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_ABORT_POLICY"
+  },
+  {
+    "id": "abort-at-collection-vat",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "additive",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "fixed",
+        "rate": "25",
+        "stage": "collection"
+      },
+      "expense_policy": {
+        "allowed_categories": [
+          "Train"
+        ],
+        "receipt_required": true,
+        "repaid_percent": {
+          "Train": "50"
+        }
+      },
+      "components": [
+        {
+          "kind": "per_job",
+          "rate": "25",
+          "unit": "job"
+        },
+        {
+          "kind": "per_mile",
+          "unit": "graduated_miles",
+          "bands": [
+            {
+              "up_to": "50",
+              "rate": "0"
+            },
+            {
+              "up_to": null,
+              "rate": "0.30"
+            }
+          ]
+        },
+        {
+          "kind": "waiting",
+          "rate": "10",
+          "unit": "hour",
+          "free_minutes": "30"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "exclusive",
+      "vat_rate": "20"
+    },
+    "context": {
+      "event": "abort",
+      "abort_at_collection": true
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "abort",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "exclusive",
+      "lines": [
+        {
+          "kind": "abort_fixed",
+          "amount_minor": "2500"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "2500",
+      "vat_minor": "500",
+      "gross_minor": "3000"
+    }
   }
 ]

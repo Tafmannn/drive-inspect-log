@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Ban, BedDouble, Building2, CalendarClock, CalendarDays, Car, CheckCircle2, CircleParking, Clock3, CloudFog, Droplets, Fuel, Hourglass, Layers, LockKeyhole, MapPinned, Milestone, MoonStar, MoreHorizontal, PartyPopper, Plus, PoundSterling, ReceiptText, RotateCw, Route, ShieldCheck, TrainFront, Utensils, Wallet, Wrench, Zap, type LucideIcon as Icon } from "lucide-react";
+import { Ban, BedDouble, Building2, BusFront, CalendarClock, CalendarDays, Car, CarTaxiFront, CheckCircle2, CircleParking, Clock3, CloudFog, Droplets, Fuel, Hourglass, Layers, LockKeyhole, MapPinned, Milestone, MoonStar, MoreHorizontal, PartyPopper, Plus, PoundSterling, ReceiptText, RotateCw, Route, ShieldCheck, TrainFront, TrainFrontTunnel, Utensils, Wallet, Wrench, Zap, type LucideIcon as Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -50,7 +50,13 @@ const unitNames: Partial<Record<Unit, string>> = { mile: "One rate", graduated_m
 function PayEditor({ pay, onChange, field, issues, currency, name, big, percentLock }: { percentLock?: string | null; pay: Pay; onChange: (p: Pay) => void; field: string; issues: Issue[]; currency: string; name: string; big?: boolean }) {
   const choices = unitChoices[pay.kind];
   return <>{choices.length > 1 && <Segmented label={pay.kind === "retainer" ? "Paid" : pay.kind === "per_mile" ? "Rate type" : name + " type"} value={pay.unit} options={choices.map(u => [u, unitNames[u] ?? u])} locked={percentLock && choices.includes("percent") ? { option: "percent", reason: percentLock } : null} onChange={unit => onChange({ ...pay, unit })}/>}
-    {pay.unit === "graduated_miles" ? <Bands pay={pay} onChange={onChange} field={field} issues={issues} currency={currency}/> : <RateInput big={big} label={name} value={pay.rate} unit={pay.unit} currency={currency} field={field} error={issueFor(issues, field)} onChange={rate => onChange({ ...pay, rate })}/>}</>;
+    {pay.unit === "graduated_miles" ? <Bands pay={pay} onChange={onChange} field={field} issues={issues} currency={currency}/> : <RateInput big={big} label={name} value={pay.rate} unit={pay.unit} currency={currency} field={field} error={issueFor(issues, field)} onChange={rate => onChange({ ...pay, rate })}/>}
+    {pay.kind === "waiting" && <FreeWaiting pay={pay} onChange={onChange} field={field} error={issueFor(issues, field + "-free")}/>}</>;
+}
+function FreeWaiting({ pay, onChange, field, error }: { pay: Pay; onChange: (p: Pay) => void; field: string; error?: string }) {
+  const id = fieldId(field + "-free");
+  return <div className="ag-field ag-top"><span aria-hidden="true">Unpaid at the start</span><div className="ag-inline full" data-bad={error ? true : undefined}><input id={id} aria-label="Unpaid waiting minutes" aria-invalid={!!error} aria-describedby={id + "-text"} inputMode="numeric" autoComplete="off" placeholder="0" value={pay.freeMinutes ?? ""} onChange={e => onChange({ ...pay, freeMinutes: e.target.value })}/><em>minutes</em></div>
+    {error ? <ErrorText id={id + "-text"}>{error}</ErrorText> : <small id={id + "-text"}>Staff record the full wait. Axentra takes these minutes off each job. Leave blank to pay from the first minute.</small>}</div>;
 }
 const extras: Record<ExtraKind, [Icon, string]> = { minimum_job: [ShieldCheck, "Tops up short jobs"], waiting: [Hourglass, "Approved waiting only"], weekend_uplift: [CalendarDays, "% or fixed amount"], bank_holiday_uplift: [PartyPopper, "% or fixed amount"],
   overnight: [MoonStar, "For each night away"], urgent: [Zap, "% or fixed amount"], repositioning: [RotateCw, "Approved miles between jobs"], daily_guarantee: [CalendarClock, "Tops up quiet days"] };
@@ -91,8 +97,8 @@ function ExtrasCard({ form, change, issues, locks }: StepProps) {
       {pay && <div className="ag-sub-edit"><PayEditor pay={pay} onChange={next => set(kind, next)} field={kind} issues={issues} currency={form.currency} name={kindNames[kind] + " amount"} percentLock={locks.percent}/>{note && <p className="ag-was">{note}</p>}
         {kind === "daily_guarantee" && !form.bases.some(b => b.kind === "per_day") && <Segmented label="Part days" value={form.partialDay} options={partDays} onChange={partialDay => change({ ...form, partialDay })}/>}</div>}</div>; })}</div></Card>;
 }
-/** A special mileage rate keeps the miles the flat fee already covers, so they are not paid twice. */
-const freshSpecial = (form: AgreementForm, kind: PayKind, locks: Locks): Pay => form.method === "flat" && kind === "per_mile" ? { ...emptyPay(kind, "graduated_miles"), bands: [{ ...form.bases.find(b => b.kind === kind)!.bands[0] }, { upTo: "", rate: "" }] } : freshPay(kind, locks);
+/** A special mileage rate keeps the miles the flat fee already covers, so they are not paid twice. Special waiting keeps the unpaid minutes. */
+const freshSpecial = (form: AgreementForm, kind: PayKind, locks: Locks): Pay => form.method === "flat" && kind === "per_mile" ? { ...emptyPay(kind, "graduated_miles"), bands: [{ ...form.bases.find(b => b.kind === kind)!.bands[0] }, { upTo: "", rate: "" }] } : { ...freshPay(kind, locks), ...(form.extras[kind as ExtraKind]?.freeMinutes ? { freeMinutes: form.extras[kind as ExtraKind]!.freeMinutes } : {}) };
 const freshPay = (kind: PayKind, locks: Locks): Pay => emptyPay(kind, locks.percent && unitChoices[kind].includes("percent") ? "job" : undefined);
 function SpecialSheet({ form, locks, value, clients, onSave, onRemove, onClose }: { form: AgreementForm; locks: Locks; value: Special; clients: { id: string; name: string }[]; onSave: (s: Special) => void; onRemove?: () => void; onClose: () => void }) {
   const [draft, setDraft] = useState(value), kinds = specialKinds(form, locks, EXTRA_KINDS);
@@ -118,17 +124,24 @@ export function RatesStep(props: StepProps & { clients: { id: string; name: stri
   const { form, change, issues, locks, previous } = props, abortError = issueFor(issues, "abort");
   return <><BaseCard {...props} previous={previous && `Version ${previous.version} pays ${headlineText(previous.terms)}`}/>{props.calculator}<ExtrasCard {...props}/>
     <Card icon={Ban} title="Aborted jobs"><div id={fieldId("abort")} tabIndex={-1}><Segmented label="Driver is paid" value={form.abortMode} options={[["full_agreed", "Full agreed fee"], ["fixed", "Fixed fee"]]} locked={locks.fullAbort ? { option: "full_agreed", reason: locks.fullAbort } : null} onChange={abortMode => change({ ...form, abortMode })}/></div>
-      {form.abortMode === "fixed" ? <div className="ag-top"><RateInput big label="Fixed fee for aborted jobs" value={form.abortRate} unit="job" currency={form.currency} field="abort-rate" error={abortError} onChange={abortRate => change({ ...form, abortRate })}/><p className="ag-was">{locks.fullAbort ? "Required. " : ""}Enter 0 if aborted jobs are not paid.</p></div>
+      {form.abortMode === "fixed" ? <div className="ag-top"><RateInput big label="Fixed fee for aborted jobs" value={form.abortRate} unit="job" currency={form.currency} field="abort-rate" error={abortError} onChange={abortRate => change({ ...form, abortRate })}/><p className="ag-was">{locks.fullAbort ? "Required. " : ""}Enter 0 if aborted jobs are not paid.</p>
+        <div className="ag-top"><Segmented label="The fee is paid when" value={form.abortStage} options={[["any", "Any job is aborted"], ["collection", "Driver reached collection"]]} onChange={abortStage => change({ ...form, abortStage })}/>{form.abortStage === "collection" && <p className="ag-was">A job aborted before the driver reaches collection pays nothing. Staff confirm this when they review the job.</p>}</div></div>
         : abortError && <ErrorText>{abortError}</ErrorText>}</Card>
     <SpecialsCard {...props} terms={toTerms(form)}/></>;
 }
 
 // ---- Expenses --------------------------------------------------------------
-const expenseIcons: Record<string, Icon> = { "Fuel": Fuel, "Tolls": Milestone, "Parking": CircleParking, "Congestion/ULEZ/CAZ": CloudFog, "Car Wash / Valet": Droplets, "Maintenance / Tyres": Wrench, "Accommodation": BedDouble, "Food & Drink": Utensils, "Public Transport": TrainFront };
-export function ExpensesStep({ form, change }: StepProps) {
+const expenseIcons: Record<string, Icon> = { "Fuel": Fuel, "Tolls": Milestone, "Parking": CircleParking, "Congestion/ULEZ/CAZ": CloudFog, "Car Wash / Valet": Droplets, "Maintenance / Tyres": Wrench, "Accommodation": BedDouble, "Food & Drink": Utensils, "Public Transport": TrainFront, "Train": TrainFront, "Coach": BusFront, "Bus / Underground": TrainFrontTunnel, "Taxi": CarTaxiFront };
+function ClaimTerms({ name, form, change, error }: { name: string; form: AgreementForm; change: (next: AgreementForm) => void; error?: string }) {
+  const id = fieldId("repaid-" + name), agreed = form.priorApproval.includes(name);
+  return <div className="ag-claim"><div className="ag-inline" data-bad={error ? true : undefined}><span aria-hidden="true">Repay</span><input id={id} aria-label={`${name}, share repaid`} aria-invalid={!!error} aria-describedby={error ? id + "-error" : undefined} inputMode="decimal" autoComplete="off" value={form.repaid[name] ?? "100"} onChange={e => change({ ...form, repaid: { ...form.repaid, [name]: e.target.value } })}/><em>%</em></div>
+    <label><Switch aria-label={`${name}, must be agreed first`} checked={agreed} onCheckedChange={on => change({ ...form, priorApproval: on ? [...form.priorApproval, name] : form.priorApproval.filter(x => x !== name) })}/><span>Agree first</span></label>{error && <ErrorText id={id + "-error"}>{error}</ErrorText>}</div>;
+}
+export function ExpensesStep({ form, change, issues }: StepProps) {
   const choices = expenseChoices(form);
   return <><Card title="What can this driver claim back?" hint={`${form.expenses.length} of ${choices.length} selected`}><div className="ag-cats">{choices.map(name => { const I = expenseIcons[name] ?? MoreHorizontal, on = form.expenses.includes(name);
-      return <label key={name} data-on={on || undefined}><I aria-hidden="true"/><span>{name}</span><Checkbox aria-label={name} checked={on} onCheckedChange={checked => change({ ...form, expenses: checked ? [...form.expenses, name] : form.expenses.filter(x => x !== name) })}/></label>; })}</div></Card>
+      return <div key={name}><label data-on={on || undefined}><I aria-hidden="true"/><span>{name}</span><Checkbox aria-label={name} checked={on} onCheckedChange={checked => change({ ...form, expenses: checked ? [...form.expenses, name] : form.expenses.filter(x => x !== name) })}/></label>{on && <ClaimTerms name={name} form={form} change={change} error={issueFor(issues, "repaid-" + name)}/>}</div>; })}</div>
+      <p className="ag-was">Anything not ticked is not repaid. Agree first means the driver needs a yes from your team before spending.</p></Card>
     <Card title="Claim rules"><div className="ag-list"><div><ReceiptText aria-hidden="true"/><div><strong>Receipt required</strong><p>{form.expenses.length ? "Claims without one cannot be approved" : "Choose an expense first"}</p></div><Switch aria-label="Receipt required" disabled={!form.expenses.length} checked={form.receipt} onCheckedChange={receipt => change({ ...form, receipt })}/></div>
       <div><LockKeyhole aria-hidden="true"/><div><strong>Admin approval</strong><p>Every claim is checked before it is paid</p></div><Pill tone="quiet">Always on</Pill></div></div></Card></>;
 }

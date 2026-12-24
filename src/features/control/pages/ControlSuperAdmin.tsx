@@ -17,6 +17,7 @@ import {
 } from "../hooks/useSuperAdminControlData";
 import { useAttentionData } from "@/features/attention/hooks/useAttentionData";
 import { AttentionQueue } from "@/features/attention/components/AttentionQueue";
+import { exceptionsTile } from "@/features/attention/escalation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,13 +50,13 @@ export function ControlSuperAdmin() {
   const [showAcknowledged, setShowAcknowledged] = useState(false);
 
   const exceptions = attentionData?.exceptions ?? [];
-  const highSevCount = exceptions.filter(e => e.severity === "critical" || e.severity === "high").length;
+  const exceptionsKpi = exceptionsTile(exceptions.map((e) => e.severity));
 
   const kpiItems = [
     { label: "Organisations", value: kpis?.totalOrgs, icon: Building2, variant: "default" as const, loading: kpisLoading, href: "/super-admin/orgs" },
     { label: "Total Users", value: kpis?.totalUsers, icon: Users, variant: "default" as const, loading: kpisLoading, href: "/super-admin/users" },
     { label: "Active Jobs", value: kpis?.activeJobs, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
-    { label: "Platform Exceptions", value: highSevCount, icon: AlertTriangle, variant: highSevCount > 0 ? "destructive" as const : "default" as const, loading: attentionLoading, href: "/super-admin/attention" },
+    { label: "Platform Exceptions", value: exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, href: "/super-admin/attention" },
     { label: "Audit Events Today", value: kpis?.auditEventsToday, icon: ScrollText, variant: "default" as const, loading: kpisLoading, href: "/super-admin/audit" },
   ];
 

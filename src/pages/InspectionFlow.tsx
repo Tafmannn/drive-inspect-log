@@ -47,6 +47,7 @@ import {
   MessageSquareText,
 } from "lucide-react";
 import { useJob, useSubmitInspection } from "@/hooks/useJobs";
+import { claimJob } from "@/features/inspection/claimJob";
 import { uploadInspectionSignatures } from "@/lib/uploadInspectionSignatures";
 import {
   stagePendingUpload,
@@ -644,31 +645,12 @@ export const InspectionFlow = () => {
     if (statusMarked.current || !jobId || !job) return;
     statusMarked.current = true; // prevent double-fire regardless of outcome
 
-    // K: Re-fetch current status from DB to avoid stale-closure race condition
     try {
-      const freshJob = await api.getJob(jobId);
-      const terminalStatuses: string[] = [
-        JOB_STATUS.COMPLETED, JOB_STATUS.POD_READY,
-        JOB_STATUS.DELIVERY_COMPLETE, JOB_STATUS.CANCELLED,
-        JOB_STATUS.ABORTED, JOB_STATUS.FAILED, JOB_STATUS.ARCHIVED,
-      ];
-      if (terminalStatuses.includes(freshJob.status)) return;
-
-      const targetStatus = type === "pickup" ? JOB_STATUS.PICKUP_IN_PROGRESS : JOB_STATUS.DELIVERY_IN_PROGRESS;
-      const earlyStatuses: string[] = [JOB_STATUS.READY_FOR_PICKUP, JOB_STATUS.PICKUP_COMPLETE, JOB_STATUS.IN_TRANSIT];
-      const deliveryEarlyStatuses: string[] = [JOB_STATUS.PICKUP_COMPLETE, JOB_STATUS.IN_TRANSIT];
-      // Optimistic concurrency: only apply if nothing has touched the job
-      // since we read it, so a slow fire-and-forget poke can never clobber
-      // a status the real submission has since moved past.
-      if (type === "pickup" && earlyStatuses.includes(freshJob.status)) {
-        api.markJobInProgressIfUnchanged(jobId, targetStatus, freshJob.updated_at).catch(() => {});
-      } else if (type === "delivery" && deliveryEarlyStatuses.includes(freshJob.status)) {
-        api.markJobInProgressIfUnchanged(jobId, targetStatus, freshJob.updated_at).catch(() => {});
-      }
+      await claimJob(jobId, type, { isDriverOnly: driverGate.isDriverOnly, userId: user?.id });
     } catch {
       // Non-critical — status update is best-effort
     }
-  }, [jobId, job, type]);
+  }, [jobId, job, type, driverGate.isDriverOnly, user?.id]);
 
   const updateField = useCallback(
     (field: keyof InspectionFormState, value: string) => {
@@ -1148,6 +1130,10 @@ export const InspectionFlow = () => {
 
         // ── 4b) Submit inspection metadata atomically (RPC writes 1 transaction) ──
         let submitResultTyped: { inspectionId: string; damageItemIds: string[]; submissionSessionId?: string | null };
+        // An admin submitting for a driver claims the job now, not while typing.
+        if (!driverGate.isDriverOnly) {
+          await claimJob(jobId, type, { isDriverOnly: false, submitting: true }).catch(() => {});
+        }
         try {
           const submitResult = await submitMutation.mutateAsync({
             jobId,
