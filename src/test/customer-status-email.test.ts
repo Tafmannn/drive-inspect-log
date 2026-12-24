@@ -28,7 +28,7 @@ describe("renderStatusEmail", () => {
     expect(e.html).toContain("Leeds LS1 → York YO1");
     expect(e.html).toContain('href="https://app.axentra.test/portal/jobs/123"');
     expect(e.html).toContain("Track this move");
-    expect(e.html).toContain("background:#2B7DC9");
+    expect(e.html).toContain("background:#172F52");
     expect(e.text).toContain("Track this move: https://app.axentra.test/portal/jobs/123");
     expect(e.text).toContain("Hello CJE Transport,");
     expect(e.html).not.toContain("Received by");
@@ -74,7 +74,7 @@ describe("renderStatusEmail", () => {
     expect(e.html).not.toContain("Track this move");
     expect(e.html).not.toContain("insecure.test");
     expect(e.html).not.toContain("url(x)");
-    expect(e.html).toContain("#111827");
+    expect(e.html).toContain("#172F52");
   });
 
   it("uses a https logo when given", () => {

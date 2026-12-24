@@ -1,4 +1,4 @@
-import { emailBrandColour, renderEmailBrandHeader } from "./emailBrand.ts";
+import { emailButtonColour, renderEmailBrandHeader } from "./emailBrand.ts";
 
 // Customer-facing "collected" / "delivered" status emails, and the "aborted" notice an
 // admin sends on purpose (never automatic; see notify_customer_job_aborted()).
@@ -109,7 +109,7 @@ export function renderStatusEmail(input: StatusEmailInput): RenderedEmail {
   const operator = (input.operator.name || "").trim() || "Your vehicle logistics provider";
   const reg = (input.job.reg || "").trim().toUpperCase() || "your vehicle";
   const job = { ...input.job, reg };
-  const colour = emailBrandColour(operator, input.operator.primaryColour);
+  const colour = emailButtonColour(operator, input.operator.primaryColour);
   const logo = safeHttpsUrl(input.operator.logoUrl);
   const portalUrl = safePortalUrl(input.portalUrl);
   const when = formatUkDateTime(input.at);
@@ -163,7 +163,7 @@ export function renderStatusEmail(input: StatusEmailInput): RenderedEmail {
     .map(
       ([k, v]) =>
         `<tr><td style="padding:6px 0;color:#576B85;font-size:14px;width:120px;vertical-align:top;">${escapeHtml(k)}</td>` +
-        `<td style="padding:6px 0;color:#111827;font-size:14px;">${escapeHtml(v)}</td></tr>`,
+        `<td style="padding:6px 0;color:#172F52;font-size:14px;">${escapeHtml(v)}</td></tr>`,
     )
     .join("");
   const buttonHtml = portalUrl
@@ -182,17 +182,17 @@ export function renderStatusEmail(input: StatusEmailInput): RenderedEmail {
         <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
           ${renderEmailBrandHeader(operator, logo)}
           <tr><td style="padding:24px 32px;color:#172F52;font-size:15px;line-height:1.6;">
-            <p style="margin:0 0 4px;font-size:20px;font-weight:bold;color:#111827;">${escapeHtml(headline)}</p>
+            <p style="margin:0 0 4px;font-size:20px;font-weight:bold;color:#172F52;">${escapeHtml(headline)}</p>
             <p style="margin:0 0 16px;">${escapeHtml(greeting)}</p>
             <p style="margin:0 0 16px;">${escapeHtml(lead)}</p>
             <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-top:1px solid #D4E2F0;border-bottom:1px solid #D4E2F0;margin:8px 0;">
-              <tr><td style="padding:6px 0;color:#576B85;font-size:14px;width:120px;">Vehicle</td><td style="padding:6px 0;color:#111827;font-size:14px;font-weight:bold;">${escapeHtml(vehicleLine(job))}</td></tr>
+              <tr><td style="padding:6px 0;color:#576B85;font-size:14px;width:120px;">Vehicle</td><td style="padding:6px 0;color:#172F52;font-size:14px;font-weight:bold;">${escapeHtml(vehicleLine(job))}</td></tr>
               ${rowsHtml}
             </table>
             ${buttonHtml}
             ${contactHtml}
           </td></tr>
-          <tr><td style="padding:16px 32px;background:#f9fafb;color:#576B85;font-size:12px;">
+          <tr><td style="padding:16px 32px;background:#F8FAFD;border-top:1px solid #D4E2F0;color:#576B85;font-size:12px;">
             You're receiving this because you have access to ${escapeHtml(operator)}'s customer portal.
           </td></tr>
         </table>

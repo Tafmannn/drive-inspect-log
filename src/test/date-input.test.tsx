@@ -23,8 +23,8 @@ describe("UK date helpers", () => {
 describe("invoice email", () => {
   it("writes its dates day first", () => {
     const text = renderInvoiceEmailText({ invoiceNumber: "INV-1", clientName: "A", total: 10, issueDate: "2026-12-24", dueDate: "2027-01-07", downloadHref: "x" });
-    expect(text).toContain("Invoice date: 24/12/2026");
-    expect(text).toContain("Due date: 07/01/2027");
+    expect(text).toContain("Invoice date: 24 December 2026");
+    expect(text).toContain("Due date: 7 January 2027");
   });
 });
 

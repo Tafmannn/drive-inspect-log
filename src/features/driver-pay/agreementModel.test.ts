@@ -152,7 +152,8 @@ describe("example earnings", () => {
 it("builds a PDF record of the activated terms", () => {
   const t = toTerms(mileage("0.30", { extras: Object.assign({}, ...EXTRA_KINDS.map(k => extra(k, "5"))), expenses: ["Fuel"] }));
   const doc = buildAgreementPdf({ organisation: "Axentra Fixture", driverName: "Sam Driver", clientName: () => "Customer", agreement: { ...t, id: "v", version_no: 2, effective_from: "2027-01-04T00:00:00Z", verified_reference: "AGR-0002", reason: "Agreed increase", activated_at: "2026-12-23T20:36:00Z", activated_by_name: "Admin", rules: t.rules as never } });
-  const text = doc.output(); for (const part of ["version 2", "Sam Driver", "AGR-0002", "Mileage rate", "Weekly"]) expect(text).toContain(part);
+  expect(doc.getNumberOfPages()).toBe(2);
+  const text = doc.output(); for (const part of ["version 2", "Sam Driver", "AGR-0002", "Mileage rate", "Weekly", "PAY AGREEMENT", "Page 2 of 2"]) expect(text).toContain(part);
 });
 
 it("drops only trailing zeros after the decimal point", () => {

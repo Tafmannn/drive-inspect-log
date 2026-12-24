@@ -19,3 +19,10 @@ The approved invoice light design is the reference: shared header (existing /axe
 ## Release
 
 Verify tests/typecheck and actual rendered inbox messages (Apple Mail and Gmail, desktop/mobile, light/dark and image blocking). Use synthetic recipient/test data only. Deploy all six email Edge Functions with their shared dependencies together; confirm source versions and image accessibility. No Vercel deployment or database migration required for the email-template-only change. Keep existing JWT settings and permissions. Do not send real customer messages for QA.
+
+## Update, 24 December 2026: all generated documents
+
+- Emails: main buttons are navy (#172F52); a second button is #2571B8, because white text on the #2B7DC9 accent is below 4.5:1. Footer strips are #F8FAFD with a #D4E2F0 top line (`renderEmailBrandFooter`). Invoice email dates are written out, as on the invoice PDF.
+- The driver pay statement email uses the shared design (`_shared/statementEmail.ts`). It carries no amounts.
+- The driver pay agreement PDF follows the invoice and pay statement design.
+- The POD/POC PDF keeps its dark navy banner by the owner's choice (24 December 2026).
