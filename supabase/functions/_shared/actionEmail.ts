@@ -1,4 +1,4 @@
-import { renderEmailBrandFooter, renderEmailBrandHeader } from "./emailBrand.ts";
+import { type EmailOperator, emailBrandColour, emailButtonColour, emailOperator, renderEmailBrandFooter, renderEmailBrandHeader } from "./emailBrand.ts";
 
 // Axentra-branded action email template (invite, portal access, password
 // reset). Pure and Deno-free so vitest can import it
@@ -34,11 +34,15 @@ export function renderActionEmailHtml(opts: {
   logoUrl?: string | null;
   /** Short line shown above the greeting, e.g. "Customer portal". */
   eyebrow?: string;
+  /** Set for emails sent on an operator's behalf (portal access). Omitted: Axentra. */
+  operator?: EmailOperator | null;
 }): string {
+  const operator = emailOperator(opts.operator);
+  const button = emailButtonColour(operator.name, operator.primaryColour);
   const greeting = opts.firstName ? `Hi ${escapeHtml(opts.firstName)},` : "Hi,";
   const href = escapeHtml(opts.actionLink);
   const eyebrow = opts.eyebrow
-    ? `<p style="margin:0 0 6px;color:${COBALT};font-size:12px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;">${escapeHtml(opts.eyebrow)}</p>`
+    ? `<p style="margin:0 0 6px;color:${emailBrandColour(operator.name, operator.primaryColour)};font-size:12px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;">${escapeHtml(opts.eyebrow)}</p>`
     : "";
   return `<!doctype html>
 <html lang="en">
@@ -47,14 +51,14 @@ export function renderActionEmailHtml(opts: {
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light">
     <meta name="supported-color-schemes" content="light">
-    <title>Axentra Vehicle Logistics</title>
+    <title>${escapeHtml(operator.name)}</title>
   </head>
   <body style="margin:0;padding:0;background-color:${PAGE_BG};font-family:Arial,Helvetica,sans-serif;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PAGE_BG}" style="background-color:${PAGE_BG};padding:24px 12px;">
       <tr>
         <td align="center">
           <table role="presentation" width="480" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:480px;background-color:#ffffff;border-radius:12px;overflow:hidden;">
-            ${renderEmailBrandHeader("Axentra Vehicle Logistics", opts.logoUrl)}
+            ${renderEmailBrandHeader(operator.name, opts.logoUrl)}
             <tr>
               <td bgcolor="#ffffff" style="background-color:#ffffff;padding:24px 32px 8px;color:${INK};font-size:16px;line-height:1.6;">
                 ${eyebrow}
@@ -62,8 +66,8 @@ export function renderActionEmailHtml(opts: {
                 <p style="margin:0 0 28px;color:${INK};">${opts.introHtml}</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 28px;">
                   <tr>
-                    <td align="center" bgcolor="${INK}" style="background-color:${INK};border-radius:8px;">
-                      <a href="${href}" style="display:inline-block;padding:14px 32px;color:#ffffff;background-color:${INK};border-radius:8px;font-size:16px;font-weight:bold;text-decoration:none;">${escapeHtml(opts.buttonLabel)}</a>
+                    <td align="center" bgcolor="${button}" style="background-color:${button};border-radius:8px;">
+                      <a href="${href}" style="display:inline-block;padding:14px 32px;color:#ffffff;background-color:${button};border-radius:8px;font-size:16px;font-weight:bold;text-decoration:none;">${escapeHtml(opts.buttonLabel)}</a>
                     </td>
                   </tr>
                 </table>
@@ -74,7 +78,7 @@ export function renderActionEmailHtml(opts: {
                 </p>
               </td>
             </tr>
-            ${renderEmailBrandFooter("Axentra Vehicle Logistics", SUPPORT_EMAIL)}
+            ${renderEmailBrandFooter(operator.name, operator.contactEmail)}
           </table>
         </td>
       </tr>

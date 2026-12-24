@@ -114,6 +114,7 @@ describe("fetchOrgInvoiceSettings", () => {
     h.tables.organisations = [{ name: "Axentra Vehicles", legal_name: "T Example t/a Axentra", branding_name: "Axentra", trading_address: "1 Yard Lane", registered_address: "Reg Office", company_number: "123", vat_number: "GB1", vat_registered: true, bank_name: "Test Bank", bank_account_name: "Test Ltd", bank_sort_code: "12-34-56", bank_account_number: "12345678", late_payment_notice: true }];
     await expect(fetchOrgInvoiceSettings("org-1")).resolves.toEqual({
       vatRegistered: true,
+      brand: { name: "Axentra", logoUrl: null },
       business: { name: "T Example t/a Axentra", address: "1 Yard Lane", companyNumber: "123", vatNumber: "GB1" },
       bank: { bankName: "Test Bank", accountName: "Test Ltd", sortCode: "12-34-56", accountNumber: "12345678" },
       latePaymentNotice: true,
@@ -124,6 +125,7 @@ describe("fetchOrgInvoiceSettings", () => {
     h.tables.organisations = [{ name: "Axentra Vehicles", legal_name: null, branding_name: null, trading_address: null, registered_address: "Reg Office", company_number: null, vat_number: "GB1", vat_registered: false }];
     await expect(fetchOrgInvoiceSettings("org-1")).resolves.toEqual({
       vatRegistered: false,
+      brand: { name: "Axentra Vehicles", logoUrl: null },
       business: { name: "Axentra Vehicles", address: "Reg Office", companyNumber: null, vatNumber: null },
       bank: { bankName: null, accountName: null, sortCode: null, accountNumber: null },
       latePaymentNotice: true, // on unless explicitly switched off
@@ -177,6 +179,28 @@ describe("fetchInvoiceExpenseLines", () => {
   it("surfaces a read error", async () => {
     h.errors.invoice_expenses = { message: "denied" };
     await expect(fetchInvoiceExpenseLines("inv-1")).rejects.toThrow(/Could not load invoice expenses: denied/);
+  });
+});
+
+describe("an invoice belonging to another organisation", () => {
+  const own = { orgId: "org-1", vatRegistered: false, brand: { name: "Axentra Vehicles" }, business: { name: "Axentra Vehicles" }, bank: { accountNumber: "11111111" } };
+  const cje = { name: "CJE Transport", logo_url: null, bank_account_number: "22222222" };
+
+  it("uses that organisation's identity and bank account, not the signed-in user's", async () => {
+    h.tables.organisations = [cje];
+    const data = await buildInvoiceDocument(record({ org_id: "org-cje" }), { settings: own });
+    expect(data).toMatchObject({ brand: { name: "CJE Transport", logoUrl: null }, business: { name: "CJE Transport" }, bank: { accountNumber: "22222222" } });
+  });
+
+  it("keeps the given settings for the user's own invoice, and loads them when none were given", async () => {
+    h.tables.organisations = [cje];
+    expect((await buildInvoiceDocument(record(), { settings: own })).bank?.accountNumber).toBe("11111111");
+    expect((await buildInvoiceDocument(record())).brand?.name).toBe("CJE Transport");
+  });
+
+  it("refuses to render rather than guess when the organisation cannot be read", async () => {
+    h.errors.organisations = { message: "offline" };
+    await expect(buildInvoiceDocument(record({ org_id: "org-cje" }), { settings: own })).rejects.toThrow("organisation settings");
   });
 });
 

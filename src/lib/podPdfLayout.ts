@@ -19,6 +19,7 @@ import {
   type PodSignoff,
   type PodStop,
 } from "./podReportModel";
+import { isAxentraBrand } from "../../supabase/functions/_shared/emailBrand";
 
 export type PdfImageFormat = "PNG" | "JPEG" | "WEBP";
 
@@ -259,9 +260,8 @@ function textRight(doc: jsPDF, str: string, rightX: number, y: number, charSpace
   doc.text(str, rightX - doc.getTextWidth(str) - charSpace * (str.length - 1), y, { charSpace });
 }
 
-function drawFirstHeader(doc: jsPDF, model: PodReportModel, assets: PodLayoutAssets): void {
-  drawBanner(doc, FIRST_HEADER_H, BRAND_BAR_H);
-
+/** Axentra's lockup on the navy banner. */
+function drawAxentraBrand(doc: jsPDF, assets: PodLayoutAssets): void {
   // Brand lockup (mark, wordmark, tagline) on the left, vertically centred.
   const LOGO_H = 32;
   const logoY = (FIRST_HEADER_H - LOGO_H) / 2;
@@ -274,6 +274,35 @@ function drawFirstHeader(doc: jsPDF, model: PodReportModel, assets: PodLayoutAss
     font(doc, 6.5, "normal", C.headerMuted);
     doc.text("PRECISION IN EVERY MOVE", M, FIRST_HEADER_H / 2 + 8, { charSpace: 1.1 });
   }
+}
+
+/**
+ * Another operator's own logo, or its name when it has none. The logo sits on
+ * a white plate because most logos are drawn for a white page.
+ */
+function drawOperatorBrand(doc: jsPDF, assets: PodLayoutAssets): void {
+  const { logo, org } = assets;
+  if (logo) {
+    const ratio = logo.width && logo.height ? logo.width / logo.height : 1.5;
+    const h = Math.min(24, 72 / ratio);
+    const w = h * ratio;
+    const y = (FIRST_HEADER_H - h) / 2;
+    const pad = 2.5;
+    fill(doc, C.white);
+    doc.roundedRect(M, y - pad, w + pad * 2, h + pad * 2, 1.5, 1.5, "F");
+    if (drawImageContain(doc, logo, M + pad, y, w, h)) return;
+    drawBanner(doc, FIRST_HEADER_H, BRAND_BAR_H);
+  }
+  font(doc, 17, "bold", C.white);
+  const lines = (doc.splitTextToSize(org.name, 84) as string[]).slice(0, 3);
+  doc.text(lines, M, FIRST_HEADER_H / 2 + 2 - (lines.length - 1) * 3.4);
+}
+
+function drawFirstHeader(doc: jsPDF, model: PodReportModel, assets: PodLayoutAssets): void {
+  drawBanner(doc, FIRST_HEADER_H, BRAND_BAR_H);
+
+  if (!isAxentraBrand(assets.org.name)) drawOperatorBrand(doc, assets);
+  else drawAxentraBrand(doc, assets);
 
   const rx = PAGE_W - M;
   font(doc, 6.8, "bold", C.headerLabel);
@@ -305,8 +334,11 @@ function drawFirstHeader(doc: jsPDF, model: PodReportModel, assets: PodLayoutAss
 function drawContinuationHeader(doc: jsPDF, model: PodReportModel, assets: PodLayoutAssets): void {
   drawBanner(doc, CONT_HEADER_H, 0.8);
   font(doc, 8, "bold", C.white);
-  doc.text("AXENTRA", M, 7.6, { charSpace: 1.4 });
-  const w = doc.getTextWidth("AXENTRA") + 1.4 * 6;
+  const axentra = isAxentraBrand(assets.org.name);
+  const brand = axentra ? "AXENTRA" : fit(doc, assets.org.name, CW * 0.4);
+  const charSpace = axentra ? 1.4 : 0;
+  doc.text(brand, M, 7.6, { charSpace });
+  const w = doc.getTextWidth(brand) + charSpace * (brand.length - 1);
   font(doc, 6.8, "normal", C.headerMuted);
   doc.text(`|   ${docTitle(assets)}`, M + w + 2.5, 7.6, { charSpace: 0.7 });
   font(doc, 7.2, "normal", C.headerMuted);

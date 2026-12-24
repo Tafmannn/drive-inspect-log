@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { authenticateCaller, corsHeaders, jsonRes, inactiveAccountError } from "../_shared/auth.ts";
 import { callerAuthzFromProfile } from "../_shared/profileAuthz.ts";
 import { pickAppOrigin } from "../_shared/appOrigin.ts";
-import { resolveLogoUrl } from "../_shared/podEmail.ts";
+import { resolveLightEmailLogoUrl } from "../_shared/podEmail.ts";
 import { invoiceEmailSubject, renderInvoiceEmailHtml, renderInvoiceEmailText } from "../_shared/invoiceEmail.ts";
 import { emailDeliveryGate } from "../_shared/deliveryGuard.ts";
 import { resolveReplyTo, senderFor } from "../_shared/emailSender.ts";
@@ -81,14 +81,18 @@ async function dispatch(admin: SupabaseClient, q: QueueRow) {
       const [pdf, zip, org] = await Promise.all([
         bucket.createSignedUrl(q.pdf_path, 60 * 60 * 24 * 30, { download: true }),
         bucket.createSignedUrl(zipPath, 60 * 60 * 24 * 30, { download: true }),
-        admin.from("organisations").select("main_contact_email").eq("id", q.org_id).maybeSingle(),
+        admin.from("organisations").select("name, branding_name, logo_url, primary_colour, main_contact_email").eq("id", q.org_id).maybeSingle(),
       ]);
       // Storage signing failures are retryable (and no provider call was made).
       if (pdf.error || zip.error || org.error || !pdf.data?.signedUrl || !zip.data?.signedUrl) {
         return await finish("retry_wait", "PACK_UNAVAILABLE");
       }
+      const operatorName = (org.data?.branding_name || org.data?.name || "").trim();
+      if (!operatorName) return await finish("retry_wait", "ORGANISATION_UNAVAILABLE");
+      const operator = { name: operatorName, primaryColour: org.data?.primary_colour, contactEmail: org.data?.main_contact_email };
       const content = {
-        logoUrl: resolveLogoUrl("/axentra-logo.png", pickAppOrigin(Deno.env.get("APP_URL"), Deno.env.get("APP_ALLOWED_ORIGINS"), null)),
+        operator,
+        logoUrl: resolveLightEmailLogoUrl(operatorName, org.data?.logo_url, pickAppOrigin(Deno.env.get("APP_URL"), Deno.env.get("APP_ALLOWED_ORIGINS"), null)),
         invoiceNumber: String(invoice.invoice_number ?? ""),
         documentType: invoice.document_type,
         clientName: String(invoice.client_name ?? ""),
@@ -102,7 +106,7 @@ async function dispatch(admin: SupabaseClient, q: QueueRow) {
       payload = {
         from: senderFor("invoice"), to: [q.recipient],
         ...(q.cc.length ? { cc: q.cc } : {}), ...(q.bcc.length ? { bcc: q.bcc } : {}),
-        subject: invoiceEmailSubject(content.invoiceNumber, content.documentType),
+        subject: invoiceEmailSubject(content.invoiceNumber, content.documentType, operator),
         html: renderInvoiceEmailHtml(content), text: renderInvoiceEmailText(content),
         ...(replyTo ? { reply_to: replyTo } : {}),
       };

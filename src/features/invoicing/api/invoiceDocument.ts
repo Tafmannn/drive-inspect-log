@@ -10,6 +10,7 @@ import {
   generateInvoicePdf,
   type ExpenseScheduleRow,
   type InvoiceBankDetails,
+  type InvoiceBrand,
   type InvoiceBusinessDetails,
   type InvoiceData,
   type ReceiptImage,
@@ -19,6 +20,10 @@ import { fmtDmy, type ReceiptRef } from "../lib/invoiceMath";
 import { loadReceiptImage } from "./receiptImages";
 
 export interface OrgInvoiceSettings {
+  /** The organisation these settings belong to, when known. */
+  orgId?: string;
+  /** Trading name and logo for the top of the document. */
+  brand?: InvoiceBrand;
   vatRegistered: boolean;
   business: InvoiceBusinessDetails;
   /** Where clients pay. Absent or empty: invoices print no payment card. */
@@ -30,10 +35,11 @@ export interface OrgInvoiceSettings {
 /** The invoice-PDF fields that come from the organisation's settings. */
 export function settingsToPdfFields(
   settings: OrgInvoiceSettings | null | undefined,
-): Pick<InvoiceData, "business" | "bank" | "latePaymentNotice"> {
+): Pick<InvoiceData, "business" | "brand" | "bank" | "latePaymentNotice"> {
   if (!settings) return {};
   return {
     business: settings.business,
+    ...(settings.brand ? { brand: settings.brand } : {}),
     ...(settings.bank ? { bank: settings.bank } : {}),
     ...(settings.latePaymentNotice ? { latePaymentNotice: true } : {}),
   };
@@ -43,7 +49,7 @@ export async function fetchOrgInvoiceSettings(orgId: string): Promise<OrgInvoice
   const { data, error } = await supabase
     .from("organisations")
     .select(
-      "name, legal_name, branding_name, trading_address, registered_address, company_number, vat_number, vat_registered, bank_name, bank_account_name, bank_sort_code, bank_account_number, late_payment_notice",
+      "name, legal_name, branding_name, logo_url, trading_address, registered_address, company_number, vat_number, vat_registered, bank_name, bank_account_name, bank_sort_code, bank_account_number, late_payment_notice",
     )
     .eq("id", orgId)
     .maybeSingle();
@@ -51,6 +57,10 @@ export async function fetchOrgInvoiceSettings(orgId: string): Promise<OrgInvoice
   const vatRegistered = data?.vat_registered === true;
   return {
     vatRegistered,
+    brand: {
+      name: data?.branding_name?.trim() || data?.name?.trim() || null,
+      logoUrl: data?.logo_url?.trim() || null,
+    },
     business: {
       name: data?.legal_name || data?.branding_name || data?.name || null,
       address: data?.trading_address || data?.registered_address || null,
@@ -67,6 +77,20 @@ export async function fetchOrgInvoiceSettings(orgId: string): Promise<OrgInvoice
     // On unless explicitly turned off (the column defaults to true).
     latePaymentNotice: data?.late_payment_notice !== false,
   };
+}
+
+/**
+ * The settings of the organisation that owns the invoice. A super admin sees
+ * every organisation's invoices, so the signed-in user's own settings (logo,
+ * legal details, bank account) are not always the right ones.
+ */
+async function settingsForInvoice(
+  record: InvoiceRecord,
+  settings: OrgInvoiceSettings | null | undefined,
+): Promise<OrgInvoiceSettings | null | undefined> {
+  if (!record.org_id) return settings;
+  if (settings && (!settings.orgId || settings.orgId === record.org_id)) return settings;
+  return fetchOrgInvoiceSettings(record.org_id);
 }
 
 export interface InvoiceExpenseLine {
@@ -161,7 +185,7 @@ export async function buildInvoiceDocument(
   opts: { settings?: OrgInvoiceSettings | null; withReceipts?: boolean; expenseLines?: InvoiceExpenseLine[] } = {},
 ): Promise<InvoiceData> {
   const base = invoiceRecordToPdfData(record);
-  const data: InvoiceData = { ...base, ...settingsToPdfFields(opts.settings) };
+  const data: InvoiceData = { ...base, ...settingsToPdfFields(await settingsForInvoice(record, opts.settings)) };
   if (record.document_type === "credit_note") return data;
 
   const lines = opts.expenseLines ?? await fetchInvoiceExpenseLines(record.id);
