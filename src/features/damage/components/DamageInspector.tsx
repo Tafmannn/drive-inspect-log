@@ -45,6 +45,7 @@ export interface DamageInspectorProps {
    * for reference in place of the "no damage" confirmation.
    */
   alreadyRecorded?: DamageItem[];
+  onRemoveRecorded?: (item: DamageItem) => void;
 }
 
 /** Labels for the viewer's left/right edge of each view (vehicle-relative). */
@@ -78,7 +79,7 @@ export function DamageInspector(props: DamageInspectorProps) {
   const {
     inspectionType, damages, onDamagesChange, bodyType: resolution, onChooseBodyType,
     noDamageConfirmed, onNoDamageConfirmedChange, referenceDamages = [], captureAttr,
-    onPhotoAdded, onPhotoRemoved, onDamageDeleted, onDamageRestored, preparePhoto, alreadyRecorded,
+    onPhotoAdded, onPhotoRemoved, onDamageDeleted, onDamageRestored, preparePhoto, alreadyRecorded, onRemoveRecorded,
   } = props;
   const firstNumber = (alreadyRecorded?.length ?? 0) + 1;
   const bodyType = resolution.bodyType;
@@ -461,7 +462,7 @@ export function DamageInspector(props: DamageInspectorProps) {
         alreadyRecorded.length > 0 && (
           <section className="rounded-3xl border bg-card p-4 shadow-sm">
             <h3 className="mb-2 text-lg font-bold tracking-tight">Recorded damages ({alreadyRecorded.length})</h3>
-            <SavedDamageList items={alreadyRecorded} />
+            <SavedDamageList items={alreadyRecorded} onRemove={onRemoveRecorded} />
           </section>
         )
       ) : (
@@ -517,18 +518,23 @@ export function DamageInspector(props: DamageInspectorProps) {
   );
 }
 
-function SavedDamageList({ items }: { items: DamageItem[] }) {
+function SavedDamageList({ items, onRemove }: { items: DamageItem[]; onRemove?: (item: DamageItem) => void }) {
   return (
     <ul className="space-y-1.5 text-sm">
       {items.map((r) => {
         const { label, legacy } = savedDamageLabel(r);
         return (
-          <li key={r.id} className="flex justify-between gap-3">
+          <li key={r.id} className={cn("flex justify-between gap-3", onRemove && "items-center")}>
             <span className="min-w-0 truncate">
               {label}
               {legacy && <span className="text-xs text-muted-foreground"> (legacy location)</span>}
             </span>
-            <span className="shrink-0 text-muted-foreground">{savedDamageDescription(r)}</span>
+            <span className={cn("text-muted-foreground", onRemove ? "min-w-0 flex-1 text-right" : "shrink-0")}>{savedDamageDescription(r)}</span>
+            {onRemove && (
+              <Button type="button" variant="ghost" className="min-h-11 shrink-0 px-2 text-destructive" aria-label={`Remove ${label}`} onClick={() => onRemove(r)}>
+                Remove
+              </Button>
+            )}
           </li>
         );
       })}

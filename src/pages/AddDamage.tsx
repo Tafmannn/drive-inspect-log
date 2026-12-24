@@ -12,15 +12,15 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { resolveBodyType } from "@/features/damage/bodyTypes";
 import { DamageInspector } from "@/features/damage/components/DamageInspector";
-import { damageLabel } from "@/features/damage/damageModel";
+import { damageLabel, savedDamageDescription, savedDamageLabel } from "@/features/damage/damageModel";
 import { useCatalogueBodyType } from "@/features/damage/useCatalogueBodyType";
-import { addDamage, submittedStages } from "@/features/jobs/lib/addedDamage";
+import { addDamage, removeDamage, submittedStages } from "@/features/jobs/lib/addedDamage";
 import { prepareAddedPhoto } from "@/features/jobs/lib/missingPhotos";
 import { useJob } from "@/hooks/useJobs";
 import { useSafeBack } from "@/hooks/useSafeBack";
 import { toast } from "@/hooks/use-toast";
 import { invalidateForEvent } from "@/lib/mutationEvents";
-import type { DamageItemDraft } from "@/lib/types";
+import type { DamageItem, DamageItemDraft } from "@/lib/types";
 
 export function AddDamage() {
   const { jobId = "", stage: stageType } = useParams();
@@ -35,6 +35,7 @@ export function AddDamage() {
   const [unsaved, setUnsaved] = useState<DamageItemDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [removing, setRemoving] = useState<DamageItem | null>(null);
   const inFlight = useRef(false);
 
   const stage = job && job.status !== "aborted" ? submittedStages(job).find((s) => s.type === stageType) : undefined;
@@ -55,6 +56,18 @@ export function AddDamage() {
     } finally {
       inFlight.current = false;
       setSaving(false);
+      invalidateForEvent(queryClient, "evidence_resolved");
+    }
+  };
+
+  const remove = async () => {
+    if (!stage || !removing) return;
+    try {
+      await removeDamage(jobId, stage, removing);
+      toast({ title: `${savedDamageLabel(removing).label} damage removed.` });
+    } catch {
+      toast({ title: "Not removed", description: "Check your connection and try again.", variant: "destructive" });
+    } finally {
       invalidateForEvent(queryClient, "evidence_resolved");
     }
   };
@@ -93,6 +106,7 @@ export function AddDamage() {
         noDamageConfirmed={false}
         onNoDamageConfirmedChange={() => {}}
         alreadyRecorded={job.damage_items.filter((d) => d.inspection_id === stage.inspection.id)}
+        onRemoveRecorded={setRemoving}
         referenceDamages={job.damage_items.filter((d) => d.inspection_id === collection?.inspection.id)}
         preparePhoto={prepareAddedPhoto}
       />
@@ -103,6 +117,12 @@ export function AddDamage() {
     <div className="min-h-screen bg-background pb-24">
       <AppHeader title={title} subtitle={job?.vehicle_reg} showBack onBack={() => (unsaved && !saving ? setConfirmLeave(true) : goBack())} />
       <main className="mx-auto max-w-lg p-4 lg:max-w-5xl">{body()}</main>
+      <ConfirmDialog
+        open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} tone="danger"
+        title="Remove this damage?"
+        description={removing && `${savedDamageLabel(removing).label}: ${savedDamageDescription(removing)}. It and its photos will come off the job and the POD.`}
+        confirmLabel="Remove damage" onConfirm={remove}
+      />
       <ConfirmDialog
         open={confirmLeave} onOpenChange={setConfirmLeave} tone="danger"
         title="Leave without saving?" description="This damage has not been fully saved to the job."

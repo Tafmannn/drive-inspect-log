@@ -7,8 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { insertPhoto, logJobActivity } from "@/lib/api";
 import { getOrgId } from "@/lib/orgHelper";
 import { storageService } from "@/lib/storage";
-import { buildDamagePayloadItem, damageLabelWithSide, withLegacyFields } from "@/features/damage/damageModel";
-import type { DamageItemDraft, Inspection, InspectionType, Photo } from "@/lib/types";
+import { buildDamagePayloadItem, damageLabelWithSide, savedDamageLabel, withLegacyFields } from "@/features/damage/damageModel";
+import type { DamageItem, DamageItemDraft, Inspection, InspectionType, Photo } from "@/lib/types";
 
 type JobInspection = Pick<Inspection, "id" | "type"> & { run_id?: string | null; org_id?: string | null };
 
@@ -69,5 +69,34 @@ export async function addDamage(jobId: string, stage: DamageStage, draft: Damage
   // Everything is saved by now; a failed history note must not look like a failure.
   await logJobActivity(jobId, "damage_added_by_admin", undefined, undefined,
     `${stage.label} damage added after submission: ${damageLabelWithSide(draft)} (${photos.length} photo${photos.length === 1 ? "" : "s"})`,
+  ).catch(() => {});
+}
+
+/**
+ * Take a damage recorded by mistake off the job. Hidden, not deleted, so it can
+ * be brought back. The damage itself goes last: until everything else has
+ * worked it stays listed, so removing it can simply be tried again.
+ */
+export async function removeDamage(jobId: string, stage: DamageStage, item: DamageItem): Promise<void> {
+  const archived = { archived_at: new Date().toISOString() } as never;
+  const photos = await supabase.from("photos").update(archived).eq("damage_item_id", item.id).is("archived_at", null).select("id");
+  if (photos.error) throw photos.error;
+
+  const others = await supabase.from("damage_items").select("id")
+    .eq("inspection_id", stage.inspection.id).is("archived_at", null).neq("id", item.id).limit(1);
+  if (others.error) throw others.error;
+  if (!others.data.length) {
+    // Back to "not stated": only the driver can say they checked and found none.
+    const { error } = await supabase.from("inspections")
+      .update({ has_damage: false, damage_declaration: null } as never).eq("id", stage.inspection.id);
+    if (error) throw error;
+  }
+
+  const removed = await supabase.from("damage_items").update(archived).eq("id", item.id).select("id");
+  if (removed.error) throw removed.error;
+  if (!removed.data.length) throw new Error("Damage was not removed");
+
+  await logJobActivity(jobId, "damage_removed_by_admin", undefined, undefined,
+    `${stage.label} damage removed: ${savedDamageLabel(item).label} (${photos.data.length} photo${photos.data.length === 1 ? "" : "s"})`,
   ).catch(() => {});
 }
