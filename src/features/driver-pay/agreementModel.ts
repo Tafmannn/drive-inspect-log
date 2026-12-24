@@ -2,7 +2,7 @@
 // readable wording and example earnings. Every amount goes through
 // calculationV1 (BigInt); rates stay decimal strings and are never parsed as
 // floating point. An unknown amount is reported as unknown, never as zero.
-import { EXPENSE_CATEGORIES } from "@/lib/expenseApi";
+import { EXPENSE_CATEGORIES, expenseCategoryOptions } from "@/lib/expenseApi";
 import { calculateDriverPayV1, type CalculationTerms } from "./calculationV1";
 import { formatMinor, type Agreement } from "./workspaceApi";
 import { fitsBoundary, locksFor, pointlessTopUp, startRule, usesAggregates } from "./agreementLocks";
@@ -15,12 +15,15 @@ export type PayKind = BaseKind | ExtraKind;
 export type Method = BaseKind | "flat" | "hybrid" | "";
 export type Unit = "mile" | "graduated_miles" | "job" | "day" | "hour" | "week" | "month" | "night" | "percent";
 export interface Band { upTo: string; rate: string }
-export interface Pay { kind: PayKind; unit: Unit; rate: string; bands: Band[] }
+/** freeMinutes is the unpaid start of waiting time. Blank means waiting is paid from the first minute. */
+export interface Pay { kind: PayKind; unit: Unit; rate: string; bands: Band[]; freeMinutes?: string }
 export interface Special extends Pay { id: string; client: string; vehicle: string }
 export interface AgreementForm {
   method: Method; bases: Pay[]; extras: Partial<Record<ExtraKind, Pay>>; specials: Special[];
-  partialDay: "full_day" | "approved_fraction"; abortMode: "full_agreed" | "fixed"; abortRate: string;
+  partialDay: "full_day" | "approved_fraction"; abortMode: "full_agreed" | "fixed"; abortRate: string; abortStage: "any" | "collection";
   expenses: string[]; receipt: boolean;
+  /** Share repaid, by category. A category that is not listed is repaid in full; a blank one still needs an answer. */
+  repaid: Record<string, string>; priorApproval: string[];
   cycle: "weekly" | "monthly"; vat: "none" | "exclusive" | "inclusive"; vatRate: string; currency: string; exponent: number;
   starts: "now" | "date"; startAt: string; reference: string; reason: string;
 }
@@ -30,10 +33,10 @@ export const fieldId = (field: string) => "agreement-" + field;
 export const issueFor = (issues: Issue[], field: string) => issues.find(i => i.field === field)?.message;
 export interface Rules {
   schema_version: 1; base_stack: "single" | "additive"; rounding: "half_up_per_component"; partial_day: AgreementForm["partialDay"];
-  hourly_breaks: "approved_net_hours"; abort: { mode: "full_agreed" } | { mode: "fixed"; rate: string };
-  expense_policy: { allowed_categories: string[]; receipt_required: boolean }; components: StoredPay[];
+  hourly_breaks: "approved_net_hours"; abort: { mode: "full_agreed" } | { mode: "fixed"; rate: string; stage?: "collection" };
+  expense_policy: { allowed_categories: string[]; receipt_required: boolean; repaid_percent?: Record<string, string>; prior_approval?: string[] }; components: StoredPay[];
 }
-export interface StoredPay { kind: PayKind; unit: Unit; rate?: string; bands?: { up_to: string | null; rate: string }[]; client_id?: string; vehicle_type?: string }
+export interface StoredPay { kind: PayKind; unit: Unit; rate?: string; bands?: { up_to: string | null; rate: string }[]; client_id?: string; vehicle_type?: string; free_minutes?: string }
 export type Terms = Pick<Agreement, "currency" | "currency_exponent" | "vat_mode" | "vat_rate" | "settlement_cycle"> & { rules: Rules };
 
 export const kindNames: Record<PayKind, string> = {
@@ -61,8 +64,8 @@ const isBase = (kind: PayKind): kind is BaseKind => (BASE_KINDS as readonly stri
 export const emptyPay = (kind: PayKind, unit: Unit = unitChoices[kind][0]): Pay => ({ kind, unit, rate: "", bands: [{ upTo: "", rate: "" }, { upTo: "", rate: "" }] });
 export function blankForm(): AgreementForm {
   // "On a date" is the default so nobody starts a new rate immediately by accident.
-  return { method: "", bases: [], extras: {}, specials: [], partialDay: "full_day", abortMode: "full_agreed", abortRate: "",
-    expenses: [], receipt: true, cycle: "weekly", vat: "none", vatRate: "20", currency: "GBP", exponent: 2, starts: "date", startAt: "", reference: "", reason: "" };
+  return { method: "", bases: [], extras: {}, specials: [], partialDay: "full_day", abortMode: "full_agreed", abortRate: "", abortStage: "any",
+    expenses: [], receipt: true, repaid: {}, priorApproval: [], cycle: "weekly", vat: "none", vatRate: "20", currency: "GBP", exponent: 2, starts: "date", startAt: "", reference: "", reason: "" };
 }
 export function chooseMethod(form: AgreementForm, method: Exclude<Method, "">): AgreementForm {
   const keep = (kind: BaseKind) => form.bases.find(b => b.kind === kind) ?? emptyPay(kind);
@@ -82,14 +85,19 @@ export function chooseMethod(form: AgreementForm, method: Exclude<Method, "">): 
 function store(pay: Pay): StoredPay {
   return pay.unit === "graduated_miles"
     ? { kind: pay.kind, unit: pay.unit, bands: pay.bands.map((b, i) => ({ up_to: i === pay.bands.length - 1 ? null : b.upTo.trim(), rate: b.rate.trim() })) }
-    : { kind: pay.kind, unit: pay.unit, rate: pay.rate.trim() };
+    : { kind: pay.kind, unit: pay.unit, rate: pay.rate.trim(), ...(pay.kind === "waiting" && pay.freeMinutes?.trim() ? { free_minutes: pay.freeMinutes.trim() } : {}) };
+}
+/** Only what the agreement adds is stored: a full repayment and an empty list leave the policy as it always was. */
+function expensePolicy(form: AgreementForm): Rules["expense_policy"] {
+  const shares = form.expenses.map(name => [name, (form.repaid[name] ?? "100").trim()]).filter(([, share]) => !sameRate(share, "100")), agreed = form.priorApproval.filter(name => form.expenses.includes(name));
+  return { allowed_categories: form.expenses, receipt_required: form.receipt, ...(shares.length ? { repaid_percent: Object.fromEntries(shares) as Record<string, string> } : {}), ...(agreed.length ? { prior_approval: agreed } : {}) };
 }
 export function toRules(form: AgreementForm): Rules {
   const extras = EXTRA_KINDS.flatMap(kind => form.extras[kind] ? [store(form.extras[kind]!)] : []);
   const specials = form.specials.map(s => ({ ...store(s), ...(s.client ? { client_id: s.client } : {}), ...(s.vehicle.trim() ? { vehicle_type: s.vehicle.trim().toLowerCase() } : {}) }));
   return { schema_version: 1, base_stack: form.bases.length > 1 ? "additive" : "single", rounding: "half_up_per_component", partial_day: form.partialDay,
-    hourly_breaks: "approved_net_hours", abort: form.abortMode === "fixed" ? { mode: "fixed", rate: form.abortRate.trim() } : { mode: "full_agreed" },
-    expense_policy: { allowed_categories: form.expenses, receipt_required: form.receipt }, components: [...form.bases.map(store), ...extras, ...specials] };
+    hourly_breaks: "approved_net_hours", abort: form.abortMode === "fixed" ? { mode: "fixed", rate: form.abortRate.trim(), ...(form.abortStage === "collection" ? { stage: "collection" as const } : {}) } : { mode: "full_agreed" },
+    expense_policy: expensePolicy(form), components: [...form.bases.map(store), ...extras, ...specials] };
 }
 export function toTerms(form: AgreementForm): Terms {
   return { currency: form.currency.trim().toUpperCase(), currency_exponent: form.exponent, vat_mode: form.vat, vat_rate: form.vat === "none" ? "0" : form.vatRate.trim(), settlement_cycle: form.cycle, rules: toRules(form) };
@@ -97,7 +105,7 @@ export function toTerms(form: AgreementForm): Terms {
 export function termsOf(a: Agreement): Terms {
   return { currency: a.currency, currency_exponent: a.currency_exponent, vat_mode: a.vat_mode, vat_rate: String(a.vat_rate), settlement_cycle: a.settlement_cycle, rules: a.rules as unknown as Rules };
 }
-const unstore = (c: StoredPay): Pay => ({ ...emptyPay(c.kind, c.unit), rate: c.rate ?? "", ...(c.bands ? { bands: c.bands.map(b => ({ upTo: b.up_to ?? "", rate: b.rate })) } : {}) });
+const unstore = (c: StoredPay): Pay => ({ ...emptyPay(c.kind, c.unit), rate: c.rate ?? "", ...(c.free_minutes ? { freeMinutes: c.free_minutes } : {}), ...(c.bands ? { bands: c.bands.map(b => ({ upTo: b.up_to ?? "", rate: b.rate })) } : {}) });
 /** Copies pay terms only. Start date, reference and reason are always entered afresh. */
 export function formFromTerms(t: Terms): AgreementForm {
   const scoped = (c: StoredPay) => !!(c.client_id || c.vehicle_type), plain = t.rules.components.filter(c => !scoped(c));
@@ -106,8 +114,8 @@ export function formFromTerms(t: Terms): AgreementForm {
   return { ...blankForm(), method: flat ? "flat" : bases.length > 1 ? "hybrid" : (bases[0]?.kind as BaseKind | undefined) ?? "", bases,
     extras: Object.fromEntries(plain.filter(c => !isBase(c.kind)).map(c => [c.kind, unstore(c)])),
     specials: t.rules.components.filter(scoped).map((c, i) => ({ ...unstore(c), id: "copied-" + i, client: c.client_id ?? "", vehicle: c.vehicle_type ?? "" })),
-    partialDay: t.rules.partial_day, abortMode: t.rules.abort.mode, abortRate: t.rules.abort.mode === "fixed" ? t.rules.abort.rate : "",
-    expenses: [...t.rules.expense_policy.allowed_categories], receipt: t.rules.expense_policy.receipt_required,
+    partialDay: t.rules.partial_day, abortMode: t.rules.abort.mode, abortRate: t.rules.abort.mode === "fixed" ? t.rules.abort.rate : "", abortStage: t.rules.abort.mode === "fixed" && t.rules.abort.stage ? t.rules.abort.stage : "any",
+    expenses: [...t.rules.expense_policy.allowed_categories], receipt: t.rules.expense_policy.receipt_required, repaid: { ...t.rules.expense_policy.repaid_percent }, priorApproval: [...t.rules.expense_policy.prior_approval ?? []],
     cycle: t.settlement_cycle === "monthly" ? "monthly" : "weekly", vat: t.vat_mode as AgreementForm["vat"], vatRate: t.vat_mode === "none" ? "20" : plainDecimal(String(t.vat_rate)), currency: t.currency, exponent: t.currency_exponent };
 }
 
@@ -115,16 +123,17 @@ export function formFromTerms(t: Terms): AgreementForm {
 export const draftPayload = (form: AgreementForm, step: Step) => ({ v: 1, step, form });
 const record = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const isPay = (x: unknown): boolean => record(x) && typeof x.rate === "string" && typeof x.kind === "string" && Object.prototype.hasOwnProperty.call(unitChoices, x.kind)
-  && unitChoices[x.kind as PayKind].includes(x.unit as Unit) && Array.isArray(x.bands) && x.bands.length >= 2 && x.bands.every(b => record(b) && typeof b.upTo === "string" && typeof b.rate === "string");
+  && unitChoices[x.kind as PayKind].includes(x.unit as Unit) && Array.isArray(x.bands) && x.bands.length >= 2 && x.bands.every(b => record(b) && typeof b.upTo === "string" && typeof b.rate === "string") && (x.freeMinutes === undefined || typeof x.freeMinutes === "string");
 /** null means the saved draft is not one this screen can open safely. */
 export function readDraft(payload: unknown): { form: AgreementForm; step: Step } | null {
   if (!record(payload) || payload.v !== 1 || ![0, 1, 2, 3].includes(payload.step as number) || !record(payload.form)) return null;
-  const f = payload.form, blank = blankForm();
+  // A draft saved before these answers existed opens with their defaults.
+  const f: Record<string, unknown> = { abortStage: "any", repaid: {}, priorApproval: [], ...payload.form }, blank = blankForm();
   if ((Object.keys(blank) as (keyof AgreementForm)[]).some(k => typeof f[k] !== typeof blank[k] || Array.isArray(f[k]) !== Array.isArray(blank[k]))) return null;
   const form = f as unknown as AgreementForm;
-  const allowed: [unknown, unknown[]][] = [[form.method, ["", "flat", "hybrid", ...BASE_KINDS]], [form.partialDay, ["full_day", "approved_fraction"]], [form.abortMode, ["full_agreed", "fixed"]],
+  const allowed: [unknown, unknown[]][] = [[form.method, ["", "flat", "hybrid", ...BASE_KINDS]], [form.partialDay, ["full_day", "approved_fraction"]], [form.abortMode, ["full_agreed", "fixed"]], [form.abortStage, ["any", "collection"]],
     [form.cycle, ["weekly", "monthly"]], [form.vat, ["none", "exclusive", "inclusive"]], [form.starts, ["now", "date"]], [form.exponent, [0, 1, 2, 3, 4]]];
-  if (allowed.some(([value, choices]) => !choices.includes(value)) || !form.expenses.every(x => typeof x === "string")) return null;
+  if (allowed.some(([value, choices]) => !choices.includes(value)) || ![...form.expenses, ...form.priorApproval, ...Object.values(form.repaid)].every(x => typeof x === "string")) return null;
   if (!form.bases.every(b => isPay(b) && isBase(b.kind)) || !Object.entries(form.extras).every(([k, v]) => isPay(v) && v!.kind === k && !isBase(v!.kind))) return null;
   if (form.method === "flat" && !isFlatPlusMiles(form.bases)) return null;
   if (!form.specials.every(s => isPay(s) && typeof s.id === "string" && typeof s.client === "string" && typeof s.vehicle === "string")) return null;
@@ -186,8 +195,9 @@ export const ukShortDay = (iso: string) => london(iso, { weekday: "short" }) + "
 // ---- Checks ----------------------------------------------------------------
 function payIssues(pay: Pay, field: string, name: string, step: Step, allowZero = false): Issue[] {
   if (pay.unit !== "graduated_miles") {
-    const problem = rateProblem(pay.rate, pay.unit === "percent" || pay.kind === "waiting" ? name + " rate" : name, allowZero);
-    return problem ? [{ step, field, message: problem[0], short: problem[1] }] : [];
+    const problem = rateProblem(pay.rate, pay.unit === "percent" || pay.kind === "waiting" ? name + " rate" : name, allowZero), free = pay.kind === "waiting" ? pay.freeMinutes?.trim() : "";
+    return [...(problem ? [{ step, field, message: problem[0], short: problem[1] }] : []),
+      ...(free && (!/^[1-9]\d{0,3}$/.test(free) || Number(free) > 1440) ? [{ step, field: field + "-free", message: "Enter whole minutes, such as 30, or leave this blank.", short: "Correct the unpaid waiting minutes" }] : [])];
   }
   const issues: Issue[] = [];
   let previous = 0n;
@@ -263,9 +273,15 @@ function rateIssues(form: AgreementForm, clients?: { id: string }[]): Issue[] {
   if (abortClash(form)) issues.push({ step: 1, field: "abort", short: "Set a fixed fee for aborted jobs", message: locksFor(form).fullAbort! });
   return issues;
 }
+function expenseIssues(form: AgreementForm): Issue[] {
+  return form.expenses.flatMap((name): Issue[] => {
+    const share = (form.repaid[name] ?? "100").trim();
+    return validRate(share) && !zero(share) && units(share) <= 1000000n ? [] : [{ step: 2, field: "repaid-" + name, message: "Enter a share above 0 and up to 100. If it is never repaid, switch it off.", short: `Set how much of ${name} is repaid` }];
+  });
+}
 /** Every problem that would be refused, or that would leave pay impossible to calculate later. */
 export function checkForm(form: AgreementForm, ctx: CheckContext, clients?: { id: string }[]): Issue[] {
-  return [...structureIssues(form, ctx), ...rateIssues(form, clients)];
+  return [...structureIssues(form, ctx), ...rateIssues(form, clients), ...expenseIssues(form)];
 }
 export const startInstant = (form: AgreementForm) => form.starts === "date" ? londonInstant(form.startAt) : null;
 
@@ -284,7 +300,7 @@ const afterMiles = (p: StoredPay) => `per mile after ${plainDecimal(freeMiles(p)
 export function payText(p: StoredPay, t: Pick<Terms, "currency" | "currency_exponent">): string {
   if (p.bands && freeMiles(p)) return `${rateText(p.bands[1].rate, "mile", t)} ${afterMiles(p)}`;
   if (p.bands) return p.bands.map((b, i) => rateText(b.rate, "mile", t) + (b.up_to === null ? " after" : i ? ` to ${plainDecimal(b.up_to)} miles` : ` for the first ${plainDecimal(b.up_to)} miles`)).join(", ");
-  return rateText(p.rate ?? "", p.unit, t) + (p.unit === "percent" ? "" : " " + unitWord(p.unit));
+  return rateText(p.rate ?? "", p.unit, t) + (p.unit === "percent" ? "" : " " + unitWord(p.unit)) + (p.free_minutes ? ` after the first ${p.free_minutes} minutes` : "");
 }
 const plainBases = (t: Terms) => t.rules.components.filter(c => isBase(c.kind) && !c.client_id && !c.vehicle_type);
 /** The headline as amount + unit pairs, e.g. [£90.00, per day] + [£0.15, per mile]. */
@@ -302,12 +318,15 @@ export function confirmRate(t: Terms): { rate: string; name: string } {
 }
 export const vatText = (t: Pick<Terms, "vat_mode" | "vat_rate">) => t.vat_mode === "none" ? "None" : plainDecimal(String(t.vat_rate)) + "% " + (t.vat_mode === "inclusive" ? "included" : "added");
 export const cycleText = (cycle: string) => cycle === "monthly" ? "Monthly" : "Weekly";
-export const abortText = (t: Terms) => t.rules.abort.mode === "fixed" ? rateText(t.rules.abort.rate, "job", t) + " fixed fee" : "Full agreed fee";
+export const abortText = (t: Terms) => t.rules.abort.mode === "fixed" ? rateText(t.rules.abort.rate, "job", t) + (t.rules.abort.stage ? " at collection, nothing if earlier" : " fixed fee") : "Full agreed fee";
 export const methodText = (t: Terms) => { const b = plainBases(t); return isFlatPlusMiles(b) ? "Flat fee + mileage" : b.length > 1 ? "Hybrid" : b[0] ? { per_mile: "Per mile", per_job: "Per job", per_day: "Daily rate", hourly: "Hourly rate", retainer: "Retainer" }[b[0].kind as BaseKind] : "None"; };
 export function expenseText(t: Terms): string {
-  const list = t.rules.expense_policy.allowed_categories;
-  return list.length ? list.join(", ") : "Nothing";
+  return claimList(t, t.rules.expense_policy.allowed_categories);
 }
+/** Each category with its share when it is not repaid in full, such as "Fuel, Train 50%". */
+const claimList = (t: Terms, names: string[]) => names.map(name => { const share = t.rules.expense_policy.repaid_percent?.[name]; return name + (share ? ` ${plainDecimal(share)}%` : ""); }).join(", ") || "Nothing";
+/** null when nothing has to be agreed before the driver spends. */
+export const priorApprovalText = (t: Terms) => t.rules.expense_policy.prior_approval?.join(", ") || null;
 const scopeText = (c: StoredPay, clientName: (id: string) => string) => [c.client_id ? clientName(c.client_id) : "", c.vehicle_type ? c.vehicle_type : ""].filter(Boolean).join(", ");
 const nameOf = (c: StoredPay, t: Terms) => c.kind === "per_job" && isFlatPlusMiles(plainBases(t)) ? "Flat fee" : kindNames[c.kind];
 export interface TermRow { key: string; label: string; value: string; off?: boolean }
@@ -327,7 +346,8 @@ export function changesBetween(before: Terms, after: Terms, clientName: (id: str
     ...(t.rules.components.some(c => DAY_KINDS.includes(c.kind)) ? [["part", { label: "Part days", value: t.rules.partial_day === "full_day" ? "Full day" : "Approved part" }] as const] : []),
     ["abort", { label: "Aborted jobs", value: abortText(t) }], ["cycle", { label: "Settlement cycle", value: cycleText(t.settlement_cycle) }],
     ["vat", { label: "VAT", value: vatText(t) }], ["currency", { label: "Currency", value: `${t.currency}, ${t.currency_exponent} decimals` }],
-    ["expenses", { label: "Expenses", value: [...t.rules.expense_policy.allowed_categories].sort((x, y) => x.localeCompare(y)).join(", ") || "Nothing" }],
+    ["expenses", { label: "Expenses", value: claimList(t, [...t.rules.expense_policy.allowed_categories].sort((x, y) => x.localeCompare(y))) }],
+    ["prior", { label: "Agreed before spending", value: [...t.rules.expense_policy.prior_approval ?? []].sort((x, y) => x.localeCompare(y)).join(", ") || "Nothing" }],
     ["receipt", { label: "Receipts", value: t.rules.expense_policy.receipt_required ? "Required" : "Not required" }],
   ]);
   const a = map(before), b = map(after);
@@ -352,7 +372,7 @@ function lineLabel(kind: string, x: Try, t: Terms): string {
       return over > 0n ? `${plural(fromUnits(over), "mile")} over ${plainDecimal(free)} at ${rateText(only[0].bands![1].rate, "mile", t)}` : `No miles over ${plainDecimal(free)}`;
     }
     case "hourly": return plural(x.hours, "hour") + at;
-    case "waiting": return plural(x.wait, "hour") + " waiting";
+    case "waiting": return plural(x.wait, "hour") + " waiting" + (only.length === 1 && only[0].free_minutes ? `, first ${only[0].free_minutes} minutes unpaid` : "");
     case "overnight": return plural(x.nights, "night") + " away";
     case "repositioning": return plural(x.reposition, "repositioning mile");
     case "per_job": return isFlatPlusMiles(plainBases(t)) ? "Flat fee" : "1 job";
@@ -437,4 +457,4 @@ export function fillReference(form: AgreementForm, driverId: string, version: nu
   return !old || (old.startsWith(mine) && /^\d+$/.test(old.slice(mine.length))) ? { ...form, reference: agreementReference(driverId, version) } : form;
 }
 
-export const expenseChoices = (form: AgreementForm) => [...EXPENSE_CATEGORIES, ...form.expenses.filter(x => !(EXPENSE_CATEGORIES as readonly string[]).includes(x))];
+export const expenseChoices = (form: AgreementForm) => [...expenseCategoryOptions(form.expenses), ...form.expenses.filter(x => !(EXPENSE_CATEGORIES as readonly string[]).includes(x))];

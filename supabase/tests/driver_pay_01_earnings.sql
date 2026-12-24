@@ -376,6 +376,8 @@ DO $$ BEGIN ASSERT EXISTS(SELECT 1 FROM driver_pay.expense_approvals a WHERE a.g
 SELECT pg_temp.denied('DELETE FROM driver_pay.expense_approvals','DRIVER_PAY_AGREEMENT_IMMUTABLE');
 CREATE TEMP TABLE expense_before AS SELECT jsonb_agg(to_jsonb(x) ORDER BY id) AS saved FROM driver_pay.expense_approvals x;
 \ir ../migrations/20261218100800_driver_pay_01_expense_reimbursement.sql
+-- Migrations replay in order: Batch 08 replaces the approval function above.
+\ir ../migrations/20261224090000_driver_pay_08_subcontractor_terms.sql
 DO $$ BEGIN
  ASSERT (SELECT saved IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(x) ORDER BY id) FROM driver_pay.expense_approvals x) FROM expense_before);
  ASSERT NOT has_table_privilege('authenticated','driver_pay.expense_approvals','SELECT');

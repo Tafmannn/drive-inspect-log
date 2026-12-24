@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarClock, CheckCircle2, CoinsIcon, Calculator, File
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { changesBetween, confirmRate, currencySign, cycleText, exampleTable, expenseText, headline, headlineText, londonInstant, methodText, notIncluded, sameRate, startInstant, termRows, toTerms, ukDate, ukDateTime, ukLongDate, ukShortDay, ukTime, vatText, type AgreementForm, type Terms } from "../../agreementModel";
+import { changesBetween, confirmRate, currencySign, cycleText, exampleTable, expenseText, priorApprovalText, headline, headlineText, londonInstant, methodText, notIncluded, sameRate, startInstant, termRows, toTerms, ukDate, ukDateTime, ukLongDate, ukShortDay, ukTime, vatText, type AgreementForm, type Terms } from "../../agreementModel";
 import { earliestStart, nextStarts, startRule, type LockContext } from "../../agreementLocks";
 import type { UpcomingJob } from "../../workspaceApi";
 import { LoadState, Notice } from "../PayShared";
@@ -14,7 +14,7 @@ export function Headline({ terms }: { terms: Terms }) {
   return <strong data-long={parts.length > 1 || parts[0]?.amount.includes("/") || undefined}>{parts.map((h, i) => <span key={h.unit}>{i > 0 && " + "}{h.amount}<small> {h.unit}</small></span>)}</strong>;
 }
 export function PolicyCard({ terms }: { terms: Terms }) {
-  return <Card icon={ReceiptText} title="Expense policy"><dl><Row k="Can be claimed" v={expenseText(terms)}/><Row k="Receipt" v={terms.rules.expense_policy.receipt_required ? "Required" : "Not required"}/><Row k="Admin approval" v="Always required"/></dl></Card>;
+  return <Card icon={ReceiptText} title="Expense policy"><dl><Row k="Can be claimed" v={expenseText(terms)}/>{priorApprovalText(terms) && <Row k="Agree first" v={priorApprovalText(terms)}/>}<Row k="Receipt" v={terms.rules.expense_policy.receipt_required ? "Required" : "Not required"}/><Row k="Admin approval" v="Always required"/></dl></Card>;
 }
 export interface Previous { version: number; terms: Terms }
 const several = (n: number, text: string, many: string) => `${n} upcoming ${n === 1 ? text : many}`;

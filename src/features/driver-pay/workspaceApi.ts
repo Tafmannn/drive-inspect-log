@@ -8,9 +8,9 @@ export interface Money { currency: string; currency_exponent: number; gross_mino
 export interface JobCost { id: string; run_id: string; reference: string; vehicle_reg: string; job_date: string | null; status: string; driver_profile_id: string | null; planned_miles: string | null; planned_source: string; odometer_miles: string | null; segment_count: number; segments: Segment[]; direct_earnings: Money[]; logged_expenses: { currency: string; amount: string }[] }
 export interface Earning extends Money { id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
 export interface Work { id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string }
-export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null }
+export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null; abort_stage_required?: boolean; abort_from_status?: string | null; waiting_free_minutes?: string | null }
 export interface Expense { id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string; approval?: (Money & { id: string; eligibility: string }) | null }
-export interface ExpenseReview extends Money { fingerprint: string; expense_id: string; expense_date: string; category: string; driver_profile_id: string; receipts: { id: string }[] }
+export interface ExpenseReview extends Money { fingerprint: string; expense_id: string; expense_date: string; category: string; driver_profile_id: string; receipts: { id: string }[]; claimed_minor?: string; repaid_percent?: string; prior_approval_required?: boolean }
 export interface DraftItem extends Money { kind: string; source_id: string; source_date: string; event_kind: string; carried_forward: boolean }
 export interface DraftSnapshot { fingerprint: string; cutoff: string; period: { starts_on: string; ends_before: string; cycle: string }; items: DraftItem[]; exceptions: { kind: string; source_id: string; exception: string }[]; reconciliation?: (Money & { kind: string; source_id: string; original_draft_id: string; state: string })[]; totals: Money[] }
 export interface Draft { status?: string; locked_id?: string | null; id: string; revision: number; created_at: string; latest: boolean; period: { starts_on: string; ends_before: string; cycle: string; driver_profile_id: string }; snapshot: DraftSnapshot }
@@ -169,7 +169,7 @@ interface Contracts {
   driver_pay_approve_aggregate: [DriverScope & Requested & { p_period_kind: string; p_period_start: string; p_source_fingerprint: string; p_day_fraction: string | null; p_review_reference: string }, Json];
   driver_pay_approve_adjustment: [Scope & Requested & { p_earning_id: string; p_amount: string; p_review_reference: string }, Json];
   driver_pay_review_expense: [ExpenseScope, ExpenseReview];
-  driver_pay_approve_expense: [ExpenseScope & Requested & { p_fingerprint: string; p_review_reference: string }, Json];
+  driver_pay_approve_expense: [ExpenseScope & Requested & { p_fingerprint: string; p_review_reference: string; p_prior_approval?: string }, Json];
   driver_pay_review_settlement_draft: [DraftScope, DraftSnapshot];
   driver_pay_prepare_settlement_draft: [DraftScope & Requested & { p_fingerprint: string }, Json];
   driver_pay_set_pilot_cutoff: [DriverScope & Requested & { p_starts_on: string; p_verified_reference: string }, Json];
@@ -212,6 +212,9 @@ export function mileageVariance(planned: string | null, actual: string | null): 
 }
 // Codes whose fix is an action, not just a label, get a full sentence.
 const explainedStates: Record<string, string> = {
+  DRIVER_PAY_PRIOR_APPROVAL_REQUIRED: "This agreement repays this expense only when it was agreed first. Record who agreed it and when.",
+  DRIVER_PAY_EXPENSE_POLICY_NOT_ELIGIBLE: "This driver's agreement does not repay this type of expense.",
+  "DRIVER_PAY_CALC_MISSING_OR_INVALID_FLAG:abort_at_collection": "Record whether the driver reached collection. Review the evidence again, answer that question and record the work, then approve it.",
   DRIVER_PAY_DRAFT_CHANGED: "This draft was changed on another screen, so it was not overwritten. Go back to Agreements to open the latest draft.",
   DRIVER_PAY_FIXED_ABORT_FEE_REQUIRED: "Daily, guaranteed and retainer pay need a fixed fee for aborted jobs.",
   DRIVER_PAY_START_BOUNDARY_REQUIRED: "This change would mix two agreements in one day or pay period. Go back to Structure and choose one of the listed start dates.",
