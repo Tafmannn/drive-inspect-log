@@ -149,7 +149,7 @@ export const JobCard = ({
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2">
         <div className="flex items-center gap-2 min-w-0">
           <span
-            style={{ backgroundColor: statusStyle.backgroundColor, color: statusStyle.color }}
+            data-status-tone={statusStyle.tone}
             className="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase leading-none shrink-0"
           >
             {statusStyle.label}

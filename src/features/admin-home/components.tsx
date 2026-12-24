@@ -361,10 +361,11 @@ export function CountRow({
 
 /* ── Status chip (queue type or job status) ─────────────────────── */
 
-export function Chip({ children, className, style }: { children: ReactNode; className?: string; style?: React.CSSProperties }) {
+export function Chip({ children, className, style, tone }: { children: ReactNode; className?: string; style?: React.CSSProperties; tone?: string }) {
   return (
     <span
       style={style}
+      data-status-tone={tone}
       className={cn("inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-[12px] font-semibold leading-none", className)}
     >
       {children}

@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Mail } from "lucide-react";
 import { EmailTypoHint } from "@/components/EmailTypoHint";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Most copy addresses accepted per field (matches send-invoice-email). */
@@ -228,7 +229,7 @@ export function PodEmailConfirmDialog({
 
         {!sending && sendFailure && (
           <div className="space-y-2 rounded-md border border-destructive/40 p-3">
-            <p role="alert" className="text-sm text-destructive">Email not sent. {sendFailure.message}</p>
+            <InlineError>Email not sent. {sendFailure.message}</InlineError>
             <Button type="button" variant="outline" className="w-full" onClick={sendFailure.onSharePdf}>
               Share PDF manually
             </Button>

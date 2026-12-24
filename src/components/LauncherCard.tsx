@@ -47,7 +47,7 @@ export function LauncherCard({ job, ctaLabel, ctaVariant = "default", onPrimaryA
       <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <span
-            style={{ backgroundColor: statusStyle.backgroundColor, color: statusStyle.color }}
+            data-status-tone={statusStyle.tone}
             className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase leading-none shrink-0"
           >
             {statusStyle.label}

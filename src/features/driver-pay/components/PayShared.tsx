@@ -17,7 +17,7 @@ export function DriverSelect({ drivers, value, onChange, all = false }: { driver
   </select></Field>;
 }
 export function Notice({ error, children }: { error?: boolean; children: ReactNode }) {
-  return <div role={error?"alert":"status"} className={"flex items-start gap-2 rounded-md border p-3 text-sm "+(error?"border-destructive/35 text-destructive bg-destructive/5":"border-border text-muted-foreground bg-muted/40")}>{error?<AlertCircle className="h-4 w-4 shrink-0 mt-0.5"/>:<CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5"/>}<span>{children}</span></div>;
+  return <div role={error?"alert":"status"} className={"relative flex items-start gap-2 overflow-hidden rounded-xl border p-3 text-sm "+(error?"border-destructive/20 bg-danger-soft pl-4 text-foreground before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-destructive":"border-border text-muted-foreground bg-muted/40")}>{error?<AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-destructive" strokeWidth={2.25}/>:<CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5"/>}<span>{children}</span></div>;
 }
 export function LoadState({ loading, error }: { loading: boolean; error: unknown }) {
   if (error) return <Notice error>{error instanceof Error?readableState(error.message):"Unable to load this section."}</Notice>;

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { useDriverAbortRequest, useRequestAbort } from "../hooks/useAbort";
 import { abortErrorMessage, formatAbortConfirmedAt } from "../lib/abortRules";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 export function RequestAbortButton({ jobId, jobRef, registration, open, onOpenChange }: {
   jobId: string;
@@ -89,9 +90,9 @@ export function RequestAbortButton({ jobId, jobRef, registration, open, onOpenCh
               {request.isPending ? "Sending…" : "Send abort request"}
             </Button>
             {request.isError && (
-              <p className="text-[12px] text-destructive" role="alert">
+              <InlineError variant="field">
                 Not sent. {abortErrorMessage(request.error)}
-              </p>
+              </InlineError>
             )}
           </>
         )}

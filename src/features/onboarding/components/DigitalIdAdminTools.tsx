@@ -5,6 +5,7 @@ import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { processImage } from "@/lib/evidence/imageProcessing";
 import type { DigitalIdCredential } from "../hooks/useDigitalCredential";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 const PHOTO_EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -211,7 +212,7 @@ export function DigitalIdAdminTools({
         <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
           <History className="h-4 w-4" /> Credential history
         </div>
-        {historyError && <p role="alert" className="text-xs text-destructive">History unavailable: {historyError}</p>}
+        {historyError && <InlineError variant="field">History unavailable: {historyError}</InlineError>}
         {!historyError && events.length === 0 && <p className="text-xs text-muted-foreground">No history recorded yet.</p>}
         {!historyError && (
           <ul className="max-h-40 space-y-2 overflow-y-auto">

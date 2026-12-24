@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Lock, CheckCircle2, Truck, Camera, FileText } from "lucide-react";
+import { InlineError } from "@/components/ui-kit/InlineError";
 import { isPortalInvite, welcomeStage } from "./welcomeHelpers";
 import { newPasswordProblem, useEmailLinkSession } from "@/hooks/useEmailLinkSession";
 
@@ -108,7 +109,7 @@ export const Welcome = () => {
             </div>
           )}
           {stage === "invalid" && (
-            <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+            <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
               {linkError ??
                 "This invitation link is invalid or has expired. Please ask whoever invited you to send a new one."}
             </div>
@@ -157,9 +158,9 @@ export const Welcome = () => {
               </div>
 
               {error && (
-                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+                <InlineError surface="dark">
                   {error}
-                </div>
+                </InlineError>
               )}
 
               <Button

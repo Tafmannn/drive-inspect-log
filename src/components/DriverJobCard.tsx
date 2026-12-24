@@ -96,8 +96,8 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
         <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <span
-              style={status.label === "READY" ? undefined : { backgroundColor: status.backgroundColor, color: status.color }}
-              className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${status.label === "READY" ? "job-ready" : ""}`}
+              data-status-tone={status.tone}
+              className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold"
             >
               {status.label === "READY" ? "Ready" : status.label}
             </span>
@@ -156,7 +156,7 @@ export function DriverJobCard({ summary, onPrimaryAction, onCardClick }: DriverJ
           </p>
         )}
         {deliveryRestriction && (
-          <p className="flex items-center gap-1.5 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-xs font-medium text-destructive">
+          <p className="flex items-center gap-1.5 rounded-lg border border-destructive/15 bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-destructive">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span className="[overflow-wrap:anywhere]">{deliveryRestriction.label}</span>
           </p>

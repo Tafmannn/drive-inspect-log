@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { TONE_CLASS, uploadTone } from "@/lib/statusTones";
 import {
   loadAllSubmissions,
   retrySubmission,
@@ -48,25 +49,25 @@ function statusMeta(status: QueuedSubmission["status"]): {
       return {
         label: "Queued",
         className:
-          "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
+          TONE_CLASS[uploadTone("queued")],
       };
     case "submitting":
       return {
         label: "Submitting…",
         className:
-          "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30",
+          TONE_CLASS[uploadTone("submitting")],
       };
     case "failed":
       return {
         label: "Will retry",
         className:
-          "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30",
+          TONE_CLASS[uploadTone("failed")],
       };
     case "failed_needs_attention":
       return {
         label: "Needs attention",
         className:
-          "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30",
+          TONE_CLASS[uploadTone("failed_needs_attention")],
       };
   }
 }
@@ -125,7 +126,7 @@ export function QueuedSubmissionsSection() {
     setBusyId(id);
     try {
       await retrySubmission(id);
-      toast({ title: "Submission sent." });
+      toast({ title: "Submission sent.", variant: "success" });
     } catch (e) {
       const msg = formatErrorMessage(e);
       toast({
@@ -229,7 +230,7 @@ export function QueuedSubmissionsSection() {
               className={[
                 "p-4 rounded-xl border shadow-sm space-y-3",
                 isNeedsAttention
-                  ? "bg-red-500/5 border-red-500/40"
+                  ? "bg-danger-soft border-destructive/25"
                   : "bg-card border-border",
               ].join(" ")}
               data-testid={`queued-submission-${item.id}`}
@@ -273,8 +274,8 @@ export function QueuedSubmissionsSection() {
                   className={[
                     "text-xs rounded-md p-2 break-words",
                     isNeedsAttention
-                      ? "bg-red-500/10 text-red-800 dark:text-red-200 border border-red-500/30"
-                      : "bg-orange-500/10 text-orange-800 dark:text-orange-200 border border-orange-500/30",
+                      ? "bg-danger-soft text-destructive border border-destructive/20"
+                      : "bg-warning-soft text-warning border border-warning/25",
                   ].join(" ")}
                 >
                   <p className="font-medium mb-0.5">

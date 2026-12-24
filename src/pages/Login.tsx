@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Mail, Lock } from "lucide-react";
+import { InlineError } from "@/components/ui-kit/InlineError";
 import { useAuth } from "@/context/AuthContext";
 import { TEST_CREDENTIALS, hasTestCredentials } from "@/dev/testCredentials";
 
@@ -141,9 +142,9 @@ export const Login = () => {
 
             {/* Error */}
             {error && (
-              <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">
+              <InlineError surface="dark">
                 {error}
-              </div>
+              </InlineError>
             )}
 
             {/* Submit */}

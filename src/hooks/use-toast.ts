@@ -5,8 +5,28 @@ import type {
   ToastProps,
 } from "@/components/ui/toast"
 
-const TOAST_LIMIT = 1
-const TOAST_REMOVE_DELAY = 1000000
+import { sanitizeErrorText } from "@/lib/userFacingError"
+
+// Up to three stack (newest first) so an error is never instantly replaced by
+// the next notification. Dismissed toasts leave state after their exit animation.
+// See docs/visual-refinement/NOTIFICATION_STANDARD.md.
+const TOAST_LIMIT = 3
+const TOAST_REMOVE_DELAY = 1000
+
+type ToastVariant = NonNullable<ToastProps["variant"]>
+
+/** Auto-dismiss by severity: routine news goes quickly, actionable errors stay
+ *  readable, and progress / offline / critical states stay until resolved. */
+export const TOAST_DURATION: Record<ToastVariant, number> = {
+  default: 4000,
+  success: 4000,
+  info: 5000,
+  warning: 7000,
+  destructive: 8000,
+  progress: Infinity,
+  offline: Infinity,
+  critical: Infinity,
+}
 
 type ToasterToast = ToastProps & {
   id: string
@@ -139,7 +159,41 @@ function dispatch(action: Action) {
 
 type Toast = Omit<ToasterToast, "id">
 
+function textKey(node: React.ReactNode): string {
+  return typeof node === "string" || typeof node === "number" ? String(node) : ""
+}
+
 function toast({ ...props }: Toast) {
+  const variant: ToastVariant = props.variant ?? "default"
+
+  // Never show raw database / network / runtime text. The original stays in the
+  // console for diagnostics; app-written messages pass through unchanged.
+  if ((variant === "destructive" || variant === "critical") && typeof props.description === "string") {
+    const friendly = props.description.trim() ? sanitizeErrorText(props.description) : props.description
+    if (friendly !== props.description) {
+      console.warn("[toast] technical error text replaced for display:", props.description)
+      props = { ...props, description: friendly }
+    }
+  }
+
+  // The same message already on screen is not stacked again (double taps,
+  // repeated retries, effects firing twice).
+  const duplicate = memoryState.toasts.find(
+    (t) =>
+      t.open !== false &&
+      (t.variant ?? "default") === variant &&
+      textKey(t.title) === textKey(props.title) &&
+      textKey(t.description) === textKey(props.description) &&
+      (textKey(props.title) !== "" || textKey(props.description) !== "")
+  )
+  if (duplicate) {
+    return {
+      id: duplicate.id,
+      dismiss: () => dispatch({ type: "DISMISS_TOAST", toastId: duplicate.id }),
+      update: (next: ToasterToast) => dispatch({ type: "UPDATE_TOAST", toast: { ...next, id: duplicate.id } }),
+    }
+  }
+
   const id = genId()
 
   const update = (props: ToasterToast) =>
@@ -152,6 +206,7 @@ function toast({ ...props }: Toast) {
   dispatch({
     type: "ADD_TOAST",
     toast: {
+      duration: TOAST_DURATION[variant],
       ...props,
       id,
       open: true,

@@ -91,7 +91,7 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
           implying a deny takes effect. See docs/admin-audit/03-findings.md F-04. */}
       <p
         role="note"
-        className="text-[10px] rounded border border-amber-300 bg-amber-50 text-amber-900 px-2 py-1.5 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"
+        className="text-[10px] rounded border border-warning/30 bg-warning-soft text-warning px-2 py-1.5"
       >
         Overrides are recorded for audit but don't change access yet. The status labels below describe stored selections, not actual authorisation. What a user can do is
         currently set by their role. To restrict someone, change their role or suspend them.
@@ -113,7 +113,7 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] text-foreground">{perm.label}</span>
                       {perm.is_sensitive && (
-                        <Badge variant="outline" className="text-[8px] px-1 py-0 h-3.5 text-amber-600 border-amber-300">
+                        <Badge variant="outline" className="text-[8px] px-1 py-0 h-3.5 text-warning border-warning/30">
                           sensitive
                         </Badge>
                       )}
@@ -152,8 +152,8 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
 
 function EffectiveBadge({ state }: { state: EffectiveState }) {
   const config: Record<EffectiveState, { label: string; className: string }> = {
-    allow: { label: "Recorded allow", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
-    deny: { label: "Recorded deny", className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
+    allow: { label: "Recorded allow", className: "bg-success/10 text-success" },
+    deny: { label: "Recorded deny", className: "bg-destructive/10 text-destructive" },
     default_allow: { label: "Role default: allow", className: "bg-muted text-muted-foreground" },
     default_deny: { label: "Role default: deny", className: "bg-muted text-muted-foreground" },
   };

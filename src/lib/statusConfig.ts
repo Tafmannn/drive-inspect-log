@@ -1,3 +1,5 @@
+import { TONE_HEX, jobStatusTone, type StatusTone } from "./statusTones";
+
 // ─── Central Job Status Constants ────────────────────────────────────
 
 export const JOB_STATUS = {
@@ -75,44 +77,47 @@ export interface StatusStyle {
   backgroundColor: string;
   color: string;
   label: string;
+  /** Semantic tone; render on screen with data-status-tone={tone}. */
+  tone: StatusTone;
 }
 
-// Phase 1a: badge colours only. Each role is dark text on a light tint (every pair
-// >= 5.5:1; the previous white-on-saturated pairs measured 2.2-4.0:1 for five of six).
-// Status KEYS and LABELS below are unchanged; the label text is always shown, so colour
-// is never the only indicator. Used inline (style={{ backgroundColor, color }}) by all
-// badge consumers, so this single map restyles every badge.
-const TONE = {
-  info:     { backgroundColor: '#E8F0FB', color: '#1E4FA8' }, // 6.68:1
-  neutral:  { backgroundColor: '#EEF1F5', color: '#475467' }, // 6.79:1
-  success:  { backgroundColor: '#E3F4EA', color: '#0F6B3A' }, // 5.78:1
-  progress: { backgroundColor: '#FFF1D1', color: '#7A4A00' }, // 6.68:1
-  done:     { backgroundColor: '#ECE9FB', color: '#4A3CB0' }, // 6.87:1
-  danger:   { backgroundColor: '#FDE7E4', color: '#B42318' }, // 5.55:1
-  aborted:  { backgroundColor: '#FCEFE6', color: '#9A3412' }, // 6.36:1 — distinct from cancelled
-} as const;
-
-const STATUS_MAP: Record<string, StatusStyle> = {
-  [JOB_STATUS.NEW]:                    { ...TONE.info,     label: 'NEW' },
-  [JOB_STATUS.DRAFT]:                  { ...TONE.neutral,  label: 'DRAFT' },
-  [JOB_STATUS.INCOMPLETE]:             { ...TONE.neutral,  label: 'INCOMPLETE' },
-  [JOB_STATUS.READY_FOR_PICKUP]:       { ...TONE.success,  label: 'READY' },
-  [JOB_STATUS.ASSIGNED]:               { ...TONE.success,  label: 'ASSIGNED' },
-  [JOB_STATUS.PICKUP_IN_PROGRESS]:     { ...TONE.progress, label: 'IN PROGRESS' },
-  [JOB_STATUS.PICKUP_COMPLETE]:        { ...TONE.progress, label: 'IN PROGRESS' },
-  [JOB_STATUS.IN_TRANSIT]:             { ...TONE.progress, label: 'IN PROGRESS' },
-  [JOB_STATUS.DELIVERY_IN_PROGRESS]:   { ...TONE.progress, label: 'IN PROGRESS' },
-  [JOB_STATUS.DELIVERY_COMPLETE]:      { ...TONE.done,     label: 'COMPLETED' },
-  [JOB_STATUS.POD_READY]:              { ...TONE.done,     label: 'COMPLETED' },
-  [JOB_STATUS.COMPLETED]:              { ...TONE.done,     label: 'COMPLETED' },
-  [JOB_STATUS.CANCELLED]:              { ...TONE.danger,   label: 'CANCELLED' },
-  [JOB_STATUS.ABORTED]:                { ...TONE.aborted,  label: 'ABORTED' },
+// Badge colours come from the application-wide tone map (src/lib/statusTones.ts,
+// docs/visual-refinement/STATUS_COLOUR_MAP.md): unassigned = neutral, assigned and
+// in progress = info blue, completed = success green, aborted = neutral,
+// cancelled/failed = crimson. Status KEYS and LABELS are unchanged and the label is
+// always shown, so colour is never the only indicator. backgroundColor/color stay
+// hex (light palette) for print/PDF consumers; on-screen badges use `tone` via the
+// `data-status-tone` attribute so they follow the active theme.
+const STATUS_LABEL: Record<string, string> = {
+  [JOB_STATUS.NEW]:                    'NEW',
+  [JOB_STATUS.DRAFT]:                  'DRAFT',
+  [JOB_STATUS.INCOMPLETE]:             'INCOMPLETE',
+  [JOB_STATUS.READY_FOR_PICKUP]:       'READY',
+  [JOB_STATUS.ASSIGNED]:               'ASSIGNED',
+  [JOB_STATUS.PICKUP_IN_PROGRESS]:     'IN PROGRESS',
+  [JOB_STATUS.PICKUP_COMPLETE]:        'IN PROGRESS',
+  [JOB_STATUS.IN_TRANSIT]:             'IN PROGRESS',
+  [JOB_STATUS.DELIVERY_IN_PROGRESS]:   'IN PROGRESS',
+  [JOB_STATUS.DELIVERY_COMPLETE]:      'COMPLETED',
+  [JOB_STATUS.POD_READY]:              'COMPLETED',
+  [JOB_STATUS.COMPLETED]:              'COMPLETED',
+  [JOB_STATUS.CANCELLED]:              'CANCELLED',
+  [JOB_STATUS.ABORTED]:                'ABORTED',
 };
 
-const FALLBACK: StatusStyle = { ...TONE.neutral, label: 'UNKNOWN' };
+function styleFor(status: string, label: string): StatusStyle {
+  const tone = jobStatusTone(status);
+  return { ...TONE_HEX[tone], tone, label };
+}
+
+const STATUS_MAP: Record<string, StatusStyle> = Object.fromEntries(
+  Object.entries(STATUS_LABEL).map(([status, label]) => [status, styleFor(status, label)]),
+);
+
 
 export function getStatusStyle(status: string): StatusStyle {
-  return STATUS_MAP[status] ?? { ...FALLBACK, label: status.toUpperCase() };
+  // Unlabelled keys (failed, archived, pending, unknown) still take their tone.
+  return STATUS_MAP[status] ?? styleFor(status, status.toUpperCase());
 }
 
 // Legacy compat

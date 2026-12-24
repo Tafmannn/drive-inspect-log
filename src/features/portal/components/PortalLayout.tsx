@@ -82,9 +82,9 @@ export function PortalLayout() {
 
   const tabClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      "inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4FA8] sm:flex-none",
+      "inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-none",
       isActive
-        ? "bg-[#1E4FA8] text-white shadow-[0_1px_2px_rgb(30_79_168/0.3)]"
+        ? "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(30_79_168/0.3)]"
         : "text-slate-700 hover:bg-white hover:text-slate-900 dark:text-muted-foreground dark:hover:bg-card dark:hover:text-foreground",
     );
 

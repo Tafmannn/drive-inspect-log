@@ -6,19 +6,19 @@ export type WarningCalloutSeverity = "info" | "warning" | "critical" | "success"
 
 const styles: Record<WarningCalloutSeverity, { wrap: string; icon: ReactNode }> = {
   info: {
-    wrap: "border-primary/20 bg-primary/5 text-foreground",
+    wrap: "border-primary/15 bg-primary-soft text-foreground before:bg-primary",
     icon: <Info className="h-3.5 w-3.5 text-primary mt-0.5 shrink-0" />,
   },
   warning: {
-    wrap: "border-warning/30 bg-warning/5 text-foreground",
+    wrap: "border-warning/25 bg-warning-soft text-foreground before:bg-warning",
     icon: <AlertTriangle className="h-3.5 w-3.5 text-warning mt-0.5 shrink-0" />,
   },
   critical: {
-    wrap: "border-destructive/30 bg-destructive/5 text-foreground",
-    icon: <ShieldAlert className="h-3.5 w-3.5 text-destructive mt-0.5 shrink-0" />,
+    wrap: "border-destructive/20 bg-danger-soft text-foreground before:bg-destructive",
+    icon: <ShieldAlert className="h-3.5 w-3.5 text-destructive mt-0.5 shrink-0" strokeWidth={2.25} />,
   },
   success: {
-    wrap: "border-success/30 bg-success/5 text-foreground",
+    wrap: "border-success/25 bg-success-soft text-foreground before:bg-success",
     icon: <CheckCircle2 className="h-3.5 w-3.5 text-success mt-0.5 shrink-0" />,
   },
 };
@@ -43,7 +43,7 @@ export function WarningCallout({
   return (
     <div
       className={cn(
-        "flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs leading-snug",
+        "relative flex items-start gap-2 overflow-hidden rounded-lg border py-2 pl-3.5 pr-2.5 text-xs leading-snug before:absolute before:inset-y-0 before:left-0 before:w-[3px]",
         s.wrap,
         className,
       )}

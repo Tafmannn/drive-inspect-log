@@ -29,6 +29,7 @@ import {
   ABORT_STAGE_LABEL, FINANCE_STATUS_LABEL, abortErrorMessage, abortQueueStage,
   formatAbortConfirmedAt,
 } from "../lib/abortRules";
+import { InlineError } from "@/components/ui-kit/InlineError";
 
 const money = (n: number | null | undefined) => (n == null ? "Not set" : `£${Number(n).toFixed(2)}`);
 
@@ -52,9 +53,9 @@ export function AbortPanel({ job, onAbort }: Props) {
   if (state.isLoading) return null;
   if (state.isError) {
     return (
-      <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-[13px] text-destructive">
+      <InlineError className="text-[13px]">
         {abortErrorMessage(state.error)}
-      </p>
+      </InlineError>
     );
   }
   const s = state.data!;

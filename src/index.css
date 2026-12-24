@@ -34,12 +34,19 @@ All colors MUST be HSL.
     --accent: 260 84% 32%;
     --accent-foreground: 0 0% 100%;
 
-    /* Semantic colours are used both as solid fills with white text AND as text
-       on 10% tints of themselves. Spec values (#C62E22 / #15803D / #B45309) were
-       lowered 1% lightness so BOTH uses clear 4.5:1 (spec warning/success gave
-       4.40/4.43 on a 10% tint). Solid+white: 5.8 / 5.4 / 5.3. */
-    --destructive: 4 71% 44%;
-    --destructive-foreground: 210 40% 98%;
+    /* Semantic status families (docs/visual-refinement/DESIGN_SYSTEM.md).
+       Approved palette 2026-12: success #087F5B, warning #87600F, error #B42335,
+       info #245DA8, neutral #596579, each with a soft background. Each base colour
+       is used as a solid fill with white text AND as text on its soft colour and on
+       10-15% tints of itself, so every pairing must clear 4.5:1. Two values moved
+       minimally to achieve that: success 26%->23% L (#066F50), warning 29%->28% L.
+       Enforced by src/test/semantic-tokens-contrast.test.ts.
+       Each family: base (text/icon/solid), -foreground (text on solid), -soft
+       (background), -border, -strong (hover/pressed/emphasis). */
+    --destructive: 353 67% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-border: 354 60% 84%;
+    --destructive-strong: 353 70% 34%;
 
     /* Decorative dividers/cards stay light; CONTROL boundaries use --input
        (= --border-strong, 3.4:1 on white, 3.06:1 on --muted). */
@@ -50,23 +57,36 @@ All colors MUST be HSL.
        is a solid two-colour ring, >= 6.7:1 on every light surface. */
     --ring: 219 70% 39%;
 
-    --success: 142 72% 28%;
-    --success-foreground: 355.7 100% 97.3%;
+    --success: 162 90% 23%;
+    --success-foreground: 0 0% 100%;
+    --success-border: 152 40% 78%;
+    --success-strong: 162 90% 18%;
 
-    --warning: 26 100% 30%;
+    --warning: 40 82% 28%;
     --warning-foreground: 0 0% 100%;
+    --warning-border: 42 55% 74%;
+    --warning-strong: 38 85% 22%;
 
-    --info: 219 70% 39%;
+    --info: 214 65% 40%;
     --info-foreground: 0 0% 100%;
+    --info-border: 213 55% 82%;
+    --info-strong: 216 70% 32%;
 
-    /* Additive tints for future use (not consumed by Phase 1a code). */
-    --primary-soft: 215 70% 95%;
-    --success-soft: 145 44% 92%;
-    --warning-soft: 42 100% 91%;
-    --danger-soft: 7 86% 94%;
-    --info-soft: 215 70% 95%;
+    /* Routine pending / inactive / unassigned. Same family as --muted-foreground. */
+    --neutral: 218 15% 41%;
+    --neutral-foreground: 0 0% 100%;
+    --neutral-border: 214 25% 85%;
+    --neutral-strong: 218 20% 30%;
+
+    /* Soft backgrounds (approved palette). --danger-soft is the destructive family's
+       soft colour (also exposed as bg-destructive-soft). */
+    --primary-soft: 216 71% 96%;
+    --success-soft: 148 45% 94%;
+    --warning-soft: 44 73% 94%;
+    --danger-soft: 355 76% 97%;
+    --info-soft: 212 71% 96%;
     --done-soft: 250 69% 95%;
-    --neutral-soft: 214 26% 95%;
+    --neutral-soft: 214 30% 95%;
 
     /* Type scale tokens (size / line-height). Consumed via tailwind fontSize
        (text-caption, text-label, ...); existing text-[Npx] uses are NOT rewritten. */
@@ -83,8 +103,11 @@ All colors MUST be HSL.
     --app-header-foreground: 0 0% 100%;
 
     --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(260 84% 32%));
-    --shadow-card: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-    --shadow-header: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    /* Layered navy-tinted shadows: a tight contact shadow for a crisp edge on
+       high-DPI screens plus a soft ambient one, instead of one grey blur. */
+    --shadow-card: 0 1px 2px rgb(11 28 63 / 0.06), 0 4px 12px -2px rgb(11 28 63 / 0.08);
+    --shadow-header: 0 1px 0 rgb(11 28 63 / 0.06), 0 2px 8px -2px rgb(11 28 63 / 0.08);
+    --shadow-alert: 0 1px 2px rgb(11 28 63 / 0.05), 0 8px 24px -6px rgb(11 28 63 / 0.14);
 
     /* 0.75rem so token rounded-lg matches the rounded-xl used across the newer screens */
     --radius: 0.75rem;
@@ -131,15 +154,21 @@ All colors MUST be HSL.
     --accent: 260 85% 78%;
     --accent-foreground: 222.2 84% 4.9%;
 
-    --destructive: 0 85% 73%;
+    /* Dark status families: calmer hues than the plain red/orange of the V2 dark
+       theme, at its brighter lightness so they read on the lighter V2 surfaces. */
+    --destructive: 354 85% 73%;
     --destructive-foreground: 222.2 84% 4.9%;
+    --destructive-border: 354 45% 35%;
+    --destructive-strong: 354 85% 76%;
 
     --border: 216 33% 31%;
     --border-strong: 216 28% 58%;
     --input: 216 28% 58%;
     --ring: 212.7 26.8% 83.9%;
 
-    --success: 142 76% 42%;
+    --success: 158 58% 50%;
+    --success-border: 158 45% 28%;
+    --success-strong: 158 60% 60%;
     /* Dark, not white: white-on-this-green only cleared 2.40:1 (WCAG AA
        needs 4.5:1) — the green's saturation gives it far higher perceived
        luminance than its 42% HSL lightness suggests. A dark foreground
@@ -147,17 +176,27 @@ All colors MUST be HSL.
        saturated bg needs dark text" pattern) clears 7.97:1. */
     --success-foreground: 222.2 84% 4.9%;
 
-    --warning: 37 100% 68%;
+    --warning: 40 90% 66%;
     --warning-foreground: 222.2 84% 4.9%;
+    --warning-border: 40 45% 30%;
+    --warning-strong: 42 80% 70%;
 
     --info: 214 98% 73%;
     --info-foreground: 222.2 84% 4.9%;
+    --info-border: 214 45% 35%;
+    --info-strong: 214 90% 76%;
+
+    --neutral: 215 20% 65%;
+    --neutral-foreground: 222.2 84% 4.9%;
+    --neutral-border: 217 20% 30%;
+    --neutral-strong: 215 25% 78%;
 
     --primary-soft: 214 98% 73% / 0.16;
-    --success-soft: 142 76% 42% / 0.16;
-    --warning-soft: 37 100% 68% / 0.16;
-    --danger-soft: 0 85% 73% / 0.16;
-    --info-soft: 217 91% 60% / 0.16;
+    --success-soft: 158 58% 50% / 0.16;
+    --warning-soft: 40 90% 66% / 0.16;
+    --danger-soft: 354 85% 73% / 0.16;
+    --shadow-alert: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -6px rgb(0 0 0 / 0.6);
+    --info-soft: 214 98% 73% / 0.16;
     --done-soft: 260 60% 68% / 0.16;
     --neutral-soft: 217.2 32.6% 17.5%;
 
@@ -184,6 +223,12 @@ All colors MUST be HSL.
 
   body {
     @apply bg-background text-foreground;
+    /* Crisp text on high-DPI / high-refresh screens: grayscale antialiasing
+       (thinner, sharper glyphs on macOS/iOS), kerning + ligatures on. */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "kern", "liga", "calt";
   }
 
   /* `contain` (not `none`) keeps the native iOS/Android rubber-band bounce
@@ -248,6 +293,16 @@ All colors MUST be HSL.
   #root {
     min-height: 100dvh;
   }
+}
+
+/* Status badges driven by the shared tone map (src/lib/statusTones.ts). Render
+   data-status-tone={tone}; colours follow the active theme. Utilities still win. */
+@layer components {
+  [data-status-tone="success"] { background-color: hsl(var(--success-soft)); color: hsl(var(--success)); }
+  [data-status-tone="warning"] { background-color: hsl(var(--warning-soft)); color: hsl(var(--warning)); }
+  [data-status-tone="danger"]  { background-color: hsl(var(--danger-soft));  color: hsl(var(--destructive)); }
+  [data-status-tone="info"]    { background-color: hsl(var(--info-soft));    color: hsl(var(--info)); }
+  [data-status-tone="neutral"] { background-color: hsl(var(--neutral-soft)); color: hsl(var(--neutral)); }
 }
 
 /* Gentle screen-mount entrance. Applied to route-level page containers, so it
@@ -372,19 +427,10 @@ All colors MUST be HSL.
   .job-surface .job-secondary:hover {
     background-color: hsl(var(--primary) / .08);
   }
-  .job-ready {
-    color: #116b43;
-    background-color: #e1f4e9;
-  }
-  .dark .job-ready {
-    color: #a1f1c9;
-    background-color: #143f39;
-  }
   @container (max-width: 322px) {
     .job-actions:has(> button:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .job-actions:has(> button:nth-child(4)) > button { width: 100%; }
     .job-surface .axentra-uk-plate--standard { --axentra-plate-width: 138px; }
-    .job-surface .job-ready { padding-inline: 6px; }
     .job-surface .job-action { gap: 4px; padding-inline: 4px; }
   }
 }

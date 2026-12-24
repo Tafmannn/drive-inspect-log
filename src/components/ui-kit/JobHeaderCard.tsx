@@ -9,6 +9,7 @@
  * re-import status logic.
  */
 import type { ReactNode } from "react";
+import type { StatusTone } from "@/lib/statusTones";
 import { Building, ChevronDown } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
@@ -21,11 +22,13 @@ interface JobHeaderCardProps {
   jobRef: string;
   /** UK registration plate, rendered with <UKPlate>. */
   vehicleReg: string;
-  /** Pre-styled status badge — { backgroundColor, color, label }. */
+  /** Pre-styled status badge — { backgroundColor, color, label, tone? }. With a
+   *  tone (getStatusStyle) the badge follows the active theme; otherwise the hex pair is used. */
   status: {
     backgroundColor: string;
     color: string;
     label: string;
+    tone?: StatusTone;
   };
   /** Vehicle make. */
   make?: string | null;
@@ -73,8 +76,8 @@ export function JobHeaderCard({
   if (compact) return (
     <Card className={`job-surface p-3.5 ${clientEmail && !children ? "pb-0.5" : ""} rounded-[14px] bg-card border border-border space-y-2 min-w-0 ${className ?? ""}`}>
       <div className="flex items-center justify-between gap-1 flex-wrap">
-        <span style={status.label === "READY" ? undefined : { backgroundColor: status.backgroundColor, color: status.color }}
-          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${status.label === "READY" ? "job-ready" : ""}`}>
+        <span data-status-tone={status.tone} style={status.tone ? undefined : { backgroundColor: status.backgroundColor, color: status.color }}
+          className="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold">
           {status.label === "READY" ? "Ready for pickup" : status.label}
         </span>
         <UKPlate size="standard" reg={vehicleReg} variant={plateVariant} />
@@ -113,7 +116,7 @@ export function JobHeaderCard({
       />
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
         <span
-          style={{ backgroundColor: status.backgroundColor, color: status.color }}
+          data-status-tone={status.tone} style={status.tone ? undefined : { backgroundColor: status.backgroundColor, color: status.color }}
           className="inline-flex items-center rounded-full px-3 py-1 text-[13px] font-semibold uppercase leading-none"
         >
           {status.label}

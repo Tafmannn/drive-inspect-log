@@ -102,7 +102,7 @@ function buildColumns(a: PodReviewActions): CompactColumn<ClosureReviewRow>[] {
         const s = getStatusStyle(r.status);
         return (
           <span
-            style={{ backgroundColor: s.backgroundColor, color: s.color }}
+            data-status-tone={s.tone}
             className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase whitespace-nowrap"
           >
             {s.label}
@@ -189,7 +189,7 @@ export function ControlPodReview() {
         // Validated server-side completion — never write status directly.
         const { completeJobRpc } = await import("@/lib/api");
         await completeJobRpc(row.id, "Confirmed via POD review");
-        toast({ title: "Review confirmed — job completed" });
+        toast({ title: "Review confirmed — job completed", variant: "success" });
         invalidateForEvent(qc, "pod_approved", [["job", row.id]]);
       } catch (e) {
         toast({ title: "Couldn't confirm", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" });

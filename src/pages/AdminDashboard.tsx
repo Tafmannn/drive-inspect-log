@@ -612,7 +612,7 @@ function CompactJobRow({
     <li className="ah-row flex flex-wrap items-center gap-x-3 px-4 pb-2.5 min-[380px]:flex-nowrap min-[380px]:pb-0 sm:px-5">
       <button type="button" onClick={onView} className="min-w-0 flex-1 basis-full space-y-1 py-2.5 text-left min-[380px]:basis-auto">
         <span className="flex min-w-0 items-center gap-2">
-          <Chip style={{ backgroundColor: statusStyle.backgroundColor, color: statusStyle.color }}>
+          <Chip tone={statusStyle.tone}>
             {sentenceCase(statusStyle.label)}
           </Chip>
           <span className="ah-num ah-ref min-w-0 truncate text-[13px] text-muted-foreground">

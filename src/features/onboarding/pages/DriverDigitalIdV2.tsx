@@ -79,19 +79,19 @@ export default function DriverDigitalIdV2() {
         {showCard && credential && (
           <>
             {status === "grace" && (
-              <output className="mb-3 flex items-center gap-2 rounded-xl border border-amber-300/40 bg-amber-50 p-3 text-xs text-amber-900">
+              <output className="mb-3 flex items-center gap-2 rounded-xl border border-warning-border bg-warning-soft p-3 text-xs text-foreground [&>svg]:text-warning">
                 <WifiOff className="h-4 w-4 shrink-0" />
                 Connection lost. Showing the last known company status briefly.
               </output>
             )}
             {status === "revoked" && isAdminView && (
-              <output className="mb-3 flex items-center gap-2 rounded-xl border border-red-300/40 bg-red-50 p-3 text-xs text-red-900">
+              <output className="mb-3 flex items-center gap-2 rounded-xl border border-destructive-border bg-danger-soft p-3 text-xs text-foreground [&>svg]:text-destructive">
                 <ShieldOff className="h-4 w-4 shrink-0" /> Historical admin view. This credential is not valid.
               </output>
             )}
             <DriverIdCard credential={credential} displayStatus={status} photoUrl={photoUrl} />
-            <div className="mt-5 flex items-start gap-3 rounded-2xl bg-blue-50 px-4 py-3 text-slate-700">
-              <Info className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
+            <div className="mt-5 flex items-start gap-3 rounded-2xl border border-info-border bg-info-soft px-4 py-3 text-foreground">
+              <Info className="mt-0.5 h-5 w-5 shrink-0 text-info" aria-hidden />
               <p className="text-center text-xs leading-relaxed sm:text-sm">
                 This card identifies an Axentra driver and displays the current company authorisation status.
                 It is not an independent identity or driving-licence verification.
@@ -103,7 +103,7 @@ export default function DriverDigitalIdV2() {
             )}
 
             {isAdminView && isAdmin && !credential.company_phone && (
-              <p role="note" className="mt-3 text-xs text-amber-700">
+              <p role="note" className="mt-3 text-xs text-warning">
                 Company contact number is not yet configured in the organisation record.
                 Add it before releasing the customer-facing card.
               </p>

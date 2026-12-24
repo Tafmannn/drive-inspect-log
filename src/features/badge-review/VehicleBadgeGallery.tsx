@@ -11,6 +11,7 @@ import { VehicleBrandBadge } from "@/components/ui-kit/VehicleBrandBadge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { deriveJobSummary } from "@/lib/driverJobSummary";
+import { TONE_HEX } from "@/lib/statusTones";
 import { badgeInventory, badgePilotEnabled, resolveVehicleBadge, type BadgeCollection } from "@/lib/vehicleBadges";
 import type { Job } from "@/lib/types";
 import register from "../../../scripts/badge-pipeline/badges.json";
@@ -125,7 +126,7 @@ function Previews({ make }: Readonly<{ make: string }>) {
       <section className="space-y-1.5">
         <h3 className="text-xs font-medium text-muted-foreground">Compact job header</h3>
         <JobHeaderCard compact jobRef="DEMO-1" vehicleReg="AX24 DEM" make={make} model="Demo" colour="Grey" year={2024}
-          client="Demo Motors" status={{ label: "READY", backgroundColor: "#fff", color: "#111" }} />
+          client="Demo Motors" status={{ label: "READY", ...TONE_HEX.neutral }} />
       </section>
     </div>
   );

@@ -20,3 +20,5 @@ export { EvidenceHealthBanner } from "./EvidenceHealthBanner";
 export type { EvidenceLevel } from "./EvidenceHealthBanner";
 export { JobHeaderCard } from "./JobHeaderCard";
 export { VehicleCatalogueImage } from "./VehicleCatalogueImage";
+export { InlineError } from "./InlineError";
+export { DriverNote } from "./DriverNote";
