@@ -17,7 +17,7 @@ import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
 import { qk } from "@/lib/queryKeys";
 import { AssignDriverModal } from "../../components/AssignDriverModal";
 import { RunOrderModal } from "../../components/RunOrderModal";
-import { useAddressSearch } from "../../hooks/useAddressSearch";
+import { useAddressSearch } from "@/hooks/useAddressSearch";
 import { useAssignJobs } from "../../hooks/useAssignJobs";
 import { useControlJobs, type JobsFilter } from "../../hooks/useControlJobsData";
 import { useResolveEvidence } from "../../hooks/useResolveEvidence";

@@ -19,7 +19,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
-import { SearchBox } from "../components/shared/SearchBox";
+import { SearchBox } from "@/components/SearchBox";
 import { ViewChips } from "../components/shared/ViewChips";
 import { ResponsiveList } from "../components/shared/ResponsiveList";
 import type { CompactColumn } from "../components/shared/CompactTable";
@@ -30,7 +30,7 @@ import {
   type ClosureReviewRow,
   type ClosureStatusFilter,
 } from "../hooks/useClosureReview";
-import { useAddressSearch } from "../hooks/useAddressSearch";
+import { useAddressSearch } from "@/hooks/useAddressSearch";
 import { POD_VIEWS, canConfirmReview, podViewQuery, podViewUrl, resolvePodView } from "./pod/podView";
 import { PodReviewCard, EvidenceCues, type PodReviewActions } from "./pod/PodReviewCard";
 import { humanAge } from "./jobs/jobsUtils";

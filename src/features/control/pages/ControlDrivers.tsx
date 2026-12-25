@@ -10,7 +10,7 @@ import { useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
-import { SearchBox } from "../components/shared/SearchBox";
+import { SearchBox } from "@/components/SearchBox";
 import { ViewChips } from "../components/shared/ViewChips";
 import type { CompactColumn } from "../components/shared/CompactTable";
 import { ResponsiveList } from "../components/shared/ResponsiveList";
@@ -24,7 +24,7 @@ import {
   resolveDriverFilter,
   type DriverFilter,
 } from "../hooks/useControlDriversData";
-import { useAddressSearch } from "../hooks/useAddressSearch";
+import { useAddressSearch } from "@/hooks/useAddressSearch";
 import { getStatusStyle } from "@/lib/statusConfig";
 import { useDriverPerformance } from "@/hooks/useDriverPerformance";
 import { scoreDriver, type CompletionResult } from "@/features/onboarding/lib/completion";

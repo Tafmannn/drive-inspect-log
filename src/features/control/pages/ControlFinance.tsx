@@ -17,7 +17,7 @@ import { useState, useMemo, useCallback, lazy, Suspense } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
-import { SearchBox } from "../components/shared/SearchBox";
+import { SearchBox } from "@/components/SearchBox";
 import { ViewChips } from "../components/shared/ViewChips";
 import type { CompactColumn } from "../components/shared/CompactTable";
 import { ResponsiveList } from "../components/shared/ResponsiveList";
@@ -35,7 +35,7 @@ import {
   type FinanceRow,
   type FinanceFilter,
 } from "../hooks/useControlFinanceData";
-import { useAddressSearch } from "../hooks/useAddressSearch";
+import { useAddressSearch } from "@/hooks/useAddressSearch";
 import { exportExpensesCsv } from "@/lib/expenseApi";
 import { formatGbp, receiptCompliancePct } from "../lib/financeBreakdown";
 import { Button } from "@/components/ui/button";

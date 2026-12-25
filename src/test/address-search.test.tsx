@@ -3,8 +3,8 @@
 // even when the address catches up late (slow phones).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { SearchBox } from "@/features/control/components/shared/SearchBox";
-import { useAddressSearch } from "@/features/control/hooks/useAddressSearch";
+import { SearchBox } from "@/components/SearchBox";
+import { useAddressSearch } from "@/hooks/useAddressSearch";
 
 const write = vi.fn();
 function Page({ saved }: { saved: string }) {
