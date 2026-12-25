@@ -27,7 +27,8 @@ export function Page({ title, detail, tools, missing = [], panel, panelLabel, ch
         <header>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
             <h1 className="min-w-[200px] max-w-[46ch] flex-1 text-balance break-words text-[26px] font-semibold leading-[33px] tracking-[-0.022em]">{title}</h1>
-            {tools && <div className="flex flex-wrap items-center gap-2">{tools}</div>}
+            {/* Buttons are a little taller than one line of the heading. The margin stops them moving it. */}
+            {tools && <div className="-my-0.5 flex flex-wrap items-center gap-2">{tools}</div>}
           </div>
           {detail && <p className="mt-0.5 max-w-[80ch] text-sm text-muted-foreground" aria-live="polite">{detail}</p>}
         </header>
@@ -139,7 +140,7 @@ export function TableCard<T>({ title, side, columns, main = 0, rows, rowId, name
   };
   return (
     <section aria-labelledby={id} className="cc-plat overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
-      <header className="flex min-h-[46px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pb-2 pt-3">
+      <header className="flex min-h-[50px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
         <h2 id={id} className="text-[15px] font-semibold leading-[22px] tracking-[-0.01em]">{title}</h2>
         {side && <div className="text-xs text-muted-foreground">{side}</div>}
       </header>

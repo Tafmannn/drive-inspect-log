@@ -67,14 +67,14 @@ export function WorkTable({ plan, done, doneLoading, onRetryDone }: { plan: DayP
   const seeAll = tab === "done" ? "/control/jobs?view=completed" : "/control/jobs?view=active";
   return (
     <section aria-label="Moves" className="overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
-      <header className="flex items-center gap-1 px-2.5 py-2">
+      <header className="flex min-h-[50px] items-center gap-1 px-1.5 py-2">
         {tabs.map(([key, label, count]) => (
           <button key={key} type="button" aria-pressed={tab === key} onClick={() => setPicked(key)}
             className={cn("rounded-md px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] transition-colors", tab === key ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
             {label}{count != null && <span className="ml-1.5 tabular-nums">{count}</span>}
           </button>
         ))}
-        <Link to={seeAll} className="ml-auto rounded-md px-2 py-1.5 text-[13px] font-semibold leading-[18px] text-primary hover:underline">See all jobs</Link>
+        <Link to={seeAll} className="ml-auto rounded-md px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] text-primary hover:underline">See all jobs</Link>
       </header>
       {tab === "road" && (road.length ? (
         <Table heads={[["Vehicle", "w-[148px]"], ["Driver", "w-[17%]"], ["Journey"], ["Expected", "w-[12%]"], ["Against plan", "w-[21%]"]]}>

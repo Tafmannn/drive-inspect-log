@@ -77,7 +77,7 @@ function Jobs({ desk, from }: { desk: InvoicePrep; from: string }) {
   const allOn = selectableJobs.length > 0 && selectedJobIds.size === selectableJobs.length;
   return (
     <section aria-label="Jobs" className="overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
-      <header className="flex min-h-[46px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-2.5 pt-3">
+      <header className="flex min-h-[50px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
         <h2 className="text-[15px] font-semibold leading-[22px] tracking-[-0.01em]">{desk.selfBilled ? "Tick the jobs on their invoice" : "Tick the jobs to invoice"}</h2>
         <Dates desk={desk} />
       </header>

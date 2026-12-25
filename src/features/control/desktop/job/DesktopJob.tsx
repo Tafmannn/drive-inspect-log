@@ -85,7 +85,7 @@ function VehicleChecks({ job }: { job: DeskJob }) {
   const before = ["ready_for_pickup", "assigned", "pickup_in_progress"].includes(job.status);
   if (!MOT_ACTIVE_STATUSES.has(job.status)) return null;
   const mot = <JobMotCompliancePanel jobId={job.id} refreshKey={refresh} collapseClear={before && !open} />;
-  if (!before) return <div className="empty:hidden [&>section]:rounded-[14px] [&>section]:p-[18px]">{mot}</div>;
+  if (!before) return <div className="empty:hidden [&>section]:rounded-[14px] [&>section]:p-4">{mot}</div>;
   return (
     <Card title="Vehicle check">
       <div className="space-y-3 [&>aside]:border-0 [&>aside]:p-0 [&>section]:border-0 [&>section]:p-0">
@@ -122,7 +122,7 @@ function JobPage({ job, onRetry }: { job: DeskJob; onRetry: () => void }) {
   const early = !delivered && stage !== "stopped" && !facts.pickup;
 
   return (
-    <div className="mx-auto max-w-[1360px] space-y-[18px] px-6 pb-8 pt-[18px]">
+    <div className="mx-auto max-w-[1360px] space-y-4 px-6 pb-8 pt-[18px]">
       <div className="flex items-center justify-between gap-4"><Back />{ref && <p className="text-[13px] leading-[18px] text-muted-foreground">Job {ref}</p>}</div>
       <header className="flex items-start gap-4">
         <UKPlate reg={job.vehicle_reg} size="standard" className="mt-1" />
@@ -142,14 +142,14 @@ function JobPage({ job, onRetry }: { job: DeskJob; onRetry: () => void }) {
           {restrictions.map((r) => <li key={r} className="flex gap-2"><AlertTriangle aria-hidden className="mt-px h-4 w-4 shrink-0" />{r}</li>)}
         </ul>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-[18px] min-[1280px]:grid-cols-[minmax(0,1fr)_330px]">
-        <div className="min-w-0 space-y-[18px]">
+      <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-4 min-[1280px]:grid-cols-[minmax(0,1fr)_330px]">
+        <div className="min-w-0 space-y-4">
           <AbortPanel job={{ id: job.id, status: job.status, client_id: job.client_id ?? null }} onAbort={(requestedAt) => setAbort({ open: true, requestedAt })} />
           {delivered ? <>{records}{journey}</> : <>{journey}{records}</>}
-          {early && <div className="grid grid-cols-2 items-start gap-[18px]">{about}</div>}
+          {early && <div className="grid grid-cols-2 gap-4">{about}</div>}
           <HistoryCard facts={facts} />
         </div>
-        <div className="min-w-0 space-y-[18px]">
+        <div className="min-w-0 space-y-4">
           {delivered && <ChecksCard facts={facts} checks={checks} podHref={podHref} onAcknowledge={overrides.acknowledge} onUndo={overrides.unacknowledge} />}
           <NextCard facts={facts} editHref={editHref} />
           {stage === "road" && <Card title="Pickup records"><CheckList checks={pickupChecks(facts)} /></Card>}
@@ -173,10 +173,10 @@ export function DesktopJob() {
           <JobPage key={job.id} job={job as DeskJob} onRetry={() => void refetch()} />
         </>
       ) : isLoading ? (
-        <div role="status" className="space-y-[18px] px-6 pb-8 pt-[18px]">
+        <div role="status" className="space-y-4 px-6 pb-8 pt-[18px]">
           <span className="sr-only">Loading job</span>
           <Skeleton className="h-[18px] w-28" /><Skeleton className="h-[62px] w-[620px] max-w-full" /><Skeleton className="h-[62px] w-full" />
-          <div className="grid grid-cols-[minmax(0,1fr)_300px] gap-[18px]"><Skeleton className="h-[420px] rounded-[14px]" /><Skeleton className="h-[300px] rounded-[14px]" /></div>
+          <div className="grid grid-cols-[minmax(0,1fr)_300px] gap-4"><Skeleton className="h-[420px] rounded-[14px]" /><Skeleton className="h-[300px] rounded-[14px]" /></div>
         </div>
       ) : (
         <div className="px-6 pt-[18px]">

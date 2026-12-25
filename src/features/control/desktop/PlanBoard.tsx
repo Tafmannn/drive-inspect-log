@@ -189,8 +189,8 @@ export function PlanBoard(props: BoardProps) {
   const { axis } = plan;
   return (
     <section aria-labelledby="plan-title" className="cc-board overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]" data-untimed={untimed}>
-      <header className="flex min-h-[46px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
-        <h2 id="plan-title" className="mr-auto text-[15px] font-semibold leading-5">Today's plan</h2>
+      <header className="flex min-h-[50px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
+        <h2 id="plan-title" className="mr-auto text-[15px] font-semibold leading-[22px] tracking-[-0.01em]">Today's plan</h2>
         {LEGEND.map(([stage, label]) => (
           <span key={stage} className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <span aria-hidden className="cc-tone h-3 w-3 rounded-[3px]" data-stage={stage} />{label}

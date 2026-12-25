@@ -74,14 +74,14 @@ export function DesktopOverview() {
 
   return (
     <div className="flex min-h-full items-stretch">
-      <div className="min-w-0 flex-1 space-y-5 px-6 pb-8 pt-[22px]">
+      <div className="min-w-0 flex-1 space-y-4 px-6 pb-8 pt-[22px]">
         <header className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="sr-only">Command Center</h1>
             {words ? (
               <>
                 <p className="max-w-[48ch] text-balance text-[26px] font-semibold leading-[33px] tracking-[-0.022em]">{words.headline}</p>
-                {words.detail && <p className="mt-1 text-sm text-muted-foreground">{words.detail}</p>}
+                {words.detail && <p className="mt-0.5 text-sm text-muted-foreground">{words.detail}</p>}
               </>
             ) : !day.isError && <Skeleton className="h-[66px] w-[420px] max-w-full" />}
           </div>

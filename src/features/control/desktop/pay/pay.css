@@ -7,7 +7,7 @@
 }
 .pay-desk section h2 { font-size: 15px; line-height: 22px; letter-spacing: -.01em; }
 .pay-desk section h2 + p { font-size: 13px; line-height: 18px; max-width: 80ch; }
-.pay-desk section { padding: 16px 18px 18px; }
+.pay-desk section { padding: 14px 16px 16px; }
 .pay-shell.pay-desk :is(input:not([type=checkbox]):not([type=radio]), select, textarea):not(.ag *) { min-height: 34px; height: 34px; font-size: 13px; border-radius: 10px; }
 .pay-shell.pay-desk textarea { height: auto; }
 .pay-shell.pay-desk button:not(.ag *) { min-height: 32px; border-radius: 10px; font-size: 13px; }

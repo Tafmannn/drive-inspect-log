@@ -95,8 +95,8 @@ export function JobsTable({ title, note, lines, today, from, selectedId, onSelec
   return (
     <section aria-label={title ?? "Jobs"} className="cc-jobs overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
       {title && (
-        <header className="flex items-baseline gap-2 px-4 pb-2.5 pt-3.5">
-          <h2 className="text-[15px] font-semibold leading-5">{title}</h2>
+        <header className="flex items-baseline gap-2 px-4 py-3.5">
+          <h2 className="text-[15px] font-semibold leading-[22px] tracking-[-0.01em]">{title}</h2>
           <span className="text-[13px] font-semibold leading-[18px] tabular-nums text-muted-foreground">{lines.length}</span>
           {note && <p className="ml-1 text-[13px] leading-[18px] text-muted-foreground">{note}</p>}
         </header>

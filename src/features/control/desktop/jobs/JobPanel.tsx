@@ -229,7 +229,7 @@ export function JobPanel(props: JobPanelProps) {
   ];
   return (
     <div>
-      <section className="space-y-2.5 border-b p-5">
+      <section className="space-y-2.5 border-b px-5 py-[18px]">
         <div className="flex items-center justify-between gap-3">
           <UKPlate reg={row.vehicle_reg} size="standard" className="!w-[176px]" />
           <Go to={jobHref(line.id, from)}>Open</Go>

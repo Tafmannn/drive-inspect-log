@@ -1,6 +1,6 @@
 /* The shared job form at desktop size. The fields and their order are the phone's; only the arrangement changes here. */
-.job-desk { display: grid; gap: 16px; align-items: start; }
-.job-desk > section:not([hidden]) { min-width: 0; margin: 0; padding: 16px 18px 18px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--card)); box-shadow: var(--shadow-card); scroll-margin-top: 16px; }
+.job-desk { display: grid; gap: 16px; }
+.job-desk > section:not([hidden]) { min-width: 0; margin: 0; padding: 14px 16px 16px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--card)); box-shadow: var(--shadow-card); scroll-margin-top: 16px; }
 @media (min-width: 1240px) {
   .job-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .job-desk > section:is([data-section=vehicle], [data-section=operations]):not([hidden]) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; align-items: start; }
