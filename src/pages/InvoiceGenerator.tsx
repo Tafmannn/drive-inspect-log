@@ -108,7 +108,7 @@ export function InvoiceGenerator() {
   const backTarget = resolveBackTarget(searchParams, jobId ? `/jobs/${jobId}` : "/admin");
   const { isAdmin, isSuperAdmin } = useAuth();
   const {
-    loading, generating, saving, job, invoiceNumber, savedInvoice, loadError, vatRegistered, vatRate, setVatRate,
+    gaps, clientId, loading, generating, saving, job, invoiceNumber, savedInvoice, loadError, vatRegistered, vatRate, setVatRate,
     issueDate, setIssueDate, dueDate, setDueDate, paymentTerms, setPaymentTerms,
     clientName, setClientName, clientCompany, setClientCompany, clientEmail, setClientEmail, clientAddress, setClientAddress,
     notes, setNotes, lineItems, handleLineItemChange, addLineItem, removeLineItem, handleGeneratePdf, handleSave,
@@ -200,6 +200,7 @@ export function InvoiceGenerator() {
                 <Select value={paymentTerms} onValueChange={setPaymentTerms}>
                   <SelectTrigger className="mt-1 min-h-[40px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
+                    {!["Due on Receipt", "Net 7", "Net 14", "Net 30", "Net 60"].includes(paymentTerms) && <SelectItem value={paymentTerms}>{paymentTerms}</SelectItem>}
                     <SelectItem value="Due on Receipt">Due on Receipt</SelectItem>
                     <SelectItem value="Net 7">Net 7</SelectItem>
                     <SelectItem value="Net 14">Net 14</SelectItem>
@@ -218,6 +219,9 @@ export function InvoiceGenerator() {
               </CardTitle>
             </CardHeader>
             <CardContent className="px-4 pb-4 space-y-3">
+              {job && !clientId && !loadError && (
+                <p className="text-xs text-muted-foreground">This job isn't linked to a client, so check who should pay. The invoice won't show on a client's account.</p>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs text-muted-foreground">Client Name *</Label>
@@ -284,6 +288,9 @@ export function InvoiceGenerator() {
           </Card>
 
           </fieldset>
+          {!savedInvoice && !loadError && gaps.length > 0 && (
+            <output className="block text-sm text-muted-foreground">Before saving: {gaps.join(". ")}.</output>
+          )}
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1 min-h-[48px]" onClick={handleSave} disabled={saving || generating || loading || loadError || !!savedInvoice}>
               {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}

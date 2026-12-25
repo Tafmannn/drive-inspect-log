@@ -11,7 +11,20 @@ import { getCurrentAbortsForJobs } from "@/features/abort/api/abortApi";
 import { abortInvoiceDescription } from "@/features/abort/lib/abortRules";
 import { useOrgInvoiceSettings } from "@/features/invoicing/hooks/useInvoiceSettings";
 import { settingsToPdfFields } from "@/features/invoicing/api/invoiceDocument";
+import { dueDateFor, invoiceGaps } from "@/features/invoicing/lib/invoiceMath";
+import type { Client } from "@/lib/clientApi";
 import type { Job } from "@/lib/types";
+
+/** The address box is a single line, which would run a multi-line address together. */
+const oneLine = (address: string) => address.split(/\r?\n/).map((l) => l.trim().replace(/,$/, "")).filter(Boolean).join(", ");
+
+/** Who pays: the job's client, with their billing details. Never whoever took the delivery. */
+export function billTo(job: Job, client: Client | null) {
+  return client
+    ? { name: client.name, company: client.company ?? "", email: client.billing_email || client.email || "", address: oneLine(client.billing_address || client.address || "") }
+    : { name: job.client_name || job.client_company || "", company: job.client_company || "", email: job.client_email || "", address: "" };
+}
+const PAYMENT_TERMS = ["Due on Receipt", "Net 7", "Net 14", "Net 30", "Net 60"];
 
 function formatDate(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -41,6 +54,8 @@ export function useSingleInvoice(jobId: string | undefined) {
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
+
+  const [clientId, setClientId] = useState<string | null>(null);
 
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const reservedNumber = useRef<string | null>(null);
@@ -75,10 +90,24 @@ export function useSingleInvoice(jobId: string | undefined) {
           if (jobData) {
             const j = await withPricingOne(jobData as Job);
             setJob(j);
-            setClientName(j.delivery_contact_name || j.client_name || "");
-            setClientCompany(j.delivery_company || j.client_company || "");
-            setClientEmail(j.client_email || "");
-            setClientAddress(`${j.delivery_address_line1}, ${j.delivery_city} ${j.delivery_postcode}`);
+            const linked = (j as { client_id?: string | null }).client_id ?? null;
+            let client: Client | null = null;
+            if (linked) {
+              const { data, error } = await supabase.from("clients").select("*").eq("id", linked).single();
+              if (error || !data) throw error ?? new Error("Client not found");
+              client = data as Client;
+              const terms = client.payment_terms?.trim();
+              if (terms) {
+                setPaymentTerms(PAYMENT_TERMS.find((t) => t.toLowerCase() === terms.toLowerCase()) ?? terms);
+                setDueDate(dueDateFor(formatDate(new Date()), terms) ?? "");
+              }
+            }
+            setClientId(linked);
+            const who = billTo(j, client);
+            setClientName(who.name);
+            setClientCompany(who.company);
+            setClientEmail(who.email);
+            setClientAddress(who.address);
             let desc = `Vehicle transportation - ${j.vehicle_reg} (${j.vehicle_make} ${j.vehicle_model}) - ${j.pickup_city || "-"} to ${j.delivery_city || "-"}`;
             let price = Number(j.admin_rate || j.total_price || 0);
             if (j.status === JOB_STATUS.ABORTED) {
@@ -170,10 +199,17 @@ export function useSingleInvoice(jobId: string | undefined) {
     }
   };
 
+  const gaps = invoiceGaps(clientName, lineItems);
+
   const handleSave = async () => {
     if (saveInFlight.current || savedInvoice || loading || loadError) return;
     if (!clientName.trim()) {
       toast({ title: "Client name is required", variant: "destructive" });
+      return;
+    }
+    // A line with no price is unknown, never free.
+    if (gaps.length) {
+      toast({ title: "Not ready to save yet", description: `${gaps.join(". ")}.`, variant: "destructive" });
       return;
     }
     saveInFlight.current = true;
@@ -208,6 +244,7 @@ export function useSingleInvoice(jobId: string | undefined) {
       const { error } = await supabase.from("invoices").insert({
         org_id: orgId,
         job_id: jobId || null,
+        client_id: clientId,
         invoice_number: inv.invoiceNumber,
         client_name: inv.clientName,
         client_email: inv.clientEmail || null,
@@ -247,6 +284,7 @@ export function useSingleInvoice(jobId: string | undefined) {
   };
 
   return {
+    gaps, clientId,
     loading, generating, saving, job, invoiceNumber, savedInvoice, loadError, invoiceSettings, vatRegistered, vatRate, setVatRate,
     issueDate, setIssueDate, dueDate, setDueDate, paymentTerms, setPaymentTerms,
     clientName, setClientName, clientCompany, setClientCompany, clientEmail, setClientEmail, clientAddress, setClientAddress,

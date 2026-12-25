@@ -18,7 +18,8 @@ vi.mock("@/features/invoicing/api/packPreparation", () => ({ startPackInBackgrou
 vi.mock("@/hooks/useClients", () => ({ useClients: () => ({ data: [{ id: "c1", name: "Demo Motors", company: "Demo Motors", billing_email: "a@example.com", address: "1 Road", payment_terms: "Net 30", is_active: true }, { id: "c2", name: "Movers", company: "Movers", billing_method: "self_billed", is_active: true }], isError: false, refetch: vi.fn() }) }));
 
 import { InvoiceDesk, NewInvoice } from "@/features/control/desktop/invoices";
-import { byInvoiceNeed, canOverride, holdUp, invoiceFacts, invoiceGaps, invoicesHeadline, statusOf } from "@/features/control/desktop/invoices/invoices";
+import { byInvoiceNeed, canOverride, holdUp, invoiceFacts, invoicesHeadline, statusOf } from "@/features/control/desktop/invoices/invoices";
+import { invoiceGaps } from "@/features/invoicing/lib/invoiceMath";
 import { db } from "./helpers/deskDb";
 import { address, openDesk } from "./helpers/openDesk";
 

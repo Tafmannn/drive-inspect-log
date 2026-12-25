@@ -310,14 +310,15 @@ export function useInvoicePrep(opts: { onClientChange?: (id: string | null) => v
     createInvoice.isPending ||
     selectedJobs.length === 0 ||
     unpricedSelected.length > 0 ||
-    expensesLoading ||
+    // Expenses that couldn't be read are unknown, not none: they would be left off.
+    expensesLoading || expensesQuery.isError || !billableExpenses ||
     settingsLoading ||
     !settings;
 
   // Create invoice handler
   const handleCreateInvoice = async (opts?: { thenEmail?: boolean }) => {
     if (!selectedClient || selectedJobs.length === 0 || !settings) return;
-    if (unpricedSelected.length > 0) return;
+    if (unpricedSelected.length > 0 || expensesQuery.isError || !billableExpenses) return;
     if (isSelfBilled(selectedClient)) return; // they invoice themselves: record theirs instead
     if (poMissing) {
       toast({

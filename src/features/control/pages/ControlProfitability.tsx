@@ -30,6 +30,7 @@ export function ControlProfitability() {
   const [period, setPeriod] = useState<ProfitabilityPeriod>(DEFAULT_PROFITABILITY_PERIOD);
   const { data, isLoading, isError, refetch } = useProfitabilityData(period);
 
+  const unpriced = data?.kpis.jobsWithoutPrice;
   const kpiItems = [
     { label: "Jobs", value: data?.kpis.jobCount, icon: Receipt, variant: "default" as const, loading: isLoading },
     { label: "Revenue", value: data ? formatGbp(data.kpis.totalRevenue) : undefined, icon: PoundSterling, variant: "info" as const, loading: isLoading },
@@ -85,7 +86,7 @@ export function ControlProfitability() {
       key: "revenue",
       header: "Revenue",
       className: "w-[85px] text-right",
-      render: (r) => <span className="text-xs tabular-nums text-foreground">{formatGbp(r.revenue)}</span>,
+      render: (r) => <span className="text-xs tabular-nums text-foreground">{r.priceMissing ? "No price" : formatGbp(r.revenue)}</span>,
     },
     {
       key: "cost",
@@ -101,7 +102,7 @@ export function ControlProfitability() {
       key: "margin",
       header: "Margin",
       className: "w-[90px] text-right",
-      render: (r) => (
+      render: (r) => r.priceMissing ? <span className="text-xs text-muted-foreground">Not known</span> : (
         <span className={`text-xs font-semibold tabular-nums ${r.margin < 0 ? "text-destructive" : "text-foreground"}`}>
           {formatGbp(r.margin)}
         </span>
@@ -112,7 +113,7 @@ export function ControlProfitability() {
       header: "Margin %",
       className: "w-[80px] text-right",
       render: (r) =>
-        r.marginPct == null ? (
+        r.priceMissing || r.marginPct == null ? (
           <span className="text-xs text-muted-foreground">—</span>
         ) : (
           <StatusChip
@@ -132,6 +133,11 @@ export function ControlProfitability() {
       />
 
       <KpiStrip items={kpiItems} className="grid-cols-2 lg:grid-cols-5" />
+      {!!unpriced && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {unpriced} {unpriced === 1 ? "job has no price, so it isn't" : "jobs have no price, so they aren't"} in the revenue, cost or margin above.
+        </p>
+      )}
 
       <FilterBar>
         {PROFITABILITY_PERIODS.map((opt) => (

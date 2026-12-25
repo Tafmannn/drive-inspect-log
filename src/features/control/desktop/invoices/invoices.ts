@@ -119,14 +119,3 @@ export const canOverride = (job: EligibleJob) => !job.readiness?.ready && !job.r
 export const billPrice = (job: EligibleJob): number | null => { const v = job.status === "aborted" ? job.abort_fee : job.total_price; return v != null && Number(v) > 0 ? Number(v) : null; };
 export const finishedOn = (job: EligibleJob) => job.completed_at ?? job.abort_confirmed_at ?? null;
 export const routeOf = (job: EligibleJob) => { const a = job.pickup_city || job.pickup_postcode; const b = job.delivery_city || job.delivery_postcode; return a && b ? `${a} to ${b}` : a || b || "Route not recorded"; };
-
-/** What has to be put right before it can be saved. A line with no price is unknown, never free. */
-export function invoiceGaps(name: string, lines: { description: string; quantity: number; unitPrice: number }[]): string[] {
-  const gaps: string[] = [];
-  if (!name.trim()) gaps.push("Say who the invoice is for");
-  const blank = lines.filter((l) => !l.description.trim()).length;
-  const free = lines.filter((l) => !(l.unitPrice > 0)).length;
-  if (blank) gaps.push(`${plural(blank, "line")} ${blank === 1 ? "has" : "have"} no description`);
-  if (free) gaps.push(`${plural(free, "line")} ${free === 1 ? "has" : "have"} no price`);
-  return gaps;
-}

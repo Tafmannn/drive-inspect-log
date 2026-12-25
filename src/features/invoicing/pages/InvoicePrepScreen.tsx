@@ -49,6 +49,7 @@ import { ReadyToBillPanel } from "../components/ReadyToBillPanel";
 import { RecordSelfBillPanel } from "../components/RecordSelfBillPanel";
 import { jobRef } from "../lib/invoiceMath";
 import { WarningCallout, RoleScope } from "@/components/ui-kit";
+import { InlineError } from "@/components/ui-kit/InlineError";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   FileText,
@@ -100,7 +101,7 @@ export function InvoicePrepScreen() {
     setExpensesSelected, draft, unpricedSelected, invoiceOverrides, isOverridden, selfBilled,
     isJobSelectable, toggleJob, toggleAll, showInvoiced, setShowInvoiced, billableJobs, invoicedCount,
     visibleJobs, selectableJobs, handleClientChange, handleReinvoice, createDisabled, handleCreateInvoice,
-    handlePreviewPdf, createdRecord, createdPack,
+    handlePreviewPdf, createdRecord, createdPack, expensesQuery,
   } = useInvoicePrep();
 
   // ── Row pieces shared by the phone cards and the desktop table ──
@@ -574,6 +575,14 @@ export function InvoicePrepScreen() {
                 <WarningCallout severity="info">{fuelNote}</WarningCallout>
               </div>
             )}
+            {expensesQuery.isError ? (
+              <InlineError
+                title="Expenses for these jobs didn't load"
+                action={<Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => void expensesQuery.refetch()}>Try again</Button>}
+              >
+                The invoice can't be created until they do, so nothing is left off it.
+              </InlineError>
+            ) : (
             <ExpensePicker
               jobs={selectedJobs}
               expenses={expenses}
@@ -583,6 +592,7 @@ export function InvoicePrepScreen() {
               onToggle={(id, selected) => setExpensesSelected([id], selected)}
               onSetMany={setExpensesSelected}
             />
+            )}
           </ControlSection>
 
           {unpricedSelected.length > 0 && (
@@ -716,7 +726,7 @@ export function InvoicePrepScreen() {
                   <Button
                     variant="outline"
                     onClick={() => void handlePreviewPdf()}
-                    disabled={isPreviewing || expensesLoading}
+                    disabled={isPreviewing || expensesLoading || expensesQuery.isError}
                     className="gap-2"
                   >
                     {isPreviewing ? (

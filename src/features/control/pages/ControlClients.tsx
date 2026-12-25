@@ -178,30 +178,33 @@ export function ControlClients() {
       header: "",
       className: "w-10",
       render: (row) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Client actions">
-              <MoreHorizontal className="h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => handleEdit(row)}>
-              Edit
-            </DropdownMenuItem>
-            {row.is_active ? (
-              <DropdownMenuItem
-                onClick={() => handleArchive(row)}
-                className="text-destructive focus:text-destructive"
-              >
-                Archive
+        // The menu sits inside a row that opens the client, so its taps and keys must not reach the row.
+        <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Client actions">
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => handleEdit(row)}>
+                Edit
               </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onClick={() => handleRestore(row)}>
-                Restore
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {row.is_active ? (
+                <DropdownMenuItem
+                  onClick={() => handleArchive(row)}
+                  className="text-destructive focus:text-destructive"
+                >
+                  Archive
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={() => handleRestore(row)}>
+                  Restore
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       ),
     },
   ];

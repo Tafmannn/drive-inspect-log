@@ -11,7 +11,7 @@ import { jobHref } from "../decisions";
 import { Fact, Facts, quiet, Suggestion } from "../JobAdvice";
 import { Act, Card, Go, textLink } from "../job/parts";
 import { Failed, Loading, Page, Pair, PanelLoading, PanelSection } from "../platform/parts";
-import { INVOICES, invoiceClientHref, invoiceGaps } from "./invoices";
+import { INVOICES, invoiceClientHref } from "./invoices";
 
 const TERMS = [["Due on Receipt", "Due on receipt"], ["Net 7", "7 days"], ["Net 14", "14 days"], ["Net 30", "30 days"], ["Net 60", "60 days"]] as const;
 const RATES = [["20", "20%, the usual rate"], ["5", "5%, reduced"], ["0", "0%, zero rated"]] as const;
@@ -27,11 +27,8 @@ export function NewInvoice() {
   const tools = <Go to={back}>Back</Go>;
   if (f.loadError) return <Page title="New invoice" tools={tools}><Failed noun="this job's details" retry={() => window.location.reload()} /></Page>;
   if (f.loading || (jobId && !f.job)) return <Page title="New invoice" tools={tools} panelLabel="This invoice" panel={<PanelLoading />}><Loading rows={6} /></Page>;
-  const { job, savedInvoice, saving, lineItems } = f;
-  // Newer than the generated types.
-  const clientId = (job as { client_id?: string | null } | null)?.client_id;
+  const { job, savedInvoice, saving, lineItems, clientId, gaps } = f;
   const locked = !!savedInvoice || saving;
-  const gaps = invoiceGaps(f.clientName, lineItems);
   const subtotal = lineItems.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
   const vat = subtotal * (f.vatRate / 100);
   const setTerms = (v: string) => { f.setPaymentTerms(v); const due = dueDateFor(f.issueDate, v); if (due) f.setDueDate(due); };
@@ -62,7 +59,7 @@ export function NewInvoice() {
           {job && !savedInvoice && (
             <PanelSection>
               {clientId
-                ? <Suggestion title="Use the client's invoice page instead" reason="It fills in their billing details, adds the expenses you can charge, and keeps the invoice on their account."><Go to={invoiceClientHref(clientId)}>Open their invoice page</Go></Suggestion>
+                ? <Suggestion title="Use the client's invoice page instead" reason="It can put several jobs on one invoice, and adds receipts for the expenses you charge."><Go to={invoiceClientHref(clientId)}>Open their invoice page</Go></Suggestion>
                 : <p className="text-[13px] leading-[18px] text-muted-foreground">This job has no client, so the invoice won't show on anyone's account. <Link className={textLink} to="/control/clients/link-jobs">Link the job to a client</Link></p>}
               <Go to={jobHref(job.id, INVOICES)}>Open job</Go>
             </PanelSection>
@@ -71,7 +68,7 @@ export function NewInvoice() {
       )}
     >
       <Card title="Who it's for">
-        {job && !savedInvoice && <p className="mb-3 text-[13px] leading-[18px] text-muted-foreground">These details came from the delivery on the job. Make sure they are who should pay.</p>}
+        {job && !savedInvoice && <p className="mb-3 text-[13px] leading-[18px] text-muted-foreground">{clientId ? "These are the client's billing details." : "This job isn't linked to a client, so check who should pay."}</p>}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Name" value={f.clientName} onChange={f.setClientName} disabled={locked} required />
           <Field label="Company" value={f.clientCompany} onChange={f.setClientCompany} disabled={locked} />
@@ -97,7 +94,7 @@ export function NewInvoice() {
       <Card title="Dates and terms">
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <Field label="Invoice date" type="date" value={f.issueDate} onChange={f.setIssueDate} disabled={locked} required />
-          <ChoiceField label="Time to pay" value={f.paymentTerms} onChange={setTerms} disabled={locked} options={TERMS} />
+          <ChoiceField label="Time to pay" value={f.paymentTerms} onChange={setTerms} disabled={locked} options={TERMS.some(([v]) => v === f.paymentTerms) ? TERMS : [[f.paymentTerms, f.paymentTerms], ...TERMS]} />
           <Field label="Due" type="date" value={f.dueDate} onChange={f.setDueDate} disabled={locked} />
           {f.vatRegistered && <ChoiceField label="VAT" value={String(f.vatRate)} onChange={(v) => f.setVatRate(Number(v))} disabled={locked} options={RATES} />}
         </div>

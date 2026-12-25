@@ -26,6 +26,8 @@ const state = vi.hoisted(() => ({
   fuelPolicy: "recharged" as "recharged" | "included" | undefined,
   billingMethod: undefined as "we_invoice" | "self_billed" | undefined,
   mutateAsync: null as unknown as import("vitest").Mock,
+  expensesFail: false,
+  retryExpenses: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
@@ -121,8 +123,10 @@ vi.mock("@/features/invoicing/hooks/useInvoiceSettings", () => ({
     isLoading: false,
   }),
   useBillableExpenses: (jobIds: string[]) => ({
-    data: EXPENSES.filter((e) => jobIds.includes(e.job_id)),
+    data: state.expensesFail ? undefined : EXPENSES.filter((e) => jobIds.includes(e.job_id)),
     isLoading: false,
+    isError: state.expensesFail,
+    refetch: state.retryExpenses,
   }),
 }));
 vi.mock("@/features/invoicing/hooks/useInvoices", async () => {
@@ -274,6 +278,21 @@ describe("InvoicePrepScreen", () => {
     expect(screen.getAllByText("£391.26")).toHaveLength(1);
     // same date, so ordered by id: e-fuel before e-wash
     expect(preview.getByText("Expenses: Fuel £54.60 (R01), Car Wash / Valet £12.00 (R02)")).toBeTruthy();
+  });
+
+  it("won't create or preview an invoice while expenses can't be read, and offers a retry", () => {
+    state.expensesFail = true;
+    try {
+      renderScreen();
+      pickClientAndAllJobs();
+      expect(screen.getByText("Expenses for these jobs didn't load")).toBeTruthy();
+      for (const name of [/Create Draft/, /Create & Email/, /Preview PDF/]) expect(screen.getByRole("button", { name })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(state.retryExpenses).toHaveBeenCalled();
+      expect(state.mutateAsync).not.toHaveBeenCalled();
+    } finally {
+      state.expensesFail = false;
+    }
   });
 
   it("creates the invoice with exactly the ticked jobs and expenses, VAT off", async () => {
