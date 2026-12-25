@@ -222,7 +222,8 @@ export function PersonPage({ userId, orgs, onBack }: { userId: string; orgs: { i
   const goToLicence = () => {
     const card = document.getElementById("driver-details");
     card?.scrollIntoView?.({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    card?.querySelector<HTMLInputElement>('input[type="date"]')?.focus({ preventScroll: true });
+    // The visible part of the first date box, which is the licence date.
+    card?.querySelector('input[type="date"]')?.parentElement?.querySelector("input")?.focus({ preventScroll: true });
   };
   return (
     <Page

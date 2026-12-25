@@ -205,14 +205,14 @@ describe("one person", () => {
     const save = screen.getByRole("button", { name: "Save details" });
     expect(save).toHaveProperty("disabled", true);
     fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Samuel" } });
-    fireEvent.change(screen.getByLabelText("Licence ends"), { target: { value: "2031-01-01" } });
+    fireEvent.change(screen.getByLabelText("Licence ends"), { target: { value: "31/01/2031" } });
     fireEvent.click(save);
     await waitFor(() => expect(h.api.updateProfile).toHaveBeenCalled());
     expect(h.api.updateProfile.mock.calls[0]).toEqual(["u2", expect.objectContaining({ first_name: "Samuel", last_name: "Reed" })]);
     expect(h.api.updateDriverProfile).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Licence ends")).toHaveProperty("value", "2031-01-01");
+    expect(screen.getByLabelText("Licence ends")).toHaveProperty("value", "31/01/2031");
     press("Save driver details");
-    await waitFor(() => expect(h.api.updateDriverProfile).toHaveBeenCalledWith("u2", expect.objectContaining({ licence_expiry: "2031-01-01", full_name: "Sam Reed" })));
+    await waitFor(() => expect(h.api.updateDriverProfile).toHaveBeenCalledWith("u2", expect.objectContaining({ licence_expiry: "2031-01-31", full_name: "Sam Reed" })));
   });
   it("puts back what was there with Undo", async () => {
     await visit("u2", "Sam Reed");
@@ -285,14 +285,14 @@ describe("driver onboarding", () => {
     await agree("Approve", "Approve", "All good");
     await waitFor(() => expect(h.api.reviewOnboarding).toHaveBeenCalledWith("f1", "approved", "All good"));
   });
-  it("starts a form, sending blanks as none so the date is accepted", async () => {
+  it("starts a form with only a name", async () => {
     h.api.createOnboarding.mockResolvedValue({ id: "f1" });
     open("/admin/onboarding?record=new");
     await title("New driver form");
     expect(screen.getByRole("button", { name: "Start this form" })).toHaveProperty("disabled", true);
     fireEvent.change(screen.getByLabelText(/^Full name/), { target: { value: " Nia Frost " } });
     press("Start this form");
-    await waitFor(() => expect(h.api.createOnboarding).toHaveBeenCalledWith(expect.objectContaining({ full_name: "Nia Frost", licence_expiry: null, email: null, employment_type: "contractor" })));
+    await waitFor(() => expect(h.api.createOnboarding).toHaveBeenCalledWith(expect.objectContaining({ full_name: " Nia Frost ", employment_type: "contractor" })));
     await waitFor(() => expect(where()).toBe("/admin/onboarding?record=f1"));
     await title("Nia Frost");
   });

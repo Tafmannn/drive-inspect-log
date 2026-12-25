@@ -11,8 +11,6 @@ export const formOf = (r?: OnboardingRecord | null): Record<string, string> => (
   employment_type: r?.employment_type ?? "contractor", trade_plate_number: r?.trade_plate_number ?? "", licence_expiry: r?.licence_expiry ?? "", notes: r?.notes ?? "",
 });
 
-/** Anything left blank is saved as none. The database refuses an empty date. */
-const toSave = (form: Record<string, string>) => Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim() || null]));
 const failed = (title: string) => (error: unknown) => { toast({ title, description: error instanceof Error ? error.message : undefined, variant: "destructive" }); };
 
 export function useDecide(id: string) {
@@ -35,7 +33,7 @@ export function useOnboardingForm(id: string | null, onCreated: (id: string) => 
   const refresh = () => invalidateForEvent(qc, "onboarding_review_changed");
 
   const save = useMutation({
-    mutationFn: () => (id ? updateOnboarding(id, toSave(form) as Partial<OnboardingRecord>) : createOnboarding(toSave(form) as unknown as Parameters<typeof createOnboarding>[0])),
+    mutationFn: () => (id ? updateOnboarding(id, form as Partial<OnboardingRecord>) : createOnboarding(form as Parameters<typeof createOnboarding>[0])),
     onSuccess: (r) => { void refresh(); toast({ title: id ? "Saved" : "Form started" }); if (!id) onCreated(r.id); },
     onError: failed("That didn't save"),
   });
