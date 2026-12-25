@@ -131,6 +131,9 @@ const DesktopCompliance = lazyNamed(checksArea, "Compliance");
 const moneyArea = () => import("@/features/control/desktop/money");
 const DesktopFinance = lazyNamed(moneyArea, "Finance");
 const DesktopProfitability = lazyNamed(moneyArea, "Profitability");
+const invoicesArea = () => import("@/features/control/desktop/invoices");
+const DesktopInvoices = lazyNamed(invoicesArea, "InvoiceDesk");
+const DesktopNewInvoice = lazyNamed(invoicesArea, "NewInvoice");
 const clientsArea = () => import("@/features/control/desktop/clients");
 const DesktopClients = lazyNamed(clientsArea, "ClientList");
 const DesktopClient = lazyNamed(clientsArea, "ClientPage");
@@ -413,8 +416,10 @@ const App = () => {
                   <Route path="/super-admin/settings" element={<BySize touch={<SuperAdminSettings />} desktop={<PlatformSettings />} />} />
                   <Route path="/super-admin/vehicle-images" element={<BySize touch={<VehicleImageLibrary />} desktop={<PlatformVehicleImages />} />} />
                 </Route>
-                <Route path="/invoice/new" element={<ProtectedRoute><AdminRoute><InvoiceGenerator /></AdminRoute></ProtectedRoute>} />
-                <Route path="/invoice/new/:jobId" element={<ProtectedRoute><AdminRoute><InvoiceGenerator /></AdminRoute></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
+                  <Route path="/invoice/new" element={<BySize touch={<InvoiceGenerator />} desktop={<DesktopNewInvoice />} />} />
+                  <Route path="/invoice/new/:jobId" element={<BySize touch={<InvoiceGenerator />} desktop={<DesktopNewInvoice />} />} />
+                </Route>
 
                 {/* ── Command Center (desktop-first) ── */}
                 <Route
@@ -436,7 +441,7 @@ const App = () => {
                   <Route path="clients" element={<BySize touch={<ControlClients />} desktop={<DesktopClients />} />} />
                   <Route path="clients/link-jobs" element={<BySize touch={<LinkJobsToClients />} desktop={<DesktopLinkJobs />} />} />
                   <Route path="clients/:clientId" element={<BySize touch={<ClientProfileDetail />} desktop={<DesktopClient />} />} />
-                  <Route path="invoice-prep" element={<InvoicePrepScreen />} />
+                  <Route path="invoice-prep" element={<BySize touch={<InvoicePrepScreen />} desktop={<DesktopInvoices />} />} />
                   <Route path="admin" element={<BySize touch={<ControlAdmin />} desktop={<AdminHome />} />} />
                   <Route path="exports" element={<ExportsPage />} />
                   <Route
