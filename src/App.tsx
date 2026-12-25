@@ -128,6 +128,9 @@ const DesktopOnboarding = lazyNamed(adminArea, "DesktopOnboarding");
 const checksArea = () => import("@/features/control/desktop/checks");
 const DesktopPodReview = lazyNamed(checksArea, "PodReview");
 const DesktopCompliance = lazyNamed(checksArea, "Compliance");
+const moneyArea = () => import("@/features/control/desktop/money");
+const DesktopFinance = lazyNamed(moneyArea, "Finance");
+const DesktopProfitability = lazyNamed(moneyArea, "Profitability");
 const clientsArea = () => import("@/features/control/desktop/clients");
 const DesktopClients = lazyNamed(clientsArea, "ClientList");
 const DesktopClient = lazyNamed(clientsArea, "ClientPage");
@@ -427,9 +430,9 @@ const App = () => {
                   <Route path="pod-review" element={<BySize touch={<ControlPodReview />} desktop={<DesktopPodReview />} />} />
                   <Route path="drivers" element={<BySize touch={<ControlDrivers />} desktop={<DriverList />} />} />
                   <Route path="compliance" element={<BySize touch={<ControlCompliance />} desktop={<DesktopCompliance />} />} />
-                  <Route path="finance" element={<ControlFinance />} />
+                  <Route path="finance" element={<BySize touch={<ControlFinance />} desktop={<DesktopFinance />} />} />
                   <Route path="driver-pay" element={<DriverPayRoute />} />
-                  <Route path="profitability" element={<ControlProfitability />} />
+                  <Route path="profitability" element={<BySize touch={<ControlProfitability />} desktop={<DesktopProfitability />} />} />
                   <Route path="clients" element={<BySize touch={<ControlClients />} desktop={<DesktopClients />} />} />
                   <Route path="clients/link-jobs" element={<BySize touch={<LinkJobsToClients />} desktop={<DesktopLinkJobs />} />} />
                   <Route path="clients/:clientId" element={<BySize touch={<ClientProfileDetail />} desktop={<DesktopClient />} />} />

@@ -74,6 +74,9 @@ export interface ProfitabilityRow {
   margin: number;
   marginPct: number | null;
   costIncomplete: boolean;
+  /** No price is recorded on the job, so `revenue` leaves it out. */
+  priceMissing: boolean;
+  driverId: string | null;
 }
 
 export interface ProfitabilityKpis {
@@ -207,6 +210,8 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
           margin: computed.margin,
           marginPct: computed.marginPct,
           costIncomplete: computed.costIncomplete,
+          priceMissing: j.total_price == null,
+          driverId: j.driver_id,
         };
       });
 
