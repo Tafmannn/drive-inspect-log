@@ -101,9 +101,15 @@ export async function getJobWithRelations(jobId: string): Promise<JobWithRelatio
   });
   const inspectionIds = inspections.map((i) => i.id);
 
+  const notLoaded: NonNullable<JobWithRelations['notLoaded']> = [];
+  if (inspRes.error) notLoaded.push('inspections');
+  if (photoRes.error) notLoaded.push('photos');
+  if (actRes.error) notLoaded.push('history');
+
   let damageItems: DamageItem[] = [];
   if (inspectionIds.length > 0) {
-    const { data } = await (supabase.from('damage_items').select('*').in('inspection_id', inspectionIds) as any).is('archived_at', null);
+    const { data, error: damageError } = await (supabase.from('damage_items').select('*').in('inspection_id', inspectionIds) as any).is('archived_at', null);
+    if (damageError) notLoaded.push('damage');
     const allDamage = (data ?? []) as DamageItem[];
     damageItems = allDamage.filter((d) => {
       const rid = (d as any).run_id ?? null;
@@ -133,6 +139,7 @@ export async function getJobWithRelations(jobId: string): Promise<JobWithRelatio
     photos: inStandardOrder(activePhotos),
     damage_items: damageItems,
     activity_log: (actRes.data ?? []) as JobActivityLog[],
+    ...(notLoaded.length ? { notLoaded } : {}),
   };
 }
 

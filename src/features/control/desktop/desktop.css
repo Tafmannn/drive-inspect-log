@@ -74,3 +74,25 @@
   .cc-jobs__collect { display: none; }
   .cc-jobs__next { width: 31%; }
 }
+/* One job. Marks on the vehicle: red was not recorded at pickup, grey was. */
+.cc-mark--old { background: hsl(215 25% 40%); color: #fff; }
+.cc-mark--new { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
+.cc-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.4);
+}
+.cc-mark[aria-pressed="true"] { box-shadow: 0 0 0 3px hsl(var(--primary)); z-index: 1; }
+.cc-mark:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 4px; }
+/* The vehicle drawings are photographs on white, so they keep a light ground in the dark theme. */
+.cc-vehicle { border-radius: 10px; }
+.dark .cc-vehicle { background: #f4f6f9; }

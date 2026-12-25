@@ -47,7 +47,9 @@ export function DesktopSidebar() {
   const waiting = useWaiting();
   const { userName, userEmail, userId } = useControlAccess();
   const { pathname } = useLocation();
-  const isActive = (path: string) => (path === "/control" ? pathname === path : pathname === path || pathname.startsWith(`${path}/`));
+  // One job opens at /jobs/:id, outside the Command Center's own addresses. It still belongs to Jobs.
+  const here = pathname.startsWith("/jobs/") ? "/control/jobs/one" : pathname;
+  const isActive = (path: string) => (path === "/control" ? here === path : here === path || here.startsWith(`${path}/`));
   const box = rail ? "h-9 w-11 justify-center" : "px-2.5 py-[7px]";
 
   return (

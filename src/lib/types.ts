@@ -220,6 +220,8 @@ export interface JobWithRelations extends Job {
   activity_log: JobActivityLog[];
   /** Resolved from driver_profiles FK join, fallback to driver_name */
   resolvedDriverName?: string | null;
+  /** Parts that failed to load. An empty list for one of these means "unknown", not "none". Absent when all loaded. */
+  notLoaded?: ("inspections" | "photos" | "damage" | "history")[];
 }
 
 export interface DamageItemDraft {

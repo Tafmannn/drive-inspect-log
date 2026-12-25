@@ -38,7 +38,7 @@ export function Fact({ tone, children }: { tone: FactTone; children: ReactNode }
 export const Facts = ({ children }: { children: ReactNode }) => <ul className="space-y-1.5 text-[13px] leading-[18px] text-foreground/85">{children}</ul>;
 
 /** The chevron from the Axentra mark: the app's own suggestion. */
-export function Suggestion({ title, reason, children }: { title: string; reason?: string; children: ReactNode }) {
+export function Suggestion({ title, reason, children }: { title: string; reason?: string; children?: ReactNode }) {
   return (
     <div className="space-y-3 rounded-[10px] bg-primary-soft p-3.5">
       <div className="flex gap-2.5">
@@ -49,7 +49,7 @@ export function Suggestion({ title, reason, children }: { title: string; reason?
           {reason && <p className="mt-1 text-xs text-foreground/80">{reason}</p>}
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
   );
 }
@@ -118,7 +118,8 @@ export function AssignBody({ job, plan, fits, actions, from }: { job: PlacedJob;
   );
 }
 
-export function RoadBody({ decision, plan, from }: { decision: Decision; plan: DayPlan; from?: string }) {
+/** `here`: already on the job's own page, so there is nothing to open. */
+export function RoadBody({ decision, plan, from, here }: { decision: Decision; plan: DayPlan; from?: string; here?: boolean }) {
   const job = decision.job!;
   const phone = plan.drivers.find((d) => d.id === job.driverId)?.phone;
   const check = againstPlan(job);
@@ -132,13 +133,13 @@ export function RoadBody({ decision, plan, from }: { decision: Decision; plan: D
       </Facts>
       <Suggestion title={`Ask ${job.driverName ?? "the driver"} for an update`} reason={phone ? `Phone ${phone}` : "No phone number on file"}>
         {phone && <Button asChild size="sm" className={small}><a href={`tel:${phone.replace(/\s/g, "")}`}>Call</a></Button>}
-        <Button asChild variant={phone ? "outline" : "default"} size="sm" className={phone ? quiet : small}><Link to={jobHref(job.id, from)}>Open job</Link></Button>
+        {!here && <Button asChild variant={phone ? "outline" : "default"} size="sm" className={phone ? quiet : small}><Link to={jobHref(job.id, from)}>Open job</Link></Button>}
       </Suggestion>
     </>
   );
 }
 
-export function OverdueBody({ decision, plan, actions, from }: { decision: Decision; plan: DayPlan; actions: AssignActions; from?: string }) {
+export function OverdueBody({ decision, plan, actions, from, here }: { decision: Decision; plan: DayPlan; actions: AssignActions; from?: string; here?: boolean }) {
   const job = decision.job!;
   const past = isPast(job, plan.today);
   return (
@@ -148,7 +149,7 @@ export function OverdueBody({ decision, plan, actions, from }: { decision: Decis
         <Fact tone="none">If it is going ahead later, <Link to={jobEditHref(job.id, from)} className="font-semibold text-primary hover:underline">change the collection {past ? "date" : "time"}</Link></Fact>
       </Facts>
       <div className="flex flex-wrap gap-2">
-        <Button asChild size="sm" className={small}><Link to={jobHref(job.id, from)}>Open job</Link></Button>
+        {!here && <Button asChild size="sm" className={small}><Link to={jobHref(job.id, from)}>Open job</Link></Button>}
         <Button variant="outline" size="sm" className={quiet} onClick={() => actions.chooseDriver(job)}>Change driver</Button>
       </div>
     </>
