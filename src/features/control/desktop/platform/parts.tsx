@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ListLoadError } from "@/components/ListLoadError";
 import { cn } from "@/lib/utils";
 import { AdminRow } from "../admin/AdminMenu";
+import { inAdmin } from "../admin/paths";
 import { useMenuRail } from "../useMenuRail";
 import { inPlatform, TONE } from "./paths";
 import { PlatformRow } from "./PlatformMenu";
@@ -30,7 +31,7 @@ export function Page({ title, detail, tools, missing = [], panel, panelLabel, ch
           </div>
           {detail && <p className="mt-0.5 max-w-[80ch] text-sm text-muted-foreground" aria-live="polite">{detail}</p>}
         </header>
-        {rail && (inPlatform(pathname) ? <PlatformRow /> : <AdminRow />)}
+        {rail && (inPlatform(pathname) ? <PlatformRow /> : inAdmin(pathname) && <AdminRow />)}
         {missing.map((m) => <Note key={m.text} retry={m.retry}>{m.text}</Note>)}
         {children}
       </div>

@@ -5,114 +5,24 @@
  *   {orgId}/{relatedType}/{relatedId}/{timestamp}-{name}
  * and registers them in the onboarding_documents table.
  */
-import { useEffect, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { toast } from "@/hooks/use-toast";
 import { Loader2, Upload, FileText, Trash2, ExternalLink } from "lucide-react";
+import { useOnboardingDocuments, type DocumentOwner, type DocumentSlot } from "../hooks/useOnboardingDocuments";
 
-export interface DocumentSlot {
-  documentType: string;
-  label: string;
-  required?: boolean;
-  needsExpiry?: boolean;
-}
+export type { DocumentSlot };
 
 interface Props {
   orgId: string;
-  relatedType: "driver" | "client" | "organisation";
+  relatedType: DocumentOwner;
   relatedId: string;
   slots: DocumentSlot[];
 }
 
-interface DocRow {
-  id: string;
-  document_type: string;
-  file_name: string;
-  file_url: string;
-  expires_at: string | null;
-}
-
 export function DocumentsUploader({ orgId, relatedType, relatedId, slots }: Props) {
-  const [docs, setDocs] = useState<DocRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [uploadingType, setUploadingType] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("onboarding_documents")
-      .select("id, document_type, file_name, file_url, expires_at")
-      .eq("related_type", relatedType)
-      .eq("related_id", relatedId)
-      .order("created_at", { ascending: false });
-    if (error) {
-      toast({ title: "Could not load documents", description: error.message, variant: "destructive" });
-    } else {
-      setDocs((data as DocRow[]) ?? []);
-    }
-    setLoading(false);
-  }, [relatedType, relatedId]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const handleFile = async (slot: DocumentSlot, file: File) => {
-    setUploadingType(slot.documentType);
-    try {
-      const safeName = file.name.replace(/[^\w.\-]+/g, "_");
-      const path = `${orgId}/${relatedType}/${relatedId}/${Date.now()}-${safeName}`;
-      const { error: upErr } = await supabase.storage
-        .from("onboarding-docs")
-        .upload(path, file, { upsert: false, contentType: file.type || undefined });
-      if (upErr) throw upErr;
-
-      const { data: urlData } = supabase.storage
-        .from("onboarding-docs")
-        .getPublicUrl(path);
-
-      const { error: insErr } = await supabase
-        .from("onboarding_documents")
-        .insert({
-          org_id: orgId,
-          related_type: relatedType,
-          related_id: relatedId,
-          document_type: slot.documentType,
-          file_name: safeName,
-          file_url: urlData?.publicUrl || path,
-        });
-      if (insErr) throw insErr;
-      toast({ title: "Document uploaded", variant: "success" });
-      await load();
-    } catch (e) {
-      toast({ title: "Upload failed", description: String((e as Error).message ?? e), variant: "destructive" });
-    } finally {
-      setUploadingType(null);
-    }
-  };
-
-  const setExpiry = async (docId: string, value: string) => {
-    const { error } = await supabase
-      .from("onboarding_documents")
-      .update({ expires_at: value || null })
-      .eq("id", docId);
-    if (error) {
-      toast({ title: "Could not save expiry", description: error.message, variant: "destructive" });
-      return;
-    }
-    setDocs(d => d.map(x => x.id === docId ? { ...x, expires_at: value || null } : x));
-  };
-
-  const remove = async (docId: string) => {
-    const { error } = await supabase.from("onboarding_documents").delete().eq("id", docId);
-    if (error) {
-      toast({ title: "Could not remove", description: error.message, variant: "destructive" });
-      return;
-    }
-    setDocs(d => d.filter(x => x.id !== docId));
-  };
+  const { docs, loading, uploadingType, handleFile, setExpiry, remove } = useOnboardingDocuments(orgId, relatedType, relatedId);
 
   if (loading) {
     return (

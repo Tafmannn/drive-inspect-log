@@ -125,6 +125,10 @@ const PlatformLayout = lazyNamed(() => import("@/features/control/desktop/platfo
 const adminArea = () => import("@/features/control/desktop/admin");
 const AdminHome = lazyNamed(adminArea, "AdminHome");
 const DesktopOnboarding = lazyNamed(adminArea, "DesktopOnboarding");
+const driversArea = () => import("@/features/control/desktop/drivers");
+const DriverList = lazyNamed(driversArea, "DriverList");
+const DriverPage = lazyNamed(driversArea, "DriverPage");
+const DriverSetUp = lazyNamed(driversArea, "DriverSetUp");
 const platform = () => import("@/features/control/desktop/platform");
 const PlatformOverview = lazyNamed(platform, "PlatformOverview");
 const PlatformOrganisations = lazyNamed(platform, "PlatformOrganisations");
@@ -185,6 +189,7 @@ function BackgroundUploader() {
 
 // Default off: the legacy ID remains live until credential migrations and tests pass.
 const DigitalIdPage = import.meta.env.VITE_DIGITAL_ID_V2_ENABLED === "true" ? DriverDigitalIdV2 : DriverDigitalId;
+const DesktopDriverId = lazyNamed(driversArea, import.meta.env.VITE_DIGITAL_ID_V2_ENABLED === "true" ? "DriverId" : "BasicDriverId");
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { authEnabled, authLoading, user } = useAuth();
@@ -372,10 +377,10 @@ const App = () => {
                 <Route path="/admin/finance" element={<LegacyAdminRedirect area="finance" />} />
                 <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
                   <Route path="/admin/onboarding" element={<BySize touch={<AdminOnboarding />} desktop={<DesktopOnboarding />} />} />
+                  <Route path="/admin/drivers/:userId" element={<BySize touch={<DriverProfileDetail />} desktop={<DriverPage />} />} />
+                  <Route path="/admin/drivers/:userId/complete" element={<BySize touch={<DriverOnboardingWizard />} desktop={<DriverSetUp />} />} />
+                  <Route path="/admin/drivers/:userId/id" element={<BySize touch={<DigitalIdPage />} desktop={<DesktopDriverId />} />} />
                 </Route>
-                <Route path="/admin/drivers/:userId" element={<ProtectedRoute><AdminRoute><DriverProfileDetail /></AdminRoute></ProtectedRoute>} />
-                <Route path="/admin/drivers/:userId/complete" element={<ProtectedRoute><AdminRoute><DriverOnboardingWizard /></AdminRoute></ProtectedRoute>} />
-                <Route path="/admin/drivers/:userId/id" element={<ProtectedRoute><AdminRoute><DigitalIdPage /></AdminRoute></ProtectedRoute>} />
                 {/* The guided client onboarding wizard keeps a full-screen flow;
                     the client profile itself lives within the Command Center. */}
                 <Route path="/control/clients/:clientId/complete" element={<ProtectedRoute><AdminRoute><ClientOnboardingWizard /></AdminRoute></ProtectedRoute>} />
@@ -410,7 +415,7 @@ const App = () => {
                   <Route index element={<ControlOverview />} />
                   <Route path="jobs" element={<ControlJobs />} />
                   <Route path="pod-review" element={<ControlPodReview />} />
-                  <Route path="drivers" element={<ControlDrivers />} />
+                  <Route path="drivers" element={<BySize touch={<ControlDrivers />} desktop={<DriverList />} />} />
                   <Route path="compliance" element={<ControlCompliance />} />
                   <Route path="finance" element={<ControlFinance />} />
                   <Route path="driver-pay" element={<DriverPayRoute />} />
