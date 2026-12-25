@@ -41,7 +41,7 @@
 .pay-desk:not(.pay-desk--panel) :is(section, details, div:not(.grid)) > :is(label:not(:has(> input[type=checkbox])), .grid.gap-1\.5):not(td *, .ag *, .ag > label) { max-width: calc((100% - 24px) / 3); }
 .pay-desk .text-sm:not(.ag *, h2) { font-size: 13px; line-height: 18px; }
 /* Boxes in a row stay level when one label takes two lines, and words and amounts in a table never break in the middle. */
-.pay-desk .grid:has(> label, > .grid > label) { align-items: end; }
+.pay-desk .grid:not(.items-center):has(> label, > .grid > label) { align-items: end; }
 .pay-desk .pay-records td { overflow-wrap: break-word; }
 /* A tick box sits level with the first line of its words, one step from the rows around it. */
 .pay-shell.pay-desk label:has(> input[type=checkbox]):not(.ag *) { max-width: 80ch; padding-block: 0; }
@@ -63,3 +63,11 @@
 .pay-desk .ag-wizard:has(> .ag-grid.solo) > .ag-head { max-width: 760px; }
 /* Save draft shares the line with Back and Continue. */
 .pay-shell.pay-desk .ag-wizard .ag-save { float: left; min-height: 46px; margin: 16px 0 0; }
+/* What a check brings back: the same gaps, outlines and colours as the forms. */
+.pay-desk .my-3 > button + :is([role=status], [role=alert]) { margin-top: 12px; }
+.pay-desk .space-y-2:not(td *, .ag *) > :not([hidden]) ~ :not([hidden]) { margin-top: 12px; }
+.pay-shell.pay-desk select:not(.ag *) { border-color: hsl(var(--input)); }
+.pay-shell.pay-desk .hover\:bg-accent:hover { background-color: hsl(var(--muted)); color: hsl(var(--foreground)); }
+.pay-desk .ag-bars > div { grid-template-columns: 68px 1fr 88px; }
+.pay-desk .ag-bars strong { white-space: nowrap; }
+.pay-desk .ag-card label.ag-field { max-width: none; }
