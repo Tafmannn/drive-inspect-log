@@ -131,7 +131,7 @@ describe("the desktop invoicing pages", () => {
     db.tables = { user_profiles: [{ auth_user_id: "me", org_id: "o1" }] };
     db.rpc.mockResolvedValue({ data: "INV-7", error: null });
     open("/invoice/new");
-    fireEvent.change(await screen.findByLabelText("Name (needed)"), { target: { value: "Pat" } });
+    fireEvent.change(await screen.findByLabelText("Name *"), { target: { value: "Pat" } });
     fireEvent.change(screen.getByLabelText("Line 1 description"), { target: { value: "Storage" } });
     expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Line 1 price each"), { target: { value: "45" } });

@@ -1,6 +1,6 @@
 /** An invoice written by hand, for one job or for nothing in the system. Saved as a draft first. */
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatGbp } from "@/lib/formatDisplay";
 import { resolveBackTarget } from "@/lib/navigationUtils";
@@ -16,7 +16,7 @@ import { INVOICES, invoiceClientHref } from "./invoices";
 const TERMS = [["Due on Receipt", "Due on receipt"], ["Net 7", "7 days"], ["Net 14", "14 days"], ["Net 30", "30 days"], ["Net 60", "60 days"]] as const;
 const RATES = [["20", "20%, the usual rate"], ["5", "5%, reduced"], ["0", "0%, zero rated"]] as const;
 
-const NUMBER = "h-[34px] w-full rounded-lg border bg-card px-2.5 text-right text-[13px] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+const NUMBER = "h-[34px] w-full rounded-md border border-input bg-card px-2.5 text-right text-[13px] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 export function NewInvoice() {
   const { jobId: routeId } = useParams();
@@ -24,7 +24,7 @@ export function NewInvoice() {
   const jobId = routeId || params.get("jobId") || undefined;
   const f = useSingleInvoice(jobId);
   const back = resolveBackTarget(params, jobId ? `/jobs/${jobId}` : INVOICES);
-  const tools = <Go to={back}>Back</Go>;
+  const tools = <Go to={back}><ArrowLeft aria-hidden className="h-3.5 w-3.5" />Back</Go>;
   if (f.loadError) return <Page title="New invoice" tools={tools}><Failed noun="this job's details" retry={() => window.location.reload()} /></Page>;
   if (f.loading || (jobId && !f.job)) return <Page title="New invoice" tools={tools} panelLabel="This invoice" panel={<PanelLoading />}><Loading rows={6} /></Page>;
   const { job, savedInvoice, saving, lineItems, clientId, gaps } = f;
@@ -85,7 +85,7 @@ export function NewInvoice() {
               <input aria-label={`Line ${i + 1} how many`} type="number" min={1} value={l.quantity} disabled={locked} onChange={(e) => f.handleLineItemChange(l.id, "quantity", parseFloat(e.target.value) || 1)} className={NUMBER} />
               <input aria-label={`Line ${i + 1} price each`} type="number" min={0} step={0.01} value={l.unitPrice || ""} placeholder="0.00" disabled={locked} onChange={(e) => f.handleLineItemChange(l.id, "unitPrice", parseFloat(e.target.value) || 0)} className={NUMBER} />
               <span className="text-right text-[13px] font-semibold tabular-nums">{formatGbp(l.quantity * l.unitPrice)}</span>
-              <Button type="button" variant="ghost" size="icon" className="h-[34px] w-[34px] min-h-0 min-w-0 rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive" aria-label={`Remove line ${i + 1}`} disabled={locked || lineItems.length === 1} onClick={() => f.removeLineItem(l.id)}><Trash2 aria-hidden className="h-4 w-4" /></Button>
+              <Button type="button" variant="ghost" size="icon" className="h-[34px] w-[34px] min-h-0 min-w-0 rounded-md text-muted-foreground hover:bg-muted hover:text-destructive" aria-label={`Remove line ${i + 1}`} disabled={locked || lineItems.length === 1} onClick={() => f.removeLineItem(l.id)}><Trash2 aria-hidden className="h-4 w-4" /></Button>
             </div>
           ))}
           {!locked && <Button type="button" variant="outline" size="sm" className={quiet} onClick={f.addLineItem}><Plus aria-hidden className="h-3.5 w-3.5" />Add a line</Button>}

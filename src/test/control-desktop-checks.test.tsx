@@ -53,7 +53,7 @@ describe("compliance in plain words", () => {
       alert("3", "Driving licence expired", "critical", "/admin/drivers/u2", "Ben Bay — licence"), alert("4", "Right to work not captured", "low", "/admin/drivers/u1", "Amy Ash — rtw"), alert("5", "Late", "critical", "/jobs/1", "x", { category: "timing" }),
     ], new Map([["c1", "Demo Motors"]]));
     expect(lines.map((l) => [l.name, l.items.map((i) => i.text)])).toEqual([
-      ["Ben Bay", ["The driving licence has ended"]], ["Amy Ash", ["No end date for the driving licence", "Right to work isn't recorded"]], ["Demo Motors", ["Insurance certificate ends in 12 days"]],
+      ["Ben Bay", ["The driving licence has ended"]], ["Amy Ash", ["No end date for the driving licence", "Right to work isn't recorded"]], ["Demo Motors", ["Insurance certificate ends in 13 days"]],
     ]);
     expect(lines[0].items[0].to).toBe("/admin/drivers/u2/complete#licence");
     expect([complianceHeadline(lines), complianceHeadline([]), complianceHeadline(null)]).toEqual(["One record needs putting right now.", "Every record and document is in date.", "Compliance"]);

@@ -5,18 +5,12 @@
  */
 import type { AttentionException } from "@/features/attention/types/exceptionTypes";
 import { complianceSubject, type ComplianceSubject } from "@/features/attention/lib/complianceDigest";
-import { CLIENT_DOC_SLOTS } from "@/features/onboarding/lib/clientDocuments";
-import { DRIVER_DOC_SLOTS } from "@/features/onboarding/lib/driverSetUp";
-import { ORG_DOCUMENT_SLOTS } from "@/features/onboarding/lib/orgDocuments";
+import { documentName, ends } from "../platform/alerts";
 import { countWord, plural } from "../planTime";
 
 export type About = ComplianceSubject["about"];
 export interface CheckItem { id: string; text: string; detail: string | null; tone: "danger" | "warning" | "muted"; to: string }
 export interface CheckLine { id: string; about: About; name: string; items: CheckItem[]; to: string }
-
-const DOC = new Map([...DRIVER_DOC_SLOTS, ...CLIENT_DOC_SLOTS, ...ORG_DOCUMENT_SLOTS].map((s) => [s.documentType, s.label]));
-const docName = (type: string) => DOC.get(type) ?? type.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-const inDays = (n: number) => (n <= 0 ? "ends today" : n === 1 ? "ends tomorrow" : `ends in ${n} days`);
 
 const SAID: Record<string, string> = {
   "Missing licence expiry": "No end date for the driving licence",
@@ -27,12 +21,12 @@ const SAID: Record<string, string> = {
 
 function say(e: AttentionException): Pick<CheckItem, "text" | "detail"> {
   if (SAID[e.title]) return { text: SAID[e.title], detail: null };
-  const licence = /^Licence expires in (-?\d+)d$/.exec(e.title);
-  if (licence) return { text: `The driving licence ${inDays(Number(licence[1]))}`, detail: null };
+  const licence = /^Licence expires in (\d+)d$/.exec(e.title);
+  if (licence) return { text: `The driving licence ${ends(licence[1])}`, detail: null };
   const ended = /^Expired: (.+)$/.exec(e.title);
-  if (ended) return { text: `${docName(ended[1])} has ended`, detail: null };
-  const ending = /^Expires in (-?\d+)d: (.+)$/.exec(e.title);
-  if (ending) return { text: `${docName(ending[2])} ${inDays(Number(ending[1]))}`, detail: null };
+  if (ended) return { text: `${documentName(ended[1])} has ended`, detail: null };
+  const ending = /^Expires in (\d+)d: (.+)$/.exec(e.title);
+  if (ending) return { text: `${documentName(ending[2])} ${ends(ending[1])}`, detail: null };
   return { text: e.title, detail: e.detail };
 }
 

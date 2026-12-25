@@ -44,7 +44,7 @@ function joinGroups(groups: NavGroup[]): NavGroup[] {
   return out;
 }
 
-const LINK = "cc-side__link flex items-center gap-2.5 rounded-lg text-[13px] leading-[18px] transition-colors";
+const LINK = "cc-side__link flex items-center gap-2.5 rounded-md text-[13px] leading-[18px] transition-colors";
 
 export function DesktopSidebar() {
   const [rail, toggleRail] = useMenuRail();

@@ -16,7 +16,7 @@ export function SectionMenu({ label, pages }: SectionProps) {
     <ul ref={list} aria-label={label} className="mb-1.5 mt-0.5 space-y-px">
       {pages.map((p) => (
         <li key={p.to}>
-          <Link to={p.to} aria-current={p.current ? "true" : undefined} className="cc-side__view flex items-center gap-2 rounded-lg py-[5px] pl-9 pr-2.5 text-[13px] leading-[18px] transition-colors">
+          <Link to={p.to} aria-current={p.current ? "true" : undefined} className="cc-side__view flex items-center gap-2 rounded-md py-[5px] pl-9 pr-2.5 text-[13px] leading-[18px] transition-colors">
             <span className="min-w-0 flex-1 truncate">{p.label}</span>
             {p.count != null && <span className="text-xs tabular-nums">{p.count}</span>}
           </Link>
@@ -33,7 +33,7 @@ export function SectionRow({ label, pages }: SectionProps) {
         {pages.map((p) => (
           <li key={p.to}>
             <Link to={p.to} aria-current={p.current ? "true" : undefined}
-              className={cn("block rounded-lg px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] transition-colors", p.current ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              className={cn("block rounded-md px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] transition-colors", p.current ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
               {p.label}{p.count != null && <span className="ml-1.5 tabular-nums">{p.count}</span>}
             </Link>
           </li>

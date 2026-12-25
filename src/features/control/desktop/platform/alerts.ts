@@ -3,6 +3,8 @@
  * rules that raise them are shared with every other screen and are not changed here.
  */
 import type { AttentionException } from "@/features/attention/types/exceptionTypes";
+import { CLIENT_DOC_SLOTS } from "@/features/onboarding/lib/clientDocuments";
+import { DRIVER_DOC_SLOTS } from "@/features/onboarding/lib/driverSetUp";
 import { ORG_DOCUMENT_SLOTS } from "@/features/onboarding/lib/orgDocuments";
 import { overrideStatusLabel } from "@/lib/jobStatusOverride";
 import { duration, plural } from "../planTime";
@@ -10,13 +12,14 @@ import { duration, plural } from "../planTime";
 const KINDS: Record<string, string> = { timing: "Running late", evidence: "Photos and signatures", sync: "Imports", state: "Refused changes", compliance: "Documents and licences", billing: "Prices and invoices" };
 export const alertKinds = Object.entries(KINDS) as [string, string][];
 
-const documentName = (type: string) => {
-  const known = ORG_DOCUMENT_SLOTS.find((s) => s.documentType === type)?.label;
+const SLOTS = [...DRIVER_DOC_SLOTS, ...CLIENT_DOC_SLOTS, ...ORG_DOCUMENT_SLOTS];
+export const documentName = (type: string) => {
+  const known = SLOTS.find((s) => s.documentType === type)?.label;
   const text = known ?? type.replace(/_/g, " ").trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 // The alert counts whole days left from this minute, so it is one short of the days on a calendar.
-const ends = (counted: string) => (counted === "0" ? "ends tomorrow" : `ends in ${plural(Number(counted) + 1, "day")}`);
+export const ends = (counted: string) => (counted === "0" ? "ends tomorrow" : `ends in ${plural(Number(counted) + 1, "day")}`);
 const status = (s: string) => overrideStatusLabel(s).toLowerCase().replace(/\bpod\b/, "POD");
 
 const TITLES: Record<string, string> = {

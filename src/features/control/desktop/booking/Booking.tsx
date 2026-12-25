@@ -34,7 +34,7 @@ function Progress({ ready, isEdit }: { ready: Ready; isEdit: boolean }) {
         const Icon = left.length ? isEdit ? TriangleAlert : Circle : Check;
         return (
           <li key={id}>
-            <button type="button" onClick={() => ready.onOpen(id)} className="flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13px] leading-[18px] transition-colors hover:bg-muted">
+            <button type="button" onClick={() => ready.onOpen(id)} className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] leading-[18px] transition-colors hover:bg-muted">
               <Icon aria-hidden className={cn("mt-px h-4 w-4 shrink-0", left.length ? isEdit ? "text-warning" : "text-muted-foreground" : "text-success")} />
               <span className="min-w-0"><span className="block font-semibold">{NAMES[id]}</span><span className="block text-muted-foreground">{!left.length ? "Nothing missing" : left.length === 1 ? left[0] : `${plural(left.length, "detail")} needed`}</span></span>
             </button>

@@ -39,7 +39,7 @@ export function DocumentsCard({ orgId, owner, id, slots, title = "Documents" }: 
                       {s.needsExpiry && (
                         <span className="flex items-center gap-1.5 text-muted-foreground">
                           Ends
-                          <DateInput aria-label={`${s.label} end date`} value={d.expires_at ?? ""} onChange={(e) => void setExpiry(d.id, e.target.value)} className="h-[30px] w-[132px] rounded-lg border-border bg-card px-2 py-0 text-[13px] md:text-[13px]" />
+                          <DateInput aria-label={`${s.label} end date`} value={d.expires_at ?? ""} onChange={(e) => void setExpiry(d.id, e.target.value)} className="h-[30px] w-[132px] rounded-md border-input bg-card px-2 py-0 text-[13px] md:text-[13px]" />
                         </span>
                       )}
                       <ConfirmAction

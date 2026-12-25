@@ -32,7 +32,7 @@ function ListBody({ decision, actions }: { decision: Decision; actions: PanelAct
         <ul className="-mx-2">
           {items.slice(0, SHOWN).map((item) => (
             <li key={item.key}>
-              <Link to={item.href} className="block rounded-lg px-2 py-1.5 text-[13px] leading-[18px] hover:bg-muted">
+              <Link to={item.href} className="block rounded-md px-2 py-1.5 text-[13px] leading-[18px] hover:bg-muted">
                 <span className="font-semibold text-primary">{item.label}</span>
                 <span className="block text-xs text-muted-foreground">{item.detail}</span>
               </Link>

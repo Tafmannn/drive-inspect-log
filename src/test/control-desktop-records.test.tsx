@@ -70,7 +70,7 @@ describe("organisation set-up", () => {
   it("won't save without a name and contact email, then saves once", async () => {
     db.tables = { organisations: [{ id: "o1", name: "Sample Org", main_contact_email: "a@example.com", status: "active", company_number: "123" }] };
     open();
-    const name = await screen.findByLabelText("Organisation name (needed)");
+    const name = await screen.findByLabelText("Organisation name *");
     fireEvent.change(name, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     expect(screen.getByText("Add the organisation's name.")).toBeInTheDocument();

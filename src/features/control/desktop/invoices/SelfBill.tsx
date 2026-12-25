@@ -23,7 +23,7 @@ export function SelfBill(props: RecordSelfBillProps) {
                 <span className="min-w-0"><span className="font-semibold">{j.vehicle_reg}</span> <span className="text-muted-foreground">{jobRef(j)}</span><span className="block text-xs text-muted-foreground">{expected != null ? `Your price is ${formatGbp(expected)}` : "No price on the job"}{j.status === "aborted" ? ", an abort fee" : ""}</span></span>
                 <label className="flex shrink-0 items-center gap-1.5"><span className="sr-only">Amount they paid for {j.vehicle_reg}, {jobRef(j)}</span><span aria-hidden className="text-muted-foreground">£</span>
                   <input type="number" inputMode="decimal" min={0} step="0.01" disabled={f.saving} value={f.amounts[j.id] ?? ""} onChange={(e) => f.setAmounts((a) => ({ ...a, [j.id]: e.target.value }))}
-                    className="h-[34px] w-[104px] rounded-lg border bg-card px-2.5 text-right text-[13px] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                    className="h-[34px] w-[104px] rounded-md border border-input bg-card px-2.5 text-right text-[13px] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                 </label>
               </li>
             );
@@ -40,9 +40,9 @@ export function SelfBill(props: RecordSelfBillProps) {
           <Field label="Date on their invoice" type="date" value={f.issueDate} onChange={f.setIssueDate} disabled={f.saving} required />
           <Field label="Date you were paid" type="date" value={f.paidAt} onChange={f.setPaidAt} disabled={f.saving} required />
           <div className="col-span-2 min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">Their invoice as a PDF (needed)</p>
+            <p className="text-xs font-medium text-muted-foreground">Their invoice as a PDF *</p>
             <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px]">
-              <label htmlFor={file} className={cn("inline-flex h-[34px] cursor-pointer items-center rounded-lg border border-foreground/40 bg-card px-3 font-semibold hover:bg-muted focus-within:ring-2 focus-within:ring-ring", f.saving && "pointer-events-none opacity-60")}>
+              <label htmlFor={file} className={cn("inline-flex h-[34px] cursor-pointer items-center rounded-md border border-foreground/40 bg-card px-3 font-semibold hover:bg-muted focus-within:ring-2 focus-within:ring-ring", f.saving && "pointer-events-none opacity-60")}>
                 {f.pdf ? "Choose a different PDF" : "Choose PDF"}
                 <input id={file} type="file" accept="application/pdf,.pdf" disabled={f.saving} className="sr-only" onChange={(e) => f.setPdf(e.target.files?.[0] ?? null)} />
               </label>

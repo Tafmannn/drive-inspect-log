@@ -30,7 +30,7 @@ function NextStep({ inv, desk, today, client, waiting }: { inv: InvoiceRecord; d
   if (s === "overdue") {
     return (
       <Suggestion title="Ask when it will be paid" reason={client?.phone ? undefined : "There's no phone number on the client's record. You can send the invoice again."}>
-        {client?.phone && <a className="inline-flex h-[34px] items-center rounded-lg bg-primary px-3 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90" href={`tel:${client.phone.replace(/\s/g, "")}`}>Call {client.phone}</a>}
+        {client?.phone && <a className="inline-flex h-[34px] items-center rounded-md bg-primary px-3 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90" href={`tel:${client.phone.replace(/\s/g, "")}`}>Call {client.phone}</a>}
         <Act main={!client?.phone} disabled={busy || waiting} onClick={() => actions.email(inv)}>Send it again</Act>
         <Act disabled={busy || waiting} onClick={() => actions.recordPayment(inv)}>It's been paid</Act>
       </Suggestion>

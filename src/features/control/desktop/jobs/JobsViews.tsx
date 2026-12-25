@@ -37,7 +37,7 @@ export function JobsViewsMenu() {
     <ul aria-label="Job views" className="mb-1.5 mt-0.5 space-y-px">
       {useViews().map((v) => (
         <li key={v.value}>
-          <Link to={v.to} aria-current={v.current ? "true" : undefined} className="cc-side__view flex items-center gap-2 rounded-lg py-[5px] pl-9 pr-2.5 text-[13px] leading-[18px] transition-colors">
+          <Link to={v.to} aria-current={v.current ? "true" : undefined} className="cc-side__view flex items-center gap-2 rounded-md py-[5px] pl-9 pr-2.5 text-[13px] leading-[18px] transition-colors">
             <span className="min-w-0 flex-1 truncate">{v.label}</span>
             {v.count != null && <span className="text-xs tabular-nums">{v.count}</span>}
           </Link>
@@ -54,7 +54,7 @@ export function JobsViewsRow() {
         {useViews().map((v) => (
           <li key={v.value}>
             <Link to={v.to} aria-current={v.current ? "true" : undefined}
-              className={cn("block rounded-lg px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] transition-colors", v.current ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              className={cn("block rounded-md px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] transition-colors", v.current ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
               {v.label}{v.count != null && <span className="ml-1.5 tabular-nums">{v.count}</span>}
             </Link>
           </li>

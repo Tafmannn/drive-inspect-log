@@ -53,9 +53,9 @@ export function Note({ children, retry }: { children: ReactNode; retry?: () => u
 }
 
 export const Loading = ({ rows = 4, row = "h-11" }: { rows?: number; row?: string }) => (
-  <div aria-busy="true" className="space-y-2 rounded-[14px] border bg-card p-4">{Array.from({ length: rows }, (_, i) => <Skeleton key={i} className={cn("w-full", row)} />)}</div>
+  <div aria-busy="true" className="space-y-2 rounded-[14px] border bg-card [box-shadow:var(--shadow-card)] p-4">{Array.from({ length: rows }, (_, i) => <Skeleton key={i} className={cn("w-full", row)} />)}</div>
 );
-export const Failed = ({ noun, retry }: { noun: string; retry: () => unknown }) => <div className="rounded-[14px] border bg-card"><ListLoadError noun={noun} onRetry={retry} /></div>;
+export const Failed = ({ noun, retry }: { noun: string; retry: () => unknown }) => <div className="rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]"><ListLoadError noun={noun} onRetry={retry} /></div>;
 export const PanelLoading = () => <div aria-hidden className="space-y-3 p-5"><Skeleton className="h-11 w-44" /><Skeleton className="h-4 w-56" /><Skeleton className="mt-8 h-24 w-full" /></div>;
 
 /** Two or three choices of which one is on, like All / Access and money. */
@@ -64,7 +64,7 @@ export function Choice<T extends string>({ label, options, value, onChange }: { 
     <div role="group" aria-label={label} className="flex rounded-[10px] bg-muted p-[3px]">
       {options.map(([key, text]) => (
         <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
-          className={cn("rounded-lg px-2.5 py-1 text-[13px] font-semibold leading-[18px] transition-colors", value === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+          className={cn("rounded-[7px] px-2.5 py-1 text-[13px] font-semibold leading-[18px] transition-colors", value === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
           {text}
         </button>
       ))}
@@ -80,7 +80,7 @@ export function Filter({ label, value, onChange, wide }: { label: string; value:
       <input
         type="search" value={value} placeholder={label} onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Escape") onChange(""); }}
-        className={cn("h-[34px] rounded-lg border bg-card pl-8 pr-2.5 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", wide ? "w-[256px]" : "w-[210px]")}
+        className={cn("h-[34px] rounded-md border border-input bg-card pl-8 pr-2.5 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", wide ? "w-[256px]" : "w-[210px]")}
       />
     </label>
   );
@@ -90,7 +90,7 @@ export function Pick({ label, value, onChange, options }: { label: string; value
   return (
     <label>
       <span className="sr-only">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="h-[34px] max-w-[200px] rounded-lg border bg-card px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="h-[34px] max-w-[200px] rounded-md border border-input bg-card px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
       </select>
     </label>
@@ -138,7 +138,7 @@ export function TableCard<T>({ title, side, columns, main = 0, rows, rowId, name
     tr?.scrollIntoView?.({ block: "nearest" });
   };
   return (
-    <section aria-labelledby={id} className="cc-plat overflow-hidden rounded-[14px] border bg-card shadow-[var(--shadow-card)]">
+    <section aria-labelledby={id} className="cc-plat overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
       <header className="flex min-h-[46px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pb-2 pt-3">
         <h2 id={id} className="text-[15px] font-semibold leading-[22px] tracking-[-0.01em]">{title}</h2>
         {side && <div className="text-xs text-muted-foreground">{side}</div>}
@@ -158,7 +158,7 @@ export function TableCard<T>({ title, side, columns, main = 0, rows, rowId, name
                 <tr key={key} aria-current={on ? "true" : undefined}
                   onClick={(e) => { onSelect(key); e.currentTarget.querySelector<HTMLElement>("[data-row-main]")?.focus({ preventScroll: true }); }}
                   onDoubleClick={to ? () => navigate(to) : undefined}
-                  className={cn("scroll-my-4 cursor-pointer border-t transition-colors", on ? "bg-primary-soft" : "hover:bg-muted/50")}>
+                  className={cn("scroll-my-4 cursor-pointer border-t transition-colors", on ? "bg-primary-soft dark:bg-primary/10" : "hover:bg-muted/50")}>
                   {columns.map((c, n) => (
                     <td key={c.label} className={cn(TD, c.className)}>
                       {n !== main ? c.cell(row)

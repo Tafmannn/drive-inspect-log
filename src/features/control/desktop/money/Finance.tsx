@@ -52,7 +52,7 @@ function ExpensePanel({ row, today, from }: { row: ExpenseWithJob; today: string
         <h3 className="text-[17px] font-semibold leading-6 tracking-[-0.01em]">{formatGbp(Number(row.amount))} for {row.category ? row.category.toLowerCase().replace("ulez/caz", "ULEZ/CAZ") : "something with no category"}</h3>
         <Facts>{spendingFacts(row, today).map((f) => <Fact key={f.text} tone={f.tone}>{f.text}</Fact>)}</Facts>
         {bare ? <Suggestion title="Add the receipt while it can still be found" reason="Without one it's harder to claim the cost or charge it to the client."><Go to={edit} main>Add receipt</Go></Suggestion>
-          : <div className="flex flex-wrap gap-2">{photo && <a className="inline-flex h-[34px] items-center rounded-lg border border-foreground/40 bg-card px-3 text-[13px] font-semibold hover:bg-muted" href={photo} target="_blank" rel="noreferrer">See receipt</a>}<Go to={edit}>Edit expense</Go></div>}
+          : <div className="flex flex-wrap gap-2">{photo && <a className="inline-flex h-[34px] items-center rounded-md border border-foreground/40 bg-card px-3 text-[13px] font-semibold hover:bg-muted" href={photo} target="_blank" rel="noreferrer">See receipt</a>}<Go to={edit}>Edit expense</Go></div>}
       </PanelSection>
       <PanelSection title="What it was for">
         <dl className="space-y-2">

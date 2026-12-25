@@ -61,7 +61,7 @@ const Row = memo(function Row({ line, today, from, selected, onSelect, ticking, 
       data-job={line.id} aria-current={selected ? "true" : undefined}
       onClick={(e) => { onSelect(line.id); e.currentTarget.querySelector<HTMLElement>("[data-job-link]")?.focus({ preventScroll: true }); }}
       onDoubleClick={() => navigate(href)}
-      className={cn("scroll-my-4 cursor-pointer border-t transition-colors", selected ? "bg-primary-soft" : "hover:bg-muted/50")}
+      className={cn("scroll-my-4 cursor-pointer border-t transition-colors", selected ? "bg-primary-soft dark:bg-primary/10" : "hover:bg-muted/50")}
     >
       {ticking && (
         <td className={cn(TD, "pr-0")} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -92,7 +92,7 @@ const Row = memo(function Row({ line, today, from, selected, onSelect, ticking, 
 
 export function JobsTable({ title, note, lines, today, from, selectedId, onSelect, ticks, heads }: JobsTableProps) {
   return (
-    <section aria-label={title ?? "Jobs"} className="cc-jobs overflow-hidden rounded-[14px] border bg-card shadow-[var(--shadow-card)]">
+    <section aria-label={title ?? "Jobs"} className="cc-jobs overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
       {title && (
         <header className="flex items-baseline gap-2 px-4 pb-2.5 pt-3.5">
           <h2 className="text-[15px] font-semibold leading-5">{title}</h2>

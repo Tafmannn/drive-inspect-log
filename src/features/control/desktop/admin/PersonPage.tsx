@@ -106,7 +106,7 @@ function PermissionsCard({ user, locked }: { user: UserProfile; locked: boolean 
                 <select
                   aria-label={p.label} value={p.override ? p.override.grant_type : "default"} disabled={locked || change.isPending}
                   onChange={(e) => change.mutate({ userId: user.auth_user_id, permissionKey: p.key, grantType: e.target.value as "allow" | "deny" | "default" })}
-                  className="h-[34px] w-[188px] shrink-0 rounded-lg border bg-card px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="h-[34px] w-[188px] shrink-0 rounded-md border border-input bg-card px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="default">Usual ({yes(p.roleDefault)})</option><option value="allow">Allow</option><option value="deny">Don't allow</option>
                 </select>

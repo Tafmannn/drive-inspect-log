@@ -180,7 +180,7 @@ export function DesktopJob() {
       ) : (
         <div className="px-6 pt-[18px]">
           <Back />
-          <div className="mt-4 rounded-[14px] border bg-card">
+          <div className="mt-4 rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
             {isError && !isJobGone(error) ? <ListLoadError noun="this job" onRetry={() => void refetch()} /> : (
               <div className="px-6 py-14 text-center"><h1 className="text-[17px] font-semibold">Job not found</h1><p className="mt-1 text-[13px] text-muted-foreground">It has been removed, or you don't have access to it.</p></div>
             )}

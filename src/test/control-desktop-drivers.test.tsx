@@ -138,7 +138,7 @@ describe("the desktop Drivers pages", () => {
   });
   it("saves the whole form once, and asks for what is needed first", async () => {
     open("/admin/drivers/u1/complete");
-    const phone = await screen.findByLabelText("Phone (needed)");
+    const phone = await screen.findByLabelText("Phone *");
     expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled();
     fireEvent.change(phone, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));

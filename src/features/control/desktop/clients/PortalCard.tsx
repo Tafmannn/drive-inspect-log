@@ -62,7 +62,7 @@ export function PortalCard({ clientId, name, email }: { clientId: string; name: 
               <FieldGroup><Field label="First name" value={form.first} onChange={(v) => setForm({ ...form, first: v })} /><Field label="Last name" value={form.last} onChange={(v) => setForm({ ...form, last: v })} /></FieldGroup>
               <div><Field label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} required /><EmailTypoHint value={form.email} onAccept={(v) => setForm({ ...form, email: v })} /></div>
               <div className="flex flex-wrap items-center gap-2">
-                <button type="submit" disabled={act.isPending || !form.email.trim()} className="h-[34px] rounded-lg bg-primary px-3 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">{act.isPending ? "Sending" : "Send invite"}</button>
+                <button type="submit" disabled={act.isPending || !form.email.trim()} className="h-[34px] rounded-md bg-primary px-3 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">{act.isPending ? "Sending" : "Send invite"}</button>
                 <Act onClick={() => setInviting(false)} disabled={act.isPending}>Cancel</Act>
                 <span className="text-xs text-muted-foreground">It is emailed to them straight away.</span>
               </div>

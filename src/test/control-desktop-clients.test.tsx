@@ -86,9 +86,9 @@ describe("the desktop Clients pages", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New client" }));
     const box = await screen.findByRole("dialog");
     expect(within(box).getByRole("button", { name: "Add client" })).toBeDisabled();
-    fireEvent.change(within(box).getByLabelText("Company (needed)"), { target: { value: "New Co" } });
-    fireEvent.change(within(box).getByLabelText("Email for invoices (needed)"), { target: { value: "pay@example.com" } });
-    fireEvent.change(within(box).getByLabelText("Type of client (needed)"), { target: { value: "dealer" } });
+    fireEvent.change(within(box).getByLabelText("Company *"), { target: { value: "New Co" } });
+    fireEvent.change(within(box).getByLabelText("Email for invoices *"), { target: { value: "pay@example.com" } });
+    fireEvent.change(within(box).getByLabelText("Type of client *"), { target: { value: "dealer" } });
     fireEvent.click(within(box).getByRole("button", { name: "Add client" }));
     await waitFor(() => expect(address()).toMatch(/\/complete\?created=1$/));
     const made = db.writes.find((w) => w.table === "clients" && w.op === "insert")!.row;

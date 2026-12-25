@@ -25,7 +25,7 @@ function Tabs({ on }: { on: "app" | "alerts" }) {
   return (
     <nav aria-label="Kinds of problem" className="flex rounded-[10px] bg-muted p-[3px]">
       {tabs.map(([key, label, to]) => (
-        <Link key={key} to={to} aria-current={on === key ? "page" : undefined} className={cn("rounded-lg px-2.5 py-1 text-[13px] font-semibold leading-[18px] transition-colors", on === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{label}</Link>
+        <Link key={key} to={to} aria-current={on === key ? "page" : undefined} className={cn("rounded-[7px] px-2.5 py-1 text-[13px] font-semibold leading-[18px] transition-colors", on === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{label}</Link>
       ))}
     </nav>
   );
@@ -109,7 +109,7 @@ function AlertPanel({ alert, regs, handled }: { alert: AttentionException; regs:
               <Textarea autoFocus rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className="min-h-0 bg-card text-[13px]" />
             </label>
             <div className="flex gap-2">
-              <Button type="submit" size="sm" className="h-[34px] min-h-0 rounded-lg px-3 text-[13px] font-semibold" disabled={submitting || !note.trim()}>{submitting ? "Saving" : mode === "ack" ? "Mark as dealt with" : "Hide for a day"}</Button>
+              <Button type="submit" size="sm" className="h-[34px] min-h-0 rounded-md px-3 text-[13px] font-semibold" disabled={submitting || !note.trim()}>{submitting ? "Saving" : mode === "ack" ? "Mark as dealt with" : "Hide for a day"}</Button>
               <Button type="button" variant="outline" size="sm" className={quiet} onClick={() => setMode(null)}>Cancel</Button>
             </div>
           </form>
@@ -159,7 +159,7 @@ export function PlatformAlerts() {
         <Pick label="Organisation" value={orgId} onChange={(org) => put({ org })} options={[["", "Every organisation"], ...(orgs.data ?? []).map((o) => [o.id, o.name] as const)]} />
         <Pick label="Kind of alert" value={kind} onChange={setKind} options={[["", "Every kind"], ...alertKinds]} />
         <Pick label="How long ago" value={since} onChange={(v) => setSince(v as Since)} options={SINCE} />
-        {filtered && <Button type="button" variant="ghost" size="sm" className="h-[34px] min-h-0 rounded-lg px-2.5 text-[13px]" onClick={clear}>Clear filters</Button>}
+        {filtered && <Button type="button" variant="ghost" size="sm" className="h-[34px] min-h-0 rounded-md px-2.5 text-[13px]" onClick={clear}>Clear filters</Button>}
       </div>
       {isError && !data ? <Failed noun="alerts" retry={refetch} /> : isLoading || !data ? <Loading rows={6} /> : <>
         <AlertTable title="Urgent" alerts={urgent} empty={filtered ? "Nothing urgent matches the filters." : "Nothing urgent."} {...table} />

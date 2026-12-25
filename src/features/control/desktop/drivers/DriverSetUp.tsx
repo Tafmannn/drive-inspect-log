@@ -70,7 +70,7 @@ export function DriverSetUp() {
             {text("licence_number", "Licence number", undefined, true)}{text("licence_expiry", "Licence ends", "date", true)}
             <Chips label="Can drive" options={LICENCE_CATEGORIES} value={data.licence_categories ?? []} onToggle={(v) => flip("licence_categories", v)} />
             {text("endorsements", "Endorsements")}
-            <ChoiceField label="Right to work (needed)" value={data.right_to_work ?? ""} onChange={(v) => set("right_to_work", v)} options={pairs(RIGHT_TO_WORK, "Choose one")} />
+            <ChoiceField label="Right to work *" value={data.right_to_work ?? ""} onChange={(v) => set("right_to_work", v)} options={pairs(RIGHT_TO_WORK, "Choose one")} />
             {text("trade_plate_number", "Trade plate", undefined, false, true)}
             <ChoiceField label="Employment" value={data.employment_type ?? "contractor"} onChange={(v) => set("employment_type", v)} options={pairs(EMPLOYMENT_TYPES)} />
           </FieldGroup></div>

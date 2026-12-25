@@ -92,7 +92,7 @@ export function DesktopOverview() {
         </header>
 
         {day.isError && !plan ? (
-          <div className="rounded-[14px] border bg-card"><ListLoadError noun="today's plan" onRetry={day.refetch} /></div>
+          <div className="rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]"><ListLoadError noun="today's plan" onRetry={day.refetch} /></div>
         ) : !plan || day.driversLoading ? (
           <Skeleton className="h-[360px] w-full rounded-[14px]" />
         ) : (

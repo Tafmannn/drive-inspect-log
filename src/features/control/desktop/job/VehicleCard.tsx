@@ -171,7 +171,7 @@ export function VehicleCard({ facts, marks, photos }: { facts: JobFacts; marks: 
               <ul className="flex flex-wrap gap-2">
                 {unplaced.map((m) => (
                   <li key={m.id} className="max-w-full">
-                    <button type="button" onClick={() => setChosen(m.id)} aria-pressed={m.id === picked?.id} className="flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[13px] leading-[18px] hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary-soft">
+                    <button type="button" onClick={() => setChosen(m.id)} aria-pressed={m.id === picked?.id} className="flex max-w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-[13px] leading-[18px] hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary-soft">
                       <Dot red={isRed(m)} /><span className="truncate">{m.title}, {m.place}</span>
                     </button>
                   </li>

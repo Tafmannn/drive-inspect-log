@@ -1,6 +1,6 @@
 /* The shared job form at desktop size. The fields and their order are the phone's; only the arrangement changes here. */
 .job-desk { display: grid; gap: 16px; align-items: start; }
-.job-desk > section:not([hidden]) { min-width: 0; margin: 0; padding: 16px 18px 18px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--card)); scroll-margin-top: 16px; }
+.job-desk > section:not([hidden]) { min-width: 0; margin: 0; padding: 16px 18px 18px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--card)); box-shadow: var(--shadow-card); scroll-margin-top: 16px; }
 @media (min-width: 1240px) {
   .job-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .job-desk > section:is([data-section=vehicle], [data-section=operations]):not([hidden]) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; align-items: start; }
@@ -11,9 +11,9 @@
 }
 .job-desk h3 { font-size: 15px; line-height: 22px; letter-spacing: -.01em; }
 .job-desk label { font-size: 12px; line-height: 16px; color: hsl(var(--muted-foreground)); }
-.job-desk :is(input:not([type=checkbox]), select, textarea, button[role=combobox]) { font-size: 13px; border-radius: 8px; }
+.job-desk :is(input:not([type=checkbox]), select, textarea, button[role=combobox]) { font-size: 13px; border-radius: 10px; }
 .job-desk :is(input:not([type=checkbox]), select, button[role=combobox]) { height: 34px; min-height: 34px; padding-block: 0; }
-.job-desk button:not([role=combobox], [role=checkbox]) { min-height: 32px; height: auto; font-size: 13px; border-radius: 8px; }
+.job-desk button:not([role=combobox], [role=checkbox]) { min-height: 32px; height: auto; font-size: 13px; border-radius: 10px; }
 /* The address and contact boxes already sit in a card, so they lose their own. */
 .job-desk > :is([data-section=pickup], [data-section=delivery]) > .rounded-xl { padding: 0; border: 0; border-radius: 0; background: none; }
 .job-desk > :is([data-section=pickup], [data-section=delivery]) > .rounded-xl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -25,5 +25,5 @@
 .job-desk details { border-radius: 10px; }
 .job-desk summary { min-height: 34px; font-size: 13px; }
 /* A date box is a frame around its own text box and button. */
-.job-desk div:has(> input[type=date]) { height: 34px; min-height: 34px; padding-block: 0; border-radius: 8px; }
+.job-desk div:has(> input[type=date]) { height: 34px; min-height: 34px; padding-block: 0; border-radius: 10px; }
 .job-desk div:has(> input[type=date]) :is(input, button) { height: 30px; min-height: 30px; }

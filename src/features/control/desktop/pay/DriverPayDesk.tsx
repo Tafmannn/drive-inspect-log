@@ -179,7 +179,7 @@ function SectionRow({ current, waiting: count, address }: { current: Section; wa
         {SECTIONS.map((s) => {
           return (
             <li key={s.key}>
-              <Link to={link(s)} aria-current={s === current ? "page" : undefined} className={cn("block rounded-lg px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] transition-colors", s === current ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              <Link to={link(s)} aria-current={s === current ? "page" : undefined} className={cn("block rounded-md px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] transition-colors", s === current ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
                 {s.label}{!s.key && !!count && <span className="ml-1.5 tabular-nums">{count >= INBOX_LIMIT ? `${INBOX_LIMIT}+` : count}</span>}
               </Link>
             </li>
@@ -265,7 +265,7 @@ export function DriverPayDesk() {
   if (!org) return (
     <Page title="Whose driver pay?" detail="Choose an organisation. Nothing opens until you do.">
       {orgs.data.length ? (
-        <ul className="max-w-[560px] divide-y overflow-hidden rounded-[14px] border bg-card">
+        <ul className="max-w-[560px] divide-y overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
           {orgs.data.map((o) => <li key={o.id}><Link to={`?org=${encodeURIComponent(o.id)}`} className="block break-words px-4 py-3 text-sm font-semibold transition-colors hover:bg-muted/50">{o.name}</Link></li>)}
         </ul>
       ) : <p className="text-[13px] text-muted-foreground">There are no organisations yet.</p>}

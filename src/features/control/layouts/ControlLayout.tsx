@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import { Menu } from "lucide-react";
 import { ControlSidebar } from "../components/ControlSidebar";
 import { ControlTopbar } from "../components/ControlTopbar";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { cn } from "@/lib/utils";
 import { useIsDesktop } from "../hooks/useIsDesktop";
 import { DesktopSidebar } from "../desktop/DesktopSidebar";
@@ -23,9 +22,6 @@ import "../desktop/desktop.css";
 export function ControlLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const isDesktop = useIsDesktop();
-  const { pathname } = useLocation();
-  // Detail pages (/control/clients/123) keep the way back to their list.
-  const nested = isDesktop && pathname.split("/").filter(Boolean).length > 2;
 
   return (
     // App shell sized to the *visible* viewport (dvh). h-screen is 100vh, which
@@ -72,7 +68,6 @@ export function ControlLayout() {
             overscroll-contain keeps iOS's bounce inside the content instead
             of dragging the whole shell (topbar included). */}
         <main data-scroll-root className={cn("flex-1 overflow-y-auto overscroll-contain", isDesktop && "rounded-tl-[18px] bg-background")}>
-          {nested && <Breadcrumbs compact className="px-6 pt-4" />}
           <Outlet />
         </main>
       </div>

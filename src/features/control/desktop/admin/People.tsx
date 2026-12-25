@@ -85,7 +85,7 @@ function Needs({ line }: { line: PersonLine }) {
 /** Forms waiting for an admin sit under the people, since a driver may be stuck behind one. */
 function ToCheck({ count }: { count: number }) {
   return (
-    <p className="rounded-[14px] border bg-card px-4 py-3 text-[13px] leading-[18px]">
+    <p className="rounded-[14px] border bg-card [box-shadow:var(--shadow-card)] px-4 py-3 text-[13px] leading-[18px]">
       <span className="font-semibold">{plural(count, "onboarding form")} {count === 1 ? "is" : "are"} waiting for you to check. </span>
       <Link to={ONBOARDING} className={textLink}>Open driver onboarding</Link>
     </p>

@@ -1,7 +1,7 @@
 /** Finished work waiting to be invoiced and every invoice, the ones that need a person first. A client opens as a worksheet. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatGbp } from "@/lib/formatDisplay";
 import { ConfirmAction } from "@/features/users/components/ConfirmAction";
@@ -178,7 +178,7 @@ export function InvoiceDesk() {
   if (!wanted) return <><Overview desk={desk} clients={clients} open={handleClientChange} />{desk.dialogs}</>;
   if (unknown || (clientsQuery.isError && !clients)) {
     return (
-      <Page title={unknown ? "This client can't be invoiced." : "Prepare an invoice"} detail={unknown ? "They may have been archived. Restore them on the Clients page first." : ""} tools={<Go to={INVOICES}>All invoices</Go>}>
+      <Page title={unknown ? "This client can't be invoiced." : "Prepare an invoice"} detail={unknown ? "They may have been archived. Restore them on the Clients page first." : ""} tools={<Go to={INVOICES}><ArrowLeft aria-hidden className="h-3.5 w-3.5" />All invoices</Go>}>
         {!unknown && <Failed noun="this client" retry={clientsQuery.refetch} />}
       </Page>
     );

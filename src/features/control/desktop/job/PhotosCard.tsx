@@ -30,7 +30,7 @@ export function PhotosCard({ facts, photos, here }: { facts: JobFacts; photos: P
           })}
         </div>
       ) : <p className="text-[13px] text-muted-foreground">No photos have been saved on this job.</p>}
-      {!aborted && findMissingPhotos(job).length > 0 && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-4 [&_button]:h-[34px] [&_button]:min-h-[34px] [&_button]:w-auto [&_button]:rounded-lg [&_button]:px-3 [&_button]:text-[13px]"><AddMissingPhoto key={job.id} job={job} /></div>}
+      {!aborted && findMissingPhotos(job).length > 0 && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-4 [&_button]:h-[34px] [&_button]:min-h-[34px] [&_button]:w-auto [&_button]:rounded-md [&_button]:px-3 [&_button]:text-[13px]"><AddMissingPhoto key={job.id} job={job} /></div>}
     </Card>
   );
 }

@@ -24,7 +24,7 @@ export function ClientAdvice({ line }: { line: ClientLine }) {
   if (late) {
     return (
       <Suggestion title="Ask them when it will be paid" reason={line.phone || line.email ? undefined : "There is no phone number or email on their record."}>
-        {line.phone && <a className="inline-flex h-[34px] items-center rounded-lg bg-primary px-3 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90" href={`tel:${line.phone.replace(/\s/g, "")}`}>Call {line.phone}</a>}
+        {line.phone && <a className="inline-flex h-[34px] items-center rounded-md bg-primary px-3 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90" href={`tel:${line.phone.replace(/\s/g, "")}`}>Call {line.phone}</a>}
         <Go to="/control/invoice-prep" main={!line.phone}>See the invoices</Go>
       </Suggestion>
     );

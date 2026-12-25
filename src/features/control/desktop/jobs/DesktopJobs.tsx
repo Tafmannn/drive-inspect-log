@@ -204,7 +204,7 @@ export function DesktopJobs() {
           <input
             ref={filterRef} type="search" value={search} placeholder="Filter these jobs" onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") { setSearch(""); e.currentTarget.blur(); } else if (e.key === "ArrowDown") { e.preventDefault(); move(current ?? undefined); } }}
-            className="h-[34px] w-[190px] rounded-lg border bg-card pl-8 pr-2.5 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-[34px] w-[190px] rounded-md border border-input bg-card pl-8 pr-2.5 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </label>
         {def.source === "list" && (
@@ -230,11 +230,11 @@ export function DesktopJobs() {
               </p>
             ))}
             {failed ? (
-              <div className="rounded-[14px] border bg-card"><ListLoadError noun="jobs" onRetry={() => source.refetch()} /></div>
+              <div className="rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]"><ListLoadError noun="jobs" onRetry={() => source.refetch()} /></div>
             ) : !loaded || waiting ? (
-              <div aria-busy="true" className="space-y-2 rounded-[14px] border bg-card p-4">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
+              <div aria-busy="true" className="space-y-2 rounded-[14px] border bg-card [box-shadow:var(--shadow-card)] p-4">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
             ) : count === 0 ? (
-              <div className="rounded-[14px] border bg-card px-6 py-12 text-center text-sm">
+              <div className="rounded-[14px] border bg-card [box-shadow:var(--shadow-card)] px-6 py-12 text-center text-sm">
                 {filtered ? (
                   <>
                     <p className="font-semibold">Nothing in {text.label.toLowerCase()} matches “{search.trim()}”</p>

@@ -6,7 +6,7 @@ import { DateInput } from "@/components/ui/date-input";
 import { cn } from "@/lib/utils";
 import { small } from "../JobAdvice";
 
-const BOX = "mt-1 w-full rounded-lg border bg-card px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+const BOX = "mt-1 w-full rounded-md border border-input bg-card px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 const LABEL = "text-xs font-medium text-muted-foreground";
 interface FieldProps { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }
 
@@ -15,13 +15,13 @@ export function Field({ label, value, onChange, disabled, type = "text", require
   // The app's own date box, which reads DD/MM/YYYY whatever region the computer is set to.
   if (type === "date") return (
     <div className={cn("min-w-0", className)}>
-      <label htmlFor={id} className="block"><span className={LABEL}>{label}{required && " (needed)"}</span></label>
-      <DateInput id={id} value={value} disabled={disabled} required={required} onChange={(e) => onChange(e.target.value)} className={cn(BOX, "h-[34px] border-border py-0 md:text-[13px]")} />
+      <label htmlFor={id} className="block"><span className={LABEL}>{label}{required && " *"}</span></label>
+      <DateInput id={id} value={value} disabled={disabled} required={required} onChange={(e) => onChange(e.target.value)} className={cn(BOX, "h-[34px] border-input py-0 md:text-[13px]")} />
     </div>
   );
   return (
     <label className={cn("block min-w-0", className)}>
-      <span className={LABEL}>{label}{required && " (needed)"}</span>
+      <span className={LABEL}>{label}{required && " *"}</span>
       <input type={type} value={value} disabled={disabled} required={required} onChange={(e) => onChange(e.target.value)} className={cn(BOX, "h-[34px]")} />
     </label>
   );

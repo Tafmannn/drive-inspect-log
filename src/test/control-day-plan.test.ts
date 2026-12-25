@@ -230,6 +230,11 @@ describe("decisions", () => {
     ]);
   });
 
+  it("says a single record alert in plain words, and whose it is", () => {
+    const [d] = build(plan([]), [alert({ id: "e1", title: "Expires in 11d: insurance_cert", detail: "Sam Okoro — insurance_cert" })]);
+    expect([d.title, d.detail, d.items?.[0].label, d.items?.[0].detail]).toEqual(["Insurance certificate ends in 12 days", "Sam Okoro", "Sam Okoro", "Insurance certificate ends in 12 days"]);
+  });
+
   it("reduces alert titles to their kind", () => {
     expect(["Licence expires in 5d", "Expired: insurance", "12 older completed jobs with no price"].map(alertKind)).toEqual(["Licence expires", "Expired", "older completed jobs with no price"]);
   });

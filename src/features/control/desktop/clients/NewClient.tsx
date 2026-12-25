@@ -52,7 +52,7 @@ function Form({ company, onDone, onCreated }: { company: string; onDone: () => v
         </div>
         <div><Field label="Email for invoices" type="email" value={form.billing_email} onChange={put("billing_email")} required /><EmailTypoHint value={form.billing_email} onAccept={put("billing_email")} /></div>
         <div className="grid grid-cols-2 gap-3">
-          <ChoiceField label="Type of client (needed)" value={form.client_type} onChange={put("client_type")} options={[["", "Choose one"], ...CLIENT_TYPES]} />
+          <ChoiceField label="Type of client *" value={form.client_type} onChange={put("client_type")} options={[["", "Choose one"], ...CLIENT_TYPES]} />
           <ChoiceField label="Payment terms" value={form.payment_terms} onChange={put("payment_terms")} options={[["", "Not set"], ...TERMS]} />
         </div>
       </div>

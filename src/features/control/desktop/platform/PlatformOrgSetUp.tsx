@@ -61,8 +61,8 @@ export function PlatformOrgSetUp() {
           <div className="min-w-0">
             <label htmlFor={colourId} className="text-xs font-medium text-muted-foreground">Brand colour</label>
             <div className="mt-1 flex gap-2">
-              <input id={colourId} type="color" value={/^#[0-9a-f]{6}$/i.test(data.primary_colour ?? "") ? data.primary_colour! : "#0052CC"} onChange={(e) => set("primary_colour", e.target.value)} className="h-[34px] w-12 rounded-lg border bg-card p-1" />
-              <input aria-label="Brand colour code" value={data.primary_colour ?? ""} onChange={(e) => set("primary_colour", e.target.value)} className="h-[34px] min-w-0 flex-1 rounded-lg border bg-card px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              <input id={colourId} type="color" value={/^#[0-9a-f]{6}$/i.test(data.primary_colour ?? "") ? data.primary_colour! : "#0052CC"} onChange={(e) => set("primary_colour", e.target.value)} className="h-[34px] w-12 rounded-md border bg-card p-1" />
+              <input aria-label="Brand colour code" value={data.primary_colour ?? ""} onChange={(e) => set("primary_colour", e.target.value)} className="h-[34px] min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             </div>
           </div>
         </FieldGroup></div>

@@ -1,6 +1,6 @@
 /** One client's invoice being put together: jobs, then expenses, with the running total at the side. */
 import { Link } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,7 @@ const toDate = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00
 const box = "h-4 w-4 shrink-0 accent-primary disabled:opacity-40";
 
 function Dates({ desk }: { desk: InvoicePrep }) {
-  const cls = "h-[30px] w-[142px] rounded-lg border-border bg-card px-2 py-0 text-[13px] md:text-[13px]";
+  const cls = "h-[30px] w-[142px] rounded-md border-input bg-card px-2 py-0 text-[13px] md:text-[13px]";
   return (
     <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
       <label className="flex items-center gap-1.5">Finished from<DateInput aria-label="Finished from" value={toIso(desk.dateFrom)} onChange={(e) => desk.setDateFrom(toDate(e.target.value))} className={cls} /></label>
@@ -49,7 +49,7 @@ function JobRow({ job, desk, today, from }: { job: EligibleJob; desk: InvoicePre
   const drop = () => { desk.invoiceOverrides.unacknowledge(job.id); desk.setSelectedJobIds((now) => { const next = new Set(now); next.delete(job.id); return next; }); };
   const done = finishedOn(job);
   return (
-    <tr className={cn("border-t", ticked ? "bg-primary-soft" : open && "hover:bg-muted/50")}>
+    <tr className={cn("border-t", ticked ? "bg-primary-soft dark:bg-primary/10" : open && "hover:bg-muted/50")}>
       <td className="py-2.5 pl-4 pr-1 align-top"><input type="checkbox" className={cn(box, "mt-0.5")} checked={ticked} disabled={!open} onChange={() => desk.toggleJob(job.id)} aria-label={`Put ${job.vehicle_reg}, ${jobRef(job)} on the invoice`} /></td>
       <td className="px-3 py-2.5 align-top">
         <Link to={jobHref(job.id, from)} className="text-sm font-semibold leading-[19px] hover:underline">{job.vehicle_reg}</Link> <span className="break-all text-xs text-muted-foreground">{jobRef(job)}</span>
@@ -76,7 +76,7 @@ function Jobs({ desk, from }: { desk: InvoicePrep; from: string }) {
   const { visibleJobs, selectableJobs, selectedJobIds, invoicedCount } = desk;
   const allOn = selectableJobs.length > 0 && selectedJobIds.size === selectableJobs.length;
   return (
-    <section aria-label="Jobs" className="overflow-hidden rounded-[14px] border bg-card shadow-[var(--shadow-card)]">
+    <section aria-label="Jobs" className="overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
       <header className="flex min-h-[46px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-2.5 pt-3">
         <h2 className="text-[15px] font-semibold leading-[22px] tracking-[-0.01em]">{desk.selfBilled ? "Tick the jobs on their invoice" : "Tick the jobs to invoice"}</h2>
         <Dates desk={desk} />
@@ -111,7 +111,7 @@ function Expenses({ desk }: { desk: InvoicePrep }) {
   const kinds = [...new Set(expenses.map((e) => e.category))].sort((a, b) => a.localeCompare(b)).map((k) => { const all = expenses.filter((e) => e.category === k); return { k, all, on: all.filter((e) => selectedExpenseIds.has(e.id)).length }; });
   const line = (e: BillableExpense) => (
     <li key={e.id}>
-      <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-[13px] leading-[18px] hover:bg-muted/50">
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 text-[13px] leading-[18px] hover:bg-muted/50">
         <input type="checkbox" className={cn(box, "mt-px")} checked={selectedExpenseIds.has(e.id)} onChange={(ev) => setExpensesSelected([e.id], ev.target.checked)} />
         <span className="min-w-0 flex-1 break-words"><span className="font-semibold">{e.category}</span> <span className="text-muted-foreground">{[e.supplier || e.label, dayText(e.date, today)].filter(Boolean).join(", ")}</span></span>
         {!e.receipts.length && <span className={cn("shrink-0 font-semibold", TONE.warning)}>No receipt</span>}
@@ -126,7 +126,7 @@ function Expenses({ desk }: { desk: InvoicePrep }) {
         {kinds.length > 1 && (
           <div role="group" aria-label="Tick a whole kind of expense" className="flex flex-wrap gap-1.5">
             {kinds.map(({ k, all, on }) => <button key={k} type="button" aria-pressed={on === all.length} onClick={() => setExpensesSelected(all.map((e) => e.id), on !== all.length)}
-              className={cn("rounded-lg border px-2.5 py-1 text-[13px] leading-[18px]", on === all.length ? "border-primary bg-primary-soft font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>{k} {on} of {all.length}</button>)}
+              className={cn("rounded-md border px-2.5 py-1 text-[13px] leading-[18px]", on === all.length ? "border-primary bg-primary-soft font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>{k} {on} of {all.length}</button>)}
           </div>
         )}
         {selectedJobs.filter((j) => expenses.some((e) => e.job_id === j.id)).map((j) => (
@@ -211,7 +211,7 @@ export function Worksheet({ desk, client }: { desk: InvoicePrep; client: Client 
     : !desk.billableJobs.length ? "Nothing is waiting to be invoiced." : [ready.length ? `${plural(ready.length, "job")} ready, ${formatGbp(ready.reduce((s, j) => s + (billPrice(j) ?? 0), 0))} before expenses.` : "No job is ready yet.", held ? `${plural(held, "job")} held up.` : ""].filter(Boolean).join(" ");
   const missing = desk.settingsQuery.isError ? [{ text: "Your invoice settings couldn't be loaded, so nothing can be created yet.", retry: desk.settingsQuery.refetch }] : [];
   return (
-    <Page title={desk.selfBilled ? `Record an invoice from ${name}` : `Invoice ${name}`} detail={detail} missing={missing} tools={<Go to={INVOICES}>All invoices</Go>} panelLabel="This invoice"
+    <Page title={desk.selfBilled ? `Record an invoice from ${name}` : `Invoice ${name}`} detail={detail} missing={missing} tools={<Go to={INVOICES}><ArrowLeft aria-hidden className="h-3.5 w-3.5" />All invoices</Go>} panelLabel="This invoice"
       panel={created ? (
         <>
           <InvoicePanel inv={created} desk={desk} today={today} title={`Invoice ${created.invoice_number} is ready`} client={{ phone: mainPhone(row), email: invoiceEmail(row) }} />

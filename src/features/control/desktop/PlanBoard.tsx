@@ -188,7 +188,7 @@ export function PlanBoard(props: BoardProps) {
   const hidden = plan.lanes.length - lanes.length;
   const { axis } = plan;
   return (
-    <section aria-labelledby="plan-title" className="cc-board overflow-hidden rounded-[14px] border bg-card shadow-[var(--shadow-card)]" data-untimed={untimed}>
+    <section aria-labelledby="plan-title" className="cc-board overflow-hidden rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]" data-untimed={untimed}>
       <header className="flex min-h-[46px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
         <h2 id="plan-title" className="mr-auto text-[15px] font-semibold leading-5">Today's plan</h2>
         {LEGEND.map(([stage, label]) => (

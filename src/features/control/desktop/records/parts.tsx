@@ -27,7 +27,7 @@ export function Chips({ label, options, value, onToggle, tone }: { label: string
           const on = value.includes(o);
           return (
             <button key={o} type="button" aria-pressed={on} onClick={() => onToggle(o)}
-              className={cn("rounded-lg border px-2.5 py-1 text-[13px] leading-[18px] transition-colors", on ? (tone === "no" ? "border-destructive bg-danger-soft font-semibold text-destructive" : "border-primary bg-primary-soft font-semibold text-primary") : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              className={cn("rounded-md border px-2.5 py-1 text-[13px] leading-[18px] transition-colors", on ? (tone === "no" ? "border-destructive bg-danger-soft font-semibold text-destructive" : "border-primary bg-primary-soft font-semibold text-primary") : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
               {o}
             </button>
           );

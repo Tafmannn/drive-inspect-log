@@ -6,6 +6,7 @@
 import type { AttentionException, ExceptionSeverity } from "@/features/attention/types/exceptionTypes";
 import { dayLabel } from "@/lib/collectionDate";
 import { againstPlan, minutesPastCollection, nextAtRisk, OVERRUN_MINUTES, type DayPlan, type PlacedJob } from "./dayPlan";
+import { alertWords } from "./platform/alerts";
 import { clock, countWord, plural } from "./planTime";
 
 export type DecisionTone = "danger" | "warning" | "info";
@@ -136,14 +137,17 @@ function alertDecisions(exceptions: AttentionException[]): Decision[] {
     const worst = list.reduce((a, b) => (RANK[b.severity] < RANK[a.severity] ? b : a));
     const kind = alertKind(worst.title);
     const many = list.length > 1;
+    // Records and documents: the rule's title can hold a stored code, so say it in plain words, and whose it is.
+    const record = worst.category === "compliance";
+    const [who, about] = worst.jobNumber ? [] : worst.detail.split(" — ");
     return {
       id: `alerts:${key}`, kind: "alerts" as const, tone: TONE[worst.severity], rank: RANK[worst.severity],
-      title: many ? GROUP_TITLES[kind]?.(list.length) ?? `${worst.title} (${list.length})` : worst.title,
-      detail: many ? "" : worst.jobNumber ?? "", when: "",
+      title: many ? GROUP_TITLES[kind]?.(list.length) ?? `${worst.title} (${list.length})` : record ? alertWords(worst).title : worst.title,
+      detail: many ? "" : worst.jobNumber ?? (record && about ? who : ""), when: "",
       items: list.map((e) => {
         // Alerts about a person read "Name — what is missing".
         const [name, rest] = e.jobNumber ? [] : e.detail.split(" — ");
-        return { key: e.id, label: e.jobNumber ?? (rest ? name : e.actionLabel), detail: rest ? capital(rest) : e.detail, href: withFrom(e.actionRoute) };
+        return { key: e.id, label: e.jobNumber ?? (rest ? name : e.actionLabel), detail: rest ? (e.category === "compliance" ? alertWords(e).title : capital(rest)) : e.detail, href: withFrom(e.actionRoute) };
       }),
     };
   });

@@ -106,7 +106,7 @@ export function DriverId() {
   const show = credential && ["active", "grace", "revoked"].includes(status);
   if (!show) return (
     <Page title="Digital ID" tools={back}>
-      <div className="rounded-[14px] border bg-card">
+      <div className="rounded-[14px] border bg-card [box-shadow:var(--shadow-card)]">
         {status === "missing" ? <p className="px-6 py-10 text-center text-[13px] leading-[18px] text-muted-foreground"><span className="block text-sm font-semibold text-foreground">No Digital ID yet</span>It is issued once they have driver details and their account is active.</p> : <ListLoadError noun="this Digital ID" onRetry={refresh} />}
       </div>
     </Page>

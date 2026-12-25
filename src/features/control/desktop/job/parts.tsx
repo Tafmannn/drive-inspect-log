@@ -8,7 +8,7 @@ import { quiet, small } from "../JobAdvice";
 export function Card({ title, side, children, className }: { title: string; side?: ReactNode; children: ReactNode; className?: string }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={cn("rounded-[14px] border bg-card p-[18px]", className)}>
+    <section aria-labelledby={id} className={cn("rounded-[14px] border bg-card [box-shadow:var(--shadow-card)] p-[18px]", className)}>
       <div className="mb-3 flex min-h-[22px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h2 id={id} className="text-[15px] font-semibold leading-[22px] tracking-[-0.01em]">{title}</h2>
         {side}

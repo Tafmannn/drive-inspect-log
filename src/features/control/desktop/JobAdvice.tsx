@@ -54,7 +54,7 @@ export function Suggestion({ title, reason, children }: { title: string; reason?
   );
 }
 
-export const small = "h-[34px] min-h-0 max-w-full rounded-lg px-3 text-[13px] font-semibold";
+export const small = "h-[34px] min-h-0 max-w-full rounded-md px-3 text-[13px] font-semibold";
 export const quiet = `${small} hover:bg-muted hover:text-foreground`;
 
 export function AssignBody({ job, plan, fits, actions, from }: { job: PlacedJob; plan: DayPlan; fits: DriverFits; actions: AssignActions; from?: string }) {
