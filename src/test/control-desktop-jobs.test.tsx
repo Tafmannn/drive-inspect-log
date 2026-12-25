@@ -125,6 +125,13 @@ describe("desktop Jobs", () => {
     expect(await panel().findByText("£20.00 above the guide.")).toBeInTheDocument();
   });
 
+  it("shows the maker's logo in the list and the side panel", () => {
+    set([row({ id: "ab1", vehicle_make: "Audi", vehicle_model: "A4" })], { ab1: "13:00" });
+    open();
+    expect(line("ab1").querySelector("img")).toBeTruthy();
+    expect(panel().getByTestId("vehicle-brand-badge").querySelector("img")).toBeTruthy();
+  });
+
   it("moves with the arrow keys, and Enter's link opens the job", () => {
     open();
     fireEvent.click(line("ab1"));

@@ -1,6 +1,6 @@
 /** The desktop Job page: who gets it, what comes first at each stage, and that every admin action is still reachable from it. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { buildDayPlan } from "@/features/control/desktop/dayPlan";
@@ -102,6 +102,13 @@ beforeEach(() => {
 describe("who gets the desktop page", () => {
   const isDesktopPage = () => screen.queryByRole("navigation", { name: "Desktop menu" }) !== null;
   it("is for admins on a computer", async () => { await open(); expect(isDesktopPage()).toBe(true); });
+  it("shows the maker's logo by the vehicle, and none when the make isn't known", async () => {
+    await open();
+    expect(screen.getAllByTestId("vehicle-brand-badge")[0].querySelector("img")).toBeTruthy();
+    cleanup();
+    await open({ vehicle_make: "" });
+    expect(screen.queryByTestId("vehicle-brand-badge")).toBeNull();
+  });
   it("leaves phones and small tablets on the touch page", async () => { h.desktop = false; await open(); expect(isDesktopPage()).toBe(false); expect(screen.getByRole("button", { name: /View POD/ })).toBeTruthy(); });
   it("leaves drivers on the touch page, even on a computer", async () => {
     h.role = { isAdmin: false, isSuperAdmin: false, user: { id: "u2" } };

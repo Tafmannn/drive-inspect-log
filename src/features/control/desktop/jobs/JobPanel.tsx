@@ -18,6 +18,7 @@ import { clock, plural } from "../planTime";
 import type { DriverFits } from "../useDriverFits";
 import { age, billingStep, liveAlerts, momentText, type JobLine } from "./jobLines";
 import { useJobGlance, type JobGlance } from "./useJobGlance";
+import { MakeLogo } from "../records/MakeLogo";
 
 export interface JobPanelProps {
   line: JobLine;
@@ -233,9 +234,12 @@ export function JobPanel(props: JobPanelProps) {
           <UKPlate reg={row.vehicle_reg} size="standard" className="!w-[176px]" />
           <Go to={jobHref(line.id, from)}>Open</Go>
         </div>
-        <div className="text-[13px] leading-[18px]">
-          {vehicle && <p className="text-sm font-semibold">{vehicle}</p>}
-          <p className="text-muted-foreground">{ref ? `Job ${ref}` : "No job number"}{client ? ` for ${client}` : ", no client set"}</p>
+        <div className="flex items-center gap-2.5">
+          <MakeLogo make={row.vehicle_make} />
+          <div className="min-w-0 text-[13px] leading-[18px]">
+            {vehicle && <p className="text-sm font-semibold">{vehicle}</p>}
+            <p className="text-muted-foreground">{ref ? `Job ${ref}` : "No job number"}{client ? ` for ${client}` : ", no client set"}</p>
+          </div>
         </div>
       </section>
       <section aria-label="What's next" className="space-y-3.5 px-5 py-[18px]">

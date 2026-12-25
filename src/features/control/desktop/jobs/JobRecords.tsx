@@ -33,7 +33,7 @@ function findJobs(jobs: Job[], search: string, status: string): Job[] {
 function RecordPanel({ job, archived, from, busy, onMove }: { job: Job; archived: boolean; from: string; busy: boolean; onMove: () => void }) {
   return (
     <>
-      <PanelSection><JobHeading from={from} job={{ id: job.id, reg: job.vehicle_reg, vehicle: [job.vehicle_make, job.vehicle_model].filter(Boolean).join(" "), number: job.external_job_number, client: clientOf(job) }} /></PanelSection>
+      <PanelSection><JobHeading from={from} job={{ id: job.id, reg: job.vehicle_reg, make: job.vehicle_make, vehicle: [job.vehicle_make, job.vehicle_model].filter(Boolean).join(" "), number: job.external_job_number, client: clientOf(job) }} /></PanelSection>
       <PanelSection>
         <h3 className="text-[17px] font-semibold leading-6 tracking-[-0.01em]">{capital(statusWords(job.status))}</h3>
         <Facts>

@@ -42,6 +42,7 @@ import { closingChecks, headline, pickupChecks, subline, timeline, unreadText, t
 import { useJobMoney } from "./useJobMoney";
 import { usePhotoUrls } from "./usePhotoUrls";
 import { VehicleCard } from "./VehicleCard";
+import { MakeLogo } from "../records/MakeLogo";
 
 const HOME = "/control/jobs";
 const PLACES: [RegExp, string][] = [[/^\/control\/?($|\?)/, "Command Center"], [/^\/control\/jobs/, "jobs"], [/^\/jobs\/master/, "all jobs"], [/^\/control\/pod-review/, "POD review"], [/^\/super-admin\/jobs/, "job corrections"], [/^\/super-admin\/(errors|attention)/, "problems"], [/^\/super-admin\/audit/, "changes"], [/^\/(control\/)?super-admin/, "Super Admin"]];
@@ -127,7 +128,7 @@ function JobPage({ job, onRetry }: { job: DeskJob; onRetry: () => void }) {
         <UKPlate reg={job.vehicle_reg} size="standard" className="mt-1" />
         <div className="min-w-0 flex-1">
           <h1 className="max-w-[52ch] text-balance text-[26px] font-semibold leading-[33px] tracking-[-0.022em]"><span className="sr-only">{job.vehicle_reg}. </span>{headline(facts, checks, money.billing)}</h1>
-          <p className="mt-1 break-words text-sm text-muted-foreground">{subline(facts)}</p>
+          <div className="mt-1 flex items-center gap-2"><MakeLogo make={job.vehicle_make} /><p className="min-w-0 break-words text-sm text-muted-foreground">{subline(facts)}</p></div>
           <EvidenceStatusBadges jobId={job.id} className="mt-2" />
         </div>
         <JobActions job={job} here={here} editHref={editHref} podHref={podHref} backTo={resolveBackTarget(params, HOME)} onAbort={() => setAbort({ open: true })} />

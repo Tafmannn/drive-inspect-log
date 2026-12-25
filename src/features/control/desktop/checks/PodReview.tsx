@@ -38,7 +38,7 @@ function PodPanel({ line, from, busy, onClose }: { line: PodLine; from: string; 
   return (
     <>
       <PanelSection>
-        <JobHeading from={from} job={{ id: row.id, reg: row.vehicle_reg, vehicle: [row.vehicle_make, row.vehicle_model].filter(Boolean).join(" "), number: row.external_job_number, client: row.client_company || row.client_name }} />
+        <JobHeading from={from} job={{ id: row.id, reg: row.vehicle_reg, make: row.vehicle_make, vehicle: [row.vehicle_make, row.vehicle_model].filter(Boolean).join(" "), number: row.external_job_number, client: row.client_company || row.client_name }} />
       </PanelSection>
       <PanelSection>
         <h3 className="text-[17px] font-semibold leading-6 tracking-[-0.01em]">{line.headline}</h3>

@@ -118,7 +118,7 @@ export function Compliance() {
         { label: "When", width: "w-[27%]", cell: (r) => momentText(r.created_at, today) },
       ],
       panel: (r) => <>
-        <PanelSection><JobHeading from={from} job={{ id: r.job_id, reg: r.vehicle_reg, vehicle: [r.vehicle_make, r.vehicle_model].filter(Boolean).join(" "), number: r.job_number }} /></PanelSection>
+        <PanelSection><JobHeading from={from} job={{ id: r.job_id, reg: r.vehicle_reg, make: r.vehicle_make, vehicle: [r.vehicle_make, r.vehicle_model].filter(Boolean).join(" "), number: r.job_number }} /></PanelSection>
         <PanelSection>
           <h3 className="text-[15px] font-semibold leading-5">Inspected at {r.type === "pickup" ? "collection" : "delivery"} {momentIn(r.created_at, today)}</h3>
           <Facts><Fact tone={r.has_damage ? "alert" : "none"}>{r.has_damage ? "Damage was noted" : "No damage was noted"}</Fact></Facts>

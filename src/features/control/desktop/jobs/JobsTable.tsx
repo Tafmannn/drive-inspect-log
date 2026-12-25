@@ -10,6 +10,7 @@ import { UKPlate } from "@/components/UKPlate";
 import { cn } from "@/lib/utils";
 import { jobHref } from "../decisions";
 import { canGive, collectionCell, type JobLine, type StepTone } from "./jobLines";
+import { MakeLogo } from "../records/MakeLogo";
 
 const TONE: Record<StepTone, string> = { danger: "text-destructive", warning: "text-warning", info: "text-primary", muted: "text-foreground" };
 const TH = "px-3 pb-2 text-left text-xs font-medium text-muted-foreground first:pl-4 last:pr-4";
@@ -76,7 +77,7 @@ const Row = memo(function Row({ line, today, from, selected, onSelect, ticking, 
         >
           <UKPlate reg={row.vehicle_reg} size="table" />
         </Link>
-        {vehicle && <span className="mt-1 block truncate text-xs text-muted-foreground" title={vehicle}>{vehicle}</span>}
+        {vehicle && <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground" title={vehicle}><MakeLogo make={row.vehicle_make} small /><span className="truncate">{vehicle}</span></span>}
       </td>
       <td className={TD}>
         <span className={cn("block truncate font-semibold", TONE[step.tone])} title={step.title}>{step.title}</span>

@@ -70,7 +70,7 @@ function ReadyPod({ ready, retry }: { ready: Ready; retry: () => unknown }) {
       tools={<Go to={back}><ArrowLeft aria-hidden className="h-3.5 w-3.5" />Back</Go>}
       panelLabel="Checks and sending"
       panel={<>
-        <PanelSection><JobHeading from={here} job={{ id: job.id, reg: job.vehicle_reg, vehicle: [job.vehicle_make, job.vehicle_model].filter(Boolean).join(" "), number: job.external_job_number, client: job.client_company || job.client_name }} /></PanelSection>
+        <PanelSection><JobHeading from={here} job={{ id: job.id, reg: job.vehicle_reg, make: job.vehicle_make, vehicle: [job.vehicle_make, job.vehicle_model].filter(Boolean).join(" "), number: job.external_job_number, client: job.client_company || job.client_name }} /></PanelSection>
         <Closing ready={ready} facts={facts} checks={checks} />
         <PanelSection title="Send or keep">
           <div className="flex flex-wrap gap-2">
