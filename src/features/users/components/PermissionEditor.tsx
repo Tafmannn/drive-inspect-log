@@ -8,59 +8,20 @@ import { Loader2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { permissionNote, roleInWords, takesEffect } from "@/lib/permissionEffect";
+import { groupPermissions, type EffectiveState } from "../lib/permissionGroups";
 
 interface PermissionEditorProps {
   userId: string;
   userRole: string;
 }
 
-type EffectiveState = "allow" | "deny" | "default_allow" | "default_deny";
-
 export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
   const { isSuperAdmin } = useAuth();
   const { data, isLoading } = usePermissions(userId);
   const setOverrideMutation = useSetPermissionOverride();
 
-  const grouped = useMemo(() => {
-    if (!data) return {};
-    const groups: Record<string, Array<{
-      key: string;
-      label: string;
-      description: string | null;
-      is_sensitive: boolean;
-      roleDefault: boolean;
-      override: { grant_type: string } | null;
-      effective: EffectiveState;
-    }>> = {};
-
-    for (const perm of data.catalog) {
-      // Non-super admins can't see sensitive permissions
-      if (!isSuperAdmin && perm.is_sensitive) continue;
-
-      const roleDefault = data.role_defaults[perm.key] ?? false;
-      const override = data.overrides[perm.key] ?? null;
-
-      let effective: EffectiveState;
-      if (override) {
-        effective = override.grant_type === "allow" ? "allow" : "deny";
-      } else {
-        effective = roleDefault ? "default_allow" : "default_deny";
-      }
-
-      if (!groups[perm.category]) groups[perm.category] = [];
-      groups[perm.category].push({
-        key: perm.key,
-        label: perm.label,
-        description: perm.description,
-        is_sensitive: perm.is_sensitive,
-        roleDefault,
-        override,
-        effective,
-      });
-    }
-
-    return groups;
-  }, [data, isSuperAdmin]);
+  // Non-super admins can't see sensitive permissions
+  const grouped = useMemo(() => groupPermissions(data, isSuperAdmin), [data, isSuperAdmin]);
 
   if (isLoading) {
     return (

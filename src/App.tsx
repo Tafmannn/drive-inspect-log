@@ -122,6 +122,9 @@ const LinkJobsToClients = lazy(() => import("@/features/clients/pages/LinkJobsTo
 const ControlAdmin = lazyNamed(() => import("@/features/control/pages/ControlAdmin"), "ControlAdmin");
 const ControlSuperAdmin = lazyNamed(() => import("@/features/control/pages/ControlSuperAdmin"), "ControlSuperAdmin");
 const PlatformLayout = lazyNamed(() => import("@/features/control/desktop/platform/PlatformLayout"), "PlatformLayout");
+const adminArea = () => import("@/features/control/desktop/admin");
+const AdminHome = lazyNamed(adminArea, "AdminHome");
+const DesktopOnboarding = lazyNamed(adminArea, "DesktopOnboarding");
 const platform = () => import("@/features/control/desktop/platform");
 const PlatformOverview = lazyNamed(platform, "PlatformOverview");
 const PlatformOrganisations = lazyNamed(platform, "PlatformOrganisations");
@@ -357,16 +360,19 @@ const App = () => {
                 <Route path="/expenses/:expenseId/edit" element={<ProtectedRoute><ExpenseForm /></ProtectedRoute>} />
 
                 {/* ── Admin-only routes ── */}
-                <Route path="/admin" element={<ProtectedRoute><AdminRoute><AdminDashboard /></AdminRoute></ProtectedRoute>} />
+                {/* From 1024px up, Admin is one page in the Command Center. Smaller screens keep their own. */}
+                <Route path="/admin" element={<ProtectedRoute><AdminRoute><BySize touch={<AdminDashboard />} desktop={<Navigate to="/control/admin" replace />} /></AdminRoute></ProtectedRoute>} />
                 {/* Merged into /control (works on every screen size); old links redirect. */}
                 <Route path="/admin/jobs" element={<AdminJobsRedirect />} />
                 <Route path="/admin/timesheets" element={<ProtectedRoute><AdminRoute><Timesheets /></AdminRoute></ProtectedRoute>} />
                 {/* /admin/sync-errors removed — Google Sheets sync retired */}
-                <Route path="/admin/users" element={<ProtectedRoute><AdminRoute><AdminUsers /></AdminRoute></ProtectedRoute>} />
+                <Route path="/admin/users" element={<ProtectedRoute><AdminRoute><BySize touch={<AdminUsers />} desktop={<Navigate to="/control/admin" replace />} /></AdminRoute></ProtectedRoute>} />
                 <Route path="/admin/drivers" element={<LegacyAdminRedirect area="drivers" />} />
                 <Route path="/admin/pod-review" element={<LegacyAdminRedirect area="pod-review" />} />
                 <Route path="/admin/finance" element={<LegacyAdminRedirect area="finance" />} />
-                <Route path="/admin/onboarding" element={<ProtectedRoute><AdminRoute><AdminOnboarding /></AdminRoute></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
+                  <Route path="/admin/onboarding" element={<BySize touch={<AdminOnboarding />} desktop={<DesktopOnboarding />} />} />
+                </Route>
                 <Route path="/admin/drivers/:userId" element={<ProtectedRoute><AdminRoute><DriverProfileDetail /></AdminRoute></ProtectedRoute>} />
                 <Route path="/admin/drivers/:userId/complete" element={<ProtectedRoute><AdminRoute><DriverOnboardingWizard /></AdminRoute></ProtectedRoute>} />
                 <Route path="/admin/drivers/:userId/id" element={<ProtectedRoute><AdminRoute><DigitalIdPage /></AdminRoute></ProtectedRoute>} />
@@ -413,7 +419,7 @@ const App = () => {
                   <Route path="clients/link-jobs" element={<LinkJobsToClients />} />
                   <Route path="clients/:clientId" element={<ClientProfileDetail />} />
                   <Route path="invoice-prep" element={<InvoicePrepScreen />} />
-                  <Route path="admin" element={<ControlAdmin />} />
+                  <Route path="admin" element={<BySize touch={<ControlAdmin />} desktop={<AdminHome />} />} />
                   <Route path="exports" element={<ExportsPage />} />
                   <Route
                     path="super-admin"

@@ -1,12 +1,13 @@
-/** Shared pieces of the desktop Super Admin pages. */
+/** Shared pieces of the desktop Admin and Super Admin pages. */
 import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ListLoadError } from "@/components/ListLoadError";
 import { cn } from "@/lib/utils";
+import { AdminRow } from "../admin/AdminMenu";
 import { useMenuRail } from "../useMenuRail";
-import { TONE } from "./paths";
+import { inPlatform, TONE } from "./paths";
 import { PlatformRow } from "./PlatformMenu";
 import type { OrgLine, Tone } from "./orgHealth";
 import type { Missing } from "./usePlatform";
@@ -16,6 +17,7 @@ export function Page({ title, detail, tools, missing = [], panel, panelLabel, ch
   title: string; detail?: ReactNode; tools?: ReactNode; missing?: Missing[]; panel?: ReactNode; panelLabel?: string; children?: ReactNode;
 }) {
   const [rail] = useMenuRail();
+  const { pathname } = useLocation();
   // Null means there is nothing to select, so there is no panel. While a filter finds nothing it is undefined, and the empty panel stays so the page does not jump.
   const beside = panelLabel && panel !== null && panel !== false;
   return (
@@ -28,7 +30,7 @@ export function Page({ title, detail, tools, missing = [], panel, panelLabel, ch
           </div>
           {detail && <p className="mt-0.5 max-w-[80ch] text-sm text-muted-foreground" aria-live="polite">{detail}</p>}
         </header>
-        {rail && <PlatformRow />}
+        {rail && (inPlatform(pathname) ? <PlatformRow /> : <AdminRow />)}
         {missing.map((m) => <Note key={m.text} retry={m.retry}>{m.text}</Note>)}
         {children}
       </div>

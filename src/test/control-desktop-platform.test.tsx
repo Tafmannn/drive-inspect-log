@@ -31,10 +31,6 @@ vi.mock("@/features/attention/hooks/useAttentionData", () => ({ useAttentionData
 vi.mock("@/features/control/components/NotificationsPopover", () => ({ NotificationsPopover: () => null }));
 vi.mock("@/features/control/components/CommandPalette", () => ({ CommandPalette: () => null }));
 vi.mock("@/lib/adminApi", async (load) => ({ ...(await load<object>()), createOrganisation: h.createOrg }));
-vi.mock("@/features/users/components/UserManagementPanel", () => ({
-  UserManagementPanel: ({ initialCreate, renderHeader, wrap }: { initialCreate?: boolean; renderHeader: (p: object) => React.ReactNode; wrap: (c: React.ReactNode) => React.ReactNode }) => <>{renderHeader({ selectedUserId: null })}{wrap(<p>{initialCreate ? "New user form" : "User list"}</p>)}</>,
-}));
-
 import { Toaster } from "@/components/ui/toaster";
 import { BySize } from "@/features/control/desktop/BySize";
 import { PlatformLayout } from "@/features/control/desktop/platform/PlatformLayout";
@@ -238,10 +234,6 @@ describe("organisations", () => {
   it("opens the new form once when a link asks for it", async () => {
     open({ pathname: "/super-admin/orgs", state: { openCreate: true } });
     expect(await screen.findByRole("dialog", { name: "New organisation" })).toBeTruthy();
-  });
-  it("opens the new user form when a link asks for it", async () => {
-    open({ pathname: "/super-admin/users", state: { openCreate: true } });
-    expect(await screen.findByText("New user form")).toBeTruthy();
   });
 });
 

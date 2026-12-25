@@ -1,10 +1,9 @@
-/** The Super Admin pages: in the menu under Super Admin, or along the top of the page while the menu is folded. */
-import { useEffect, useRef } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { cn } from "@/lib/utils";
+/** The Super Admin pages, for the menu or the row along the top. */
+import { useLocation } from "react-router-dom";
+import { SectionMenu, SectionRow, type SectionPage } from "../SectionMenu";
 import { useOrgRows, usePeople, useProblems } from "./usePlatform";
 
-function usePages() {
+function usePages(): SectionPage[] {
   const { pathname } = useLocation();
   const orgs = useOrgRows();
   const people = usePeople();
@@ -19,42 +18,8 @@ function usePages() {
     ["Vehicle images", "/super-admin/vehicle-images", /^\/super-admin\/vehicle-images/],
     ["Settings", "/super-admin/settings", /^\/super-admin\/settings/],
   ];
-  // A count that did not load is left out, never shown as 0.
   return pages.map(([label, to, at, count]) => ({ label, to, count, current: at.test(pathname) }));
 }
 
-export function PlatformMenu() {
-  const { pathname } = useLocation();
-  const list = useRef<HTMLUListElement>(null);
-  // Super Admin is the last item, so on a short screen its pages would open below the fold.
-  useEffect(() => { list.current?.scrollIntoView?.({ block: "nearest" }); }, [pathname]);
-  return (
-    <ul ref={list} aria-label="Super Admin pages" className="mb-1.5 mt-0.5 space-y-px">
-      {usePages().map((p) => (
-        <li key={p.to}>
-          <Link to={p.to} aria-current={p.current ? "true" : undefined} className="cc-side__view flex items-center gap-2 rounded-lg py-[5px] pl-9 pr-2.5 text-[13px] leading-[18px] transition-colors">
-            <span className="min-w-0 flex-1 truncate">{p.label}</span>
-            {p.count != null && <span className="text-xs tabular-nums">{p.count}</span>}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function PlatformRow() {
-  return (
-    <nav aria-label="Super Admin pages">
-      <ul className="-mx-2.5 flex flex-wrap gap-1">
-        {usePages().map((p) => (
-          <li key={p.to}>
-            <Link to={p.to} aria-current={p.current ? "true" : undefined}
-              className={cn("block rounded-lg px-2.5 py-1.5 text-[13px] font-semibold leading-[18px] transition-colors", p.current ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
-              {p.label}{p.count != null && <span className="ml-1.5 tabular-nums">{p.count}</span>}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
+export const PlatformMenu = () => <SectionMenu label="Super Admin pages" pages={usePages()} />;
+export const PlatformRow = () => <SectionRow label="Super Admin pages" pages={usePages()} />;

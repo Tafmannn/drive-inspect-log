@@ -5,4 +5,5 @@ export { PlatformCorrections } from "./PlatformCorrections";
 export { PlatformOrganisation } from "./PlatformOrganisation";
 export { PlatformOrganisations } from "./PlatformOrganisations";
 export { PlatformOverview } from "./PlatformOverview";
-export { PlatformSettings, PlatformUsers, PlatformVehicleImages } from "./PlatformSettings";
+export { PlatformSettings, PlatformVehicleImages } from "./PlatformSettings";
+export { PlatformUsers } from "../admin/People";
