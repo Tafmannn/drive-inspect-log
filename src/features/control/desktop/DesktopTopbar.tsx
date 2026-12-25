@@ -1,6 +1,6 @@
 /**
- * Desktop top bar: search or ask, start a job, see alerts. The brand itself
- * lives in the menu beside it.
+ * Desktop top bar: search or ask, start a job (or add an organisation, in Super
+ * Admin), see alerts. The brand itself lives in the menu beside it.
  */
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -8,6 +8,8 @@ import { Plus, Search } from "lucide-react";
 import { CommandPalette } from "../components/CommandPalette";
 import { NotificationsPopover } from "../components/NotificationsPopover";
 import { PlanAnswers } from "./PlanAnswers";
+import { NewOrganisation } from "./platform/NewOrganisation";
+import { inPlatform } from "./platform/paths";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform ?? "");
 
@@ -15,6 +17,8 @@ export function DesktopTopbar() {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const platform = inPlatform(pathname);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -41,10 +45,10 @@ export function DesktopTopbar() {
       <div className="ml-auto flex shrink-0 items-center gap-2.5">
         <button
           type="button"
-          onClick={() => navigate(`/jobs/new?from=${encodeURIComponent(pathname + search)}`)}
+          onClick={() => (platform ? setAdding(true) : navigate(`/jobs/new?from=${encodeURIComponent(pathname + search)}`))}
           className="cc-new inline-flex h-[38px] items-center gap-1.5 rounded-[10px] bg-white px-3.5 text-[13px] font-semibold leading-[18px] transition-transform active:scale-[0.97] motion-reduce:transition-none"
         >
-          <Plus className="h-4 w-4" strokeWidth={2.25} aria-hidden /> New job
+          <Plus className="h-4 w-4" strokeWidth={2.25} aria-hidden /> {platform ? "New organisation" : "New job"}
         </button>
         <NotificationsPopover
           triggerClassName="sm:h-[38px] sm:w-[38px] rounded-[10px] border border-white/30 text-white hover:bg-white/15 hover:text-white"
@@ -57,6 +61,7 @@ export function DesktopTopbar() {
         placeholder="Search or ask, like “who is free” or “late”"
         renderAnswers={(query, go) => <PlanAnswers query={query} go={go} />}
       />
+      {platform && <NewOrganisation open={adding} onOpenChange={setAdding} />}
     </header>
   );
 }

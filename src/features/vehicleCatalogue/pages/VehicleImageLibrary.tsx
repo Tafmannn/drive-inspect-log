@@ -59,7 +59,8 @@ function overlapsLibrary(p: ParsedVehicleImage, make: string, model: string, lib
   );
 }
 
-export function VehicleImageLibrary() {
+/** `embedded` leaves out the phone header and bottom bar, for a page that has its own frame. */
+export function VehicleImageLibrary({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [library, setLibrary] = useState<CatalogueImageRow[]>([]);
@@ -192,9 +193,9 @@ export function VehicleImageLibrary() {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-24">
-      <AppHeader title="Vehicle images" showBack onBack={() => navigate("/super-admin/settings")} />
-      <div className="p-4 max-w-3xl mx-auto space-y-4">
+    <div className={embedded ? undefined : "min-h-screen bg-background pb-24"}>
+      {!embedded && <AppHeader title="Vehicle images" showBack onBack={() => navigate("/super-admin/settings")} />}
+      <div className={embedded ? "max-w-3xl space-y-4" : "p-4 max-w-3xl mx-auto space-y-4"}>
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">Add images</CardTitle>
@@ -348,7 +349,7 @@ export function VehicleImageLibrary() {
           </CardContent>
         </Card>
       </div>
-      <BottomNav />
+      {!embedded && <BottomNav />}
     </div>
   );
 }

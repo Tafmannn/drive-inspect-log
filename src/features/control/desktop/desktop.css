@@ -96,3 +96,9 @@
 /* The vehicle drawings are photographs on white, so they keep a light ground in the dark theme. */
 .cc-vehicle { border-radius: 10px; }
 .dark .cc-vehicle { background: #f4f6f9; }
+/* Super Admin tables. Columns drop out as a table narrows: the side panel still has them. */
+.cc-plat { container-type: inline-size; }
+@container (max-width: 700px) { .cc-plat__setup { display: none; } }
+@container (max-width: 620px) { .cc-plat__org, .cc-plat__since { display: none; } }
+@container (max-width: 540px) { .cc-plat__moves { display: none; } }
+.cc-tile { background: #173e80; color: #fff; }

@@ -14,6 +14,8 @@ import { useControlNavigation } from "../hooks/useControlNavigation";
 import type { NavGroup } from "../types";
 import { JobsViewsMenu } from "./jobs/JobsViews";
 import { plural } from "./planTime";
+import { inPlatform } from "./platform/paths";
+import { PlatformMenu } from "./platform/PlatformMenu";
 import { useMenuRail } from "./useMenuRail";
 
 /** What is waiting on a page, shown beside its name. */
@@ -48,7 +50,8 @@ export function DesktopSidebar() {
   const { userName, userEmail, userId } = useControlAccess();
   const { pathname } = useLocation();
   // One job opens at /jobs/:id, outside the Command Center's own addresses. It still belongs to Jobs.
-  const here = pathname.startsWith("/jobs/") ? "/control/jobs/one" : pathname;
+  // So do the Super Admin pages, which belong to Super Admin.
+  const here = pathname.startsWith("/jobs/") ? "/control/jobs/one" : inPlatform(pathname) ? "/control/super-admin" : pathname;
   const isActive = (path: string) => (path === "/control" ? here === path : here === path || here.startsWith(`${path}/`));
   const box = rail ? "h-9 w-11 justify-center" : "px-2.5 py-[7px]";
 
@@ -83,6 +86,7 @@ export function DesktopSidebar() {
                       {count > 0 && rail && <span aria-hidden className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-current" />}
                     </Link>
                     {!rail && item.path === "/control/jobs" && pathname === item.path && <JobsViewsMenu />}
+                    {!rail && item.path === "/control/super-admin" && inPlatform(pathname) && <PlatformMenu />}
                   </li>
                 );
               })}

@@ -17,6 +17,7 @@ import {
   Palette, AlertTriangle, ReceiptPoundSterling as Receipt,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { saveVatRegistered, vatSavedText } from "../api/vatRegistered";
 import { scoreOrg } from "../lib/completion";
 import { CompletionBadge } from "../components/CompletionBadge";
 import { OrgPaymentSettings } from "../components/OrgPaymentSettings";
@@ -31,20 +32,13 @@ export default function OrganisationProfileDetail() {
   const [savingVat, setSavingVat] = useState(false);
   const queryClient = useQueryClient();
 
-  // The business-level VAT switch. Off = invoices carry no VAT at all.
   const setVatRegistered = async (next: boolean) => {
     setSavingVat(true);
     try {
-      const { error } = await supabase.from("organisations").update({ vat_registered: next }).eq("id", orgId);
-      if (error) throw error;
+      await saveVatRegistered(orgId, next);
       setOrg((prev: any) => (prev ? { ...prev, vat_registered: next } : prev));
       void queryClient.invalidateQueries({ queryKey: ["invoicing", "org-settings"] });
-      toast({
-        title: next ? "VAT turned on" : "VAT turned off",
-        description: next
-          ? "New invoices will charge VAT. Invoices already created are not changed."
-          : "New invoices will not charge VAT. Invoices already created are not changed.",
-      });
+      toast(vatSavedText(next));
     } catch (e) {
       toast({ title: "Could not change the VAT setting", description: String((e as Error).message ?? e), variant: "destructive" });
     } finally {

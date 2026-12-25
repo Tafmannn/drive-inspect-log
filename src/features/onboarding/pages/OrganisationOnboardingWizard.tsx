@@ -17,18 +17,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { WizardShell, WizardStepDef } from "../components/WizardShell";
-import { DocumentsUploader, DocumentSlot } from "../components/DocumentsUploader";
+import { DocumentsUploader } from "../components/DocumentsUploader";
+import { ORG_DOCUMENT_SLOTS } from "../lib/orgDocuments";
 
 const STEPS: WizardStepDef[] = [
   { id: 1, title: "Identity", desc: "Legal entity and contact" },
   { id: 2, title: "Branding", desc: "Logo, primary colour and trading name" },
   { id: 3, title: "Plan & Documents", desc: "Subscription and supporting paperwork" },
-];
-
-const DOC_SLOTS: DocumentSlot[] = [
-  { documentType: "incorporation", label: "Certificate of incorporation" },
-  { documentType: "vat_certificate", label: "VAT certificate" },
-  { documentType: "operator_licence", label: "Operator licence", needsExpiry: true },
 ];
 
 type OrgRow = {
@@ -274,7 +269,7 @@ export default function OrganisationOnboardingWizard() {
             orgId={orgId}
             relatedType="organisation"
             relatedId={orgId}
-            slots={DOC_SLOTS}
+            slots={ORG_DOCUMENT_SLOTS}
           />
         </>
       )}

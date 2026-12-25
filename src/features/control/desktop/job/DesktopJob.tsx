@@ -43,7 +43,7 @@ import { usePhotoUrls } from "./usePhotoUrls";
 import { VehicleCard } from "./VehicleCard";
 
 const HOME = "/control/jobs";
-const PLACES: [RegExp, string][] = [[/^\/control\/?($|\?)/, "Command Center"], [/^\/control\/jobs/, "jobs"], [/^\/control\/pod-review/, "POD review"], [/^\/super-admin\/jobs/, "all jobs"]];
+const PLACES: [RegExp, string][] = [[/^\/control\/?($|\?)/, "Command Center"], [/^\/control\/jobs/, "jobs"], [/^\/control\/pod-review/, "POD review"], [/^\/super-admin\/jobs/, "job corrections"], [/^\/super-admin\/(errors|attention)/, "problems"], [/^\/super-admin\/audit/, "changes"], [/^\/(control\/)?super-admin/, "Super Admin"]];
 
 function Back() {
   const [params] = useSearchParams();

@@ -37,6 +37,7 @@ import DriverDigitalId from "./features/onboarding/pages/DriverDigitalId";
 import DriverDigitalIdV2 from "./features/onboarding/pages/DriverDigitalIdV2";
 
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
+import { BySize } from "@/features/control/desktop/BySize";
 import { AccountStatusGate } from "./components/AccountStatusGate";
 import { DriverGateScreen } from "./components/DriverGateScreen";
 import { useDriverGate } from "@/hooks/useDriverGate";
@@ -120,6 +121,18 @@ const InvoicePrepScreen = lazyNamed(() => import("@/features/invoicing/pages/Inv
 const LinkJobsToClients = lazy(() => import("@/features/clients/pages/LinkJobsToClients"));
 const ControlAdmin = lazyNamed(() => import("@/features/control/pages/ControlAdmin"), "ControlAdmin");
 const ControlSuperAdmin = lazyNamed(() => import("@/features/control/pages/ControlSuperAdmin"), "ControlSuperAdmin");
+const PlatformLayout = lazyNamed(() => import("@/features/control/desktop/platform/PlatformLayout"), "PlatformLayout");
+const platform = () => import("@/features/control/desktop/platform");
+const PlatformOverview = lazyNamed(platform, "PlatformOverview");
+const PlatformOrganisations = lazyNamed(platform, "PlatformOrganisations");
+const PlatformOrganisation = lazyNamed(platform, "PlatformOrganisation");
+const PlatformUsers = lazyNamed(platform, "PlatformUsers");
+const PlatformCorrections = lazyNamed(platform, "PlatformCorrections");
+const PlatformChanges = lazyNamed(platform, "PlatformChanges");
+const PlatformProblems = lazyNamed(platform, "PlatformProblems");
+const PlatformAlerts = lazyNamed(platform, "PlatformAlerts");
+const PlatformSettings = lazyNamed(platform, "PlatformSettings");
+const PlatformVehicleImages = lazyNamed(platform, "PlatformVehicleImages");
 const ExportsPage = lazyNamed(() => import("@/features/exports/pages/ExportsPage"), "ExportsPage");
 
 const queryClient = new QueryClient({
@@ -360,20 +373,22 @@ const App = () => {
                 {/* The guided client onboarding wizard keeps a full-screen flow;
                     the client profile itself lives within the Command Center. */}
                 <Route path="/control/clients/:clientId/complete" element={<ProtectedRoute><AdminRoute><ClientOnboardingWizard /></AdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/orgs/:orgId" element={<ProtectedRoute><SuperAdminRoute><OrganisationProfileDetail /></SuperAdminRoute></ProtectedRoute>} />
                 <Route path="/super-admin/orgs/:orgId/complete" element={<ProtectedRoute><SuperAdminRoute><OrganisationOnboardingWizard /></SuperAdminRoute></ProtectedRoute>} />
 
-                {/* ── Super-admin-only routes ── */}
-                <Route path="/super-admin" element={<ProtectedRoute><SuperAdminRoute><SuperAdminDashboard /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/orgs" element={<ProtectedRoute><SuperAdminRoute><SuperAdminOrgs /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/users" element={<ProtectedRoute><SuperAdminRoute><SuperAdminUsers /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/jobs" element={<ProtectedRoute><SuperAdminRoute><SuperAdminJobs /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/jobs/:jobId/corrections" element={<ProtectedRoute><SuperAdminRoute><SuperAdminJobCorrections /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/audit" element={<ProtectedRoute><SuperAdminRoute><SuperAdminAudit /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/errors" element={<ProtectedRoute><SuperAdminRoute><SuperAdminErrors /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/attention" element={<ProtectedRoute><SuperAdminRoute><SuperAdminAttention /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/settings" element={<ProtectedRoute><SuperAdminRoute><SuperAdminSettings /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/vehicle-images" element={<ProtectedRoute><SuperAdminRoute><VehicleImageLibrary /></SuperAdminRoute></ProtectedRoute>} />
+                {/* ── Super-admin-only routes: one guard for all of them. Each has a touch and a desktop design. ── */}
+                <Route element={<ProtectedRoute><SuperAdminRoute><PlatformLayout /></SuperAdminRoute></ProtectedRoute>}>
+                  <Route path="/super-admin" element={<BySize touch={<SuperAdminDashboard />} desktop={<PlatformOverview />} />} />
+                  <Route path="/super-admin/orgs" element={<BySize touch={<SuperAdminOrgs />} desktop={<PlatformOrganisations />} />} />
+                  <Route path="/super-admin/orgs/:orgId" element={<BySize touch={<OrganisationProfileDetail />} desktop={<PlatformOrganisation />} />} />
+                  <Route path="/super-admin/users" element={<BySize touch={<SuperAdminUsers />} desktop={<PlatformUsers />} />} />
+                  <Route path="/super-admin/jobs" element={<BySize touch={<SuperAdminJobs />} desktop={<PlatformCorrections />} />} />
+                  <Route path="/super-admin/jobs/:jobId/corrections" element={<BySize touch={<SuperAdminJobCorrections />} desktop={<PlatformCorrections />} />} />
+                  <Route path="/super-admin/audit" element={<BySize touch={<SuperAdminAudit />} desktop={<PlatformChanges />} />} />
+                  <Route path="/super-admin/errors" element={<BySize touch={<SuperAdminErrors />} desktop={<PlatformProblems />} />} />
+                  <Route path="/super-admin/attention" element={<BySize touch={<SuperAdminAttention />} desktop={<PlatformAlerts />} />} />
+                  <Route path="/super-admin/settings" element={<BySize touch={<SuperAdminSettings />} desktop={<PlatformSettings />} />} />
+                  <Route path="/super-admin/vehicle-images" element={<BySize touch={<VehicleImageLibrary />} desktop={<PlatformVehicleImages />} />} />
+                </Route>
                 <Route path="/invoice/new" element={<ProtectedRoute><AdminRoute><InvoiceGenerator /></AdminRoute></ProtectedRoute>} />
                 <Route path="/invoice/new/:jobId" element={<ProtectedRoute><AdminRoute><InvoiceGenerator /></AdminRoute></ProtectedRoute>} />
 
@@ -404,7 +419,7 @@ const App = () => {
                     path="super-admin"
                     element={
                       <ControlRoute requiredRole="SUPERADMIN">
-                        <ControlSuperAdmin />
+                        <BySize touch={<ControlSuperAdmin />} desktop={<PlatformOverview />} />
                       </ControlRoute>
                     }
                   />
