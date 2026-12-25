@@ -18,18 +18,13 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { WizardShell, WizardStepDef } from "../components/WizardShell";
-import { DocumentsUploader, DocumentSlot } from "../components/DocumentsUploader";
+import { DocumentsUploader } from "../components/DocumentsUploader";
+import { CLIENT_DOC_SLOTS } from "../lib/clientDocuments";
 
 const STEPS: WizardStepDef[] = [
   { id: 1, title: "Business", desc: "Legal name, contacts and trading info" },
   { id: 2, title: "Billing", desc: "Rates, payment terms and credit" },
   { id: 3, title: "Operations & Documents", desc: "Handover requirements and contracts" },
-];
-
-const DOC_SLOTS: DocumentSlot[] = [
-  { documentType: "signed_terms", label: "Signed terms of business", required: true },
-  { documentType: "rate_card", label: "Agreed rate card" },
-  { documentType: "insurance_cert", label: "Insurance certificate", needsExpiry: true },
 ];
 
 type ClientRow = {
@@ -345,7 +340,7 @@ export default function ClientOnboardingWizard() {
             orgId={orgId}
             relatedType="client"
             relatedId={clientId}
-            slots={DOC_SLOTS}
+            slots={CLIENT_DOC_SLOTS}
           />
         </>
       )}

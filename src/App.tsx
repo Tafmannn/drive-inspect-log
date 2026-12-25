@@ -125,6 +125,14 @@ const PlatformLayout = lazyNamed(() => import("@/features/control/desktop/platfo
 const adminArea = () => import("@/features/control/desktop/admin");
 const AdminHome = lazyNamed(adminArea, "AdminHome");
 const DesktopOnboarding = lazyNamed(adminArea, "DesktopOnboarding");
+const checksArea = () => import("@/features/control/desktop/checks");
+const DesktopPodReview = lazyNamed(checksArea, "PodReview");
+const DesktopCompliance = lazyNamed(checksArea, "Compliance");
+const clientsArea = () => import("@/features/control/desktop/clients");
+const DesktopClients = lazyNamed(clientsArea, "ClientList");
+const DesktopClient = lazyNamed(clientsArea, "ClientPage");
+const DesktopClientSetUp = lazyNamed(clientsArea, "ClientSetUp");
+const DesktopLinkJobs = lazyNamed(clientsArea, "LinkJobs");
 const driversArea = () => import("@/features/control/desktop/drivers");
 const DriverList = lazyNamed(driversArea, "DriverList");
 const DriverPage = lazyNamed(driversArea, "DriverPage");
@@ -383,7 +391,9 @@ const App = () => {
                 </Route>
                 {/* The guided client onboarding wizard keeps a full-screen flow;
                     the client profile itself lives within the Command Center. */}
-                <Route path="/control/clients/:clientId/complete" element={<ProtectedRoute><AdminRoute><ClientOnboardingWizard /></AdminRoute></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
+                  <Route path="/control/clients/:clientId/complete" element={<BySize touch={<ClientOnboardingWizard />} desktop={<DesktopClientSetUp />} />} />
+                </Route>
                 <Route path="/super-admin/orgs/:orgId/complete" element={<ProtectedRoute><SuperAdminRoute><OrganisationOnboardingWizard /></SuperAdminRoute></ProtectedRoute>} />
 
                 {/* ── Super-admin-only routes: one guard for all of them. Each has a touch and a desktop design. ── */}
@@ -414,15 +424,15 @@ const App = () => {
                 >
                   <Route index element={<ControlOverview />} />
                   <Route path="jobs" element={<ControlJobs />} />
-                  <Route path="pod-review" element={<ControlPodReview />} />
+                  <Route path="pod-review" element={<BySize touch={<ControlPodReview />} desktop={<DesktopPodReview />} />} />
                   <Route path="drivers" element={<BySize touch={<ControlDrivers />} desktop={<DriverList />} />} />
-                  <Route path="compliance" element={<ControlCompliance />} />
+                  <Route path="compliance" element={<BySize touch={<ControlCompliance />} desktop={<DesktopCompliance />} />} />
                   <Route path="finance" element={<ControlFinance />} />
                   <Route path="driver-pay" element={<DriverPayRoute />} />
                   <Route path="profitability" element={<ControlProfitability />} />
-                  <Route path="clients" element={<ControlClients />} />
-                  <Route path="clients/link-jobs" element={<LinkJobsToClients />} />
-                  <Route path="clients/:clientId" element={<ClientProfileDetail />} />
+                  <Route path="clients" element={<BySize touch={<ControlClients />} desktop={<DesktopClients />} />} />
+                  <Route path="clients/link-jobs" element={<BySize touch={<LinkJobsToClients />} desktop={<DesktopLinkJobs />} />} />
+                  <Route path="clients/:clientId" element={<BySize touch={<ClientProfileDetail />} desktop={<DesktopClient />} />} />
                   <Route path="invoice-prep" element={<InvoicePrepScreen />} />
                   <Route path="admin" element={<BySize touch={<ControlAdmin />} desktop={<AdminHome />} />} />
                   <Route path="exports" element={<ExportsPage />} />

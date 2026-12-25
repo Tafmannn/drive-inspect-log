@@ -16,7 +16,6 @@
  */
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
 import { SearchBox } from "@/components/SearchBox";
@@ -30,6 +29,7 @@ import {
   type ClosureReviewRow,
   type ClosureStatusFilter,
 } from "../hooks/useClosureReview";
+import { useConfirmReview } from "../hooks/useConfirmReview";
 import { useAddressSearch } from "@/hooks/useAddressSearch";
 import { POD_VIEWS, canConfirmReview, podViewQuery, podViewUrl, resolvePodView } from "./pod/podView";
 import { PodReviewCard, EvidenceCues, type PodReviewActions } from "./pod/PodReviewCard";
@@ -37,9 +37,7 @@ import { humanAge } from "./jobs/jobsUtils";
 import { UKPlate } from "@/components/UKPlate";
 import { Button } from "@/components/ui/button";
 import { getStatusStyle } from "@/lib/statusConfig";
-import { invalidateForEvent } from "@/lib/mutationEvents";
 import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
-import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
   Search, ClipboardCheck, FileCheck, Truck, AlertTriangle, PenTool,
@@ -159,12 +157,11 @@ function buildColumns(a: PodReviewActions): CompactColumn<ClosureReviewRow>[] {
 
 export function ControlPodReview() {
   const navigate = useNavigate();
-  const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = resolvePodView(searchParams);
   const saved = searchParams.get("search") ?? "";
   const { search, setSearch, typed } = useAddressSearch(saved, (term) => setSearchParams(podViewQuery(view, term), { replace: true }));
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const { onConfirm, confirmingId } = useConfirmReview();
 
   // Translate old ?filter= links into ?view= without a history entry.
   useEffect(() => {
@@ -179,24 +176,6 @@ export function ControlPodReview() {
   useRefetchOnFocus(REFETCH_KEYS);
 
   const from = encodeURIComponent(podViewUrl(view, search));
-
-  const onConfirm = useCallback(
-    async (row: ClosureReviewRow) => {
-      setConfirmingId(row.id);
-      try {
-        // Validated server-side completion — never write status directly.
-        const { completeJobRpc } = await import("@/lib/api");
-        await completeJobRpc(row.id, "Confirmed via POD review");
-        toast({ title: "Review confirmed — job completed", variant: "success" });
-        invalidateForEvent(qc, "pod_approved", [["job", row.id]]);
-      } catch (e) {
-        toast({ title: "Couldn't confirm", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" });
-      } finally {
-        setConfirmingId(null);
-      }
-    },
-    [qc],
-  );
 
   const actions: PodReviewActions = useMemo(
     () => ({

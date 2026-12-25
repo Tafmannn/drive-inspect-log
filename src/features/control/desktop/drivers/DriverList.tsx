@@ -1,10 +1,9 @@
 /** Every driver, whoever needs something first, with the selected one at the side. */
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { UserAvatar } from "@/components/UserAvatar";
 import { CreateUserModal } from "@/features/users/components/CreateUserModal";
-import { useAddressSearch } from "@/hooks/useAddressSearch";
 import type { DriverPerformance } from "@/lib/driverPerformance";
 import { cn } from "@/lib/utils";
 import { resolveDriverFilter } from "../../hooks/useControlDriversData";
@@ -15,10 +14,9 @@ import { Act, Go, textLink } from "../job/parts";
 import { plural } from "../planTime";
 import { Failed, Filter, Loading, Page, Pair, PanelLoading, PanelSection, Pick, TableCard, type Column } from "../platform/parts";
 import { TONE } from "../platform/paths";
+import { useListAddress } from "../platform/useListAddress";
 import { driversHeadline, findDrivers, headingOf, jobsHref, recentFacts, SHOW_DRIVERS, type DriverLine, type ShowDrivers } from "./drivers";
 import { useDrivers } from "./useDrivers";
-
-const DRIVERS = "/control/drivers";
 
 export function DriverAdvice({ line }: { line: DriverLine }) {
   const navigate = useNavigate();
@@ -100,23 +98,14 @@ function resolveShow(value: string | null): ShowDrivers {
 
 export function DriverList() {
   const { lines, loading, failed, retry, missing, checked, recent } = useDrivers();
-  const [params, setParams] = useSearchParams();
+  const { params, search, setSearch, show: filterBy, from } = useListAddress();
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const show = resolveShow(params.get("filter"));
-  const put = (changed: Record<string, string>) => setParams((now) => {
-    const next = new URLSearchParams(now);
-    for (const [key, value] of Object.entries(changed)) if (value) next.set(key, value); else next.delete(key);
-    return next;
-  }, { replace: true });
-  const { search, setSearch, typed } = useAddressSearch(params.get("search") ?? "", (term) => put({ search: term.trim() }));
-
   const ready = !loading && !!lines;
   const shown = findDrivers(lines ?? [], show, search);
   const current = shown.find((l) => l.id === picked) ?? shown[0];
   const head = ready ? driversHeadline(lines, checked) : { title: failed ? "Drivers" : "Checking every driver", detail: "" };
-  const query = params.toString();
-  const from = query ? `${DRIVERS}?${query}` : DRIVERS;
 
   const columns: Column<DriverLine>[] = [
     { label: "Driver", width: "w-[33%]", cell: (l) => (
@@ -156,7 +145,7 @@ export function DriverList() {
           side={(
             <div className="flex flex-wrap items-center gap-2">
               <Filter label="Find a driver" value={search} onChange={setSearch} />
-              <Pick label="Which drivers" value={show} onChange={(v) => put({ filter: v === "all" ? "" : v, search: typed().trim() })} options={[...SHOW_DRIVERS]} />
+              <Pick label="Which drivers" value={show} onChange={(v) => filterBy({ filter: v === "all" ? "" : v })} options={[...SHOW_DRIVERS]} />
             </div>
           )}
           selected={current?.id ?? null} onSelect={setPicked}
