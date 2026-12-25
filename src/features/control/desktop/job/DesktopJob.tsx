@@ -6,6 +6,7 @@
  * (headline and steps), what changed between pickup and delivery, and what it
  * made. What comes first depends on where the job has got to.
  */
+import { isJobGone } from "@/lib/jobLoad";
 import { useMemo, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Check } from "lucide-react";
@@ -160,9 +161,6 @@ function JobPage({ job, onRetry }: { job: DeskJob; onRetry: () => void }) {
   );
 }
 
-/** The database answers "no such row" for a job that is gone or not yours. Anything else is a failed load. */
-const isGone = (error: unknown) => (error as { code?: string } | null)?.code === "PGRST116" || (error as { code?: string } | null)?.code === "22P02";
-
 export function DesktopJob() {
   const { jobId = "" } = useParams<{ jobId: string }>();
   const { data: job, isLoading, isError, error, isRefetchError, refetch } = useJob(jobId, { live: true });
@@ -183,7 +181,7 @@ export function DesktopJob() {
         <div className="px-6 pt-[18px]">
           <Back />
           <div className="mt-4 rounded-[14px] border bg-card">
-            {isError && !isGone(error) ? <ListLoadError noun="this job" onRetry={() => void refetch()} /> : (
+            {isError && !isJobGone(error) ? <ListLoadError noun="this job" onRetry={() => void refetch()} /> : (
               <div className="px-6 py-14 text-center"><h1 className="text-[17px] font-semibold">Job not found</h1><p className="mt-1 text-[13px] text-muted-foreground">It has been removed, or you don't have access to it.</p></div>
             )}
           </div>

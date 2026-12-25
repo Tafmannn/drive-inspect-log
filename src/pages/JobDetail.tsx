@@ -1,3 +1,6 @@
+import { isJobGone } from "@/lib/jobLoad";
+import { ListLoadError } from "@/components/ListLoadError";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * Driver Job Detail — Full Execution Screen
@@ -124,7 +127,8 @@ const TouchJobDetail = () => {
   const { jobId } = useParams<{ jobId: string }>();
   const [searchParams] = useSearchParams();
   const goBack = useSafeBack("/jobs", searchParams);
-  const { data: job, isLoading, isError, refetch: refetchJob } = useJob(jobId ?? "", { live: true });
+  const online = useOnlineStatus();
+  const { data: job, isLoading, isError, error: jobError, refetch: refetchJob } = useJob(jobId ?? "", { live: true });
   const { data: allActiveJobs } = useActiveJobs();
   const { data: jobExpenses } = useJobExpenses(jobId ?? "");
   const { isAdmin, isSuperAdmin } = useAuth();
@@ -285,7 +289,19 @@ const TouchJobDetail = () => {
   // real terminal state, not a slow fetch. Previously this fell through to
   // the loading skeleton, which then displayed forever with no indication
   // anything had gone wrong.
-  if (isError || !job) {
+  // A failed load or refresh is not that: it offers a retry, and never replaces
+  // a job that is already open.
+  const gone = !jobId || isJobGone(jobError);
+  if (!job && !gone) {
+    return (
+      <div className="min-h-screen bg-background pb-20">
+        <AppHeader title="Job Detail" showBack onBack={goBack} />
+        <ListLoadError noun={online ? "this job" : "job"} online={online} onRetry={refetchJob} />
+        <BottomNav />
+      </div>
+    );
+  }
+  if (!job || gone) {
     return (
       <div className="min-h-screen bg-background pb-20">
         <AppHeader title="Job Detail" showBack onBack={goBack} />
@@ -369,6 +385,12 @@ const TouchJobDetail = () => {
       </AppHeader>
 
       <div className="px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] py-3 space-y-3 max-w-lg lg:max-w-3xl mx-auto">
+        {!!jobError && (
+          <p role="status" className="flex items-center justify-between gap-3 rounded-xl bg-warning-soft px-3 py-1.5 text-[13px] leading-snug">
+            This job couldn't be refreshed. It shows the last version that loaded.
+            <Button type="button" variant="outline" size="sm" className="min-h-11 shrink-0" onClick={() => void refetchJob()}>Try again</Button>
+          </p>
+        )}
         {/* ── 1. HEADER ── */}
         <JobHeaderCard
           jobRef={jobRef}

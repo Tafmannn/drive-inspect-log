@@ -18,6 +18,7 @@ import { PodEmailConfirmDialog } from "@/components/PodEmailConfirmDialog";
 import { PodFileDialog } from "@/components/PodFileDialog";
 import { useJob, useUpdateJob } from "@/hooks/useJobs";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { isJobGone } from "@/lib/jobLoad";
 import { ListLoadError } from "@/components/ListLoadError";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSafeBack } from "@/hooks/useSafeBack";
@@ -442,7 +443,7 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
 
   // "No such row" is a job that is gone or not theirs. Anything else, a dropped connection
   // included, is a failed read and says nothing about the job.
-  const gone = !jobId || ["PGRST116", "22P02"].includes((jobError as { code?: string } | null)?.code ?? "");
+  const gone = !jobId || isJobGone(jobError);
 
   if (Desk && (isLoading || !job || job.status === "aborted")) {
     return <Desk jobId={jobId ?? ""} state={isLoading ? "loading" : job ? "aborted" : gone ? "gone" : "failed"} retry={() => refetchJob()} />;
