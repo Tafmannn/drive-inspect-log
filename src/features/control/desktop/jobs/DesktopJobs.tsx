@@ -17,6 +17,7 @@ import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
 import { qk } from "@/lib/queryKeys";
 import { AssignDriverModal } from "../../components/AssignDriverModal";
 import { RunOrderModal } from "../../components/RunOrderModal";
+import { useAddressSearch } from "../../hooks/useAddressSearch";
 import { useAssignJobs } from "../../hooks/useAssignJobs";
 import { useControlJobs, type JobsFilter } from "../../hooks/useControlJobsData";
 import { useResolveEvidence } from "../../hooks/useResolveEvidence";
@@ -65,23 +66,8 @@ function useJobsAddress() {
     const wanted = new URLSearchParams(url.split("?")[1] ?? "");
     if (wanted.toString() !== params.toString()) setParams(wanted, { replace: true });
   }, [url, params, setParams]);
-  // The box keeps its own text, because an address change can land after the next key and lose it.
-  // The address follows once typing pauses, and a link or Back that changes it wins.
-  const [search, setSearch] = useState(saved);
-  const written = useRef(saved);
-  useEffect(() => {
-    if (saved === written.current) return;
-    written.current = saved;
-    setSearch(saved);
-  }, [saved]);
-  useEffect(() => {
-    if (search === written.current) return;
-    const id = window.setTimeout(() => {
-      written.current = search;
-      setParams(new URLSearchParams(jobsViewUrl(view, search).split("?")[1] ?? ""), { replace: true });
-    }, SETTLE_MS);
-    return () => window.clearTimeout(id);
-  }, [search, view, setParams]);
+  const { search, setSearch } = useAddressSearch(saved, (term) =>
+    setParams(new URLSearchParams(jobsViewUrl(view, term).split("?")[1] ?? ""), { replace: true }));
   return { view, search, url: jobsViewUrl(view, search), setSearch };
 }
 

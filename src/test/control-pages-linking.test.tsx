@@ -2,7 +2,7 @@
 // KPI tiles and table rows on the Control Centre pages must do something:
 // filter the list they summarise, or open the record they describe.
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
 const drivers = vi.hoisted(() => ({ filter: vi.fn() }));
@@ -115,6 +115,15 @@ describe("ControlDrivers linking", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Inactive" }));
     expect(loc()).toBe("/control/drivers?filter=inactive");
     expect(drivers.filter).toHaveBeenLastCalledWith("inactive");
+  });
+
+  it("keeps the search in the URL once typing pauses, along with the filter", async () => {
+    renderAt("/control/drivers", <ControlDrivers />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search drivers" }), { target: { value: "sam" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Inactive" }));
+    expect(loc()).toBe("/control/drivers?filter=inactive&search=sam");
+    fireEvent.change(screen.getByRole("textbox", { name: "Search drivers" }), { target: { value: "sam d" } });
+    await waitFor(() => expect(loc()).toBe("/control/drivers?filter=inactive&search=sam+d"));
   });
 
   it("Jobs on a card opens that driver's jobs", () => {

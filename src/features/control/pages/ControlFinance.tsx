@@ -17,6 +17,7 @@ import { useState, useMemo, useCallback, lazy, Suspense } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
+import { SearchBox } from "../components/shared/SearchBox";
 import { ViewChips } from "../components/shared/ViewChips";
 import type { CompactColumn } from "../components/shared/CompactTable";
 import { ResponsiveList } from "../components/shared/ResponsiveList";
@@ -34,10 +35,10 @@ import {
   type FinanceRow,
   type FinanceFilter,
 } from "../hooks/useControlFinanceData";
+import { useAddressSearch } from "../hooks/useAddressSearch";
 import { exportExpensesCsv } from "@/lib/expenseApi";
 import { formatGbp, receiptCompliancePct } from "../lib/financeBreakdown";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
@@ -68,7 +69,6 @@ function shortDate(iso: string): string {
 export function ControlFinance() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const search = searchParams.get("search") ?? "";
   const receiptFilter = receiptParam(searchParams.get("receipt"));
   const writeParams = useCallback(
     (receipt: ReceiptFilter, term: string, replace = false) => {
@@ -79,8 +79,8 @@ export function ControlFinance() {
     },
     [setSearchParams],
   );
-  const setSearch = (term: string) => writeParams(receiptFilter, term, true);
-  const setReceiptFilter = (r: ReceiptFilter) => writeParams(r, search);
+  const { search, setSearch, typed } = useAddressSearch(searchParams.get("search") ?? "", (term) => writeParams(receiptFilter, term, true));
+  const setReceiptFilter = (r: ReceiptFilter) => writeParams(r, typed());
   const [exporting, setExporting] = useState(false);
   const [breakdown, setBreakdown] = useState<{
     title: string;
@@ -268,11 +268,11 @@ export function ControlFinance() {
       <div className="rounded-lg border bg-card px-3 py-2.5 space-y-2 lg:space-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-2">
         <div className="relative lg:flex-1 lg:min-w-[200px] lg:max-w-sm">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 lg:h-3.5 lg:w-3.5 text-muted-foreground" />
-          <Input
+          <SearchBox
             placeholder="Search job, reg, category, label…"
             className="pl-9 lg:pl-8 h-11 lg:h-8 text-sm lg:text-xs"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
             aria-label="Search expenses"
           />
         </div>

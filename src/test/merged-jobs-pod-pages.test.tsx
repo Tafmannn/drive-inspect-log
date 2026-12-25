@@ -164,12 +164,21 @@ describe("Jobs screen", () => {
     expect(h.ack).not.toHaveBeenCalled();
   });
 
-  it("search filters the queues and is kept in the URL", () => {
+  it("search filters the queues and is kept in the URL", async () => {
     renderAt("/control/jobs", "/control/jobs", <ControlJobs />);
     fireEvent.change(screen.getByRole("textbox", { name: /search jobs/i }), { target: { value: "evid" } });
-    expect(loc()).toBe("/control/jobs?search=evid");
     expect(screen.getByText("EVID3")).toBeInTheDocument();
     expect(screen.queryByText("REG2")).not.toBeInTheDocument();
+    await waitFor(() => expect(loc()).toBe("/control/jobs?search=evid")); // once typing pauses
+  });
+
+  it("changing the view straight after typing keeps the whole term", async () => {
+    renderAt("/control/jobs", "/control/jobs", <ControlJobs />);
+    fireEvent.change(screen.getByRole("textbox", { name: /search jobs/i }), { target: { value: "evid" } });
+    fireEvent.click(screen.getByRole("button", { name: /^evidence gaps:/i }));
+    expect(loc()).toBe("/control/jobs?view=evidence&search=evid");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(loc()).toBe("/control/jobs?view=evidence&search=evid");
   });
 
   it("Run order and assign are available on the merged screen", () => {
@@ -189,6 +198,14 @@ describe("Jobs screen", () => {
 });
 
 describe("POD review screen", () => {
+  it("search filters the queue and is kept in the URL", async () => {
+    renderAt("/control/pod-review", "/control/pod-review", <ControlPodReview />);
+    fireEvent.change(screen.getByRole("textbox", { name: /search/i }), { target: { value: "ready" } });
+    expect(screen.getByText("READY")).toBeInTheDocument();
+    expect(screen.queryByText("NOSIG")).not.toBeInTheDocument();
+    await waitFor(() => expect(loc()).toBe("/control/pod-review?search=ready"));
+  });
+
   it("groups the queue by evidence, with recently completed collapsed", () => {
     renderAt("/control/pod-review", "/control/pod-review", <ControlPodReview />);
     expect(within(screen.getByRole("region", { name: "Missing delivery inspection" })).getByText("NOINSP")).toBeInTheDocument();

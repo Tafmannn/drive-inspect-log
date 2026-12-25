@@ -17,8 +17,10 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
+import { SearchBox } from "../components/shared/SearchBox";
 import { ViewChips } from "../components/shared/ViewChips";
 import { ResponsiveList } from "../components/shared/ResponsiveList";
+import { useAddressSearch } from "../hooks/useAddressSearch";
 import { useIsDesktop } from "../hooks/useIsDesktop";
 import { useResolveEvidence } from "../hooks/useResolveEvidence";
 import { DesktopJobs } from "../desktop/jobs/DesktopJobs";
@@ -36,7 +38,6 @@ import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
 import { useEvidenceAckRealtime } from "@/hooks/useEvidenceAckRealtime";
 import { qk } from "@/lib/queryKeys";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
   Search, Plus, Truck, ClipboardCheck, UserX, LayoutList, Clock, ArrowUpDown,
@@ -60,27 +61,24 @@ function TouchJobs() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // The URL is the source of truth for the view and the search term.
+  // The view and the search term are kept in the URL.
   const view = resolveJobsView(searchParams);
   const def = jobsViewDef(view);
-  const search = searchParams.get("search") ?? "";
+  const saved = searchParams.get("search") ?? "";
+  const { search, setSearch, typed } = useAddressSearch(saved, (term) => setSearchParams(queryFor(view, term), { replace: true }));
   const [sortMode, setSortMode] = useState<SortMode>("updated");
   const [assignTarget, setAssignTarget] = useState<{ jobId: string; jobRef: string; driverId: string | null } | null>(null);
   const [runOrderOpen, setRunOrderOpen] = useState(false);
 
   // Translate old ?status= / ?filter= links into ?view= (once, without a history entry).
   useEffect(() => {
-    const canonical = queryFor(view, search).toString();
-    if (canonical !== searchParams.toString()) setSearchParams(queryFor(view, search), { replace: true });
-  }, [view, search, searchParams, setSearchParams]);
+    const canonical = queryFor(view, saved).toString();
+    if (canonical !== searchParams.toString()) setSearchParams(queryFor(view, saved), { replace: true });
+  }, [view, saved, searchParams, setSearchParams]);
 
   const setView = useCallback(
-    (next: JobsView) => setSearchParams(queryFor(next, search)),
-    [search, setSearchParams],
-  );
-  const setSearch = useCallback(
-    (term: string) => setSearchParams(queryFor(view, term), { replace: true }),
-    [view, setSearchParams],
+    (next: JobsView) => setSearchParams(queryFor(next, typed())),
+    [typed, setSearchParams],
   );
 
   // Data: queue views read the grouped triage data, list views the server list.
@@ -197,11 +195,11 @@ function TouchJobs() {
       <div className="rounded-lg border bg-card px-3 py-2.5 space-y-2 lg:space-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-2">
         <div className="relative lg:flex-1 lg:min-w-[200px] lg:max-w-sm">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 lg:h-3.5 lg:w-3.5 text-muted-foreground" />
-          <Input
+          <SearchBox
             placeholder="Search reg, client, driver, postcode…"
             className="pl-9 lg:pl-8 h-11 lg:h-8 text-sm lg:text-xs"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
             aria-label="Search jobs"
           />
         </div>

@@ -10,6 +10,7 @@ import { useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
+import { SearchBox } from "../components/shared/SearchBox";
 import { ViewChips } from "../components/shared/ViewChips";
 import type { CompactColumn } from "../components/shared/CompactTable";
 import { ResponsiveList } from "../components/shared/ResponsiveList";
@@ -23,13 +24,13 @@ import {
   resolveDriverFilter,
   type DriverFilter,
 } from "../hooks/useControlDriversData";
+import { useAddressSearch } from "../hooks/useAddressSearch";
 import { getStatusStyle } from "@/lib/statusConfig";
 import { useDriverPerformance } from "@/hooks/useDriverPerformance";
 import { scoreDriver, type CompletionResult } from "@/features/onboarding/lib/completion";
 import { CompletionBadge } from "@/features/onboarding/components/CompletionBadge";
 import { DriverCard, PerformanceCell } from "./drivers/DriverCard";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   Search, Users, CheckCircle, AlertTriangle, Phone,
@@ -64,7 +65,6 @@ const FILTER_OPTIONS: { value: DriverFilter; label: string }[] = [
 export function ControlDrivers() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const search = searchParams.get("search") ?? "";
   const filter = resolveDriverFilter(searchParams.get("filter"));
   const writeParams = useCallback(
     (f: DriverFilter, term: string, replace = false) => {
@@ -75,8 +75,8 @@ export function ControlDrivers() {
     },
     [setSearchParams],
   );
-  const setFilter = (f: DriverFilter) => writeParams(f, search);
-  const setSearch = (term: string) => writeParams(filter, term, true);
+  const { search, setSearch, typed } = useAddressSearch(searchParams.get("search") ?? "", (term) => writeParams(filter, term, true));
+  const setFilter = (f: DriverFilter) => writeParams(f, typed());
 
   const { data: drivers, isLoading, error, refetch } = useControlDrivers(search, filter);
   const { data: kpis, isLoading: kpisLoading } = useDriversKpis();
@@ -275,11 +275,11 @@ export function ControlDrivers() {
       <div className="rounded-lg border bg-card px-3 py-2.5 space-y-2 lg:space-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-2">
         <div className="relative lg:flex-1 lg:min-w-[200px] lg:max-w-sm">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 lg:h-3.5 lg:w-3.5 text-muted-foreground" />
-          <Input
+          <SearchBox
             placeholder="Search name, phone, plate, licence…"
             className="pl-9 lg:pl-8 h-11 lg:h-8 text-sm lg:text-xs"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
             aria-label="Search drivers"
           />
         </div>
