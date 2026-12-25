@@ -39,9 +39,12 @@ export interface PodRow {
   resolvedDriverName: string | null;
 }
 
-const FROM = "from=/control";
-export const jobHref = (id: string) => `/jobs/${id}?${FROM}`;
-export const jobEditHref = (id: string) => `/jobs/${id}/edit?${FROM}`;
+const HOME = "/control";
+/** Where Back goes. The Command Center itself needs no escaping; a page with its own filters does. */
+const back = (from: string) => `from=${from === HOME ? from : encodeURIComponent(from)}`;
+const FROM = back(HOME);
+export const jobHref = (id: string, from = HOME) => `/jobs/${id}?${back(from)}`;
+export const jobEditHref = (id: string, from = HOME) => `/jobs/${id}/edit?${back(from)}`;
 export const routeText = (job: PlacedJob) => `${job.pickupCity} to ${job.deliveryCity}`;
 
 /** How long after an agreed collection time an unstarted job is worth raising. */
@@ -85,6 +88,13 @@ function overdueDecision(job: PlacedJob, plan: DayPlan): Decision {
   };
 }
 
+/** What needs a person about one job, or null when it is on track. */
+export function jobDecision(job: PlacedJob, plan: DayPlan): Decision | null {
+  if (job.stage === "unassigned") return assignDecision(job, plan);
+  if (job.stage === "road") return roadDecision(job, plan);
+  return isOverdue(job, plan) ? overdueDecision(job, plan) : null;
+}
+
 const TONE: Record<ExceptionSeverity, DecisionTone> = { critical: "danger", high: "danger", medium: "warning", low: "info" };
 const RANK: Record<ExceptionSeverity, number> = { critical: 2, high: 20, medium: 40, low: 60 };
 
@@ -111,9 +121,9 @@ export function alertKind(title: string): string {
   return title.replace(/:.*$/, "").replace(/\s+in\s+\d+d$/, "").replace(/^\d+\s+/, "").trim();
 }
 
-function withFrom(route: string): string {
+export function withFrom(route: string, from = HOME): string {
   if (!route.startsWith("/jobs/") || route.includes("from=")) return route;
-  return `${route}${route.includes("?") ? "&" : "?"}${FROM}`;
+  return `${route}${route.includes("?") ? "&" : "?"}${back(from)}`;
 }
 
 function alertDecisions(exceptions: AttentionException[]): Decision[] {

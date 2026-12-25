@@ -22,7 +22,8 @@ export interface AssignRequest {
   driver: { id: string; name: string };
 }
 
-const list = (jobs: { reg: string }[]) => jobs.map((j) => j.reg).join(" and ");
+/** "A", "A and B", "A, B and C". */
+const list = (jobs: { reg: string }[]) => jobs.map((j) => j.reg).join(", ").replace(/, ([^,]*)$/, " and $1");
 const message = (error: unknown) => (error instanceof Error ? error.message : (error as { message?: string })?.message) || "Please try again.";
 
 /** Assigns in order. Returns what was done, and why it stopped if it did. */

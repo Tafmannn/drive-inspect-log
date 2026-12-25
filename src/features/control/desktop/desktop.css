@@ -19,9 +19,12 @@
 .cc-side__line { border-color: hsl(var(--cc-navy-line)); }
 .cc-side__link { color: hsl(var(--cc-on-navy)); }
 .cc-side__link[aria-current="page"] { background: hsl(var(--cc-active)); color: #fff; font-weight: 600; }
+.cc-side__view { color: hsl(var(--cc-on-navy-quiet)); }
+.cc-side__view[aria-current] { background: rgb(255 255 255 / 0.12); color: #fff; font-weight: 600; }
 .cc-frame :is(.cc-top, .cc-side) :focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: none; }
 @media (hover: hover) {
   .cc-side__link:not([aria-current="page"]):hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+  .cc-side__view:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
 }
 /* Today's plan */
 .cc-board {
@@ -63,3 +66,11 @@
   .cc-board[data-untimed="true"] { --cc-untimed: 176px; }
 }
 .cc-new { color: #173e80; }
+/* Jobs list. Columns drop out as the list narrows, least needed first: the side panel still has them. */
+.cc-jobs { container-type: inline-size; }
+.cc-jobs__next { width: 22%; }
+@container (max-width: 760px) { .cc-jobs__client { display: none; } }
+@container (max-width: 600px) {
+  .cc-jobs__collect { display: none; }
+  .cc-jobs__next { width: 31%; }
+}

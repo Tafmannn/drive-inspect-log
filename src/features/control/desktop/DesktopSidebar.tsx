@@ -3,7 +3,6 @@
  * menu (role and feature-switch filtered). Folds to an icon rail on narrower
  * desktops so the work gets the room; the person's own choice is remembered.
  */
-import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, LayoutDashboard, Smartphone } from "lucide-react";
 import { BrandAvatar, BrandLockup } from "@/components/BrandHeader";
@@ -13,39 +12,9 @@ import { useAdminKpis } from "../hooks/useAdminControlData";
 import { useControlAccess } from "../hooks/useControlAccess";
 import { useControlNavigation } from "../hooks/useControlNavigation";
 import type { NavGroup } from "../types";
+import { JobsViewsMenu } from "./jobs/JobsViews";
 import { plural } from "./planTime";
-
-const WIDE_QUERY = "(min-width: 1380px)";
-const RAIL_KEY = "axentra-control-menu";
-
-function savedRail(): boolean | null {
-  try {
-    const saved = localStorage.getItem(RAIL_KEY);
-    return saved ? saved === "rail" : null;
-  } catch {
-    return null; // private mode: fall back to the window width
-  }
-}
-
-/** Folded when the person chose it, otherwise when the window is narrow. */
-function useRail(): [boolean, () => void] {
-  const [narrow, setNarrow] = useState(() => !window.matchMedia(WIDE_QUERY).matches);
-  const [chosen, setChosen] = useState<boolean | null>(savedRail);
-  useEffect(() => {
-    const mql = window.matchMedia(WIDE_QUERY);
-    const onChange = () => setNarrow(!mql.matches);
-    mql.addEventListener?.("change", onChange);
-    return () => mql.removeEventListener?.("change", onChange);
-  }, []);
-  const rail = chosen ?? narrow;
-  const toggle = () => {
-    setChosen(!rail);
-    try {
-      localStorage.setItem(RAIL_KEY, rail ? "open" : "rail");
-    } catch { /* not remembered in private mode */ }
-  };
-  return [rail, toggle];
-}
+import { useMenuRail } from "./useMenuRail";
 
 /** What is waiting on a page, shown beside its name. */
 function useWaiting(): Record<string, { count: number; label: string }> {
@@ -73,7 +42,7 @@ function joinGroups(groups: NavGroup[]): NavGroup[] {
 const LINK = "cc-side__link flex items-center gap-2.5 rounded-lg text-[13px] leading-[18px] transition-colors";
 
 export function DesktopSidebar() {
-  const [rail, toggleRail] = useRail();
+  const [rail, toggleRail] = useMenuRail();
   const groups = joinGroups(useControlNavigation());
   const waiting = useWaiting();
   const { userName, userEmail, userId } = useControlAccess();
@@ -111,6 +80,7 @@ export function DesktopSidebar() {
                       {count > 0 && !rail && <span className="text-xs tabular-nums">{count}</span>}
                       {count > 0 && rail && <span aria-hidden className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-current" />}
                     </Link>
+                    {!rail && item.path === "/control/jobs" && pathname === item.path && <JobsViewsMenu />}
                   </li>
                 );
               })}

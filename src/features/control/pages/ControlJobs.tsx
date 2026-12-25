@@ -1,24 +1,27 @@
 /**
  * Jobs — /control/jobs
  *
- * The one jobs screen for admins and the owner, on every screen size. It
- * merges the old mobile queue (/admin/jobs) and the old desktop table:
+ * The one jobs screen for admins and the owner. Desktops (1024px and up) get
+ * DesktopJobs; this file is the touch layout. It merges the old mobile queue
+ * (/admin/jobs) and the old desktop table:
  *   - "Queues" (default): triage sections — needs attention, unassigned,
  *     missing evidence (with "Mark resolved"), in progress, POD review,
  *     recently completed;
  *   - list views (unassigned, stale, active, POD review, completed,
  *     cancelled, all) read the server-filtered list and can be sorted;
- *   - cards below 1024px, a dense table above (ResponsiveList);
+ *   - cards for each job (ResponsiveList);
  *   - run order planning, new job, clickable KPIs;
  *   - the view and search live in the URL, so links and Back return here.
  */
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
 import { ViewChips } from "../components/shared/ViewChips";
 import { ResponsiveList } from "../components/shared/ResponsiveList";
+import { useIsDesktop } from "../hooks/useIsDesktop";
+import { useResolveEvidence } from "../hooks/useResolveEvidence";
+import { DesktopJobs } from "../desktop/jobs/DesktopJobs";
 import { useControlJobs, useJobsKpis, type JobControlRow, type JobsFilter } from "../hooks/useControlJobsData";
 import { AssignDriverModal } from "../components/AssignDriverModal";
 import { RunOrderModal } from "../components/RunOrderModal";
@@ -31,11 +34,7 @@ import { AbortQueueSection } from "@/features/abort/components/AbortQueueSection
 import { useAdminJobQueues } from "@/hooks/useAdminJobQueues";
 import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
 import { useEvidenceAckRealtime } from "@/hooks/useEvidenceAckRealtime";
-import { acknowledgeMissingEvidence } from "@/lib/evidenceAckApi";
-import { invalidateAdminOperationalQueues } from "@/lib/mutationEvents";
 import { qk } from "@/lib/queryKeys";
-import { toast } from "@/hooks/use-toast";
-import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -52,10 +51,13 @@ function queryFor(v: JobsView, term: string): URLSearchParams {
 
 const REFETCH_KEYS = [qk.jobs.adminQueues(), qk.jobs.controlKpis(), ["jobs", "control", "list"]];
 
+/** Desktops get their own layout; phones and small tablets keep this one. */
 export function ControlJobs() {
+  return useIsDesktop() ? <DesktopJobs /> : <TouchJobs />;
+}
+
+function TouchJobs() {
   const navigate = useNavigate();
-  const qc = useQueryClient();
-  const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // The URL is the source of truth for the view and the search term.
@@ -65,7 +67,6 @@ export function ControlJobs() {
   const [sortMode, setSortMode] = useState<SortMode>("updated");
   const [assignTarget, setAssignTarget] = useState<{ jobId: string; jobRef: string; driverId: string | null } | null>(null);
   const [runOrderOpen, setRunOrderOpen] = useState(false);
-  const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   // Translate old ?status= / ?filter= links into ?view= (once, without a history entry).
   useEffect(() => {
@@ -106,35 +107,7 @@ export function ControlJobs() {
     [navigate, from],
   );
 
-  const resolveEvidence = useCallback(
-    async (job: JobControlRow) => {
-      const ref = job.external_job_number || `Job ${job.id.slice(0, 8)}`;
-      const ok = await confirm({
-        title: `Remove ${ref} from Missing Evidence queue?`,
-        description:
-          "This records an admin acknowledgement and hides the job from this queue. It does not change the job status or evidence on file.",
-        confirmLabel: "Confirm Removal",
-        cancelLabel: "Cancel",
-        tone: "danger",
-      });
-      if (!ok) return;
-      setResolvingId(job.id);
-      try {
-        await acknowledgeMissingEvidence(job.id);
-        invalidateAdminOperationalQueues(qc, job.id);
-        toast({ title: `${ref} removed from Missing Evidence queue.` });
-      } catch (err) {
-        toast({
-          title: "Couldn't dismiss this job.",
-          description: err instanceof Error ? err.message : "Please try again.",
-          variant: "destructive",
-        });
-      } finally {
-        setResolvingId(null);
-      }
-    },
-    [confirm, qc],
-  );
+  const { resolveEvidence, resolvingId } = useResolveEvidence();
 
   const baseActions: JobsColumnActions = useMemo(
     () => ({ onView, onAssign: openAssign, onReviewPod: onPod, onAddExpense: onExpense }),

@@ -3,7 +3,7 @@
  * lives in the menu beside it.
  */
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
 import { CommandPalette } from "../components/CommandPalette";
 import { NotificationsPopover } from "../components/NotificationsPopover";
@@ -13,6 +13,7 @@ const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigat
 
 export function DesktopTopbar() {
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -40,7 +41,7 @@ export function DesktopTopbar() {
       <div className="ml-auto flex shrink-0 items-center gap-2.5">
         <button
           type="button"
-          onClick={() => navigate("/jobs/new?from=/control")}
+          onClick={() => navigate(`/jobs/new?from=${encodeURIComponent(pathname + search)}`)}
           className="cc-new inline-flex h-[38px] items-center gap-1.5 rounded-[10px] bg-white px-3.5 text-[13px] font-semibold leading-[18px] transition-transform active:scale-[0.97] motion-reduce:transition-none"
         >
           <Plus className="h-4 w-4" strokeWidth={2.25} aria-hidden /> New job

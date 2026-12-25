@@ -124,7 +124,7 @@ export function useDayPlan(enabled = true) {
   const now = useNow();
   const today = ukToday(now);
   const people = useAssignableDrivers(enabled);
-  const { data, isLoading, isError, isFetching, dataUpdatedAt, refetch } = useQuery({
+  const { data, isLoading, isError, isFetching, failureCount, dataUpdatedAt, refetch } = useQuery({
     // Under ["jobs"], so every job, driver and POD change in the app refreshes it.
     queryKey: ["jobs", "control", "day-plan", today],
     queryFn: () => loadPlanJobs(today),
@@ -154,6 +154,8 @@ export function useDayPlan(enabled = true) {
     plan, staleIds, now, isLoading, isError, isFetching,
     refetch: () => { people.refetch(); return refetch(); },
     updatedAt: dataUpdatedAt,
+    /** It has failed at least once with nothing to show, so other parts of a page should not wait for it. */
+    failing: !data && failureCount > 0,
     driversLoading: people.driversLoading,
     driversError: people.driversError && !people.drivers,
     /** Suggestions wait for this: without it a driver who isn't cleared to work could be offered. */
