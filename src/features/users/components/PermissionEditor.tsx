@@ -7,6 +7,7 @@ import { usePermissions, useSetPermissionOverride } from "@/hooks/useUserManagem
 import { Loader2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { permissionNote, roleInWords, takesEffect } from "@/lib/permissionEffect";
 
 interface PermissionEditorProps {
   userId: string;
@@ -84,17 +85,15 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
   return (
     <div className="space-y-4">
       <p className="text-[10px] text-muted-foreground">
-        Role defaults for <span className="font-medium">{userRole}</span>. Per-user selections below are recorded, not enforced.
+        Default is what {roleInWords(userRole)} normally gets.
       </p>
-      {/* Overrides are stored and audited but not yet enforced: access is
-          currently decided by role (RLS + edge functions). Say so rather than
-          implying a deny takes effect. See docs/admin-audit/03-findings.md F-04. */}
+      {/* Only some choices are enforced. Say which, rather than implying every
+          one takes effect. See src/lib/permissionEffect.ts. */}
       <p
         role="note"
         className="text-[10px] rounded border border-warning/30 bg-warning-soft text-warning px-2 py-1.5"
       >
-        Overrides are recorded for audit but don't change access yet. The status labels below describe stored selections, not actual authorisation. What a user can do is
-        currently set by their role. To restrict someone, change their role or suspend them.
+        {permissionNote(userRole, Object.values(grouped).flat())}
       </p>
 
       {categories.map((cat) => (
@@ -117,7 +116,7 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
                           sensitive
                         </Badge>
                       )}
-                      <EffectiveBadge state={perm.effective} />
+                      <EffectiveBadge state={perm.effective} live={takesEffect(perm.key, userRole)} />
                     </div>
                     {perm.description && (
                       <p className="text-[9px] text-muted-foreground truncate">{perm.description}</p>
@@ -150,10 +149,11 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
   );
 }
 
-function EffectiveBadge({ state }: { state: EffectiveState }) {
+/** "Recorded" marks a choice that is saved but changes nothing yet. */
+function EffectiveBadge({ state, live }: { state: EffectiveState; live: boolean }) {
   const config: Record<EffectiveState, { label: string; className: string }> = {
-    allow: { label: "Recorded allow", className: "bg-success/10 text-success" },
-    deny: { label: "Recorded deny", className: "bg-destructive/10 text-destructive" },
+    allow: { label: live ? "Allowed" : "Recorded allow", className: "bg-success/10 text-success" },
+    deny: { label: live ? "Not allowed" : "Recorded deny", className: "bg-destructive/10 text-destructive" },
     default_allow: { label: "Role default: allow", className: "bg-muted text-muted-foreground" },
     default_deny: { label: "Role default: deny", className: "bg-muted text-muted-foreground" },
   };

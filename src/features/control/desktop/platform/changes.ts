@@ -5,6 +5,7 @@
  */
 import { FEATURE_FLAGS, flagValueIsOn } from "@/lib/featureFlags";
 import { overrideStatusLabel, overrideWarnings } from "@/lib/jobStatusOverride";
+import { permissionGroup } from "@/lib/permissionEffect";
 import type { Tables } from "@/integrations/supabase/types";
 import type { Person } from "./orgHealth";
 import { dayText } from "./when";
@@ -97,13 +98,12 @@ function setting(row: AuditRow, today: string): Pick<Change, "what" | "group" | 
   };
 }
 
-/**
- * The database checks a person's own choice for these permissions only (pod_storage_follow_permissions
- * and driver_pay.require_permission). Every other one is stored, and their role still decides.
- */
-const permissionEffect = (key: string) => (/^pod\.(view|manage)$/.test(key) ? "A driver's access to POD files follows this. Admins always have it."
-  : key.startsWith("driver_pay.") ? "An admin's access to Driver Pay follows this. Drivers never have it."
-  : "This is only recorded. What they can do is still set by their role.");
+/** The change doesn't say what role the person had, so this covers each one. */
+const PERMISSION_EFFECT = { pod: "A driver's access to POD files follows this. Admins always have it.", driver_pay: "An admin's access to Driver Pay follows this. Drivers never have it." };
+const permissionEffect = (key: string) => {
+  const group = permissionGroup(key);
+  return group ? PERMISSION_EFFECT[group] : "This is only recorded. What they can do is still set by their role.";
+};
 
 export function describeAudit(row: AuditRow, names: Names): Change {
   const before = values(row.before_state);
