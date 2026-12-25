@@ -77,7 +77,11 @@ describe("Driver Pay feature switch", () => {
 
   it("App routes through the gate and the palette uses the filtered menu", () => {
     const app = readFileSync(join(root, "src/App.tsx"), "utf8");
-    expect(app).toMatch(/path="driver-pay" element=\{<DriverPayRoute \/>\}/);
+    expect(app).toMatch(/path="driver-pay" element=\{<BySize touch=\{<DriverPayRoute \/>\} desktop=\{<DriverPayDesk \/>\} \/>\}/);
+    // The desktop page has its own check of the same switch, before anything else is shown.
+    const desk = readFileSync(join(root, "src/features/control/desktop/pay/DriverPayDesk.tsx"), "utf8");
+    expect(desk).toMatch(/useFeatureFlag\("DRIVER_PAY_ENABLED"\)/);
+    expect(desk).toMatch(/if \(!flag\.enabled\) return/);
     expect(app).not.toMatch(/DriverPayWorkspace/);
     const palette = readFileSync(join(root, "src/features/control/components/CommandPalette.tsx"), "utf8");
     expect(palette).toMatch(/useControlNavigation\(\)/);

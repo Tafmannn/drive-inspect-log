@@ -6,9 +6,8 @@
  * Super-admin only. Writes to organisations row by id and saves
  * documents via DocumentsUploader against organisations.id.
  */
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { clearBackLayers } from "@/lib/backStack";
 import { Input } from "@/components/ui/input";
@@ -18,6 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { WizardShell, WizardStepDef } from "../components/WizardShell";
 import { DocumentsUploader } from "../components/DocumentsUploader";
+import { useOrganisationForm } from "../hooks/useOrganisationForm";
 import { ORG_DOCUMENT_SLOTS } from "../lib/orgDocuments";
 
 const STEPS: WizardStepDef[] = [
@@ -26,35 +26,6 @@ const STEPS: WizardStepDef[] = [
   { id: 3, title: "Plan & Documents", desc: "Subscription and supporting paperwork" },
 ];
 
-type OrgRow = {
-  id: string;
-  name: string;
-  legal_name: string | null;
-  branding_name: string | null;
-  company_number: string | null;
-  vat_number: string | null;
-  registered_address: string | null;
-  trading_address: string | null;
-  main_contact_name: string | null;
-  main_contact_email: string | null;
-  main_contact_phone: string | null;
-  logo_url: string | null;
-  primary_colour: string | null;
-  status: string;
-  billing_plan: string | null;
-  max_users: number | null;
-  notes: string | null;
-};
-
-const EMPTY: Omit<OrgRow, "id"> = {
-  name: "", legal_name: "", branding_name: "",
-  company_number: "", vat_number: "",
-  registered_address: "", trading_address: "",
-  main_contact_name: "", main_contact_email: "", main_contact_phone: "",
-  logo_url: "", primary_colour: "#0052CC",
-  status: "active", billing_plan: "", max_users: null, notes: "",
-};
-
 export default function OrganisationOnboardingWizard() {
   const navigate = useNavigate();
   const { orgId = "" } = useParams<{ orgId: string }>();
@@ -62,68 +33,7 @@ export default function OrganisationOnboardingWizard() {
   const justCreated = params.get("created") === "1";
 
   const [step, setStep] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [data, setData] = useState<typeof EMPTY>(EMPTY);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { data: o, error } = await supabase
-        .from("organisations")
-        .select("*")
-        .eq("id", orgId)
-        .maybeSingle();
-      if (error) throw error;
-      if (o) {
-        setData({
-          name: o.name ?? "",
-          legal_name: o.legal_name ?? "",
-          branding_name: o.branding_name ?? "",
-          company_number: o.company_number ?? "",
-          vat_number: o.vat_number ?? "",
-          registered_address: o.registered_address ?? "",
-          trading_address: o.trading_address ?? "",
-          main_contact_name: o.main_contact_name ?? "",
-          main_contact_email: o.main_contact_email ?? "",
-          main_contact_phone: o.main_contact_phone ?? "",
-          logo_url: o.logo_url ?? "",
-          primary_colour: o.primary_colour ?? "#0052CC",
-          status: o.status ?? "active",
-          billing_plan: o.billing_plan ?? "",
-          max_users: o.max_users ?? null,
-          notes: o.notes ?? "",
-        });
-      }
-    } catch (e) {
-      toast({ title: "Failed to load organisation", description: String((e as Error).message ?? e), variant: "destructive" });
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const set = useCallback(<K extends keyof typeof EMPTY>(k: K, v: typeof EMPTY[K]) => {
-    setData(prev => ({ ...prev, [k]: v }));
-  }, []);
-
-  const persist = useCallback(async (): Promise<boolean> => {
-    setSaving(true);
-    try {
-      const { error } = await supabase
-        .from("organisations")
-        .update(data as never)
-        .eq("id", orgId);
-      if (error) throw error;
-      return true;
-    } catch (e) {
-      toast({ title: "Save failed", description: String((e as Error).message ?? e), variant: "destructive" });
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [data, orgId]);
+  const { loading, saving, data, set, persist } = useOrganisationForm(orgId);
 
   const validate = (s: number): string | null => {
     if (s === 1) {

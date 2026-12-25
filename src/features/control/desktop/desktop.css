@@ -102,3 +102,11 @@
 @container (max-width: 620px) { .cc-plat__org, .cc-plat__since { display: none; } }
 @container (max-width: 540px) { .cc-plat__moves { display: none; } }
 .cc-tile { background: #173e80; color: #fff; }
+/* Printing a proof of delivery prints the document alone, as it does on the phone. */
+@media print {
+  .cc-frame:has(.pod-paper) { display: block; height: auto; overflow: visible; }
+  .cc-frame:has(.pod-paper) :is(.cc-side, .cc-top, aside), .cc-frame div:has(> .pod-paper) > :not(.pod-paper) { display: none !important; }
+  .cc-frame:has(.pod-paper) main { overflow: visible; border-radius: 0; background: none; }
+  .cc-frame div:has(> .pod-paper) { max-width: none; padding: 0; }
+  .pod-paper { max-width: none; }
+}

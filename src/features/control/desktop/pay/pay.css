@@ -1,0 +1,37 @@
+/* The Driver Pay money forms at desktop size: the app's own colours, ordinary control heights, and wide sections in two columns. */
+.pay-shell.pay-desk {
+  --pay-accent: hsl(var(--primary)); --pay-edge: hsl(var(--border)); --pay-panel: hsl(var(--card)); --pay-tint: hsl(var(--primary-soft));
+  --pay-muted: hsl(var(--muted-foreground)); --pay-good: hsl(var(--success)); --pay-risk: hsl(var(--destructive)); --pay-review: hsl(var(--warning));
+  --pay-shadow: var(--shadow-card);
+  color: hsl(var(--foreground)); font-size: 13px;
+}
+.pay-desk section h2 { font-size: 15px; line-height: 22px; letter-spacing: -.01em; }
+.pay-desk section h2 + p { font-size: 13px; line-height: 18px; max-width: 80ch; }
+.pay-desk section { padding: 16px 18px 18px; }
+.pay-shell.pay-desk :is(input:not([type=checkbox]):not([type=radio]), select, textarea):not(.ag *) { min-height: 34px; height: 34px; font-size: 13px; border-radius: 8px; }
+.pay-shell.pay-desk textarea { height: auto; }
+.pay-shell.pay-desk button:not(.ag *) { min-height: 32px; border-radius: 8px; font-size: 13px; }
+.pay-shell.pay-desk input[type=checkbox] { width: 16px; height: 16px; }
+.pay-desk table { font-size: 13px; line-height: 18px; }
+.pay-desk th { font-size: 12px; padding-block: 8px; }
+.pay-desk td { padding-block: 10px; }
+.pay-desk .pay-records { border-radius: 10px; }
+.pay-shell.pay-desk .pay-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0 0 2px; }
+.pay-desk .pay-summary > span { display: none; }
+.pay-desk .pay-summary > strong { order: -1; font-size: 20px; margin: 0; letter-spacing: -.02em; }
+.pay-desk .pay-summary > div { flex-basis: 100%; }
+.pay-desk .pay-summary p + p { margin-top: 2px; border: 0; padding: 0; }
+.pay-desk .pay-filter { max-width: 340px; padding: 3px; }
+.pay-desk .pay-filter button { min-height: 26px; padding-block: 3px; }
+/* The panel is narrow whatever the screen is, and the form already sits in it. */
+.pay-shell.pay-desk--panel { background: none; }
+.pay-shell.pay-desk--panel section { border: 0; box-shadow: none; padding: 0; background: none; border-radius: 0; }
+.pay-desk--panel .grid { grid-template-columns: minmax(0, 1fr); }
+/* The agreement steps bring their own heading. */
+.pay-desk--focus header:has(> div > h1) { display: none; }
+/* A lone box doesn't stretch across the page, and tables keep a gap from whatever is above them. */
+.pay-desk :is(section > label, section > div:not(.grid) > label, .ag > label) { max-width: 320px; }
+.pay-desk section > :is(.pay-records, details), .pay-desk section > label + .pay-records { margin-top: 12px; }
+/* A date box is a frame around its own text box and button. */
+.pay-shell.pay-desk div:has(> input[type=date]) { height: 34px; min-height: 34px; padding-block: 0; }
+.pay-shell.pay-desk div:has(> input[type=date]) :is(input[type=text], button) { height: 30px; min-height: 30px; background: none; }

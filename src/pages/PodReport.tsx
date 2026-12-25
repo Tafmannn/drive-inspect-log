@@ -1,5 +1,5 @@
 import { savedDamageDescription, savedDamageLabel } from "@/features/damage/damageModel";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ComponentType, type ReactNode } from "react";
 import { resolveMediaUrlAsync } from "@/lib/mediaResolver";
 import { resolveSignatureUrlSimple } from "@/lib/resolveSignatureUrlSimple";
 import { AppHeader } from "@/components/AppHeader";
@@ -131,12 +131,35 @@ const SignatureCard = ({
   );
 };
 
-export const PodReport = () => {
+/** What the wide-screen layout arranges for an admin. The document, its photos and sending all stay here. */
+export interface PodDeskProps {
+  state: "loading" | "failed" | "gone" | "aborted" | "ready";
+  jobId: string;
+  retry: () => unknown;
+  ready?: {
+    job: NonNullable<ReturnType<typeof useJob>["data"]>;
+    paper: ReactNode;
+    dialogs: ReactNode;
+    /** Every gap has been acknowledged, or there are none. */
+    canClose: boolean;
+    needsClosing: boolean;
+    closing: boolean;
+    onClose: () => void;
+    preparing: boolean;
+    sending: boolean;
+    onEmail: () => void;
+    onEmailCollection: (() => void) | null;
+    onDownload: () => void;
+    overrides: ReturnType<typeof useEvidenceOverrides>;
+  };
+}
+
+export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps> }> = {}) => {
   const navigate = useNavigate();
   const { jobId } = useParams<{ jobId: string }>();
   const [searchParams] = useSearchParams();
   const goBack = useSafeBack(jobId ? `/jobs/${jobId}` : "/jobs", searchParams);
-  const { data: job, isLoading } = useJob(jobId ?? "");
+  const { data: job, isLoading, error: jobError, refetch: refetchJob } = useJob(jobId ?? "");
   const { isAdmin, isSuperAdmin } = useAuth();
   const canViewPod = useCanViewPod();
   const updateJob = useUpdateJob();
@@ -414,6 +437,12 @@ export const PodReport = () => {
     }
   };
 
+  if (Desk && (isLoading || !job || job.status === "aborted")) {
+    // "No such row" is a job that is gone or not theirs. Anything else is a failed read.
+    const gone = !jobError || ["PGRST116", "22P02"].includes((jobError as { code?: string }).code ?? "");
+    return <Desk jobId={jobId ?? ""} state={isLoading ? "loading" : job ? "aborted" : gone ? "gone" : "failed"} retry={() => refetchJob()} />;
+  }
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex flex-col">
@@ -542,68 +571,7 @@ export const PodReport = () => {
     </div>
   );
 
-  return (
-    <div className="min-h-screen bg-muted flex flex-col print:bg-white">
-      <div className="print:hidden">
-        <AppHeader title="POD Report" showBack onBack={goBack}>
-          {/* Email is the primary action; the rest live in an overflow menu
-              so four icon+text buttons no longer overflow the mobile header. */}
-          <div className="flex items-center gap-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="gap-1"
-              onClick={handleEmailPdf}
-              disabled={pdfLoading || sendingEmail}
-            >
-              {pdfLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-              {pdfLoading ? "Preparing PDF…" : "Email POD"}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="More POD actions">
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {job.inspections.some((i) => i.type === "pickup") && (
-                  <DropdownMenuItem onClick={handleEmailPoc} disabled={pdfLoading || sendingEmail}>
-                    <Mail className="h-4 w-4 mr-2" /> Email Proof of Collection
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => void handlePreparePdf("download")} disabled={pdfLoading || sendingEmail}>
-                  <FileDown className="h-4 w-4 mr-2" /> Download PDF
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void handlePreparePdf("share")} disabled={pdfLoading || sendingEmail}>
-                  <Share2 className="h-4 w-4 mr-2" /> Share PDF
-                </DropdownMenuItem>
-                {(isAdmin || isSuperAdmin) && (
-                  <DropdownMenuItem onClick={() => navigate(`/invoice/new?jobId=${jobId}`)}>
-                    <Receipt className="h-4 w-4 mr-2" /> Create invoice
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </AppHeader>
-      </div>
-
-      <main className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto py-6 px-3 sm:px-6 space-y-4 print:py-0 print:px-0">
-          <RoleScope admin>
-            <div className="print:hidden">
-              <EvidenceHealthBanner
-                level={evidenceHealth.level}
-                title="Evidence Health"
-                blockers={evidenceHealth.blockers}
-                warnings={evidenceHealth.warnings}
-                hideWhenGreen
-                acknowledgedCodes={evidenceOverrides.acknowledgedCodes}
-                onAcknowledge={evidenceOverrides.acknowledge}
-                onUnacknowledge={evidenceOverrides.unacknowledge}
-              />
-            </div>
-          </RoleScope>
+  const paper = (
           <Card className="border border-border shadow-sm print:shadow-none print:border-none">
             <div className="flex items-center justify-between px-6 py-4 bg-foreground text-background rounded-t-lg print:rounded-none">
               <div className="flex flex-col">
@@ -668,7 +636,7 @@ export const PodReport = () => {
 
               {/* Stage 4 — POD readiness advisory. Visible to admins so they
                   can see exactly why a POD cannot be approved/closed. */}
-              <RoleScope admin>
+              {!Desk && <RoleScope admin>
                 <div className="print:hidden">
                   <EvidenceHealthBanner
                     level={podReadiness.health.level}
@@ -705,12 +673,12 @@ export const PodReport = () => {
                     }
                   />
                 </div>
-              </RoleScope>
+              </RoleScope>}
 
               {/* Confirm Review Button — admin only, for reviewable statuses,
                   AND only when POD readiness is safe to approve (or admin
                   has explicitly acknowledged every blocker). */}
-              {canConfirmReview && (
+              {!Desk && canConfirmReview && (
                 <div className="print:hidden">
                   <Button
                     className="w-full min-h-[48px] text-sm font-semibold gap-2"
@@ -1011,9 +979,8 @@ export const PodReport = () => {
               </Card>
             </div>
           </Card>
-        </div>
-      </main>
-
+  );
+  const dialogs = (<>
       {readyPdf?.jobId === job.id && (
         <PodFileDialog file={readyPdf.file} action={readyPdf.action} onClose={() => setReadyPdf(null)} />
       )}
@@ -1040,6 +1007,82 @@ export const PodReport = () => {
         sending={sendingEmail}
         onConfirm={handleConfirmedEmailPdf}
       />
+  </>);
+
+  if (Desk) return (
+    <Desk jobId={job.id} state="ready" retry={() => refetchJob()} ready={{
+      job, paper, dialogs, canClose: effectiveSafeToApprove, needsClosing: !!canConfirmReview, closing: confirmingReview, onClose: () => void handleConfirmReview(),
+      preparing: pdfLoading, sending: sendingEmail, onEmail: handleEmailPdf, onEmailCollection: pickup ? handleEmailPoc : null, onDownload: () => void handlePreparePdf("download"), overrides: evidenceOverrides,
+    }} />
+  );
+
+  return (
+    <div className="min-h-screen bg-muted flex flex-col print:bg-white">
+      <div className="print:hidden">
+        <AppHeader title="POD Report" showBack onBack={goBack}>
+          {/* Email is the primary action; the rest live in an overflow menu
+              so four icon+text buttons no longer overflow the mobile header. */}
+          <div className="flex items-center gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="gap-1"
+              onClick={handleEmailPdf}
+              disabled={pdfLoading || sendingEmail}
+            >
+              {pdfLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+              {pdfLoading ? "Preparing PDF…" : "Email POD"}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="More POD actions">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {job.inspections.some((i) => i.type === "pickup") && (
+                  <DropdownMenuItem onClick={handleEmailPoc} disabled={pdfLoading || sendingEmail}>
+                    <Mail className="h-4 w-4 mr-2" /> Email Proof of Collection
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => void handlePreparePdf("download")} disabled={pdfLoading || sendingEmail}>
+                  <FileDown className="h-4 w-4 mr-2" /> Download PDF
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void handlePreparePdf("share")} disabled={pdfLoading || sendingEmail}>
+                  <Share2 className="h-4 w-4 mr-2" /> Share PDF
+                </DropdownMenuItem>
+                {(isAdmin || isSuperAdmin) && (
+                  <DropdownMenuItem onClick={() => navigate(`/invoice/new?jobId=${jobId}`)}>
+                    <Receipt className="h-4 w-4 mr-2" /> Create invoice
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </AppHeader>
+      </div>
+
+      <main className="flex-1 overflow-y-auto">
+        <div className="max-w-4xl mx-auto py-6 px-3 sm:px-6 space-y-4 print:py-0 print:px-0">
+          <RoleScope admin>
+            <div className="print:hidden">
+              <EvidenceHealthBanner
+                level={evidenceHealth.level}
+                title="Evidence Health"
+                blockers={evidenceHealth.blockers}
+                warnings={evidenceHealth.warnings}
+                hideWhenGreen
+                acknowledgedCodes={evidenceOverrides.acknowledgedCodes}
+                onAcknowledge={evidenceOverrides.acknowledge}
+                onUnacknowledge={evidenceOverrides.unacknowledge}
+              />
+            </div>
+          </RoleScope>
+          {paper}
+        </div>
+      </main>
+
+      {dialogs}
     </div>
   );
 };

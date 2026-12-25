@@ -11,7 +11,7 @@ import { formatMinor,payRpc,type Driver,type Expense,type ExpenseReview } from "
 import { ActionButton,ActionFeedback,Cell,DriverSelect,Empty,Field,LoadState,ReasonFields,selectClass,Status,Table,TextInput } from "./PayShared";
 import { driverName } from "../workspaceApi";
 
-function ExpenseApproval({org,expense,refresh}:{org:string;expense:Expense;refresh:()=>void}) {
+export function ExpenseApproval({org,expense,refresh}:{org:string;expense:Expense;refresh:()=>void}) {
  const [segment,setSegment]=useState(expense.segment_ids.length===1?expense.segment_ids[0]:"");
  const [review,setReview]=useState<ExpenseReview|null>(null),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[agreed,setAgreed]=useState("");
  const action=useAction(refresh),reading=useAction();

@@ -1,8 +1,7 @@
 import { useState, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { withPricing } from "@/lib/jobPricingApi";
 import { ListLoadError } from "@/components/ListLoadError";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
@@ -21,7 +20,7 @@ import { Search, Filter, ChevronRight, Archive, RotateCcw, ArrowUp, ArrowDown } 
 import { toast } from "@/hooks/use-toast";
 import type { Job } from "@/lib/types";
 import { JOB_STATUS } from "@/lib/statusConfig";
-import { archiveJob, restoreJob } from "@/lib/api";
+import { useJobMaster } from "@/hooks/useJobMaster";
 import { TONE_CLASS, jobStatusTone } from "@/lib/statusTones";
 
 const STATUS_OPTIONS = [
@@ -69,41 +68,8 @@ export function JobMasterList() {
   const [showArchived, setShowArchived] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState<Job | null>(null);
 
-  const { data: jobs, isLoading, isError, refetch } = useQuery({
-    queryKey: ["jobs-master", showArchived],
-    queryFn: async () => {
-      let query = supabase.from("jobs").select("*");
-      if (showArchived) {
-        query = query.eq("is_hidden", true);
-      } else {
-        query = query.eq("is_hidden", false);
-      }
-      query = query.order("sort_order", { ascending: true, nullsFirst: false })
-        .order("created_at", { ascending: false });
-      const { data, error } = await query;
-      if (error) throw error;
-      return withPricing((data ?? []) as Job[]);
-    },
-  });
-
-  const archiveMutation = useMutation({
-    mutationFn: (jobId: string) => archiveJob(jobId),
-    onSuccess: () => {
-      toast({ title: "Job archived" });
-      queryClient.invalidateQueries({ queryKey: ["jobs-master"] });
-      setConfirmArchive(null);
-    },
-    onError: (e: any) => toast({ title: "Archive failed", description: e.message, variant: "destructive" }),
-  });
-
-  const restoreMutation = useMutation({
-    mutationFn: (jobId: string) => restoreJob(jobId),
-    onSuccess: () => {
-      toast({ title: "Job restored" });
-      queryClient.invalidateQueries({ queryKey: ["jobs-master"] });
-    },
-    onError: (e: any) => toast({ title: "Restore failed", description: e.message, variant: "destructive" }),
-  });
+  const { query, archiveMutation, restoreMutation } = useJobMaster(showArchived, () => setConfirmArchive(null));
+  const { data: jobs, isLoading, isError, refetch } = query;
 
   const moveJob = useCallback(async (jobId: string, direction: "up" | "down") => {
     if (!jobs) return;

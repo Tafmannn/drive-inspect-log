@@ -6,7 +6,7 @@
  * to do about it, stays open at the side while you move through the list.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowUpDown, ListOrdered, Search } from "lucide-react";
 import { ListLoadError } from "@/components/ListLoadError";
 import { Button } from "@/components/ui/button";
@@ -250,7 +250,8 @@ export function DesktopJobs() {
                   <JobsTable key={s.key} title={s.title} note={s.note} lines={s.lines} today={work.today} from={url} heads={i === 0} selectedId={current?.id ?? null} onSelect={select} ticks={ticks} />
                 ))}
                 <p className="text-xs text-muted-foreground">
-                  Use the up and down arrows to move through the list and Enter to open a job.{ticks && " Press X to select jobs with no driver and give them out together."}
+                  Use the up and down arrows to move through the list and Enter to open a job.{ticks && " Press X to select jobs with no driver and give them out together."}{" "}
+                  Older and archived jobs are in <Link to="/jobs/master" className="font-semibold text-primary hover:underline">all jobs</Link>.
                 </p>
               </div>
             )}

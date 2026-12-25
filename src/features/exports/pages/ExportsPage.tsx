@@ -3,7 +3,6 @@
  * Mounted at /control/exports (admin / super-admin only via ControlRoute).
  */
 
-import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useControlNavigation } from "@/features/control/hooks/useControlNavigation";
 import { ControlPageContainer } from "@/features/control/components/ControlPageContainer";
@@ -13,54 +12,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { FileDown, Database, Loader2 } from "lucide-react";
-import { toast } from "@/hooks/use-toast";
-import {
-  exportJobsCsvSql,
-  exportInspectionsCsvSql,
-  exportExpensesCsvSql,
-  type ExportFilters,
-} from "../api/exportQueries";
-import { exportJsonBackup } from "../api/jsonBackup";
+import { useExports } from "../hooks/useExports";
 import { AccountsSection } from "@/features/accounts/components/AccountsSection";
-
-type ExportKind = "jobs" | "inspections" | "expenses" | "backup";
 
 export function ExportsPage() {
   // Touch nav so the active sidebar entry highlights correctly.
   useControlNavigation();
   const { isSuperAdmin } = useAuth();
 
-  const [busy, setBusy] = useState<ExportKind | null>(null);
-  const [filters, setFilters] = useState<ExportFilters>({
-    dateFrom: undefined,
-    dateTo: undefined,
-  });
-
-  async function run(kind: ExportKind) {
-    setBusy(kind);
-    try {
-      let count = 0;
-      if (kind === "jobs") count = await exportJobsCsvSql(filters);
-      else if (kind === "inspections") count = await exportInspectionsCsvSql(filters);
-      else if (kind === "expenses") count = await exportExpensesCsvSql(filters);
-      else {
-        const res = await exportJsonBackup();
-        count = Object.values(res.counts).reduce((a, b) => a + b, 0);
-      }
-      toast({
-        title: "Export ready",
-        description: `${count.toLocaleString()} record${count === 1 ? "" : "s"} downloaded.`,
-      });
-    } catch (err) {
-      toast({
-        title: "Export failed",
-        description: err instanceof Error ? err.message : "Unknown error",
-        variant: "destructive",
-      });
-    } finally {
-      setBusy(null);
-    }
-  }
+  const { busy, filters, setFilters, run } = useExports();
 
   return (
     <ControlPageContainer>

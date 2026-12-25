@@ -131,6 +131,14 @@ const DesktopCompliance = lazyNamed(checksArea, "Compliance");
 const moneyArea = () => import("@/features/control/desktop/money");
 const DesktopFinance = lazyNamed(moneyArea, "Finance");
 const DesktopProfitability = lazyNamed(moneyArea, "Profitability");
+const DesktopExports = lazyNamed(() => import("@/features/control/desktop/exports"), "Exports");
+const AdminDeskLayout = lazyNamed(() => import("@/features/control/desktop/platform/PlatformLayout"), "AdminDeskLayout");
+const DesktopJobRecords = lazyNamed(() => import("@/features/control/desktop/jobs/JobRecords"), "JobRecords");
+const PodDesk = lazyNamed(() => import("@/features/control/desktop/pod"), "PodDesk");
+const WorkDays = lazyNamed(adminArea, "WorkDays");
+const Booking = lazyNamed(() => import("@/features/control/desktop/booking"), "Booking");
+const payArea = () => import("@/features/control/desktop/pay");
+const DriverPayDesk = lazyNamed(payArea, "DriverPayDesk");
 const invoicesArea = () => import("@/features/control/desktop/invoices");
 const DesktopInvoices = lazyNamed(invoicesArea, "InvoiceDesk");
 const DesktopNewInvoice = lazyNamed(invoicesArea, "NewInvoice");
@@ -145,6 +153,7 @@ const DriverPage = lazyNamed(driversArea, "DriverPage");
 const DriverSetUp = lazyNamed(driversArea, "DriverSetUp");
 const platform = () => import("@/features/control/desktop/platform");
 const PlatformOverview = lazyNamed(platform, "PlatformOverview");
+const PlatformOrgSetUp = lazyNamed(platform, "PlatformOrgSetUp");
 const PlatformOrganisations = lazyNamed(platform, "PlatformOrganisations");
 const PlatformOrganisation = lazyNamed(platform, "PlatformOrganisation");
 const PlatformUsers = lazyNamed(platform, "PlatformUsers");
@@ -362,14 +371,18 @@ const App = () => {
                 {/* ── Protected routes (flat) ── */}
                 <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 <Route path="/jobs" element={<ProtectedRoute><JobList /></ProtectedRoute>} />
-                <Route path="/jobs/master" element={<ProtectedRoute><AdminRoute><JobMasterList /></AdminRoute></ProtectedRoute>} />
-                <Route path="/jobs/new" element={<ProtectedRoute><AdminRoute><JobForm /></AdminRoute></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
+                  <Route path="/jobs/master" element={<BySize touch={<JobMasterList />} desktop={<DesktopJobRecords />} />} />
+                  <Route path="/jobs/new" element={<BySize touch={<JobForm />} desktop={<Booking />} />} />
+                  <Route path="/jobs/:jobId/edit" element={<BySize touch={<JobForm />} desktop={<Booking />} />} />
+                </Route>
                 <Route path="/jobs/completed" element={<ProtectedRoute><CompletedJobs /></ProtectedRoute>} />
                 <Route path="/jobs/pending" element={<ProtectedRoute><PendingJobs /></ProtectedRoute>} />
                 <Route path="/jobs/:jobId" element={<ProtectedRoute><JobDetail /></ProtectedRoute>} />
-                <Route path="/jobs/:jobId/edit" element={<ProtectedRoute><AdminRoute><JobForm /></AdminRoute></ProtectedRoute>} />
                 <Route path="/jobs/:jobId/damage/:stage" element={<ProtectedRoute><AdminRoute><AddDamage /></AdminRoute></ProtectedRoute>} />
-                <Route path="/jobs/:jobId/pod" element={<ProtectedRoute><PodReport /></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminDeskLayout /></ProtectedRoute>}>
+                  <Route path="/jobs/:jobId/pod" element={<BySize touch={<PodReport />} desktop={<PodDesk />} />} />
+                </Route>
                 <Route path="/inspection/:jobId/:inspectionType" element={<ProtectedRoute><InspectionFlow /></ProtectedRoute>} />
                 <Route path="/pending-uploads" element={<ProtectedRoute><PendingUploads /></ProtectedRoute>} />
                 <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
@@ -383,7 +396,6 @@ const App = () => {
                 <Route path="/admin" element={<ProtectedRoute><AdminRoute><BySize touch={<AdminDashboard />} desktop={<Navigate to="/control/admin" replace />} /></AdminRoute></ProtectedRoute>} />
                 {/* Merged into /control (works on every screen size); old links redirect. */}
                 <Route path="/admin/jobs" element={<AdminJobsRedirect />} />
-                <Route path="/admin/timesheets" element={<ProtectedRoute><AdminRoute><Timesheets /></AdminRoute></ProtectedRoute>} />
                 {/* /admin/sync-errors removed — Google Sheets sync retired */}
                 <Route path="/admin/users" element={<ProtectedRoute><AdminRoute><BySize touch={<AdminUsers />} desktop={<Navigate to="/control/admin" replace />} /></AdminRoute></ProtectedRoute>} />
                 <Route path="/admin/drivers" element={<LegacyAdminRedirect area="drivers" />} />
@@ -392,6 +404,7 @@ const App = () => {
                 <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
                   <Route path="/admin/onboarding" element={<BySize touch={<AdminOnboarding />} desktop={<DesktopOnboarding />} />} />
                   <Route path="/admin/drivers/:userId" element={<BySize touch={<DriverProfileDetail />} desktop={<DriverPage />} />} />
+                  <Route path="/admin/timesheets" element={<BySize touch={<Timesheets />} desktop={<WorkDays />} />} />
                   <Route path="/admin/drivers/:userId/complete" element={<BySize touch={<DriverOnboardingWizard />} desktop={<DriverSetUp />} />} />
                   <Route path="/admin/drivers/:userId/id" element={<BySize touch={<DigitalIdPage />} desktop={<DesktopDriverId />} />} />
                 </Route>
@@ -400,12 +413,12 @@ const App = () => {
                 <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
                   <Route path="/control/clients/:clientId/complete" element={<BySize touch={<ClientOnboardingWizard />} desktop={<DesktopClientSetUp />} />} />
                 </Route>
-                <Route path="/super-admin/orgs/:orgId/complete" element={<ProtectedRoute><SuperAdminRoute><OrganisationOnboardingWizard /></SuperAdminRoute></ProtectedRoute>} />
 
                 {/* ── Super-admin-only routes: one guard for all of them. Each has a touch and a desktop design. ── */}
                 <Route element={<ProtectedRoute><SuperAdminRoute><PlatformLayout /></SuperAdminRoute></ProtectedRoute>}>
                   <Route path="/super-admin" element={<BySize touch={<SuperAdminDashboard />} desktop={<PlatformOverview />} />} />
                   <Route path="/super-admin/orgs" element={<BySize touch={<SuperAdminOrgs />} desktop={<PlatformOrganisations />} />} />
+                  <Route path="/super-admin/orgs/:orgId/complete" element={<BySize touch={<OrganisationOnboardingWizard />} desktop={<PlatformOrgSetUp />} />} />
                   <Route path="/super-admin/orgs/:orgId" element={<BySize touch={<OrganisationProfileDetail />} desktop={<PlatformOrganisation />} />} />
                   <Route path="/super-admin/users" element={<BySize touch={<SuperAdminUsers />} desktop={<PlatformUsers />} />} />
                   <Route path="/super-admin/jobs" element={<BySize touch={<SuperAdminJobs />} desktop={<PlatformCorrections />} />} />
@@ -436,14 +449,14 @@ const App = () => {
                   <Route path="drivers" element={<BySize touch={<ControlDrivers />} desktop={<DriverList />} />} />
                   <Route path="compliance" element={<BySize touch={<ControlCompliance />} desktop={<DesktopCompliance />} />} />
                   <Route path="finance" element={<BySize touch={<ControlFinance />} desktop={<DesktopFinance />} />} />
-                  <Route path="driver-pay" element={<DriverPayRoute />} />
+                  <Route path="driver-pay" element={<BySize touch={<DriverPayRoute />} desktop={<DriverPayDesk />} />} />
                   <Route path="profitability" element={<BySize touch={<ControlProfitability />} desktop={<DesktopProfitability />} />} />
                   <Route path="clients" element={<BySize touch={<ControlClients />} desktop={<DesktopClients />} />} />
                   <Route path="clients/link-jobs" element={<BySize touch={<LinkJobsToClients />} desktop={<DesktopLinkJobs />} />} />
                   <Route path="clients/:clientId" element={<BySize touch={<ClientProfileDetail />} desktop={<DesktopClient />} />} />
                   <Route path="invoice-prep" element={<BySize touch={<InvoicePrepScreen />} desktop={<DesktopInvoices />} />} />
                   <Route path="admin" element={<BySize touch={<ControlAdmin />} desktop={<AdminHome />} />} />
-                  <Route path="exports" element={<ExportsPage />} />
+                  <Route path="exports" element={<BySize touch={<ExportsPage />} desktop={<DesktopExports />} />} />
                   <Route
                     path="super-admin"
                     element={
