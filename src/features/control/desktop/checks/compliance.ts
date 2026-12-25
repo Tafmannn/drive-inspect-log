@@ -4,12 +4,13 @@
  * serious each one is, come from the shared alerts engine.
  */
 import type { AttentionException } from "@/features/attention/types/exceptionTypes";
+import { complianceSubject, type ComplianceSubject } from "@/features/attention/lib/complianceDigest";
 import { CLIENT_DOC_SLOTS } from "@/features/onboarding/lib/clientDocuments";
 import { DRIVER_DOC_SLOTS } from "@/features/onboarding/lib/driverSetUp";
 import { ORG_DOCUMENT_SLOTS } from "@/features/onboarding/lib/orgDocuments";
 import { countWord, plural } from "../planTime";
 
-export type About = "driver" | "client" | "organisation" | "job" | "other";
+export type About = ComplianceSubject["about"];
 export interface CheckItem { id: string; text: string; detail: string | null; tone: "danger" | "warning" | "muted"; to: string }
 export interface CheckLine { id: string; about: About; name: string; items: CheckItem[]; to: string }
 
@@ -23,20 +24,6 @@ const SAID: Record<string, string> = {
   "Right to work not captured": "Right to work isn't recorded",
   "Bank details not captured": "Bank details aren't marked as held",
 };
-
-/** What the alert is about, and whose it is. */
-function subject(e: AttentionException): { about: About; key: string; name: string } {
-  const route = e.actionRoute || "";
-  const id = /^\/admin\/drivers\/([^/?#]+)/.exec(route)?.[1];
-  const name = e.detail.split(" — ")[0].trim();
-  if (id) return { about: "driver", key: `driver:${id}`, name: name || "A driver" };
-  const client = /^\/control\/clients\/([^/?#]+)/.exec(route)?.[1];
-  if (client) return { about: "client", key: client, name: "A customer" };
-  const org = /^\/super-admin\/orgs\/([^/?#]+)/.exec(route)?.[1];
-  if (org) return { about: "organisation", key: `org:${org}`, name: e.orgName ?? "Your organisation" };
-  if (e.jobId) return { about: "job", key: `job:${e.jobId}`, name: /^(.+?)(?::| was )/.exec(e.detail)?.[1] ?? e.jobNumber ?? "A job" };
-  return { about: "other", key: e.id, name: name || e.title };
-}
 
 function say(e: AttentionException): Pick<CheckItem, "text" | "detail"> {
   if (SAID[e.title]) return { text: SAID[e.title], detail: null };
@@ -57,7 +44,7 @@ export function checkLines(exceptions: AttentionException[], clients: ReadonlyMa
   const lines = new Map<string, CheckLine>();
   for (const e of exceptions) {
     if (e.category !== "compliance") continue;
-    const s = subject(e);
+    const s = complianceSubject(e);
     const line = lines.get(s.key) ?? { id: s.key, about: s.about, name: s.about === "client" ? clients.get(s.key) ?? s.name : s.name, items: [], to: e.actionRoute };
     line.items.push({ id: e.id, ...say(e), tone: TONES[e.severity], to: /licence/i.test(e.title) && s.about === "driver" && !/^(Expired|Expires in)/.test(e.title) ? `${e.actionRoute}/complete#licence` : e.actionRoute });
     lines.set(s.key, line);

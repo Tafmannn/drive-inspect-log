@@ -17,6 +17,8 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import { PodEmailConfirmDialog } from "@/components/PodEmailConfirmDialog";
 import { PodFileDialog } from "@/components/PodFileDialog";
 import { useJob, useUpdateJob } from "@/hooks/useJobs";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { ListLoadError } from "@/components/ListLoadError";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSafeBack } from "@/hooks/useSafeBack";
 import { useQueryClient } from "@tanstack/react-query";
@@ -160,6 +162,7 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
   const [searchParams] = useSearchParams();
   const goBack = useSafeBack(jobId ? `/jobs/${jobId}` : "/jobs", searchParams);
   const { data: job, isLoading, error: jobError, refetch: refetchJob } = useJob(jobId ?? "");
+  const online = useOnlineStatus();
   const { isAdmin, isSuperAdmin } = useAuth();
   const canViewPod = useCanViewPod();
   const updateJob = useUpdateJob();
@@ -437,9 +440,11 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
     }
   };
 
+  // "No such row" is a job that is gone or not theirs. Anything else, a dropped connection
+  // included, is a failed read and says nothing about the job.
+  const gone = !jobId || ["PGRST116", "22P02"].includes((jobError as { code?: string } | null)?.code ?? "");
+
   if (Desk && (isLoading || !job || job.status === "aborted")) {
-    // "No such row" is a job that is gone or not theirs. Anything else is a failed read.
-    const gone = !jobError || ["PGRST116", "22P02"].includes((jobError as { code?: string }).code ?? "");
     return <Desk jobId={jobId ?? ""} state={isLoading ? "loading" : job ? "aborted" : gone ? "gone" : "failed"} retry={() => refetchJob()} />;
   }
 
@@ -448,6 +453,15 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
       <div className="min-h-screen bg-background flex flex-col">
         <AppHeader title="POD Report" showBack onBack={goBack} />
         <DetailSkeleton sections={3} />
+      </div>
+    );
+  }
+
+  if (!job && !gone) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <AppHeader title="POD Report" showBack onBack={goBack} />
+        <ListLoadError noun={online ? "this job" : "job"} online={online} onRetry={refetchJob} />
       </div>
     );
   }

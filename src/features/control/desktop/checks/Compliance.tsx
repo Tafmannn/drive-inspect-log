@@ -1,9 +1,8 @@
 /** Records and documents that are missing or ending, then the inspections and damage behind the finished jobs. */
 import { useMemo, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { UKPlate } from "@/components/UKPlate";
 import { useAttentionData } from "@/features/attention/hooks/useAttentionData";
-import { supabase } from "@/integrations/supabase/client";
+import { useClientNames } from "@/hooks/useClientNames";
 import { cn } from "@/lib/utils";
 import {
   COMPLIANCE_PERIODS, DEFAULT_COMPLIANCE_PERIOD, isCompliancePeriod, useComplianceKpis, useDamageReports, useJobsMissingInspections, useRecentInspections,
@@ -26,17 +25,6 @@ const ALERTS = { scope: "org", filters: { severity: "all", category: "compliance
 const VIEWS = [["records", "Records"], ["jobs", "Finished jobs"], ["inspections", "Inspections"], ["damage", "Damage"]] as const;
 type View = (typeof VIEWS)[number][0];
 const MISSING_LIMIT = 50;
-
-function useClientNames(needed: boolean) {
-  return useQuery({
-    queryKey: ["control", "clients", "names"], enabled: needed, staleTime: 300_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("clients").select("id, name, company");
-      if (error) throw error;
-      return new Map((data ?? []).map((c) => [c.id, c.company?.trim() || c.name] as const));
-    },
-  }).data;
-}
 
 /** One list on this page with the panel for whichever row is selected. */
 interface Shown { list: ReactNode; panel: ReactNode }

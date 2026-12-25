@@ -80,8 +80,9 @@ export function ControlDrivers() {
 
   const { data: drivers, isLoading, error, refetch } = useControlDrivers(search, filter);
   const { data: kpis, isLoading: kpisLoading } = useDriversKpis();
-  const userIds = useMemo(() => (drivers ?? []).map((d) => d.user_id).filter(Boolean), [drivers]);
-  const { data: perfMap } = useDriverPerformance(userIds);
+  // Jobs point at the driver's record, not at the account they sign in with.
+  const driverIds = useMemo(() => (drivers ?? []).map((d) => d.id), [drivers]);
+  const { data: perfMap, isError: perfFailed, refetch: refetchPerf } = useDriverPerformance(driverIds);
   const completions = useMemo(() => {
     const m = new Map<string, CompletionResult>();
     for (const d of drivers ?? []) m.set(d.id, completionFor(d));
@@ -185,7 +186,7 @@ export function ControlDrivers() {
       key: "performance",
       header: "Last 60 days",
       className: "w-[150px]",
-      render: (r) => <PerformanceCell perf={perfMap?.[r.user_id]} />,
+      render: (r) => <PerformanceCell perf={perfMap?.[r.id]} known={!!perfMap} />,
     },
     // ── SECONDARY RISK / ADMIN BAND ──
     {
@@ -295,6 +296,15 @@ export function ControlDrivers() {
         </InlineError>
       )}
 
+      {perfFailed && !perfMap && (
+        <InlineError
+          className="text-xs"
+          action={<Button variant="outline" size="sm" onClick={() => void refetchPerf()}>Retry</Button>}
+        >
+          Each driver's last 60 days couldn't be loaded, so they aren't shown.
+        </InlineError>
+      )}
+
       {/* Drivers Table */}
       <ControlSection
         title="Driver Roster"
@@ -309,7 +319,7 @@ export function ControlDrivers() {
           renderCard={(r) => (
             <DriverCard
               driver={r}
-              perf={perfMap?.[r.user_id]}
+              perf={perfMap?.[r.id]}
               completion={completions.get(r.id) ?? completionFor(r)}
               onOpen={() => openProfile(r)}
               onJobs={() => openJobs(r)}

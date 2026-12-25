@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   fuelPolicy: "recharged" as "recharged" | "included" | undefined,
   billingMethod: undefined as "we_invoice" | "self_billed" | undefined,
   mutateAsync: null as unknown as import("vitest").Mock,
+  askedFor: null as string | null,
   expensesFail: false,
   retryExpenses: vi.fn(),
 }));
@@ -78,7 +79,7 @@ vi.mock("@/hooks/useEvidenceOverrides", () => ({
 
 vi.mock("@/features/clients/components/ClientPickerCombobox", () => ({
   ClientPickerCombobox: ({ onSelect }: { onSelect: (id: string | null) => void }) => (
-    <button onClick={() => onSelect("client-1")}>Pick CJE</button>
+    <><button onClick={() => onSelect("client-1")}>Pick CJE</button><button onClick={() => onSelect("client-2")}>Pick Reed</button></>
   ),
 }));
 
@@ -91,6 +92,7 @@ vi.mock("@/hooks/useClients", () => ({
         payment_terms: "Net 30", po_required: state.poRequired, fuel_policy: state.fuelPolicy,
         billing_method: state.billingMethod,
       },
+      { id: "client-2", org_id: "org-1", name: "Sam", company: "Reed Leasing", is_active: true, created_at: "", updated_at: "" },
     ],
   }),
 }));
@@ -115,7 +117,7 @@ const EXPENSES: BillableExpense[] = [
 ];
 
 vi.mock("@/features/invoicing/hooks/useInvoicePrepData", () => ({
-  useEligibleJobs: (client: unknown) => ({ data: client ? JOBS : [], isLoading: false }),
+  useEligibleJobs: (client: { id: string } | null) => { state.askedFor = client?.id ?? null; return { data: client ? JOBS : [], isLoading: false }; },
 }));
 vi.mock("@/features/invoicing/hooks/useInvoiceSettings", () => ({
   useOrgInvoiceSettings: () => ({
@@ -186,6 +188,13 @@ describe("InvoicePrepScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create Draft/ }));
     await waitFor(() => expect(state.mutateAsync).toHaveBeenCalled());
     expect(state.mutateAsync.mock.calls[0][0].jobs.map((job: EligibleJob) => job.id)).toEqual(["ax1043"]);
+  });
+
+  it("lets the admin pick another client after a link opened the page on one", async () => {
+    renderScreen("/control/invoice-prep?clientId=client-1");
+    expect((await screen.findAllByText("AX1043")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("Pick Reed"));
+    expect(state.askedFor).toBe("client-2");
   });
 
   it("shows no expense step until jobs are ticked", () => {

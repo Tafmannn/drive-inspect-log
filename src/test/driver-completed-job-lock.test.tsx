@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
   canViewPod: true,
   jobs: [] as unknown[],
   job: null as unknown,
+  jobError: null as unknown,
+  retryJob: vi.fn(),
   rpc: vi.fn(),
   loadExpenses: vi.fn(),
 }));
@@ -28,7 +30,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: state.rpc } 
 vi.mock("@/hooks/useJobs", () => ({
   useCompletedJobs: () => ({ data: state.jobs, isLoading: false, isError: false, refetch: () => {} }),
   usePendingJobs: () => ({ data: state.jobs, isLoading: false, isError: false, refetch: () => {} }),
-  useJob: () => ({ data: state.job, isLoading: false }),
+  useJob: () => ({ data: state.job, isLoading: false, error: state.jobError, refetch: state.retryJob }),
   useUpdateJob: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/hooks/useExpenses", () => ({
@@ -94,6 +96,7 @@ beforeEach(() => {
   state.canViewPod = true;
   state.jobs = [];
   state.job = null;
+  state.jobError = null;
   state.rpc.mockReset();
   state.loadExpenses.mockClear();
 });
@@ -281,8 +284,18 @@ describe("PodReport access", () => {
 
   it("says the job was not found instead of loading forever", () => {
     state.job = null;
+    state.jobError = { code: "PGRST116" };
     renderPod();
     expect(screen.getByText("Job not found")).toBeTruthy();
+  });
+
+  it.each([[{ message: "Failed to fetch" }], [null]])("doesn't say the job is missing when it only failed to load (%o)", (error) => {
+    state.job = null;
+    state.jobError = error;
+    renderPod();
+    expect(screen.queryByText("Job not found")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(state.retryJob).toHaveBeenCalled();
   });
 
   it("blocks drivers without the View PODs permission", () => {

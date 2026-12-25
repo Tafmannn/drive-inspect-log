@@ -4,7 +4,7 @@
  * desktop page both run on this, so they can only ever raise the same invoice.
  */
 import { useState, useMemo, useEffect, useRef } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useEligibleJobs, type EligibleJob } from "./useInvoicePrepData";
 import { useCreateInvoice } from "./useCreateInvoice";
 import { useInvoices, type InvoiceRecord } from "./useInvoices";
@@ -83,6 +83,8 @@ export function useInvoicePrep(opts: { onClientChange?: (id: string | null) => v
   const [searchParams] = useSearchParams();
   const correctionClientId = searchParams.get("clientId");
   const correctionJobId = searchParams.get("abortCorrectionJob");
+  const { key: visit } = useLocation();
+  const linkApplied = useRef<string | null>(null);
   const correctionAutoSelected = useRef<string | null>(null);
   // Client selection
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
@@ -132,16 +134,20 @@ export function useInvoicePrep(opts: { onClientChange?: (id: string | null) => v
   const { data: eligibleJobs, isLoading, error: eligibleError } = jobsQuery;
   const jobs = useMemo(() => eligibleJobs ?? [], [eligibleJobs]);
 
-  // An Abort invoice correction can deep-link back to Invoice Prep.
-  // Only preselect a job that is actually returned as eligible for that client.
+  // A link can open Invoice Prep on a client. It chooses once for each visit, so that
+  // picking someone else afterwards isn't undone.
   useEffect(() => {
     if (!correctionClientId || !allClients?.some((client) => client.id === correctionClientId)) return;
+    if (linkApplied.current === visit) return;
+    linkApplied.current = visit;
     if (selectedClientId !== correctionClientId) {
       setSelectedClientId(correctionClientId);
       setSelectedJobIds(new Set());
     }
-  }, [allClients, correctionClientId, selectedClientId]);
+  }, [allClients, correctionClientId, selectedClientId, visit]);
 
+  // An Abort invoice correction also names the job.
+  // Only preselect a job that is actually returned as eligible for that client.
   useEffect(() => {
     if (!correctionJobId || !correctionClientId || selectedClientId !== correctionClientId
         || !eligibleJobs || correctionAutoSelected.current === correctionJobId) return;

@@ -37,6 +37,7 @@ import {
   type MissingInspectionJobRow,
 } from "../hooks/useControlComplianceData";
 import { useAttentionData } from "@/features/attention/hooks/useAttentionData";
+import { complianceKind } from "@/features/attention/lib/complianceDigest";
 import { ComplianceDigest } from "@/features/attention/components/ComplianceDigest";
 import type { AttentionException } from "@/features/attention/types/exceptionTypes";
 import { format } from "date-fns";
@@ -255,7 +256,7 @@ export function ControlCompliance() {
 
   const kpis = kpisQ.data;
   const complianceAlerts = attentionQ.data?.exceptions ?? [];
-  const expiringDocs = complianceAlerts.filter((e) => e.title.toLowerCase().includes("expir")).length;
+  const expiringDocs = complianceAlerts.filter((e) => ["expired", "expiring"].includes(complianceKind(e))).length;
   const missingJobs = missingQ.data ?? [];
 
   const refresh = () => {
@@ -368,7 +369,7 @@ export function ControlCompliance() {
           data={complianceAlerts.slice(0, 25)}
           loading={attentionQ.isLoading}
           emptyMessage={
-            attentionQ.isError
+            attentionQ.isError || attentionQ.data?.incomplete
               ? errorMessage("compliance alerts")
               : "No compliance alerts. All documents are current."
           }
@@ -376,7 +377,7 @@ export function ControlCompliance() {
         />
       </ControlSection>
 
-      <ComplianceDigest exceptions={complianceAlerts} loading={attentionQ.isLoading} />
+      <ComplianceDigest exceptions={complianceAlerts} loading={attentionQ.isLoading} unread={attentionQ.isError || attentionQ.data?.incomplete} />
 
       <ControlSection
         id={SECTION_IDS.missing}
