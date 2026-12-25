@@ -35,3 +35,31 @@
 /* A date box is a frame around its own text box and button. */
 .pay-shell.pay-desk div:has(> input[type=date]) { height: 34px; min-height: 34px; padding-block: 0; }
 .pay-shell.pay-desk div:has(> input[type=date]) :is(input[type=text], button) { height: 30px; min-height: 30px; background: none; }
+/* One field width in every form: a third of the card, whether a field stands alone or in a row. */
+.pay-desk:not(.pay-desk--panel) .grid.gap-3:has(> label, > .grid > label):not(td *) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pay-desk:not(.pay-desk--panel) .grid.gap-3:has(> label:nth-child(4):last-child, > .grid:nth-child(4):last-child > label):not(td *) { grid-template-columns: repeat(2, calc((100% - 24px) / 3)); }
+.pay-desk:not(.pay-desk--panel) :is(section, details, div:not(.grid)) > :is(label:not(:has(> input[type=checkbox])), .grid.gap-1\.5):not(td *, .ag *, .ag > label) { max-width: calc((100% - 24px) / 3); }
+.pay-desk .text-sm:not(.ag *, h2) { font-size: 13px; line-height: 18px; }
+/* Boxes in a row stay level when one label takes two lines, and words and amounts in a table never break in the middle. */
+.pay-desk .grid:has(> label, > .grid > label) { align-items: end; }
+.pay-desk .pay-records td { overflow-wrap: break-word; }
+/* A tick box sits level with the first line of its words, one step from the rows around it. */
+.pay-shell.pay-desk label:has(> input[type=checkbox]):not(.ag *) { max-width: 80ch; padding-block: 0; }
+.pay-shell.pay-desk input[type=checkbox]:not(.ag *) { margin: 1px 0; }
+/* Buttons are as tall as the boxes beside them, and nothing leaves a gap at the foot of a card. */
+.pay-shell.pay-desk button:not(.ag *, .pay-filter *, div:has(> input[type=date]) *) { min-height: 34px; padding-block: 6px; }
+.pay-desk section > .my-3:last-child { margin-bottom: 0; }
+.pay-desk section > button.my-3 { display: flex; width: fit-content; }
+.pay-desk section > .pay-summary { margin-bottom: 12px; }
+.pay-desk p.py-8 { padding-block: 20px 6px; }
+.pay-desk .rounded-md.border.p-2 { padding: 10px 12px; }
+/* Words in a row line up with its button, unless a form is open in it. */
+.pay-desk tr:not(:has(details[open])) > td { vertical-align: middle; }
+/* The agreement steps: level with other pages at the top, and switches as tall as the boxes beside them. */
+.pay-desk--focus header:has(> div > h1) + .pay-shell.pay-desk { margin-top: 0; }
+.pay-shell.pay-desk .ag-back { min-height: 24px; }
+.pay-desk .ag-field { align-content: start; }
+.pay-shell.pay-desk .ag-seg button { min-height: 38px; }
+.pay-desk .ag-wizard:has(> .ag-grid.solo) > .ag-head { max-width: 760px; }
+/* Save draft shares the line with Back and Continue. */
+.pay-shell.pay-desk .ag-wizard .ag-save { float: left; min-height: 46px; margin: 16px 0 0; }
