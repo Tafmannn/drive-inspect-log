@@ -12,6 +12,8 @@ import { abortInvoiceDescription } from "@/features/abort/lib/abortRules";
 import { useOrgInvoiceSettings } from "@/features/invoicing/hooks/useInvoiceSettings";
 import { settingsToPdfFields } from "@/features/invoicing/api/invoiceDocument";
 import { dueDateFor, invoiceGaps } from "@/features/invoicing/lib/invoiceMath";
+import { isSelfBilled } from "@/lib/billingMethod";
+import { FUEL_CATEGORY, normaliseFuelPolicy } from "@/lib/fuelPolicy";
 import type { Client } from "@/lib/clientApi";
 import type { Job } from "@/lib/types";
 
@@ -56,6 +58,12 @@ export function useSingleInvoice(jobId: string | undefined) {
   const [job, setJob] = useState<Job | null>(null);
 
   const [clientId, setClientId] = useState<string | null>(null);
+  // The job's client sets the same rules here as on their own invoice page.
+  const [billedClient, setBilledClient] = useState<Client | null>(null);
+  const [clientRef, setClientRef] = useState("");
+  const [fuelLeftOff, setFuelLeftOff] = useState(false);
+  const selfBilled = isSelfBilled(billedClient);
+  const poRequired = !!billedClient?.po_required && !selfBilled;
 
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const reservedNumber = useRef<string | null>(null);
@@ -103,6 +111,7 @@ export function useSingleInvoice(jobId: string | undefined) {
               }
             }
             setClientId(linked);
+            setBilledClient(client);
             const who = billTo(j, client);
             setClientName(who.name);
             setClientCompany(who.company);
@@ -135,8 +144,12 @@ export function useSingleInvoice(jobId: string | undefined) {
               .eq("billable_on_pod", true);
 
             if (expensesError) throw expensesError;
-            if (expenses?.length) {
-              const expItems = expenses.map(e => ({
+            // Fuel that's already in the client's price is never charged a second time.
+            const fuelIncluded = normaliseFuelPolicy(client?.fuel_policy) === "included";
+            const charged = (expenses ?? []).filter((e) => !(fuelIncluded && e.category === FUEL_CATEGORY));
+            setFuelLeftOff(charged.length < (expenses ?? []).length);
+            if (charged.length) {
+              const expItems = charged.map(e => ({
                 id: crypto.randomUUID(),
                 description: `${e.category}${e.label ? ` – ${e.label}` : ""}`,
                 quantity: 1,
@@ -175,6 +188,7 @@ export function useSingleInvoice(jobId: string | undefined) {
     clientCompany: clientCompany || undefined,
     clientEmail: clientEmail || undefined,
     clientAddress: clientAddress || undefined,
+    clientRef: clientRef.trim() || undefined,
     lineItems: lineItems.map(({ id: _id, ...rest }) => rest),
     notes: notes || undefined,
     jobRef: job?.external_job_number || undefined,
@@ -199,7 +213,9 @@ export function useSingleInvoice(jobId: string | undefined) {
     }
   };
 
-  const gaps = invoiceGaps(clientName, lineItems);
+  const gaps = selfBilled
+    ? ["This client sends you their own invoice, so record theirs instead"]
+    : [...invoiceGaps(clientName, lineItems), ...(poRequired && !clientRef.trim() ? ["Add their PO or reference, which they need on every invoice"] : [])];
 
   const handleSave = async () => {
     if (saveInFlight.current || savedInvoice || loading || loadError) return;
@@ -250,6 +266,7 @@ export function useSingleInvoice(jobId: string | undefined) {
         client_email: inv.clientEmail || null,
         client_company: inv.clientCompany || null,
         client_address: inv.clientAddress || null,
+        client_ref: inv.clientRef ?? null,
         issue_date: inv.issueDate,
         due_date: inv.dueDate || null,
         payment_terms: inv.paymentTerms || "Net 30",
@@ -284,7 +301,7 @@ export function useSingleInvoice(jobId: string | undefined) {
   };
 
   return {
-    gaps, clientId,
+    gaps, clientId, selfBilled, poRequired, clientRef, setClientRef, fuelLeftOff,
     loading, generating, saving, job, invoiceNumber, savedInvoice, loadError, invoiceSettings, vatRegistered, vatRate, setVatRate,
     issueDate, setIssueDate, dueDate, setDueDate, paymentTerms, setPaymentTerms,
     clientName, setClientName, clientCompany, setClientCompany, clientEmail, setClientEmail, clientAddress, setClientAddress,

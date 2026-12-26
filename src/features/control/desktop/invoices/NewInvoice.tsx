@@ -49,7 +49,8 @@ export function NewInvoice() {
               <Facts>
                 {gaps.map((g) => <Fact key={g} tone="alert">{g}</Fact>)}
                 {!f.invoiceSettings ? <Fact tone="none">Your VAT setting is still loading</Fact> : !f.vatRegistered && <Fact tone="none">No VAT is added, because the business isn't VAT registered</Fact>}
-                {!f.clientEmail.trim() && <Fact tone="none">No email address, so you'll need to add one to email it</Fact>}
+                {f.fuelLeftOff && !f.selfBilled && <Fact tone="none">Fuel is left off, because it's included in this client's price</Fact>}
+                {!f.clientEmail.trim() && !f.selfBilled && <Fact tone="none">No email address, so you'll need to add one to email it</Fact>}
               </Facts>
             )}
             {savedInvoice ? (
@@ -59,7 +60,7 @@ export function NewInvoice() {
           {job && !savedInvoice && (
             <PanelSection>
               {clientId
-                ? <Suggestion title="Use the client's invoice page instead" reason="It can put several jobs on one invoice, and adds receipts for the expenses you charge."><Go to={invoiceClientHref(clientId)}>Open their invoice page</Go></Suggestion>
+                ? <Suggestion title={f.selfBilled ? "Record their invoice when it arrives" : "Use the client's invoice page instead"} reason={f.selfBilled ? "Tick this job on their invoice page and add the PDF they sent." : "It can put several jobs on one invoice, and adds receipts for the expenses you charge."}><Go to={invoiceClientHref(clientId)} main={f.selfBilled}>Open their invoice page</Go></Suggestion>
                 : <p className="text-[13px] leading-[18px] text-muted-foreground">This job has no client, so the invoice won't show on anyone's account. <Link className={textLink} to="/control/clients/link-jobs">Link the job to a client</Link></p>}
               <Go to={jobHref(job.id, INVOICES)}>Open job</Go>
             </PanelSection>
@@ -74,6 +75,7 @@ export function NewInvoice() {
           <Field label="Company" value={f.clientCompany} onChange={f.setClientCompany} disabled={locked} />
           <Field label="Email" type="email" value={f.clientEmail} onChange={f.setClientEmail} disabled={locked} />
           <Field label="Address" value={f.clientAddress} onChange={f.setClientAddress} disabled={locked} />
+          {f.poRequired && <Field label="Their PO or reference" value={f.clientRef} onChange={(v) => f.setClientRef(v.slice(0, 60))} disabled={locked} required />}
         </div>
       </Card>
       <Card title="What it's for" side={<span className="text-[13px] font-semibold tabular-nums">{formatGbp(subtotal)}</span>}>
