@@ -1,0 +1,112 @@
+/* Desktop Command Center (1024px and up). The navy frame is the brand surface and looks the
+   same in both themes; everything on the sheet uses the app's colour tokens. */
+.cc-frame {
+  --cc-navy: 219 59% 18%;
+  --cc-navy-line: 220 44% 27%;
+  --cc-active: 213 62% 37%;
+  --cc-on-navy: 217 45% 88%;
+  --cc-on-navy-quiet: 218 35% 72%;
+  --cc-bar: calc(60px + env(safe-area-inset-top, 0px));
+  background: hsl(var(--cc-navy));
+}
+.cc-top {
+  height: var(--cc-bar);
+  padding-top: env(safe-area-inset-top, 0px);
+  background: linear-gradient(90deg, hsl(var(--cc-navy)) 0%, #173e80 48%, #24599c 100%);
+}
+.cc-side { background: hsl(var(--cc-navy)); color: hsl(var(--cc-on-navy)); padding-top: env(safe-area-inset-top, 0px); }
+.cc-side__quiet { color: hsl(var(--cc-on-navy-quiet)); }
+.cc-side__line { border-color: hsl(var(--cc-navy-line)); }
+.cc-side__link { color: hsl(var(--cc-on-navy)); }
+.cc-side__link[aria-current="page"] { background: hsl(var(--cc-active)); color: #fff; font-weight: 600; }
+.cc-side__view { color: hsl(var(--cc-on-navy-quiet)); }
+.cc-side__view[aria-current] { background: rgb(255 255 255 / 0.12); color: #fff; font-weight: 600; }
+.cc-frame :is(.cc-top, .cc-side) :focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: none; }
+@media (hover: hover) {
+  .cc-side__link:not([aria-current="page"]):hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+  .cc-side__view:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+}
+/* Today's plan */
+.cc-board {
+  --cc-label: 164px;
+  --cc-untimed: 0px;
+  --cc-road: var(--primary);
+  --cc-plan-bg: 214 71% 89%;
+  --cc-plan-ink: 217 68% 23%;
+  --cc-open-bg: 44 77% 80%;
+  --cc-open-ink: 42 89% 15%;
+  --cc-over-bg: 353 63% 88%;
+  --cc-over-ink: 353 67% 31%;
+}
+.cc-board[data-untimed="true"] { --cc-untimed: 152px; }
+.dark .cc-board {
+  --cc-plan-bg: 215 48% 33%;
+  --cc-plan-ink: 212 80% 92%;
+  --cc-open-bg: 42 52% 32%;
+  --cc-open-ink: 45 90% 88%;
+  --cc-over-bg: 353 42% 36%;
+  --cc-over-ink: 353 90% 92%;
+}
+.cc-lane { display: grid; grid-template-columns: var(--cc-label) var(--cc-untimed) minmax(0, 1fr); }
+.cc-hours { left: calc(var(--cc-label) + var(--cc-untimed)); }
+.cc-bar { clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%); }
+/* A short move keeps its registration readable and drops the route line. */
+.cc-tone { container-type: inline-size; }
+@container (max-width: 92px) { .cc-bar__route { display: none; } }
+.cc-tone[data-stage="road"], .cc-tone[data-stage="collecting"] { background: hsl(var(--cc-road)); color: hsl(var(--primary-foreground)); }
+.cc-tone[data-stage="planned"] { background: hsl(var(--cc-plan-bg)); color: hsl(var(--cc-plan-ink)); }
+.cc-tone[data-stage="unassigned"] { background: hsl(var(--cc-open-bg)); color: hsl(var(--cc-open-ink)); }
+.cc-tone[data-stage="delivered"] { background: hsl(var(--border)); color: hsl(var(--foreground)); }
+.cc-tone[data-stage="over"] { background: hsl(var(--cc-over-bg)); color: hsl(var(--cc-over-ink)); }
+@media (min-width: 1200px) {
+  .cc-board { --cc-label: 180px; }
+}
+@media (min-width: 1500px) {
+  .cc-board { --cc-label: 196px; }
+  .cc-board[data-untimed="true"] { --cc-untimed: 176px; }
+}
+.cc-new { color: #173e80; }
+/* Jobs list. Columns drop out as the list narrows, least needed first: the side panel still has them. */
+.cc-jobs { container-type: inline-size; }
+.cc-jobs__next { width: 22%; }
+@container (max-width: 760px) { .cc-jobs__client { display: none; } }
+@container (max-width: 600px) {
+  .cc-jobs__collect { display: none; }
+  .cc-jobs__next { width: 31%; }
+}
+/* One job. Marks on the vehicle: red was not recorded at pickup, grey was. */
+.cc-mark--old { background: hsl(215 25% 40%); color: #fff; }
+.cc-mark--new { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
+.cc-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.4);
+}
+.cc-mark[aria-pressed="true"] { box-shadow: 0 0 0 3px hsl(var(--primary)); z-index: 1; }
+.cc-mark:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 4px; }
+/* The vehicle drawings are photographs on white, so they keep a light ground in the dark theme. */
+.cc-vehicle { border-radius: 10px; }
+.dark .cc-vehicle { background: #f4f6f9; }
+/* Super Admin tables. Columns drop out as a table narrows: the side panel still has them. */
+.cc-plat { container-type: inline-size; }
+@container (max-width: 700px) { .cc-plat__setup { display: none; } }
+@container (max-width: 620px) { .cc-plat__org, .cc-plat__since { display: none; } }
+@container (max-width: 540px) { .cc-plat__moves { display: none; } }
+.cc-tile { background: #173e80; color: #fff; }
+/* Printing a proof of delivery prints the document alone, as it does on the phone. */
+@media print {
+  .cc-frame:has(.pod-paper) { display: block; height: auto; overflow: visible; }
+  .cc-frame:has(.pod-paper) :is(.cc-side, .cc-top, aside), .cc-frame div:has(> .pod-paper) > :not(.pod-paper) { display: none !important; }
+  .cc-frame:has(.pod-paper) main { overflow: visible; border-radius: 0; background: none; }
+  .cc-frame div:has(> .pod-paper) { max-width: none; padding: 0; }
+  .pod-paper { max-width: none; }
+}

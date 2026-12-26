@@ -14,7 +14,7 @@
  * before discovering the problem only at final submit.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -74,12 +74,37 @@ describe("InspectionFlow guards", () => {
   });
 
   it('shows "Job not found" for an invalid/inaccessible job id, not an eternal spinner', () => {
-    mockUseJob.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+    mockUseJob.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: { code: "PGRST116" } });
     mockUseDriverGate.mockReturnValue({
       status: "active", driverProfileId: "driver-profile-assigned", onboardingStatus: null, isDriverOnly: true,
     });
     renderFlow();
     expect(screen.getByText("Job not found")).toBeInTheDocument();
+  });
+
+  describe("when the job can't be read", () => {
+    beforeEach(() => mockUseDriverGate.mockReturnValue({ status: "active", driverProfileId: "driver-profile-assigned", onboardingStatus: null, isDriverOnly: true }));
+
+    it("offers a retry on a failed load, without opening the form", () => {
+      const refetch = vi.fn();
+      mockUseJob.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new Error("Failed to fetch"), refetch });
+      renderFlow();
+      expect(screen.queryByText("Job not found")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Odometer/i)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(refetch).toHaveBeenCalled();
+    });
+
+    it("carries on with an inspection when only a refresh fails", () => {
+      const open = { data: job({ driver_id: "driver-profile-assigned" }), isLoading: false };
+      mockUseJob.mockReturnValue({ ...open, isError: false, error: null });
+      const { container, unmount } = renderFlow();
+      const before = container.innerHTML.replace(/radix-[^"]+|:r[^:]+:/g, "");
+      unmount();
+      mockUseJob.mockReturnValue({ ...open, isError: true, error: new Error("Failed to fetch") });
+      expect(renderFlow().container.innerHTML.replace(/radix-[^"]+|:r[^:]+:/g, "")).toBe(before);
+      expect(before).not.toContain("Job not found");
+    });
   });
 
   it('blocks a driver from a job assigned to someone else with "Not your job"', () => {

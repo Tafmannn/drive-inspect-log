@@ -366,3 +366,15 @@ export function displayStatus(
   if (s === "sent" && inv.due_date && inv.due_date.slice(0, 10) < today) return "overdue";
   return s;
 }
+
+const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
+/** What has to be put right before it can be saved. A line with no price is unknown, never free. */
+export function invoiceGaps(name: string, rows: { description: string; quantity: number; unitPrice: number }[]): string[] {
+  const gaps: string[] = [];
+  if (!name.trim()) gaps.push("Say who the invoice is for");
+  const blank = rows.filter((l) => !l.description.trim()).length;
+  const free = rows.filter((l) => !(l.unitPrice > 0)).length;
+  if (blank) gaps.push(`${lines(blank)} ${blank === 1 ? "has" : "have"} no description`);
+  if (free) gaps.push(`${lines(free)} ${free === 1 ? "has" : "have"} no price`);
+  return gaps;
+}

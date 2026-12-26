@@ -2,41 +2,11 @@ import { useLocation, Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useControlNavigation } from "../hooks/useControlNavigation";
 import { useControlAccess } from "../hooks/useControlAccess";
-import {
-  LayoutDashboard,
-  Truck,
-  Users,
-  ShieldCheck,
-  PoundSterling,
-  TrendingUp,
-  Settings,
-  Crown,
-  Building2,
-  FileText,
-  FileDown,
-  ClipboardCheck,
-  ChevronsLeft,
-  ChevronsRight,
-  LogOut,
-} from "lucide-react";
+import { LayoutDashboard, ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
+import { NAV_ICONS } from "../config/navIcons";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
-
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  LayoutDashboard,
-  Truck,
-  Users,
-  ShieldCheck,
-  PoundSterling,
-  TrendingUp,
-  Settings,
-  Crown,
-  Building2,
-  FileText,
-  FileDown,
-  ClipboardCheck,
-};
 
 export function ControlSidebar() {
   const [collapsed, setCollapsed] = useState(false);
@@ -87,7 +57,7 @@ export function ControlSidebar() {
             )}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
-                const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
+                const Icon = NAV_ICONS[item.icon] ?? LayoutDashboard;
                 const active = isActive(item.path);
                 return (
                   <li key={item.path}>

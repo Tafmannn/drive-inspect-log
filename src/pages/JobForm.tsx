@@ -1,8 +1,8 @@
 // src/pages/JobForm.tsx
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type WheelEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type ComponentType, type ReactNode, type WheelEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { resolveBackTarget } from "@/lib/navigationUtils";
+import { resolveBackTarget, withFrom } from "@/lib/navigationUtils";
 import { AppHeader } from "@/components/AppHeader";
 import { FormSkeleton } from "@/components/skeletons";
 import { JobCreatedWithFollowupError } from "@/lib/jobCreationError";
@@ -74,7 +74,38 @@ interface JobFormDraft {
   [key: string]: unknown;
 }
 
-export const JobForm = () => {
+/** What a wide-screen layout is given to arrange. The form, its rules and saving all stay here. */
+export interface JobDeskProps {
+  isEdit: boolean;
+  state: "loading" | "failed" | "ready";
+  retry: () => unknown;
+  onLeave: () => void;
+  ready?: {
+    registration: string;
+    reviewing: boolean;
+    form: ReactNode;
+    dialogs: ReactNode;
+    details: React.ComponentProps<typeof BookingFinalReview>["details"];
+    compliance: ReactNode;
+    /** Every problem found so far, by section, whether or not it has been pointed out yet. */
+    problems: Record<WorkspaceSection, string[]>;
+    route: string;
+    driver: string | null;
+    price: string | null;
+    client: string;
+    busy: boolean;
+    routeLoading: boolean;
+    confirmed: boolean;
+    onConfirm: (checked: boolean) => void;
+    onCheck: () => void;
+    onSave: () => void;
+    onSaveDraft: () => void;
+    /** Goes to a section, pointing at the first thing wrong in it. */
+    onOpen: (section: WorkspaceSection) => void;
+  };
+}
+
+export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> }> = {}) => {
   const navigate = useNavigate();
   const { jobId } = useParams();
   const [searchParams] = useSearchParams();
@@ -127,10 +158,14 @@ export const JobForm = () => {
   }, [editDirty]);
   // The phone's Back button asks first too, instead of dropping the changes.
   useBackSteps(editDirty ? 1 : 0, () => {
+    leaveTo.current = null;
     if (!savingRef.current) setLeaveConfirmOpen(true);
     return false;
   }, true);
+  /** Where a menu link on the wide screen was going when it was stopped to ask first. */
+  const leaveTo = useRef<string | null>(null);
   const handleBack = () => {
+    leaveTo.current = null;
     if (editDirty && !savingRef.current) { setLeaveConfirmOpen(true); return; }
     navigate(backTarget);
   };
@@ -316,6 +351,26 @@ export const JobForm = () => {
     if (!isEdit && draftTouched.current && !showDraftPrompt) saveDraftAndExit();
     else handleBack();
   };
+
+  // The wide screen keeps the menu beside the form, so a menu link can leave it: keep the draft, or ask before dropping an edit.
+  const onMenuLink = useRef<(e: MouseEvent) => void>(() => {});
+  onMenuLink.current = (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || savingRef.current) return;
+    const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.origin !== window.location.origin) return;
+    if (!isEdit) { if (draftTouched.current && !showDraftPrompt) { persistDraftNow(); } return; }
+    if (!editDirty) return;
+    e.preventDefault();
+    e.stopPropagation();
+    leaveTo.current = link.pathname + link.search + link.hash;
+    setLeaveConfirmOpen(true);
+  };
+  useEffect(() => {
+    if (!Desk) return;
+    const handler = (e: MouseEvent) => onMenuLink.current(e);
+    document.addEventListener("click", handler, true);
+    return () => document.removeEventListener("click", handler, true);
+  }, [Desk]);
 
   // A vehicle lookup runs from an older render's closure and changes make/model
   // state; save through the latest callback once React has rendered that state,
@@ -684,7 +739,8 @@ export const JobForm = () => {
       if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)) continue;
       if (control.willValidate && !control.validity.valid && (control.name || control.id)) {
         const key = control.name || control.id;
-        result[key] ??= control.validationMessage || "Check this value.";
+        // A half-typed time reads as empty, so without this it would be dropped silently.
+        result[key] ??= control.type === "time" ? "Finish the time, or clear it." : control.validationMessage || "Check this value.";
       }
     }
     return result;
@@ -698,7 +754,10 @@ export const JobForm = () => {
       const controls = Array.from(formRef.current?.elements ?? []);
       const control = controls.find((el) => el instanceof HTMLElement && ((el as HTMLInputElement).name || el.id) in fieldErrors)
         ?? formRef.current?.elements.namedItem(Object.keys(fieldErrors)[0]);
-      if (!(control instanceof HTMLElement)) return;
+      if (!(control instanceof HTMLElement)) {
+        if (Desk) formRef.current?.querySelector(`[data-section="${section}"]`)?.scrollIntoView?.({ block: "start" });
+        return;
+      }
       let disclosure = control.closest("details");
       while (disclosure) { disclosure.open = true; disclosure = disclosure.parentElement?.closest("details") ?? null; }
       control.focus({ preventScroll: true });
@@ -728,6 +787,18 @@ export const JobForm = () => {
     if (!formRef.current || savingRef.current) return;
     const values = liveValues();
     const fieldErrors = getBookingErrors(values);
+    if (Desk) {
+      // Every section is on screen at once, so they are all checked together.
+      if (Object.keys(fieldErrors).length) {
+        showErrors(WORKSPACE_SECTIONS.find(({ id }) => Object.keys(errorsForSection(fieldErrors, id)).length)?.id ?? "vehicle", fieldErrors);
+        return;
+      }
+      if (routeLoading) return;
+      setErrors({});
+      setReviewed(Object.fromEntries(WORKSPACE_SECTIONS.map(({ id }) => [id, sectionSignature(id, values)])));
+      changeView("review");
+      return;
+    }
     if (view === "overview" || view === "review") {
       const next = firstUnreviewed(values, fieldErrors);
       if (next) showErrors(next, errorsForSection(fieldErrors, next));
@@ -802,6 +873,7 @@ export const JobForm = () => {
       })(),
 
       job_date: getStr(data, "job_date") || null,
+      pickup_time_from: getStr(data, "pickup_time_from") || null,
       earliest_delivery_date: getStr(data, "earliest_delivery_date") || null,
       // Driver assignment — canonical FK + display name
       driver_id: selectedDriverId ?? null,
@@ -891,7 +963,7 @@ export const JobForm = () => {
         toast({ title: `Job ${updRef} updated.` });
         hapticSuccess();
         await clearBackLayers();
-        navigate(`/jobs/${jobId}`, { replace: true });
+        void navigate(withFrom(`/jobs/${jobId}`, searchParams), { replace: true });
       } else {
         const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob, finalReviewConfirmed: true });
         clearSavedDraft();
@@ -920,6 +992,8 @@ export const JobForm = () => {
 
   const isMutating =
     savingBooking || createMutation.isPending || updateMutation.isPending;
+
+  if (Desk && isEdit && !existingJob) return <Desk isEdit state={jobLoading ? "loading" : "failed"} retry={() => retryJob?.()} onLeave={() => navigate(backTarget)} />;
 
   if (isEdit && jobLoading && !existingJob) {
     return (
@@ -1052,7 +1126,7 @@ export const JobForm = () => {
   };
   const getSummaries = () => ({
     vehicle: { primary: [snapshot.vehicle_reg?.trim().toUpperCase(), getEffectiveMake(), getEffectiveModel()].filter(Boolean).join(" · ") || "Add vehicle registration", secondary: [snapshot.vehicle_colour, snapshot.vehicle_year, clientSummary(), snapshot.job_source ? jobSourceOptions(existingJob?.job_source).find(o => o.value === snapshot.job_source)?.label : null].filter(Boolean).join(" · ") },
-    pickup: { ...addressSummary("pickup"), secondary: [dayLabel(snapshot.job_date) ?? "Add collection date", addressSummary("pickup").secondary].join(" · ") },
+    pickup: { ...addressSummary("pickup"), secondary: [[dayLabel(snapshot.job_date) ?? "Add collection date", snapshot.pickup_time_from].filter(Boolean).join(" "), addressSummary("pickup").secondary].join(" · ") },
     delivery: addressSummary("delivery"),
     operations: { primary: routeSummary(), secondary: [selectedDriverName || "No driver assigned", priceSummary()].filter(Boolean).join(" · ") },
   });
@@ -1070,7 +1144,7 @@ export const JobForm = () => {
       ["Registration", snapshot.vehicle_reg], ["Make", getEffectiveMake()], ["Model", getEffectiveModel()],
       ["Colour", snapshot.vehicle_colour], ["Year", snapshot.vehicle_year], ["Body type", BODY_TYPE_LABELS[bodyType as keyof typeof BODY_TYPE_LABELS]],
     ],
-    pickup: [["Collection date", dayLabel(snapshot.job_date) ? `${dayLabel(snapshot.job_date)} (${ukDate(snapshot.job_date)})` : undefined], ...reviewAddress("pickup")],
+    pickup: [["Collection date", dayLabel(snapshot.job_date) ? `${dayLabel(snapshot.job_date)} (${ukDate(snapshot.job_date)})` : undefined], ["Collection time", snapshot.pickup_time_from], ...reviewAddress("pickup")],
     delivery: [...reviewAddress("delivery"), ["Earliest delivery", ukDate(snapshot.earliest_delivery_date)]],
     operations: [
       ["Route", routeSummary()], ["Driver", selectedDriverName || "Unassigned — assign later"],
@@ -1081,6 +1155,9 @@ export const JobForm = () => {
       ] as [string, string][] : []),
     ],
   };
+
+  // The phone shows one section at a time. The wide screen shows them all until the last check.
+  const hideSection = (id: WorkspaceSection) => Desk ? view === "review" : view !== id;
 
   const renderClient = () => (
           <div className="space-y-3">
@@ -1317,7 +1394,7 @@ export const JobForm = () => {
   };
 
   const renderVehicleSection = () => (
-          <section hidden={view !== "vehicle"} className="space-y-5" aria-label="Booking and vehicle">
+          <section hidden={hideSection("vehicle")} data-section="vehicle" className="space-y-5" aria-label="Booking and vehicle">
           {renderClient()}
           {/* VEHICLE DETAILS */}
           <div className="space-y-4">
@@ -1409,25 +1486,44 @@ export const JobForm = () => {
       ? { loading: pickupLookupLoading, error: pickupLookupError, suggestions: pickupSuggestions, clear: () => setPickupSuggestions([]) }
       : { loading: deliveryLookupLoading, error: deliveryLookupError, suggestions: deliverySuggestions, clear: () => setDeliverySuggestions([]) };
     return (
-          <section hidden={view !== side} aria-label={`${title} details`} className="space-y-4 min-w-0">
+          <section hidden={hideSection(side)} data-section={side} aria-label={`${title} details`} className="space-y-4 min-w-0">
             <h3 className="font-semibold text-lg">{title}</h3>
             {isPickup && (
             <div>
-              <Label htmlFor="job_date_text" className="text-sm font-medium">
-                Collection date{isEdit ? "" : " *"}
-              </Label>
-              <Input
-                {...fieldA11y("job_date")}
-                // The visible box needs an id that differs from the hidden field's name, or namedItem() finds both.
-                id="job_date_text"
-                name="job_date"
-                type="date"
-                defaultValue={existingJob?.job_date ?? ""}
-                className="mt-1 min-w-0 max-w-full w-full"
-              />
-              <ErrorText field="job_date" />
+              {/* Stacked on the narrowest phones, where a full date would not fit in half the width. */}
+              <div className="grid gap-3 min-[360px]:grid-cols-2">
+                <div className="min-w-0">
+                  <Label htmlFor="job_date_text" className="text-sm font-medium">
+                    Collection date{isEdit ? "" : " *"}
+                  </Label>
+                  <Input
+                    {...fieldA11y("job_date")}
+                    // The visible box needs an id that differs from the hidden field's name, or namedItem() finds both.
+                    id="job_date_text"
+                    name="job_date"
+                    type="date"
+                    defaultValue={existingJob?.job_date ?? ""}
+                    className="mt-1 min-w-0 max-w-full w-full"
+                  />
+                  <ErrorText field="job_date" />
+                </div>
+                <div className="min-w-0">
+                  <Label htmlFor="pickup_time_from" className="text-sm font-medium">
+                    Collection time
+                  </Label>
+                  <Input
+                    {...fieldA11y("pickup_time_from")}
+                    id="pickup_time_from"
+                    name="pickup_time_from"
+                    type="time"
+                    defaultValue={existingJob?.pickup_time_from?.slice(0, 5) ?? ""}
+                    className="mt-1 block min-w-0 max-w-full w-full appearance-none tabular-nums"
+                  />
+                  <ErrorText field="pickup_time_from" />
+                </div>
+              </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Sets the driver's job order. The job isn't flagged as stale before this day.
+                Sets the driver's job order. The job isn't flagged as stale before this day. Leave the time empty if none is agreed.
               </p>
               {!isEdit && snapshot.job_date && snapshot.job_date < ukToday() && (
                 <p className="mt-1 text-xs text-warning">This date is in the past. Check it before saving.</p>
@@ -1785,7 +1881,7 @@ export const JobForm = () => {
   );
 
   const renderOperationsSection = () => (
-          <section hidden={view !== "operations"} aria-label="Route, price and driver" className="space-y-4 min-w-0">
+          <section hidden={hideSection("operations")} data-section="operations" aria-label="Route, price and driver" className="space-y-4 min-w-0">
           <h3 className="font-semibold text-lg">Route, price &amp; driver</h3>
           {(!mapsEnabled || (!routeLoading && !routeResult)) && <div className="rounded-xl border bg-card p-3 text-sm"><p className="font-semibold">Route estimate</p><p className="text-muted-foreground mt-1">{mapsEnabled ? "Route distance unavailable. Complete collection and delivery postcodes to calculate a route." : "Route estimates are turned off for your organisation. Enter the price manually."}</p></div>}
           {/* Route estimate (Maps) */}
@@ -1885,8 +1981,7 @@ export const JobForm = () => {
           </section>
   );
 
-  const renderWorkspace = () => (
-    <div className="min-h-dvh bg-background pb-36">
+  const renderDialogs = () => (<>
       {/* Draft restore prompt */}
       <Dialog open={showDraftPrompt} onOpenChange={setShowDraftPrompt}>
         <DialogContent>
@@ -1909,10 +2004,35 @@ export const JobForm = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { void clearBackLayers().then(() => navigate(backTarget, { replace: true })); }}>Discard changes</AlertDialogAction>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { void clearBackLayers().then(() => navigate(leaveTo.current ?? backTarget, { replace: true })); }}>Discard changes</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+  </>);
+
+  // Outside the job <form>: React bubbles a portalled dialog's submit
+  // event to its React ancestors, so inside it the client form's
+  // submit would also submit the job.
+  const renderNewClient = () => (
+        <ClientFormModal
+          open={newClientOpen}
+          onOpenChange={setNewClientOpen}
+          onCreated={(c) => {
+            setSelectedClientId(c.id);
+            markEditDirty();
+            setOneOffJob(false);
+            setErrors((prev) => {
+              if (!prev.client) return prev;
+              const { client: _cleared, ...rest } = prev;
+              return rest;
+            });
+          }}
+        />
+  );
+
+  const renderWorkspace = () => (
+    <div className="min-h-dvh bg-background pb-36">
+      {renderDialogs()}
 
       <div className="sticky top-0 z-40">
         <AppHeader title={isEdit ? "Edit Job" : "New Job"} subtitle="Booking workspace" showBack onBack={leaveBooking}>
@@ -1956,26 +2076,37 @@ export const JobForm = () => {
             </div>
           </div>
         </form>
-        {/* Outside the job <form>: React bubbles a portalled dialog's submit
-            event to its React ancestors, so inside it the client form's
-            submit would also submit the job. */}
-        <ClientFormModal
-          open={newClientOpen}
-          onOpenChange={setNewClientOpen}
-          onCreated={(c) => {
-            setSelectedClientId(c.id);
-            markEditDirty();
-            setOneOffJob(false);
-            setErrors((prev) => {
-              if (!prev.client) return prev;
-              const { client: _cleared, ...rest } = prev;
-              return rest;
-            });
-          }}
-        />
+        {renderNewClient()}
       </div>
     </div>
   );
 
-  return renderWorkspace();
+  if (!Desk) return renderWorkspace();
+
+  const problems = Object.fromEntries(WORKSPACE_SECTIONS.map(({ id }) => [id, Object.values(errorsForSection(currentErrors, id))])) as Record<WorkspaceSection, string[]>;
+  return (
+    <Desk isEdit={isEdit} state="ready" retry={() => retryJob?.()} onLeave={leaveBooking} ready={{
+      registration: (snapshot.vehicle_reg ?? "").trim().toUpperCase(),
+      reviewing: view === "review",
+      form: (
+        <form ref={formRef} className="job-desk" onChange={() => { saveDraftFromForm(); markEditDirty(); }} noValidate onSubmit={(e) => { e.preventDefault(); advance(); }}>
+          {renderVehicleSection()}
+          {renderAddressSection("pickup")}
+          {renderAddressSection("delivery")}
+          {renderOperationsSection()}
+        </form>
+      ),
+      dialogs: <>{renderDialogs()}{renderNewClient()}</>,
+      details: reviewDetails, compliance, problems,
+      route: routeSummary(), driver: selectedDriverName, price: priceSummary(), client: clientSummary(),
+      busy: isMutating || showDraftPrompt, routeLoading,
+      confirmed, onConfirm: (checked) => setConfirmedSignature(checked && finalReady ? finalSignature(liveValues()) : null),
+      onCheck: advance, onSave: () => void handleSubmit(), onSaveDraft: saveDraftAndExit,
+      onOpen: (section) => {
+        const found = errorsForSection(getBookingErrors(liveValues()), section);
+        showErrors(section, found);
+        if (!Object.keys(found).length) requestAnimationFrame(() => formRef.current?.querySelector(`[data-section="${section}"]`)?.scrollIntoView?.({ block: "start" }));
+      },
+    }} />
+  );
 };

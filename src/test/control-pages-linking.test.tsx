@@ -2,10 +2,10 @@
 // KPI tiles and table rows on the Control Centre pages must do something:
 // filter the list they summarise, or open the record they describe.
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
-const drivers = vi.hoisted(() => ({ filter: vi.fn() }));
+const drivers = vi.hoisted(() => ({ filter: vi.fn(), perfFailed: false, retryPerf: vi.fn() }));
 
 vi.mock("@/features/control/hooks/useControlDriversData", async (orig) => {
   const actual: any = await orig();
@@ -36,11 +36,12 @@ vi.mock("@/features/control/hooks/useControlDriversData", async (orig) => {
 });
 
 vi.mock("@/hooks/useDriverPerformance", () => ({
-  useDriverPerformance: () => ({
+  useDriverPerformance: () => drivers.perfFailed ? { data: undefined, isError: true, refetch: drivers.retryPerf } : ({
     data: {
-      "user-1": {
-        totalJobs: 4, completedJobs: 3, completionRate: 0.75, podRejectionCount: 1,
-        riskLevel: "medium", riskReasons: ["1 POD issue"],
+      // Keyed by the driver's record, as jobs are, not by their sign-in account.
+      dp1: {
+        totalJobs: 4, completedJobs: 3, cancelledJobs: 1, completionRate: 0.75, latePickupCount: 1, lateDeliveryCount: 2, podRejectionCount: 0,
+        riskLevel: "medium", riskReasons: ["3 late events"],
       },
     },
   }),
@@ -107,7 +108,16 @@ describe("ControlDrivers linking", () => {
     renderAt("/control/drivers", <ControlDrivers />);
     expect(screen.getByText("75%")).toBeInTheDocument();
     expect(screen.getByText(/medium risk/i)).toBeInTheDocument();
-    expect(screen.getByText("POD issues")).toBeInTheDocument();
+    expect(screen.getByText("Late")).toBeInTheDocument();
+  });
+
+  it("says when the last 60 days didn't load, rather than showing nothing", () => {
+    drivers.perfFailed = true;
+    renderAt("/control/drivers", <ControlDrivers />);
+    drivers.perfFailed = false;
+    expect(screen.getByText(/last 60 days couldn't be loaded/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(drivers.retryPerf).toHaveBeenCalled();
   });
 
   it("the filter lives in the URL and old /admin/drivers names are understood", () => {
@@ -115,6 +125,15 @@ describe("ControlDrivers linking", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Inactive" }));
     expect(loc()).toBe("/control/drivers?filter=inactive");
     expect(drivers.filter).toHaveBeenLastCalledWith("inactive");
+  });
+
+  it("keeps the search in the URL once typing pauses, along with the filter", async () => {
+    renderAt("/control/drivers", <ControlDrivers />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search drivers" }), { target: { value: "sam" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Inactive" }));
+    expect(loc()).toBe("/control/drivers?filter=inactive&search=sam");
+    fireEvent.change(screen.getByRole("textbox", { name: "Search drivers" }), { target: { value: "sam d" } });
+    await waitFor(() => expect(loc()).toBe("/control/drivers?filter=inactive&search=sam+d"));
   });
 
   it("Jobs on a card opens that driver's jobs", () => {

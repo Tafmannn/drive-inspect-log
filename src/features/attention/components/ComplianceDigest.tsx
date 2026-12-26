@@ -6,7 +6,8 @@ import { useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { CompactTable, type CompactColumn } from "@/features/control/components/shared/CompactTable";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
-import { User, Building2, Briefcase, AlertCircle } from "lucide-react";
+import { useClientNames } from "@/hooks/useClientNames";
+import { User, Building2, Briefcase, AlertCircle, Truck } from "lucide-react";
 import {
   groupComplianceDigest,
   type DigestGroup,
@@ -16,12 +17,15 @@ import type { AttentionException } from "@/features/attention/types/exceptionTyp
 interface ComplianceDigestProps {
   exceptions: AttentionException[];
   loading?: boolean;
+  /** Set when some of the alerts couldn't be read, so an empty list isn't called all clear. */
+  unread?: boolean;
 }
 
 const ENTITY_ICON: Record<DigestGroup["entityType"], typeof User> = {
   driver: User,
   client: Briefcase,
   organisation: Building2,
+  job: Truck,
   other: AlertCircle,
 };
 
@@ -29,6 +33,7 @@ const ENTITY_LABEL: Record<DigestGroup["entityType"], string> = {
   driver: "Driver",
   client: "Client",
   organisation: "Organisation",
+  job: "Job",
   other: "Other",
 };
 
@@ -72,6 +77,11 @@ const columns: CompactColumn<DigestGroup>[] = [
             {g.missingCount} missing
           </Badge>
         )}
+        {g.checkCount > 0 && (
+          <Badge variant="outline" className="text-[10px]">
+            {g.checkCount} to check
+          </Badge>
+        )}
       </div>
     ),
   },
@@ -94,9 +104,10 @@ const columns: CompactColumn<DigestGroup>[] = [
   },
 ];
 
-export function ComplianceDigest({ exceptions, loading }: ComplianceDigestProps) {
+export function ComplianceDigest({ exceptions, loading, unread }: ComplianceDigestProps) {
   const navigate = useNavigate();
-  const groups = groupComplianceDigest(exceptions);
+  const names = useClientNames(exceptions.some((e) => e.actionRoute?.startsWith("/control/clients/")));
+  const groups = groupComplianceDigest(exceptions, names);
 
   return (
     <ControlSection
@@ -112,7 +123,7 @@ export function ComplianceDigest({ exceptions, loading }: ComplianceDigestProps)
         columns={columns}
         data={groups}
         loading={loading}
-        emptyMessage="All entities are compliant. No expiring documents or missing data."
+        emptyMessage={unread ? "Some checks didn't load, so this can't be confirmed as all clear. Tap Refresh to try again." : "All entities are compliant. No expiring documents or missing data."}
         onRowClick={(g) => g.route && navigate(g.route)}
       />
     </ControlSection>

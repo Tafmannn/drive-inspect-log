@@ -74,6 +74,9 @@ export interface ProfitabilityRow {
   margin: number;
   marginPct: number | null;
   costIncomplete: boolean;
+  /** No price is recorded on the job, so `revenue` leaves it out. */
+  priceMissing: boolean;
+  driverId: string | null;
 }
 
 export interface ProfitabilityKpis {
@@ -83,6 +86,24 @@ export interface ProfitabilityKpis {
   netMargin: number;
   marginPct: number | null;
   jobsWithIncompleteCost: number;
+  /** Counted in `jobCount`, but left out of every sum. */
+  jobsWithoutPrice: number;
+}
+
+/** Pure, testable. A job with no price is unknown income, not £0, so neither it nor its costs are added in. */
+export function profitabilityKpis(rows: ProfitabilityRow[]): ProfitabilityKpis {
+  const priced = rows.filter((r) => !r.priceMissing);
+  const totalRevenue = priced.reduce((s, r) => s + r.revenue, 0);
+  const netMargin = priced.reduce((s, r) => s + r.margin, 0);
+  return {
+    jobCount: rows.length,
+    totalRevenue,
+    totalCost: priced.reduce((s, r) => s + r.cost, 0),
+    netMargin,
+    marginPct: totalRevenue > 0 ? (netMargin / totalRevenue) * 100 : null,
+    jobsWithIncompleteCost: rows.filter((r) => r.costIncomplete).length,
+    jobsWithoutPrice: rows.length - priced.length,
+  };
 }
 
 /** Pure, testable: one job's revenue/cost/margin given its inputs. */
@@ -207,22 +228,15 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
           margin: computed.margin,
           marginPct: computed.marginPct,
           costIncomplete: computed.costIncomplete,
+          priceMissing: j.total_price == null,
+          driverId: j.driver_id,
         };
       });
 
-      rows.sort((a, b) => a.margin - b.margin);
+      // Worst margin first. A job with no price has no margin to rank, so it goes last.
+      rows.sort((a, b) => Number(a.priceMissing) - Number(b.priceMissing) || a.margin - b.margin);
 
-      const kpis: ProfitabilityKpis = {
-        jobCount: rows.length,
-        totalRevenue: rows.reduce((s, r) => s + r.revenue, 0),
-        totalCost: rows.reduce((s, r) => s + r.cost, 0),
-        netMargin: rows.reduce((s, r) => s + r.margin, 0),
-        marginPct: null,
-        jobsWithIncompleteCost: rows.filter((r) => r.costIncomplete).length,
-      };
-      kpis.marginPct = kpis.totalRevenue > 0 ? (kpis.netMargin / kpis.totalRevenue) * 100 : null;
-
-      return { rows, kpis };
+      return { rows, kpis: profitabilityKpis(rows) };
     },
     staleTime: 30_000,
   });

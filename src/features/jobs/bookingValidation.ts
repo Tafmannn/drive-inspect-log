@@ -89,6 +89,11 @@ export function validateBooking(values: Record<string, unknown>, options: Readon
   }
   // New bookings only: older jobs without a collection date can still be edited.
   if (!options.isEdit && !/^\d{4}-\d{2}-\d{2}$/.test(read("job_date"))) errors.job_date = "Collection date is required";
+  if (read("pickup_time_from")) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(read("pickup_time_from"))) errors.pickup_time_from = "Enter the time as hours and minutes, like 14:30.";
+    // Only an older job can get here without a date. A time on no particular day means nothing.
+    if (!read("job_date")) errors.job_date ??= "Add the date this collection time is for.";
+  }
   if (!options.isEdit && !isJobSource(read("job_source"))) errors.job_source = "Choose where this job came from.";
   if (!options.isEdit && !options.clientSelected && !options.oneOff) errors.client = "Choose the client for this job, or tick “One-off job”.";
   return { ...errors, ...validateLocationFields(read, options.isEdit), ...validateOptionalNumbers(read) };

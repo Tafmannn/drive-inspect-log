@@ -2,7 +2,7 @@
 // Merged Finance screen (phone layout): expense cards and the receipt
 // compliance KPI from the old mobile page, filters kept in the URL.
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
 const h = vi.hoisted(() => ({ receipt: vi.fn() }));
@@ -58,6 +58,12 @@ describe("Finance screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /receipt compliance 70%/i }));
     expect(loc()).toBe("/control/finance?receipt=without");
     expect(h.receipt).toHaveBeenLastCalledWith("without");
+  });
+
+  it("keeps the search in the URL once typing pauses, along with the receipt filter", async () => {
+    renderAt("/control/finance?receipt=without");
+    fireEvent.change(screen.getByRole("textbox", { name: "Search expenses" }), { target: { value: "fuel" } });
+    await waitFor(() => expect(loc()).toBe("/control/finance?receipt=without&search=fuel"));
   });
 
   it("renders expense cards on phones; the job badge opens the job", () => {

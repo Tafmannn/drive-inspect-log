@@ -1,3 +1,6 @@
+import { isJobGone } from "@/lib/jobLoad";
+import { ListLoadError } from "@/components/ListLoadError";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
 import { badgePilotEnabled } from "@/lib/vehicleBadges";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
@@ -275,7 +278,8 @@ export const InspectionFlow = () => {
 
   // ─── Memoized derived data ─────────────────────────────────────────
 
-  const { data: job, isLoading: jobLoading, isError: jobError } = useJob(jobId ?? "");
+  const online = useOnlineStatus();
+  const { data: job, isLoading: jobLoading, error: jobError, refetch: refetchJob } = useJob(jobId ?? "");
   const submitMutation = useSubmitInspection();
   const catalogueBodyType = useCatalogueBodyType(
     (job as { catalogue_image_path?: string | null } | undefined)?.catalogue_image_path ?? null,
@@ -1435,7 +1439,18 @@ export const InspectionFlow = () => {
   // capture with photos, signatures — against a job that doesn't exist or
   // isn't theirs, discovering the problem only at the final submit. Fail
   // fast instead, before any evidence is captured.
-  if (jobError || !job) {
+  // A failed load or refresh is not that: it offers a retry, and never interrupts
+  // an inspection already under way.
+  const gone = !jobId || isJobGone(jobError);
+  if (!job && !gone) {
+    return (
+      <div className="min-h-screen bg-background">
+        <AppHeader title={type === "pickup" ? "Pickup" : "Delivery"} showBack onBack={() => navigate("/jobs")} />
+        <ListLoadError noun={online ? "this job" : "job"} online={online} onRetry={refetchJob} />
+      </div>
+    );
+  }
+  if (!job || gone) {
     return (
       <div className="min-h-screen bg-background">
         <AppHeader title={type === "pickup" ? "Pickup" : "Delivery"} showBack onBack={() => navigate("/jobs")} />

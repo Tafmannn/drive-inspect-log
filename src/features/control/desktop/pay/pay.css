@@ -1,0 +1,74 @@
+/* The Driver Pay money forms at desktop size: the app's own colours, ordinary control heights, and wide sections in two columns. */
+.pay-shell.pay-desk {
+  --pay-accent: hsl(var(--primary)); --pay-edge: hsl(var(--border)); --pay-panel: hsl(var(--card)); --pay-tint: hsl(var(--primary-soft));
+  --pay-muted: hsl(var(--muted-foreground)); --pay-good: hsl(var(--success)); --pay-risk: hsl(var(--destructive)); --pay-review: hsl(var(--warning));
+  --pay-shadow: var(--shadow-card);
+  color: hsl(var(--foreground)); font-size: 13px;
+}
+.pay-desk section h2 { font-size: 15px; line-height: 22px; letter-spacing: -.01em; }
+.pay-desk section h2 + p { font-size: 13px; line-height: 18px; max-width: 80ch; }
+.pay-desk section { padding: 14px 16px 16px; }
+.pay-shell.pay-desk :is(input:not([type=checkbox]):not([type=radio]), select, textarea):not(.ag *) { min-height: 34px; height: 34px; font-size: 13px; border-radius: 10px; }
+.pay-shell.pay-desk textarea { height: auto; }
+.pay-shell.pay-desk button:not(.ag *) { min-height: 32px; border-radius: 10px; font-size: 13px; }
+.pay-shell.pay-desk input[type=checkbox] { width: 16px; height: 16px; }
+.pay-desk table { font-size: 13px; line-height: 18px; }
+.pay-desk th { font-size: 12px; padding-block: 8px; }
+.pay-desk td { padding-block: 10px; }
+.pay-desk .pay-records { border-radius: 10px; }
+.pay-shell.pay-desk .pay-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0 0 2px; }
+.pay-desk .pay-summary > span { display: none; }
+.pay-desk .pay-summary > strong { order: -1; font-size: 20px; margin: 0; letter-spacing: -.02em; }
+.pay-desk .pay-summary > div { flex-basis: 100%; }
+.pay-desk .pay-summary p + p { margin-top: 2px; border: 0; padding: 0; }
+.pay-desk .pay-filter { max-width: 340px; padding: 3px; }
+.pay-desk .pay-filter button { min-height: 26px; padding-block: 3px; }
+/* The panel is narrow whatever the screen is, and the form already sits in it. */
+.pay-shell.pay-desk--panel { background: none; }
+.pay-shell.pay-desk--panel section { border: 0; box-shadow: none; padding: 0; background: none; border-radius: 0; }
+.pay-desk--panel .grid { grid-template-columns: minmax(0, 1fr); }
+/* The agreement steps bring their own heading. */
+.pay-desk--focus header:has(> div > h1) { display: none; }
+/* A lone box doesn't stretch across the page, and tables keep a gap from whatever is above them. */
+.pay-desk :is(section > label, section > div:not(.grid) > label, .ag > label) { max-width: 320px; }
+.pay-desk section > :is(.pay-records, details), .pay-desk section > label + .pay-records { margin-top: 12px; }
+/* A date box is a frame around its own text box and button. */
+.pay-shell.pay-desk div:has(> input[type=date]) { height: 34px; min-height: 34px; padding-block: 0; }
+.pay-shell.pay-desk div:has(> input[type=date]) :is(input[type=text], button) { height: 30px; min-height: 30px; background: none; }
+/* One field width in every form: a third of the card, whether a field stands alone or in a row. */
+.pay-desk:not(.pay-desk--panel) .grid.gap-3:has(> label, > .grid > label):not(td *) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pay-desk:not(.pay-desk--panel) .grid.gap-3:has(> label:nth-child(4):last-child, > .grid:nth-child(4):last-child > label):not(td *) { grid-template-columns: repeat(2, calc((100% - 24px) / 3)); }
+.pay-desk:not(.pay-desk--panel) :is(section, details, div:not(.grid)) > :is(label:not(:has(> input[type=checkbox])), .grid.gap-1\.5):not(td *, .ag *, .ag > label) { max-width: calc((100% - 24px) / 3); }
+.pay-desk .text-sm:not(.ag *, h2) { font-size: 13px; line-height: 18px; }
+/* Boxes in a row stay level when one label takes two lines, and words and amounts in a table never break in the middle. */
+.pay-desk .grid:not(.items-center):has(> label, > .grid > label) { align-items: end; }
+.pay-desk .pay-records td { overflow-wrap: break-word; }
+/* A tick box sits level with the first line of its words, one step from the rows around it. */
+.pay-shell.pay-desk label:has(> input[type=checkbox]):not(.ag *) { max-width: 80ch; padding-block: 0; }
+.pay-shell.pay-desk input[type=checkbox]:not(.ag *) { margin: 1px 0; }
+/* Buttons are as tall as the boxes beside them, and nothing leaves a gap at the foot of a card. */
+.pay-shell.pay-desk button:not(.ag *, .pay-filter *, div:has(> input[type=date]) *) { min-height: 34px; padding-block: 6px; }
+.pay-desk section > .my-3:last-child { margin-bottom: 0; }
+.pay-desk section > button.my-3 { display: flex; width: fit-content; }
+.pay-desk section > .pay-summary { margin-bottom: 12px; }
+.pay-desk p.py-8 { padding-block: 20px 6px; }
+.pay-desk .rounded-md.border.p-2 { padding: 10px 12px; }
+/* Words in a row line up with its button, unless a form is open in it. */
+.pay-desk tr:not(:has(details[open])) > td { vertical-align: middle; }
+/* The agreement steps: level with other pages at the top, and switches as tall as the boxes beside them. */
+.pay-desk--focus header:has(> div > h1) + .pay-shell.pay-desk { margin-top: 0; }
+.pay-shell.pay-desk .ag-back { min-height: 24px; }
+.pay-desk .ag-field { align-content: start; }
+.pay-shell.pay-desk .ag-seg button { min-height: 38px; }
+.pay-desk .ag-wizard:has(> .ag-grid.solo) > .ag-head { max-width: 760px; }
+/* Save draft shares the line with Back and Continue. */
+.pay-shell.pay-desk .ag-wizard .ag-save { float: left; min-height: 46px; margin: 16px 0 0; }
+/* What a check brings back: the same gaps, outlines and colours as the forms. */
+.pay-desk .my-3 > button + :is([role=status], [role=alert]) { margin-top: 12px; }
+.pay-desk .space-y-2:not(td *, .ag *) > :not([hidden]) ~ :not([hidden]) { margin-top: 12px; }
+.pay-shell.pay-desk select:not(.ag *) { border-color: hsl(var(--input)); }
+.pay-shell.pay-desk .hover\:bg-accent:hover { background-color: hsl(var(--muted)); color: hsl(var(--foreground)); }
+.pay-desk .ag-card label.ag-field { max-width: none; }
+/* A link between two parts of a form keeps their gap, and looks like the other links. */
+.pay-desk :is(section, details, div) > a.underline:not(.ag *) { display: block; width: fit-content; margin-block: 12px; text-decoration: none; }
+.pay-desk :is(section, details, div) > a.underline:not(.ag *):hover { text-decoration: underline; }

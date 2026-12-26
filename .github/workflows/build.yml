@@ -58,18 +58,21 @@ jobs:
           SONAR_PR: ${{ github.event.pull_request.number }}
         run: |
           if [ -z "$SONAR_TOKEN" ]; then echo 'Sonar token not available; skip issue listing.'; exit 0; fi
-          all='[]'
-          for page in 1 2 3 4 5; do
+          # The list goes through a file: a long one does not fit on a command line.
+          # Reliability and security come first, so a long list never cuts them off.
+          raw="$(mktemp)"; all="$(mktemp)"
+          for want in RELIABILITY,SECURITY MAINTAINABILITY; do for page in 1 2 3 4 5 6 7 8 9 10; do
             r="$(curl --fail --silent --show-error --max-time 30 --user "$SONAR_TOKEN:" --get \
               --data-urlencode componentKeys=axentra --data-urlencode "pullRequest=$SONAR_PR" \
-              --data-urlencode issueStatuses=OPEN,CONFIRMED --data-urlencode ps=100 --data-urlencode "p=$page" \
+              --data-urlencode issueStatuses=OPEN,CONFIRMED --data-urlencode "impactSoftwareQualities=$want" --data-urlencode ps=100 --data-urlencode "p=$page" \
               https://sonarcloud.io/api/issues/search)" || { echo 'Sonar API unavailable; use the Quality Gate check.'; exit 0; }
-            all="$(jq -c --argjson a "$all" '$a + .issues' <<<"$r")"
+            jq -c '.issues[]' <<<"$r" >> "$raw"
             [ "$(jq '.issues | length' <<<"$r")" -lt 100 ] && break
-          done
+          done; done
+          jq -nc 'foreach inputs as $i ({}; if .[$i.key] then .new = false else .[$i.key] = true | .new = true end; if .new then $i else empty end)' "$raw" > "$all"
           {
-            echo "### Open SonarQube issues on PR #$SONAR_PR: $(jq length <<<"$all")"
+            echo "### Open SonarQube issues on PR #$SONAR_PR: $(jq -s length "$all")"
             echo '| Count | Severity | Rule |'; echo '|---:|---|---|'
-            jq -r 'group_by([(.impacts[0].severity // .severity), .rule]) | sort_by(-length)[] | "| \(length) | \(.[0].impacts[0].severity // .[0].severity) | \(.[0].rule) |"' <<<"$all"
+            jq -rs 'group_by([(.impacts[0].severity // .severity), .rule]) | sort_by(-length)[] | "| \(length) | \(.[0].impacts[0].severity // .[0].severity) | \(.[0].rule) |"' "$all"
           } >> "$GITHUB_STEP_SUMMARY"
-          jq -r '.[] | "[\(.impacts[0].severity // .severity)] \(.rule) \(.component | sub("^axentra:"; "")):\(.line // 0) — \(.message)"' <<<"$all"
+          jq -r '"[\(.impacts[0].softwareQuality // "-") \(.impacts[0].severity // .severity)] \(.rule) \(.component | sub("^axentra:"; "")):\(.line // 0) — \(.message)"' "$all"

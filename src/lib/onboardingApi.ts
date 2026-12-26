@@ -92,7 +92,11 @@ export async function getOnboarding(id: string): Promise<OnboardingRecord> {
   return data as OnboardingRecord;
 }
 
-export async function createOnboarding(input: {
+/** What was typed, without stray spaces. A box left empty is saved as none: the database refuses empty text for a date. */
+const tidy = <T extends object>(fields: T): T =>
+  Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, typeof value === "string" ? value.trim() || null : value])) as T;
+
+export async function createOnboarding(fields: {
   full_name: string;
   display_name?: string;
   phone?: string;
@@ -102,6 +106,7 @@ export async function createOnboarding(input: {
   licence_expiry?: string;
   notes?: string;
 }): Promise<OnboardingRecord> {
+  const input = tidy(fields);
   const orgId = await getOrgId();
   const { data, error } = await supabase.from("driver_onboarding").insert({
     org_id: orgId,
@@ -120,7 +125,7 @@ export async function createOnboarding(input: {
 }
 
 export async function updateOnboarding(id: string, fields: Partial<OnboardingRecord>): Promise<OnboardingRecord> {
-  const { data, error } = await supabase.from("driver_onboarding").update(fields as any).eq("id", id).select().single();
+  const { data, error } = await supabase.from("driver_onboarding").update(tidy(fields) as any).eq("id", id).select().single();
   if (error) throw error;
   return data as OnboardingRecord;
 }

@@ -34,8 +34,9 @@ export interface JobsFilter {
   sort?: "updated" | "date";
 }
 
-export function useControlJobs(filter: JobsFilter) {
+export function useControlJobs(filter: JobsFilter, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: qk.jobs.controlList(filter),
     queryFn: async () => {
       // Select with FK join to driver_profiles for resolved name + inspection flags

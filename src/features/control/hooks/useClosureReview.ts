@@ -128,6 +128,8 @@ export function evidenceState(row: {
 export interface ClosureReviewData {
   queue: ClosureReviewRow[];
   recentlyCompleted: ClosureReviewRow[];
+  /** The signatures could not be read, so "missing" is not known. */
+  signaturesUnknown?: boolean;
 }
 
 /**
@@ -271,6 +273,7 @@ export function useClosureReviewQueue() {
       // rows then show "missing signatures", which errs on the side of review.
       const jobIds = [...(queueRes.data ?? []), ...(recentRes.data ?? [])].map((j) => (j as unknown as { id: string }).id);
       let sigs: SignatureMap = {};
+      let signaturesUnknown = false;
       if (jobIds.length > 0) {
         const { data: inspections, error: inspErr } = await supabase
           .from("inspections")
@@ -280,6 +283,7 @@ export function useClosureReviewQueue() {
           .is("archived_at", null);
         if (inspErr) {
           console.warn("[useClosureReviewQueue] could not load delivery signatures", inspErr);
+          signaturesUnknown = true;
         } else {
           sigs = buildSignatureMap(inspections ?? []);
         }
@@ -288,7 +292,7 @@ export function useClosureReviewQueue() {
       const queueRows = (queueRes.data ?? []).map(j => deriveRow(j, "review_queue", sigs));
       const recentRows = (recentRes.data ?? []).map(j => deriveRow(j, "recently_completed", sigs));
 
-      return { queue: queueRows, recentlyCompleted: recentRows };
+      return { queue: queueRows, recentlyCompleted: recentRows, signaturesUnknown };
     },
     staleTime: 20_000,
   });

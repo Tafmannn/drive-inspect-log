@@ -1,14 +1,8 @@
 /**
  * UserDetailEditor — full user profile editor with lifecycle controls.
  */
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import {
-  useUserDetail, useUpdateProfile, useUpdateDriverProfile, useSetUserRole,
-  useActivateUser, useSuspendUser, useReactivateUser, useArchiveDriver, useRestoreDriver,
-  useResendInvite,
-} from "@/hooks/useUserManagement";
-import type { UserProfile } from "@/lib/userLifecycleApi";
 import { EMPLOYMENT_TYPES } from "@/lib/driverProfileConstants";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -18,10 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AccountStatusBadge, RoleBadge, ArchivedBadge } from "./UserStatusBadge";
 import { PermissionEditor } from "./PermissionEditor";
 import { ProfilePhotoUpload } from "./ProfilePhotoUpload";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { useUserEditor } from "../hooks/useUserEditor";
+import { ConfirmAction, ConfirmActionWithInput } from "./ConfirmAction";
 import { ArrowLeft, Loader2, Save, Shield, ShieldOff, Archive, RotateCcw, UserCheck, Mail } from "lucide-react";
 
 interface UserDetailEditorProps {
@@ -31,63 +23,17 @@ interface UserDetailEditorProps {
 
 export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
   const { isSuperAdmin } = useAuth();
-  const { data: user, isLoading } = useUserDetail(userId);
-  const updateMutation = useUpdateProfile();
-  const updateDriverMutation = useUpdateDriverProfile();
-  const setRoleMutation = useSetUserRole();
-  const activateMutation = useActivateUser();
-  const suspendMutation = useSuspendUser();
-  const reactivateMutation = useReactivateUser();
-  const archiveMutation = useArchiveDriver();
-  const restoreMutation = useRestoreDriver();
-  const resendInviteMutation = useResendInvite();
-
-  const [form, setForm] = useState({
-    first_name: "",
-    last_name: "",
-    display_name: "",
-    phone: "",
-    internal_notes: "",
-  });
-
-  const [driverForm, setDriverForm] = useState<Record<string, string>>({});
+  const {
+    detail: { isLoading }, user, form, setForm, driverForm, setDriverField, selectedRole, setSelectedRole,
+    save: handleSave, saveDriver: handleDriverSave, busy: isMutating,
+    update: updateMutation, updateDriver: updateDriverMutation, setUserRole: setRoleMutation,
+    activate: activateMutation, suspend: suspendMutation, reactivate: reactivateMutation,
+    archive: archiveMutation, restore: restoreMutation, resendInvite: resendInviteMutation,
+  } = useUserEditor(userId);
   const [suspendReason, setSuspendReason] = useState("");
   const [archiveReason, setArchiveReason] = useState("");
   const [restoreNote, setRestoreNote] = useState("");
   const [restoreReactivate, setRestoreReactivate] = useState(true);
-  const [selectedRole, setSelectedRole] = useState("");
-
-  useEffect(() => {
-    if (user) {
-      setForm({
-        first_name: user.first_name ?? "",
-        last_name: user.last_name ?? "",
-        display_name: user.display_name ?? "",
-        phone: user.phone ?? "",
-        internal_notes: user.internal_notes ?? "",
-      });
-      setSelectedRole(user.role);
-      const dp = user.driver_profiles?.[0];
-      if (dp) {
-        setDriverForm({
-          full_name: dp.full_name ?? "",
-          licence_number: dp.licence_number ?? "",
-          licence_expiry: dp.licence_expiry ?? "",
-          date_of_birth: dp.date_of_birth ?? "",
-          address_line1: dp.address_line1 ?? "",
-          address_line2: dp.address_line2 ?? "",
-          city: dp.city ?? "",
-          postcode: dp.postcode ?? "",
-          emergency_contact_name: dp.emergency_contact_name ?? "",
-          emergency_contact_phone: dp.emergency_contact_phone ?? "",
-          trade_plate_number: dp.trade_plate_number ?? "",
-          employment_type: dp.employment_type ?? "contractor",
-          notes: dp.notes ?? "",
-          phone: dp.phone ?? "",
-        });
-      }
-    }
-  }, [user]);
 
   if (isLoading || !user) {
     return (
@@ -101,29 +47,13 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
   const isArchived = !!dp?.archived_at;
   const isProtected = user.is_protected;
   const canEdit = !isProtected || isSuperAdmin;
-  const isMutating =
-    updateMutation.isPending || updateDriverMutation.isPending || setRoleMutation.isPending ||
-    activateMutation.isPending || suspendMutation.isPending || reactivateMutation.isPending ||
-    archiveMutation.isPending || restoreMutation.isPending;
 
   const displayName = user.display_name || [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email.split("@")[0];
-
-  const handleSave = () => {
-    updateMutation.mutate({ userId, fields: form });
-  };
-
-  const handleDriverSave = () => {
-    updateDriverMutation.mutate({ userId, fields: driverForm });
-  };
 
   const handleRoleChange = () => {
     if (selectedRole !== user.role) {
       setRoleMutation.mutate({ userId, role: selectedRole });
     }
-  };
-
-  const setDriverField = (key: string, value: string) => {
-    setDriverForm((f) => ({ ...f, [key]: value }));
   };
 
   return (
@@ -414,51 +344,5 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
         {user.activated_at && <p className="text-[10px] text-muted-foreground">Activated: {new Date(user.activated_at).toLocaleString("en-GB")}</p>}
       </section>
     </div>
-  );
-}
-
-/* ── Confirm dialogs ── */
-
-function ConfirmAction({ title, description, trigger, onConfirm }: {
-  title: string; description: string; trigger: React.ReactNode; onConfirm: () => void;
-}) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-sm">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="text-xs">{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="h-11 sm:h-8 text-xs">Cancel</AlertDialogCancel>
-          <AlertDialogAction className="h-11 sm:h-8 text-xs" onClick={onConfirm}>Confirm</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-function ConfirmActionWithInput({ title, description, inputLabel, inputValue, onInputChange, trigger, onConfirm }: {
-  title: string; description: string; inputLabel: string; inputValue: string; onInputChange: (v: string) => void; trigger: React.ReactNode; onConfirm: () => void;
-}) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-sm">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="text-xs">{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <div className="py-2">
-          <Label className="text-[11px]">{inputLabel}</Label>
-          <Input className="h-11 sm:h-8 text-xs mt-1" value={inputValue} onChange={(e) => onInputChange(e.target.value)} />
-        </div>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="h-11 sm:h-8 text-xs">Cancel</AlertDialogCancel>
-          <AlertDialogAction className="h-11 sm:h-8 text-xs" onClick={onConfirm}>Confirm</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }

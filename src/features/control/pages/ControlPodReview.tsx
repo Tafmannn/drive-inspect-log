@@ -16,9 +16,9 @@
  */
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
+import { SearchBox } from "@/components/SearchBox";
 import { ViewChips } from "../components/shared/ViewChips";
 import { ResponsiveList } from "../components/shared/ResponsiveList";
 import type { CompactColumn } from "../components/shared/CompactTable";
@@ -29,16 +29,15 @@ import {
   type ClosureReviewRow,
   type ClosureStatusFilter,
 } from "../hooks/useClosureReview";
+import { useConfirmReview } from "../hooks/useConfirmReview";
+import { useAddressSearch } from "@/hooks/useAddressSearch";
 import { POD_VIEWS, canConfirmReview, podViewQuery, podViewUrl, resolvePodView } from "./pod/podView";
 import { PodReviewCard, EvidenceCues, type PodReviewActions } from "./pod/PodReviewCard";
 import { humanAge } from "./jobs/jobsUtils";
 import { UKPlate } from "@/components/UKPlate";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { getStatusStyle } from "@/lib/statusConfig";
-import { invalidateForEvent } from "@/lib/mutationEvents";
 import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
-import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
   Search, ClipboardCheck, FileCheck, Truck, AlertTriangle, PenTool,
@@ -158,47 +157,25 @@ function buildColumns(a: PodReviewActions): CompactColumn<ClosureReviewRow>[] {
 
 export function ControlPodReview() {
   const navigate = useNavigate();
-  const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = resolvePodView(searchParams);
-  const search = searchParams.get("search") ?? "";
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const saved = searchParams.get("search") ?? "";
+  const { search, setSearch, typed } = useAddressSearch(saved, (term) => setSearchParams(podViewQuery(view, term), { replace: true }));
+  const { onConfirm, confirmingId } = useConfirmReview();
 
   // Translate old ?filter= links into ?view= without a history entry.
   useEffect(() => {
-    const canonical = podViewQuery(view, search);
+    const canonical = podViewQuery(view, saved);
     if (canonical.toString() !== searchParams.toString()) setSearchParams(canonical, { replace: true });
-  }, [view, search, searchParams, setSearchParams]);
+  }, [view, saved, searchParams, setSearchParams]);
 
-  const setView = useCallback((v: ClosureStatusFilter) => setSearchParams(podViewQuery(v, search)), [search, setSearchParams]);
-  const setSearch = useCallback(
-    (term: string) => setSearchParams(podViewQuery(view, term), { replace: true }),
-    [view, setSearchParams],
-  );
+  const setView = useCallback((v: ClosureStatusFilter) => setSearchParams(podViewQuery(v, typed())), [typed, setSearchParams]);
 
   const { data, isLoading, error, refetch } = useClosureReviewQueue();
   const { data: kpis, isLoading: kpisLoading } = useClosureKpis();
   useRefetchOnFocus(REFETCH_KEYS);
 
   const from = encodeURIComponent(podViewUrl(view, search));
-
-  const onConfirm = useCallback(
-    async (row: ClosureReviewRow) => {
-      setConfirmingId(row.id);
-      try {
-        // Validated server-side completion — never write status directly.
-        const { completeJobRpc } = await import("@/lib/api");
-        await completeJobRpc(row.id, "Confirmed via POD review");
-        toast({ title: "Review confirmed — job completed", variant: "success" });
-        invalidateForEvent(qc, "pod_approved", [["job", row.id]]);
-      } catch (e) {
-        toast({ title: "Couldn't confirm", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" });
-      } finally {
-        setConfirmingId(null);
-      }
-    },
-    [qc],
-  );
 
   const actions: PodReviewActions = useMemo(
     () => ({
@@ -237,11 +214,11 @@ export function ControlPodReview() {
       <div className="rounded-lg border bg-card px-3 py-2.5 space-y-2 lg:space-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-2">
         <div className="relative lg:flex-1 lg:min-w-[200px] lg:max-w-sm">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 lg:h-3.5 lg:w-3.5 text-muted-foreground" />
-          <Input
+          <SearchBox
             placeholder="Search reg, driver, client, postcode…"
             className="pl-9 lg:pl-8 h-11 lg:h-8 text-sm lg:text-xs"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
             aria-label="Search POD review"
           />
         </div>

@@ -54,7 +54,8 @@ export function BrandRoleBadge({ children }: { children: ReactNode }) {
   );
 }
 
-function SignedInBrandAvatar({ initial }: { initial: string }) {
+/** The signed-in person's photo, or their initial. Needs the query client. */
+export function BrandAvatar({ initial }: { initial: string }) {
   const { data: path } = useOwnProfilePhotoPath();
   const url = useProfilePhotoUrl(path);
   return <Avatar className={cn("h-9 w-9 text-[15px] font-semibold shadow-sm", BRAND_AVATAR_SURFACE)}>
@@ -85,7 +86,7 @@ export function BrandHeader({ className, rowClassName }: { className?: string; r
               aria-label={`Profile${user?.name ? ` — ${user.name}` : ""}`}
               className="-mr-1 flex h-11 w-11 items-center justify-center rounded-full motion-safe:transition-transform motion-safe:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
               {queryClient && user?.id ? (
-                <SignedInBrandAvatar key={user.id} initial={initial} />
+                <BrandAvatar key={user.id} initial={initial} />
               ) : (
                 <span aria-hidden className={cn("flex h-9 w-9 items-center justify-center rounded-full text-[15px] font-semibold shadow-sm", BRAND_AVATAR_SURFACE)}>{initial}</span>
               )}

@@ -24,6 +24,7 @@ import {
 } from "@/lib/billingMethod";
 import {
   type Client,
+  type ClientRateCardRow,
   getClientRateCardRow,
   upsertClientRateCard,
 } from "@/lib/clientApi";
@@ -33,6 +34,7 @@ import {
   normaliseFuelPolicy, type FuelPolicy,
 } from "@/lib/fuelPolicy";
 import { Loader2, Tag } from "lucide-react";
+import { InlineError } from "@/components/ui-kit/InlineError";
 import {
   SectionCard,
   SectionHeader,
@@ -51,6 +53,24 @@ interface Props {
    * instead of navigating to its onboarding wizard.
    */
   onCreated?: (client: Client) => void;
+}
+
+const NO_RATES = {
+  rate_card_active: false, rate_per_mile: "", minimum_charge: "", agreed_price: "", waiting_rate_per_hour: "", rate_card_notes: "",
+};
+type RateFields = typeof NO_RATES;
+const RATE_KEYS = Object.keys(NO_RATES) as (keyof RateFields)[];
+const text = (n: number | null | undefined) => (n == null ? "" : String(n));
+
+function rateFields(rc: ClientRateCardRow | null): RateFields {
+  return {
+    rate_card_active: !!rc?.rate_card_active,
+    rate_per_mile: text(rc?.rate_per_mile),
+    minimum_charge: text(rc?.minimum_charge),
+    agreed_price: text(rc?.agreed_price),
+    waiting_rate_per_hour: text(rc?.waiting_rate_per_hour),
+    rate_card_notes: rc?.rate_card_notes ?? "",
+  };
 }
 
 export function ClientFormModal({ open, onOpenChange, client, initialCompany, onCreated }: Props) {
@@ -83,8 +103,13 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
     rate_card_notes: "",
   });
 
+  // The saved rates load separately. Until they have, they can't be changed or saved,
+  // so blanks (or the last client's rates) never replace them.
+  const [rates, setRates] = useState<"loading" | "ready" | "failed">("ready");
+  const [savedRates, setSavedRates] = useState<RateFields>(NO_RATES);
+  const [ratesAttempt, setRatesAttempt] = useState(0);
+
   useEffect(() => {
-    let cancelled = false;
     if (client) {
       setForm((f) => ({
         ...f,
@@ -101,26 +126,6 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
         fuel_policy: normaliseFuelPolicy(client.fuel_policy),
         billing_method: normaliseBillingMethod(client.billing_method),
       }));
-      // Load rate card from admin-only table. Drivers will get null via RLS.
-      if (canEditRateCard) {
-        getClientRateCardRow(client.id)
-          .then((rc) => {
-            if (cancelled) return;
-            setForm((f) => ({
-              ...f,
-              rate_card_active: !!rc?.rate_card_active,
-              rate_per_mile: rc?.rate_per_mile != null ? String(rc.rate_per_mile) : "",
-              minimum_charge: rc?.minimum_charge != null ? String(rc.minimum_charge) : "",
-              agreed_price: rc?.agreed_price != null ? String(rc.agreed_price) : "",
-              waiting_rate_per_hour:
-                rc?.waiting_rate_per_hour != null ? String(rc.waiting_rate_per_hour) : "",
-              rate_card_notes: rc?.rate_card_notes ?? "",
-            }));
-          })
-          .catch(() => {
-            // Ignore — RLS denial or no row.
-          });
-      }
     } else {
       setForm({
         name: "", company: initialCompany ?? "", billing_email: "", client_type: "",
@@ -131,10 +136,31 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
         agreed_price: "", waiting_rate_per_hour: "", rate_card_notes: "",
       });
     }
+  }, [client, open, initialCompany]);
+
+  useEffect(() => {
+    if (!client || !open || !canEditRateCard) {
+      setRates("ready");
+      return;
+    }
+    let cancelled = false;
+    setRates("loading");
+    setForm((f) => ({ ...f, ...NO_RATES }));
+    getClientRateCardRow(client.id)
+      .then((rc) => {
+        if (cancelled) return;
+        const saved = rateFields(rc);
+        setSavedRates(saved);
+        setForm((f) => ({ ...f, ...saved }));
+        setRates("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setRates("failed");
+      });
     return () => {
       cancelled = true;
     };
-  }, [client, open, canEditRateCard, initialCompany]);
+  }, [client, open, canEditRateCard, ratesAttempt]);
 
   const parseNum = (v: string): number | null => {
     const t = v.trim();
@@ -190,7 +216,8 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
       ...(client?.billing_method !== undefined || form.billing_method !== DEFAULT_BILLING_METHOD
         ? { billing_method: form.billing_method }
         : {}),
-      is_active: true,
+      // Editing leaves an archived client archived. Restoring is its own action.
+      ...(isEdit ? {} : { is_active: true }),
     };
 
     try {
@@ -205,8 +232,10 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
       }
 
       // Rate card lives in a separate admin-only table. Only attempt write
-      // when the actor is admin/super_admin — RLS will reject anyone else.
-      if (canEditRateCard && savedClientId) {
+      // when the actor is admin/super_admin — RLS will reject anyone else. When editing,
+      // only write rates that loaded and were then changed.
+      const ratesChanged = rates === "ready" && RATE_KEYS.some((k) => form[k] !== savedRates[k]);
+      if (canEditRateCard && savedClientId && (!isEdit || ratesChanged)) {
         await upsertClientRateCard(savedClientId, {
           rate_card_active: form.rate_card_active,
           rate_per_mile: parseNum(form.rate_per_mile),
@@ -421,7 +450,16 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
             <p className="text-xs text-muted-foreground">{FUEL_POLICY_HELP[form.fuel_policy]}</p>
           </div>
 
-          {canEditRateCard && (
+          {canEditRateCard && rates === "failed" && (
+            <InlineError
+              title="The rate card didn't load"
+              action={<Button type="button" size="sm" variant="outline" onClick={() => setRatesAttempt((n) => n + 1)}>Try again</Button>}
+            >
+              You can still save the other details. The saved rates won't change.
+            </InlineError>
+          )}
+          {canEditRateCard && rates !== "failed" && (
+            <fieldset disabled={rates === "loading"} className="min-w-0">
             <SectionCard className="p-3">
               <SectionHeader
                 icon={<Tag className="h-4 w-4" />}
@@ -521,6 +559,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
                 />
               </div>
             </SectionCard>
+            </fieldset>
           )}
 
           <div className="flex justify-end gap-2 pt-2">

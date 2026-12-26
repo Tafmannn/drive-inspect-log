@@ -37,6 +37,7 @@ import DriverDigitalId from "./features/onboarding/pages/DriverDigitalId";
 import DriverDigitalIdV2 from "./features/onboarding/pages/DriverDigitalIdV2";
 
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
+import { BySize } from "@/features/control/desktop/BySize";
 import { AccountStatusGate } from "./components/AccountStatusGate";
 import { DriverGateScreen } from "./components/DriverGateScreen";
 import { useDriverGate } from "@/hooks/useDriverGate";
@@ -120,6 +121,48 @@ const InvoicePrepScreen = lazyNamed(() => import("@/features/invoicing/pages/Inv
 const LinkJobsToClients = lazy(() => import("@/features/clients/pages/LinkJobsToClients"));
 const ControlAdmin = lazyNamed(() => import("@/features/control/pages/ControlAdmin"), "ControlAdmin");
 const ControlSuperAdmin = lazyNamed(() => import("@/features/control/pages/ControlSuperAdmin"), "ControlSuperAdmin");
+const PlatformLayout = lazyNamed(() => import("@/features/control/desktop/platform/PlatformLayout"), "PlatformLayout");
+const adminArea = () => import("@/features/control/desktop/admin");
+const AdminHome = lazyNamed(adminArea, "AdminHome");
+const DesktopOnboarding = lazyNamed(adminArea, "DesktopOnboarding");
+const checksArea = () => import("@/features/control/desktop/checks");
+const DesktopPodReview = lazyNamed(checksArea, "PodReview");
+const DesktopCompliance = lazyNamed(checksArea, "Compliance");
+const moneyArea = () => import("@/features/control/desktop/money");
+const DesktopFinance = lazyNamed(moneyArea, "Finance");
+const DesktopProfitability = lazyNamed(moneyArea, "Profitability");
+const DesktopExports = lazyNamed(() => import("@/features/control/desktop/exports"), "Exports");
+const AdminDeskLayout = lazyNamed(() => import("@/features/control/desktop/platform/PlatformLayout"), "AdminDeskLayout");
+const DesktopJobRecords = lazyNamed(() => import("@/features/control/desktop/jobs/JobRecords"), "JobRecords");
+const PodDesk = lazyNamed(() => import("@/features/control/desktop/pod"), "PodDesk");
+const WorkDays = lazyNamed(adminArea, "WorkDays");
+const Booking = lazyNamed(() => import("@/features/control/desktop/booking"), "Booking");
+const payArea = () => import("@/features/control/desktop/pay");
+const DriverPayDesk = lazyNamed(payArea, "DriverPayDesk");
+const invoicesArea = () => import("@/features/control/desktop/invoices");
+const DesktopInvoices = lazyNamed(invoicesArea, "InvoiceDesk");
+const DesktopNewInvoice = lazyNamed(invoicesArea, "NewInvoice");
+const clientsArea = () => import("@/features/control/desktop/clients");
+const DesktopClients = lazyNamed(clientsArea, "ClientList");
+const DesktopClient = lazyNamed(clientsArea, "ClientPage");
+const DesktopClientSetUp = lazyNamed(clientsArea, "ClientSetUp");
+const DesktopLinkJobs = lazyNamed(clientsArea, "LinkJobs");
+const driversArea = () => import("@/features/control/desktop/drivers");
+const DriverList = lazyNamed(driversArea, "DriverList");
+const DriverPage = lazyNamed(driversArea, "DriverPage");
+const DriverSetUp = lazyNamed(driversArea, "DriverSetUp");
+const platform = () => import("@/features/control/desktop/platform");
+const PlatformOverview = lazyNamed(platform, "PlatformOverview");
+const PlatformOrgSetUp = lazyNamed(platform, "PlatformOrgSetUp");
+const PlatformOrganisations = lazyNamed(platform, "PlatformOrganisations");
+const PlatformOrganisation = lazyNamed(platform, "PlatformOrganisation");
+const PlatformUsers = lazyNamed(platform, "PlatformUsers");
+const PlatformCorrections = lazyNamed(platform, "PlatformCorrections");
+const PlatformChanges = lazyNamed(platform, "PlatformChanges");
+const PlatformProblems = lazyNamed(platform, "PlatformProblems");
+const PlatformAlerts = lazyNamed(platform, "PlatformAlerts");
+const PlatformSettings = lazyNamed(platform, "PlatformSettings");
+const PlatformVehicleImages = lazyNamed(platform, "PlatformVehicleImages");
 const ExportsPage = lazyNamed(() => import("@/features/exports/pages/ExportsPage"), "ExportsPage");
 
 const queryClient = new QueryClient({
@@ -169,6 +212,7 @@ function BackgroundUploader() {
 
 // Default off: the legacy ID remains live until credential migrations and tests pass.
 const DigitalIdPage = import.meta.env.VITE_DIGITAL_ID_V2_ENABLED === "true" ? DriverDigitalIdV2 : DriverDigitalId;
+const DesktopDriverId = lazyNamed(driversArea, import.meta.env.VITE_DIGITAL_ID_V2_ENABLED === "true" ? "DriverId" : "BasicDriverId");
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { authEnabled, authLoading, user } = useAuth();
@@ -327,14 +371,18 @@ const App = () => {
                 {/* ── Protected routes (flat) ── */}
                 <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 <Route path="/jobs" element={<ProtectedRoute><JobList /></ProtectedRoute>} />
-                <Route path="/jobs/master" element={<ProtectedRoute><AdminRoute><JobMasterList /></AdminRoute></ProtectedRoute>} />
-                <Route path="/jobs/new" element={<ProtectedRoute><AdminRoute><JobForm /></AdminRoute></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
+                  <Route path="/jobs/master" element={<BySize touch={<JobMasterList />} desktop={<DesktopJobRecords />} />} />
+                  <Route path="/jobs/new" element={<BySize touch={<JobForm />} desktop={<Booking />} />} />
+                  <Route path="/jobs/:jobId/edit" element={<BySize touch={<JobForm />} desktop={<Booking />} />} />
+                </Route>
                 <Route path="/jobs/completed" element={<ProtectedRoute><CompletedJobs /></ProtectedRoute>} />
                 <Route path="/jobs/pending" element={<ProtectedRoute><PendingJobs /></ProtectedRoute>} />
                 <Route path="/jobs/:jobId" element={<ProtectedRoute><JobDetail /></ProtectedRoute>} />
-                <Route path="/jobs/:jobId/edit" element={<ProtectedRoute><AdminRoute><JobForm /></AdminRoute></ProtectedRoute>} />
                 <Route path="/jobs/:jobId/damage/:stage" element={<ProtectedRoute><AdminRoute><AddDamage /></AdminRoute></ProtectedRoute>} />
-                <Route path="/jobs/:jobId/pod" element={<ProtectedRoute><PodReport /></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminDeskLayout /></ProtectedRoute>}>
+                  <Route path="/jobs/:jobId/pod" element={<BySize touch={<PodReport />} desktop={<PodDesk />} />} />
+                </Route>
                 <Route path="/inspection/:jobId/:inspectionType" element={<ProtectedRoute><InspectionFlow /></ProtectedRoute>} />
                 <Route path="/pending-uploads" element={<ProtectedRoute><PendingUploads /></ProtectedRoute>} />
                 <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
@@ -344,38 +392,47 @@ const App = () => {
                 <Route path="/expenses/:expenseId/edit" element={<ProtectedRoute><ExpenseForm /></ProtectedRoute>} />
 
                 {/* ── Admin-only routes ── */}
-                <Route path="/admin" element={<ProtectedRoute><AdminRoute><AdminDashboard /></AdminRoute></ProtectedRoute>} />
+                {/* From 1024px up, Admin is one page in the Command Center. Smaller screens keep their own. */}
+                <Route path="/admin" element={<ProtectedRoute><AdminRoute><BySize touch={<AdminDashboard />} desktop={<Navigate to="/control/admin" replace />} /></AdminRoute></ProtectedRoute>} />
                 {/* Merged into /control (works on every screen size); old links redirect. */}
                 <Route path="/admin/jobs" element={<AdminJobsRedirect />} />
-                <Route path="/admin/timesheets" element={<ProtectedRoute><AdminRoute><Timesheets /></AdminRoute></ProtectedRoute>} />
                 {/* /admin/sync-errors removed — Google Sheets sync retired */}
-                <Route path="/admin/users" element={<ProtectedRoute><AdminRoute><AdminUsers /></AdminRoute></ProtectedRoute>} />
+                <Route path="/admin/users" element={<ProtectedRoute><AdminRoute><BySize touch={<AdminUsers />} desktop={<Navigate to="/control/admin" replace />} /></AdminRoute></ProtectedRoute>} />
                 <Route path="/admin/drivers" element={<LegacyAdminRedirect area="drivers" />} />
                 <Route path="/admin/pod-review" element={<LegacyAdminRedirect area="pod-review" />} />
                 <Route path="/admin/finance" element={<LegacyAdminRedirect area="finance" />} />
-                <Route path="/admin/onboarding" element={<ProtectedRoute><AdminRoute><AdminOnboarding /></AdminRoute></ProtectedRoute>} />
-                <Route path="/admin/drivers/:userId" element={<ProtectedRoute><AdminRoute><DriverProfileDetail /></AdminRoute></ProtectedRoute>} />
-                <Route path="/admin/drivers/:userId/complete" element={<ProtectedRoute><AdminRoute><DriverOnboardingWizard /></AdminRoute></ProtectedRoute>} />
-                <Route path="/admin/drivers/:userId/id" element={<ProtectedRoute><AdminRoute><DigitalIdPage /></AdminRoute></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
+                  <Route path="/admin/onboarding" element={<BySize touch={<AdminOnboarding />} desktop={<DesktopOnboarding />} />} />
+                  <Route path="/admin/drivers/:userId" element={<BySize touch={<DriverProfileDetail />} desktop={<DriverPage />} />} />
+                  <Route path="/admin/timesheets" element={<BySize touch={<Timesheets />} desktop={<WorkDays />} />} />
+                  <Route path="/admin/drivers/:userId/complete" element={<BySize touch={<DriverOnboardingWizard />} desktop={<DriverSetUp />} />} />
+                  <Route path="/admin/drivers/:userId/id" element={<BySize touch={<DigitalIdPage />} desktop={<DesktopDriverId />} />} />
+                </Route>
                 {/* The guided client onboarding wizard keeps a full-screen flow;
                     the client profile itself lives within the Command Center. */}
-                <Route path="/control/clients/:clientId/complete" element={<ProtectedRoute><AdminRoute><ClientOnboardingWizard /></AdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/orgs/:orgId" element={<ProtectedRoute><SuperAdminRoute><OrganisationProfileDetail /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/orgs/:orgId/complete" element={<ProtectedRoute><SuperAdminRoute><OrganisationOnboardingWizard /></SuperAdminRoute></ProtectedRoute>} />
+                <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
+                  <Route path="/control/clients/:clientId/complete" element={<BySize touch={<ClientOnboardingWizard />} desktop={<DesktopClientSetUp />} />} />
+                </Route>
 
-                {/* ── Super-admin-only routes ── */}
-                <Route path="/super-admin" element={<ProtectedRoute><SuperAdminRoute><SuperAdminDashboard /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/orgs" element={<ProtectedRoute><SuperAdminRoute><SuperAdminOrgs /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/users" element={<ProtectedRoute><SuperAdminRoute><SuperAdminUsers /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/jobs" element={<ProtectedRoute><SuperAdminRoute><SuperAdminJobs /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/jobs/:jobId/corrections" element={<ProtectedRoute><SuperAdminRoute><SuperAdminJobCorrections /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/audit" element={<ProtectedRoute><SuperAdminRoute><SuperAdminAudit /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/errors" element={<ProtectedRoute><SuperAdminRoute><SuperAdminErrors /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/attention" element={<ProtectedRoute><SuperAdminRoute><SuperAdminAttention /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/settings" element={<ProtectedRoute><SuperAdminRoute><SuperAdminSettings /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/super-admin/vehicle-images" element={<ProtectedRoute><SuperAdminRoute><VehicleImageLibrary /></SuperAdminRoute></ProtectedRoute>} />
-                <Route path="/invoice/new" element={<ProtectedRoute><AdminRoute><InvoiceGenerator /></AdminRoute></ProtectedRoute>} />
-                <Route path="/invoice/new/:jobId" element={<ProtectedRoute><AdminRoute><InvoiceGenerator /></AdminRoute></ProtectedRoute>} />
+                {/* ── Super-admin-only routes: one guard for all of them. Each has a touch and a desktop design. ── */}
+                <Route element={<ProtectedRoute><SuperAdminRoute><PlatformLayout /></SuperAdminRoute></ProtectedRoute>}>
+                  <Route path="/super-admin" element={<BySize touch={<SuperAdminDashboard />} desktop={<PlatformOverview />} />} />
+                  <Route path="/super-admin/orgs" element={<BySize touch={<SuperAdminOrgs />} desktop={<PlatformOrganisations />} />} />
+                  <Route path="/super-admin/orgs/:orgId/complete" element={<BySize touch={<OrganisationOnboardingWizard />} desktop={<PlatformOrgSetUp />} />} />
+                  <Route path="/super-admin/orgs/:orgId" element={<BySize touch={<OrganisationProfileDetail />} desktop={<PlatformOrganisation />} />} />
+                  <Route path="/super-admin/users" element={<BySize touch={<SuperAdminUsers />} desktop={<PlatformUsers />} />} />
+                  <Route path="/super-admin/jobs" element={<BySize touch={<SuperAdminJobs />} desktop={<PlatformCorrections />} />} />
+                  <Route path="/super-admin/jobs/:jobId/corrections" element={<BySize touch={<SuperAdminJobCorrections />} desktop={<PlatformCorrections />} />} />
+                  <Route path="/super-admin/audit" element={<BySize touch={<SuperAdminAudit />} desktop={<PlatformChanges />} />} />
+                  <Route path="/super-admin/errors" element={<BySize touch={<SuperAdminErrors />} desktop={<PlatformProblems />} />} />
+                  <Route path="/super-admin/attention" element={<BySize touch={<SuperAdminAttention />} desktop={<PlatformAlerts />} />} />
+                  <Route path="/super-admin/settings" element={<BySize touch={<SuperAdminSettings />} desktop={<PlatformSettings />} />} />
+                  <Route path="/super-admin/vehicle-images" element={<BySize touch={<VehicleImageLibrary />} desktop={<PlatformVehicleImages />} />} />
+                </Route>
+                <Route element={<ProtectedRoute><AdminRoute><PlatformLayout /></AdminRoute></ProtectedRoute>}>
+                  <Route path="/invoice/new" element={<BySize touch={<InvoiceGenerator />} desktop={<DesktopNewInvoice />} />} />
+                  <Route path="/invoice/new/:jobId" element={<BySize touch={<InvoiceGenerator />} desktop={<DesktopNewInvoice />} />} />
+                </Route>
 
                 {/* ── Command Center (desktop-first) ── */}
                 <Route
@@ -388,23 +445,23 @@ const App = () => {
                 >
                   <Route index element={<ControlOverview />} />
                   <Route path="jobs" element={<ControlJobs />} />
-                  <Route path="pod-review" element={<ControlPodReview />} />
-                  <Route path="drivers" element={<ControlDrivers />} />
-                  <Route path="compliance" element={<ControlCompliance />} />
-                  <Route path="finance" element={<ControlFinance />} />
-                  <Route path="driver-pay" element={<DriverPayRoute />} />
-                  <Route path="profitability" element={<ControlProfitability />} />
-                  <Route path="clients" element={<ControlClients />} />
-                  <Route path="clients/link-jobs" element={<LinkJobsToClients />} />
-                  <Route path="clients/:clientId" element={<ClientProfileDetail />} />
-                  <Route path="invoice-prep" element={<InvoicePrepScreen />} />
-                  <Route path="admin" element={<ControlAdmin />} />
-                  <Route path="exports" element={<ExportsPage />} />
+                  <Route path="pod-review" element={<BySize touch={<ControlPodReview />} desktop={<DesktopPodReview />} />} />
+                  <Route path="drivers" element={<BySize touch={<ControlDrivers />} desktop={<DriverList />} />} />
+                  <Route path="compliance" element={<BySize touch={<ControlCompliance />} desktop={<DesktopCompliance />} />} />
+                  <Route path="finance" element={<BySize touch={<ControlFinance />} desktop={<DesktopFinance />} />} />
+                  <Route path="driver-pay" element={<BySize touch={<DriverPayRoute />} desktop={<DriverPayDesk />} />} />
+                  <Route path="profitability" element={<BySize touch={<ControlProfitability />} desktop={<DesktopProfitability />} />} />
+                  <Route path="clients" element={<BySize touch={<ControlClients />} desktop={<DesktopClients />} />} />
+                  <Route path="clients/link-jobs" element={<BySize touch={<LinkJobsToClients />} desktop={<DesktopLinkJobs />} />} />
+                  <Route path="clients/:clientId" element={<BySize touch={<ClientProfileDetail />} desktop={<DesktopClient />} />} />
+                  <Route path="invoice-prep" element={<BySize touch={<InvoicePrepScreen />} desktop={<DesktopInvoices />} />} />
+                  <Route path="admin" element={<BySize touch={<ControlAdmin />} desktop={<AdminHome />} />} />
+                  <Route path="exports" element={<BySize touch={<ExportsPage />} desktop={<DesktopExports />} />} />
                   <Route
                     path="super-admin"
                     element={
                       <ControlRoute requiredRole="SUPERADMIN">
-                        <ControlSuperAdmin />
+                        <BySize touch={<ControlSuperAdmin />} desktop={<PlatformOverview />} />
                       </ControlRoute>
                     }
                   />

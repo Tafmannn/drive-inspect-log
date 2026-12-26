@@ -15,6 +15,8 @@ import {
   AlertOctagon, AlertTriangle, CheckCircle2, ChevronRight, Clock, CreditCard, Phone, ShieldAlert, Truck, User,
 } from "lucide-react";
 
+const finishedJobs = (perf: DriverPerformance) => perf.completedJobs + perf.cancelledJobs;
+
 export function PerformanceStrip({ perf }: { perf: DriverPerformance | undefined }) {
   if (!perf || perf.totalJobs === 0) return null;
   const riskTone =
@@ -25,6 +27,7 @@ export function PerformanceStrip({ perf }: { perf: DriverPerformance | undefined
         : "border-success/30 bg-success/5 text-success";
   const RiskIcon = perf.riskLevel === "high" ? AlertOctagon : perf.riskLevel === "medium" ? AlertTriangle : CheckCircle2;
   const completionPct = Math.round(perf.completionRate * 100);
+  const late = perf.latePickupCount + perf.lateDeliveryCount;
 
   return (
     <div className="space-y-2 pt-2 border-t border-border/60">
@@ -34,14 +37,14 @@ export function PerformanceStrip({ perf }: { perf: DriverPerformance | undefined
           <div className="text-muted-foreground">Completed</div>
         </div>
         <div className="rounded-md bg-muted/40 px-2 py-1.5">
-          <div className="font-semibold tabular-nums text-foreground">{completionPct}%</div>
+          <div className="font-semibold tabular-nums text-foreground">{finishedJobs(perf) ? `${completionPct}%` : "None yet"}</div>
           <div className="text-muted-foreground">Completion</div>
         </div>
         <div className="rounded-md bg-muted/40 px-2 py-1.5">
-          <div className={cn("font-semibold tabular-nums", perf.podRejectionCount > 0 ? "text-destructive" : "text-foreground")}>
-            {perf.podRejectionCount}
+          <div className={cn("font-semibold tabular-nums", late > 0 ? "text-warning" : "text-foreground")}>
+            {late}
           </div>
-          <div className="text-muted-foreground">POD issues</div>
+          <div className="text-muted-foreground">Late</div>
         </div>
       </div>
       <div className={cn("flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium", riskTone)}>
@@ -56,14 +59,16 @@ export function PerformanceStrip({ perf }: { perf: DriverPerformance | undefined
 }
 
 /** Compact performance cell for the desktop table. */
-export function PerformanceCell({ perf }: { perf: DriverPerformance | undefined }) {
+/** `known` is false until the jobs have been read, so a failed read never says there were none. */
+export function PerformanceCell({ perf, known }: { perf: DriverPerformance | undefined; known: boolean }) {
+  if (!known) return <span className="text-[10px] text-muted-foreground">Not known</span>;
   if (!perf || perf.totalJobs === 0) return <span className="text-[10px] text-muted-foreground">No recent jobs</span>;
   const tone =
     perf.riskLevel === "high" ? "text-destructive" : perf.riskLevel === "medium" ? "text-warning" : "text-success";
   return (
     <div className="flex flex-col gap-0.5" title={perf.riskReasons.join(", ") || undefined}>
       <span className="text-xs tabular-nums text-foreground">
-        {perf.completedJobs} done · {Math.round(perf.completionRate * 100)}%
+        {perf.completedJobs} done{finishedJobs(perf) > 0 && ` · ${Math.round(perf.completionRate * 100)}%`}
         {perf.podRejectionCount > 0 && <span className="text-destructive"> · {perf.podRejectionCount} POD</span>}
       </span>
       <span className={cn("text-[10px] font-medium capitalize", tone)}>{perf.riskLevel} risk</span>

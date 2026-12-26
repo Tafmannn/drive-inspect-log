@@ -58,6 +58,7 @@
   * The Permissions editor lets admins "deny" keys, and 25 overrides exist (all on drivers, all redundant with the driver role), but none change access.
 * **Mitigation:** the editor now states that overrides are recorded but access is set by role.
 * **Proper fix (roadmap R-03):** enforce selected keys. PR #107 starts this with `pod.view` for drivers.
+* **Update 2026-12-25:** two groups are now enforced in production: `pod.view` and `pod.manage` for drivers (storage policies), and every `driver_pay.*` key for admins (`driver_pay.require_permission`). The rest are still only recorded. The editor and the Changes page both take this from `src/lib/permissionEffect.ts`, and `src/test/permission-effect.test.tsx` fails if a migration starts enforcing another key.
 
 ## F-05: Edge functions accepted non-active callers
 

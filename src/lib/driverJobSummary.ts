@@ -8,7 +8,7 @@
 import { ukDate } from "@/lib/formatDisplay";
 import type { Job } from "./types";
 import { isOperationallyClosed } from "./statusConfig";
-import { dayLabel, ukToday } from "./collectionDate";
+import { dayLabel, pickupTimeText, ukToday } from "./collectionDate";
 
 // ── Enums ────────────────────────────────────────────────────────────
 
@@ -251,13 +251,15 @@ function derivePriorityState(
     }
   }
 
-  // Due soon: has a pickup window starting today
-  if (job.pickup_time_from && job.job_date && job.job_date <= today) {
+  const pickupTime = workflow === "awaiting_pickup" ? pickupTimeText(job) : null;
+
+  // Due soon: has a collection time today. An older job says "Collection was due" below instead.
+  if (pickupTime && job.pickup_time_from && job.job_date === today) {
     const startMin = parseTimeToMinutes(job.pickup_time_from);
     if (startMin !== null && now >= startMin - 30) {
       return {
         state: "due_soon",
-        reason: `Pickup from ${job.pickup_time_from}`,
+        reason: pickupTime,
       };
     }
   }
@@ -282,8 +284,8 @@ function derivePriorityState(
     const reasons: string[] = [];
     if (workflow === "pickup_active" || workflow === "delivery_active") {
       reasons.push("In-progress workflow");
-    } else if (job.pickup_time_from) {
-      reasons.push(`Pickup from ${job.pickup_time_from}`);
+    } else if (pickupTime) {
+      reasons.push(pickupTime);
     } else {
       reasons.push("Next in sequence");
     }

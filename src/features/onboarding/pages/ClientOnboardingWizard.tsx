@@ -11,6 +11,8 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { clearBackLayers } from "@/lib/backStack";
+import { Button } from "@/components/ui/button";
+import { ListLoadError } from "@/components/ListLoadError";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,7 +20,8 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { WizardShell, WizardStepDef } from "../components/WizardShell";
-import { DocumentsUploader, DocumentSlot } from "../components/DocumentsUploader";
+import { DocumentsUploader } from "../components/DocumentsUploader";
+import { CLIENT_DOC_SLOTS } from "../lib/clientDocuments";
 
 const STEPS: WizardStepDef[] = [
   { id: 1, title: "Business", desc: "Legal name, contacts and trading info" },
@@ -26,11 +29,7 @@ const STEPS: WizardStepDef[] = [
   { id: 3, title: "Operations & Documents", desc: "Handover requirements and contracts" },
 ];
 
-const DOC_SLOTS: DocumentSlot[] = [
-  { documentType: "signed_terms", label: "Signed terms of business", required: true },
-  { documentType: "rate_card", label: "Agreed rate card" },
-  { documentType: "insurance_cert", label: "Insurance certificate", needsExpiry: true },
-];
+const TERMS = ["Due on receipt", "Net 7", "Net 14", "Net 30", "Net 60"];
 
 type ClientRow = {
   id: string;
@@ -66,7 +65,7 @@ const EMPTY: Omit<ClientRow, "id" | "org_id"> = {
   vat_number: "", company_number: "", website: "",
   contact_name: "", contact_email: "", contact_mobile: "",
   main_phone: "", email: "", billing_email: "", billing_address: "",
-  address: "", payment_terms: "Net 30", rate_type: "per_mile",
+  address: "", payment_terms: "", rate_type: "",
   rate_value: null, minimum_charge: null, credit_limit: null,
   signature_required: false, handover_requirements: "",
   opening_hours: "", notes: "",
@@ -81,6 +80,8 @@ export default function ClientOnboardingWizard() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Only "ready" once the saved details have been read, so blanks are never saved over them.
+  const [state, setState] = useState<"ready" | "failed" | "gone">("failed");
   const [orgId, setOrgId] = useState("");
   const [data, setData] = useState<typeof EMPTY>(EMPTY);
 
@@ -111,8 +112,8 @@ export default function ClientOnboardingWizard() {
           billing_email: c.billing_email ?? "",
           billing_address: c.billing_address ?? "",
           address: c.address ?? "",
-          payment_terms: c.payment_terms ?? "Net 30",
-          rate_type: c.rate_type ?? "per_mile",
+          payment_terms: c.payment_terms ?? "",
+          rate_type: c.rate_type ?? "",
           rate_value: c.rate_value ?? null,
           minimum_charge: c.minimum_charge ?? null,
           credit_limit: c.credit_limit ?? null,
@@ -122,7 +123,9 @@ export default function ClientOnboardingWizard() {
           notes: c.notes ?? "",
         });
       }
+      setState(c ? "ready" : "gone");
     } catch (e) {
+      setState("failed");
       toast({ title: "Failed to load client", description: String((e as Error).message ?? e), variant: "destructive" });
     } finally {
       setLoading(false);
@@ -136,11 +139,13 @@ export default function ClientOnboardingWizard() {
   }, []);
 
   const persist = useCallback(async (): Promise<boolean> => {
+    if (state !== "ready") return false;
     setSaving(true);
     try {
       const { error } = await supabase
         .from("clients")
-        .update(data as never)
+        // Terms and a rate type that were never set stay unset, not guessed.
+        .update({ ...data, payment_terms: data.payment_terms || null, rate_type: data.rate_type || null } as never)
         .eq("id", clientId);
       if (error) throw error;
       return true;
@@ -150,7 +155,7 @@ export default function ClientOnboardingWizard() {
     } finally {
       setSaving(false);
     }
-  }, [data, clientId]);
+  }, [data, clientId, state]);
 
   const validate = (s: number): string | null => {
     if (s === 1) {
@@ -201,6 +206,15 @@ export default function ClientOnboardingWizard() {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (state !== "ready") {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-4">
+        {state === "failed" ? <ListLoadError noun="this client's details" onRetry={load} /> : <p className="text-sm font-semibold">Client not found</p>}
+        <Button type="button" variant="ghost" className="min-h-11" onClick={() => navigate("/control/clients", { replace: true })}>Back to clients</Button>
       </div>
     );
   }
@@ -261,10 +275,13 @@ export default function ClientOnboardingWizard() {
           <div>
             <Label className="text-xs text-muted-foreground">Payment terms *</Label>
             <select
-              value={data.payment_terms ?? "Net 30"}
+              aria-label="Payment terms"
+              value={data.payment_terms ?? ""}
               onChange={e => set("payment_terms", e.target.value)}
               className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
+              <option value="">Choose…</option>
+              {!!data.payment_terms && !TERMS.includes(data.payment_terms) && <option value={data.payment_terms}>{data.payment_terms}</option>}
               <option value="Due on receipt">Due on receipt</option>
               <option value="Net 7">Net 7</option>
               <option value="Net 14">Net 14</option>
@@ -275,10 +292,12 @@ export default function ClientOnboardingWizard() {
           <div>
             <Label className="text-xs text-muted-foreground">Rate type</Label>
             <select
-              value={data.rate_type ?? "per_mile"}
+              aria-label="Rate type"
+              value={data.rate_type ?? ""}
               onChange={e => set("rate_type", e.target.value)}
               className="mt-1 w-full min-h-[40px] rounded-md border border-input bg-card px-3 text-sm"
             >
+              <option value="">Not set</option>
               <option value="per_mile">Per mile</option>
               <option value="per_job">Per job</option>
               <option value="hourly">Hourly</option>
@@ -345,7 +364,7 @@ export default function ClientOnboardingWizard() {
             orgId={orgId}
             relatedType="client"
             relatedId={clientId}
-            slots={DOC_SLOTS}
+            slots={CLIENT_DOC_SLOTS}
           />
         </>
       )}

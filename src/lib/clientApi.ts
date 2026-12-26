@@ -117,8 +117,8 @@ export async function getClientFuelPolicy(clientId: string | null | undefined): 
 }
 
 /**
- * Fetch the full rate card row (for admin edit UI). Returns null if
- * none exists OR if the caller is not allowed by RLS.
+ * Fetch the full rate card row (for admin edit UI). Null means there is none.
+ * A failed read throws: an editor that took it for "no rates" would save blanks over them.
  */
 export async function getClientRateCardRow(
   clientId: string
@@ -129,8 +129,8 @@ export async function getClientRateCardRow(
     .select("*")
     .eq("client_id", clientId)
     .maybeSingle();
-  if (error || !data) return null;
-  return data as ClientRateCardRow;
+  if (error) throw error;
+  return (data as ClientRateCardRow | null) ?? null;
 }
 
 /**

@@ -42,7 +42,7 @@ function Rebind({org,segment,drivers,refresh}:{org:string;segment:Segment;driver
  <ActionButton busy={action.busy} disabled={!driver||!reason.trim()} onClick={()=>void action.run(JSON.stringify([segment.id,driver,reason]),id=>payRpc("driver_pay_rebind_segment",{p_org_id:org,p_segment_id:segment.id,p_driver_id:driver,p_reason:reason,p_request_id:id}),"Rate-lock review saved.")}>Rebind before work</ActionButton><ActionFeedback action={action}/>
  </div>;
 }
-function PlanReview({org,job,drivers,refresh}:{org:string;job:JobCost;drivers:Driver[];refresh:()=>void}) {
+export function PlanReview({org,job,drivers,refresh}:{org:string;job:JobCost;drivers:Driver[];refresh:()=>void}) {
  const [mode,setMode]=useState("single"),[reason,setReason]=useState(""),[legs,setLegs]=useState<Leg[]>(()=>[newLeg(job.driver_profile_id??""),newLeg()]);
  const action=useAction(refresh);
  const split=mode==="split"?legs.map((l,i)=>({driver_profile_id:i===0?job.driver_profile_id:l.driver,planned_road_miles:l.miles,route_reference:l.reference,...(i<legs.length-1?{handover_address:l.handover}:{})})):null;

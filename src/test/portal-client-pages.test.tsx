@@ -4,7 +4,7 @@
  * move, the invoice list and an invoice.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, within, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 const h = vi.hoisted(() => ({
@@ -116,7 +116,7 @@ describe("Vehicle moves overview", () => {
     expect(screen.getByText(/Something needs our attention/)).toBeTruthy();
   });
 
-  it("keeps the tab, search and date range in the address, and filters by them", () => {
+  it("keeps the tab, search and date range in the address, and filters by them", async () => {
     renderList();
     fireEvent.click(screen.getByRole("tab", { name: /Completed/ }));
     expect(screen.getByTestId("loc").textContent).toBe("/portal?tab=completed");
@@ -128,7 +128,25 @@ describe("Vehicle moves overview", () => {
     expect(screen.queryByText("SN70 FGU")).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Search vehicle moves"), { target: { value: "wr21" } });
-    expect(screen.getByTestId("loc").textContent).toBe("/portal?tab=completed&range=90&q=wr21");
+    await waitFor(() => expect(screen.getByTestId("loc").textContent).toBe("/portal?tab=completed&range=90&q=wr21")); // once typing pauses
+  });
+
+  it("keeps the whole search when the client changes tab straight after typing", () => {
+    renderList();
+    const box = screen.getByLabelText("Search vehicle moves");
+    fireEvent.change(box, { target: { value: "ab" } });
+    fireEvent.change(box, { target: { value: "yd73" } });
+    fireEvent.click(screen.getByRole("tab", { name: /Completed/ }));
+    expect(screen.getByTestId("loc").textContent).toBe("/portal?tab=completed&q=yd73");
+    expect(box).toHaveValue("yd73");
+  });
+
+  it("clears the search from inside the box", async () => {
+    renderList("/portal?q=zz99");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByLabelText("Search vehicle moves")).toHaveValue("");
+    expect(screen.getByText("LK24 HXP")).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("loc").textContent).toBe("/portal"));
   });
 
   it("restores the list from the address when the client comes back", () => {

@@ -12,14 +12,10 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/context/AuthContext";
-import { useQueryClient } from "@tanstack/react-query";
-import { invalidateForEvent } from "@/lib/mutationEvents";
-import { toast } from "@/hooks/use-toast";
 import { Check, Clock, Loader2, AlertTriangle } from "lucide-react";
 import type { AttentionException } from "../types/exceptionTypes";
 import { escalationLevel, type EscalationLevel } from "../escalation";
+import { useAcknowledgeException, type AckMode } from "../hooks/useAcknowledgeException";
 import { cn } from "@/lib/utils";
 
 const sevVariant: Record<string, "destructive" | "secondary" | "outline"> = {
@@ -83,43 +79,14 @@ interface Props {
 
 export function AttentionQueue({ exceptions, showOrg, loading, acknowledged = false }: Props) {
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const [ackDialog, setAckDialog] = useState<{ exception: AttentionException; mode: "ack" | "snooze" } | null>(null);
+  const [ackDialog, setAckDialog] = useState<{ exception: AttentionException; mode: AckMode } | null>(null);
   const [note, setNote] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const { acknowledge, submitting } = useAcknowledgeException();
 
-  const handleAcknowledge = async (mode: "ack" | "snooze") => {
-    if (!ackDialog || !user) return;
-    setSubmitting(true);
-    const exId = ackDialog.exception.id;
-    try {
-      if (!ackDialog.exception.jobId && !ackDialog.exception.orgId) {
-        throw new Error("The organisation for this exception could not be verified.");
-      }
-      const { error } = await supabase.rpc("acknowledge_attention_exception", {
-        p_exception_id: exId,
-        p_job_id: ackDialog.exception.jobId,
-        p_org_id: ackDialog.exception.orgId,
-        p_note: note,
-        p_snoozed_until: mode === "snooze" ? new Date(Date.now() + 24 * 3_600_000).toISOString() : undefined,
-      });
-      if (error) throw error;
-      toast({ title: mode === "snooze" ? "Snoozed for 24h" : "Acknowledged" });
-      setAckDialog(null);
-      setNote("");
-      // Refetch tenant-scoped queries; do not mutate caches across organisations.
-      // Then refetch every admin operational surface to ensure consistency
-      // — the resolved exception may also affect Needs Action / POD review /
-      // operations bucket counts.
-      invalidateForEvent(qc, "evidence_resolved", [
-        ackDialog.exception.jobId ? ["job", ackDialog.exception.jobId] : ["attention-center"],
-      ]);
-    } catch (e: any) {
-      toast({ title: "Failed", description: e.message, variant: "destructive" });
-    } finally {
-      setSubmitting(false);
-    }
+  const handleAcknowledge = async (mode: AckMode) => {
+    if (!ackDialog || !(await acknowledge(ackDialog.exception, mode, note))) return;
+    setAckDialog(null);
+    setNote("");
   };
 
   if (loading) {

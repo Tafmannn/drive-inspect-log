@@ -42,6 +42,8 @@ const viewports = [
   { width: 430, height: 932, dpr: 3 }, { width: 1920, height: 1080, dpr: 2 },
 ];
 const primary = new Set(["driver-home", "driver-jobs", "job-detail", "pickup", "admin-home", "super-home", "control-overview", "control-jobs", "portal-moves", "portal-job", "portal-invoices"]);
+// From 1024px the Command Center has its own frame: a navy side menu carries the logo, beside a top bar in the brand blues.
+const DESKTOP = 1024;
 const results = [];
 async function check(browser, v, routes, customer) {
   const context = await browser.newContext({ viewport: { width: v.width, height: v.height }, deviceScaleFactor: v.dpr, isMobile: v.width < 768, hasTouch: v.width < 768, serviceWorkers: "block" });
@@ -60,30 +62,40 @@ async function check(browser, v, routes, customer) {
     });
     try {
       await page.goto(base + url, { waitUntil: "domcontentloaded" });
-      const header = page.locator("[data-axentra-brand-row]");
+      const sideMenu = v.width >= DESKTOP && name.startsWith("control-");
+      const header = page.locator(sideMenu ? "aside.cc-side" : "[data-axentra-brand-row]");
       await header.first().waitFor({ timeout: 15000 });
       await page.evaluate(() => document.fonts.ready);
       if (requiredPlate) await page.locator("[data-testid=axentra-uk-plate]").first().waitFor({ timeout: 12000 });
       // Decode after the plates exist: a plate rendered after the header would otherwise be measured undecoded (naturalWidth 0).
-      await page.locator("[data-testid=axentra-uk-plate] img, [data-axentra-brand-row] img").evaluateAll(imgs => Promise.all(imgs.map(img => img.decode().catch(() => {}))));
-      const metrics = await page.evaluate(() => {
-        const rows = [...document.querySelectorAll("[data-axentra-brand-row]")];
+      await page.locator("[data-testid=axentra-uk-plate] img, [data-axentra-brand-row] img, aside.cc-side img").evaluateAll(imgs => Promise.all(imgs.map(img => img.decode().catch(() => {}))));
+      const metrics = await page.evaluate(sideMenu => {
+        const rows = [...document.querySelectorAll(sideMenu ? "aside.cc-side" : "[data-axentra-brand-row]")];
         const row = rows[0], bounds = row.getBoundingClientRect();
         const logo = row.querySelector("img");
-        const gradient = getComputedStyle(row.parentElement).backgroundImage;
+        const gradient = getComputedStyle(sideMenu ? document.querySelector(".cc-top") : row.parentElement).backgroundImage;
+        const topBars = document.querySelectorAll("[data-axentra-brand-row]").length;
+        const colour = getComputedStyle(row).backgroundColor;
         const plates = [...document.querySelectorAll("[data-testid=axentra-uk-plate]")].map(el => {
           const r = el.getBoundingClientRect(), img = el.querySelector("img"), svg = el.querySelector("svg");
           return { width: r.width, height: r.height, radius: getComputedStyle(el).borderTopLeftRadius, sourceWidth: img.naturalWidth, sourceHeight: img.naturalHeight, vector: !!svg, registration: el.dataset.registration };
         });
-        return { dpr: devicePixelRatio, count: rows.length, width: bounds.width, height: bounds.height, left: bounds.left, right: bounds.right, logo: logo?.naturalWidth, gradient, plates, viewport: document.documentElement.clientWidth };
-      });
+        return { dpr: devicePixelRatio, count: rows.length, width: bounds.width, height: bounds.height, left: bounds.left, right: bounds.right, logo: logo?.naturalWidth, gradient, topBars, colour, plates, viewport: document.documentElement.clientWidth };
+      }, sideMenu);
       row.metrics = metrics;
-      assert.equal(metrics.count, 1, "duplicate brand row");
+      assert.equal(metrics.count, 1, "duplicate brand");
       assert.equal(metrics.dpr, v.dpr);
-      assert(metrics.height >= 55 && metrics.height <= 65, "inconsistent header height");
+      if (sideMenu) {
+        assert.equal(metrics.topBars, 0, "phone brand row shown as well as the side menu");
+        assert.equal(metrics.height, v.height, "side menu is not full height");
+        assert(metrics.width >= 64 && metrics.width <= 240, "inconsistent side menu width");
+        assert.equal(metrics.colour, "rgb(19, 38, 73)", "side menu is not Axentra navy");
+      } else {
+        assert(metrics.height >= 55 && metrics.height <= 65, "inconsistent header height");
+      }
+      assert(metrics.gradient.includes("rgb(23, 62, 128)") && metrics.gradient.includes("rgb(36, 89, 156)"), "incorrect gradient");
       assert(metrics.left >= -1 && metrics.right <= metrics.viewport + 1, "header overflow");
       assert(metrics.logo > 0, "missing logo");
-      assert(metrics.gradient.includes("rgb(23, 62, 128)") && metrics.gradient.includes("rgb(36, 89, 156)"), "incorrect gradient");
       for (const plate of metrics.plates) {
         assert(plate.width > 0 && plate.height > 0, "collapsed plate");
         assert(Math.abs(plate.width / plate.height - 3411 / 672) < 0.1, "distorted plate");

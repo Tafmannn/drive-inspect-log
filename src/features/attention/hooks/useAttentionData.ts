@@ -337,6 +337,8 @@ export function useAttentionData({ scope, filters }: UseAttentionDataOpts) {
         kpis,
         orgs,
         ackMap,
+        /** True when part of this couldn't be read, so "no alerts" can't be claimed. */
+        incomplete: [activeJobsRes, completedJobsRes, logEntriesRes, docsRes, driversRes].some((r) => !!r.error),
       };
     },
     staleTime: 10_000,

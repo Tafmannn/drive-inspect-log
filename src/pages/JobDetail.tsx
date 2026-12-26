@@ -1,3 +1,6 @@
+import { isJobGone } from "@/lib/jobLoad";
+import { ListLoadError } from "@/components/ListLoadError";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * Driver Job Detail — Full Execution Screen
@@ -37,10 +40,11 @@ import {
 import { dayLabel } from "@/lib/collectionDate";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import { createQrConfirmation, getQrConfirmationsForJob, buildQrUrl, type QrConfirmation } from "@/lib/qrApi";
 import { QrDisplayModal } from "@/components/QrDisplayModal";
 import { useAuth } from "@/context/AuthContext";
+import { useIsDesktop } from "@/features/control/hooks/useIsDesktop";
 import { dispatchStatus } from "@/features/jobs/selectors";
 import { JOB_STATUS } from "@/lib/statusConfig";
 import { logClientEvent } from "@/lib/logger";
@@ -57,6 +61,7 @@ import { RoleScope, EvidenceHealthBanner, JobHeaderCard, DriverNote } from "@/co
 import { submittedStages } from "@/features/jobs/lib/addedDamage";
 import { AddMissingPhoto } from "@/features/jobs/components/AddMissingPhoto";
 import { findMissingPhotos } from "@/features/jobs/lib/missingPhotos";
+import { derivePrimaryCta, deliveryRestrictions, MOT_ACTIVE_STATUSES } from "@/features/jobs/lib/jobPage";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
 import { VehicleComplianceCard } from "@/features/jobs/components/VehicleComplianceCard";
 import { JobMotCompliancePanel } from "@/features/jobs/components/JobMotCompliancePanel";
@@ -77,33 +82,6 @@ import { abortErrorMessage, isAbortEligible } from "@/features/abort/lib/abortRu
 
 function buildFullAddress(parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(", ");
-}
-
-function derivePrimaryCta(
-  status: string,
-  hasPickup: boolean,
-  hasDelivery: boolean,
-): { label: string; route: (id: string) => string } {
-  if (!hasPickup) return { label: "Start Pickup", route: (id) => `/inspection/${id}/pickup` };
-  switch (status) {
-    case "ready_for_pickup":
-    case "assigned":
-      return { label: "Start Pickup", route: (id) => `/inspection/${id}/pickup` };
-    case "pickup_in_progress":
-      // Collection already submitted: the only step left is delivery.
-      return hasPickup && !hasDelivery
-        ? { label: "Start Delivery", route: (id) => `/inspection/${id}/delivery` }
-        : { label: "Continue Pickup", route: (id) => `/inspection/${id}/pickup` };
-    case "pickup_complete":
-    case "in_transit":
-      return hasDelivery
-        ? { label: "View POD", route: (id) => `/jobs/${id}/pod` }
-        : { label: "Start Delivery", route: (id) => `/inspection/${id}/delivery` };
-    case "delivery_in_progress":
-      return { label: "Confirm Delivery", route: (id) => `/inspection/${id}/delivery` };
-    default:
-      return { label: "View POD", route: (id) => `/jobs/${id}/pod` };
-  }
 }
 
 // ── Workflow Progress ────────────────────────────────────────────────
@@ -131,17 +109,26 @@ function isStepComplete(step: WorkflowStep, status: string): boolean {
   return threshold !== undefined && order[step] <= threshold;
 }
 
-// Jobs whose vehicle may still be dispatched or moved; MOT compliance is shown to admins for these.
-const MOT_ACTIVE_STATUSES = new Set(["draft", "pending", "incomplete", "new", "ready_for_pickup", "assigned", "pickup_in_progress", "pickup_complete", "in_transit", "delivery_in_progress"]);
-
 // ── Component ────────────────────────────────────────────────────────
 
+// The office layout. Its own download: drivers never open it.
+const DesktopJob = lazy(() => import("@/features/control/desktop/job/DesktopJob").then((m) => ({ default: m.DesktopJob })));
+
+/** Admins on a computer get the desktop page. Phones, small tablets and every driver keep the touch page. */
 export const JobDetail = () => {
+  const { isAdmin, isSuperAdmin } = useAuth();
+  const isDesktop = useIsDesktop();
+  if (!isDesktop || !(isAdmin || isSuperAdmin)) return <TouchJobDetail />;
+  return <Suspense fallback={<div role="status" className="min-h-screen bg-background"><span className="sr-only">Loading job</span></div>}><DesktopJob /></Suspense>;
+};
+
+const TouchJobDetail = () => {
   const navigate = useNavigate();
   const { jobId } = useParams<{ jobId: string }>();
   const [searchParams] = useSearchParams();
   const goBack = useSafeBack("/jobs", searchParams);
-  const { data: job, isLoading, isError, refetch: refetchJob } = useJob(jobId ?? "", { live: true });
+  const online = useOnlineStatus();
+  const { data: job, isLoading, isError, error: jobError, refetch: refetchJob } = useJob(jobId ?? "", { live: true });
   const { data: allActiveJobs } = useActiveJobs();
   const { data: jobExpenses } = useJobExpenses(jobId ?? "");
   const { isAdmin, isSuperAdmin } = useAuth();
@@ -302,7 +289,19 @@ export const JobDetail = () => {
   // real terminal state, not a slow fetch. Previously this fell through to
   // the loading skeleton, which then displayed forever with no indication
   // anything had gone wrong.
-  if (isError || !job) {
+  // A failed load or refresh is not that: it offers a retry, and never replaces
+  // a job that is already open.
+  const gone = !jobId || isJobGone(jobError);
+  if (!job && !gone) {
+    return (
+      <div className="min-h-screen bg-background pb-20">
+        <AppHeader title="Job Detail" showBack onBack={goBack} />
+        <ListLoadError noun={online ? "this job" : "job"} online={online} onRetry={refetchJob} />
+        <BottomNav />
+      </div>
+    );
+  }
+  if (!job || gone) {
     return (
       <div className="min-h-screen bg-background pb-20">
         <AppHeader title="Job Detail" showBack onBack={goBack} />
@@ -358,16 +357,7 @@ export const JobDetail = () => {
   const deliveryAddr = buildFullAddress([job.delivery_address_line1, job.delivery_address_line2, job.delivery_city, job.delivery_postcode]);
 
   // Restrictions / alerts
-  const restrictions: string[] = [];
-  if (job.earliest_delivery_date) {
-    const date = new Date(job.earliest_delivery_date + "T00:00:00Z");
-    const label = Number.isFinite(date.getTime()) ? date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : job.earliest_delivery_date;
-    restrictions.push(`Do not deliver before ${label}`);
-  }
-  if (job.caz_ulez_flag) {
-    const cazCost = typeof job.caz_ulez_cost === "number" ? ` (est. £${job.caz_ulez_cost.toFixed(2)})` : "";
-    restrictions.push(`CAZ/ULEZ: ${job.caz_ulez_flag}${cazCost}`);
-  }
+  const restrictions = deliveryRestrictions(job);
 
   // Stage-aware evidence health snapshot (presentational; PodReport remains
   // the authoritative gate for closure / PDF generation).
@@ -395,6 +385,12 @@ export const JobDetail = () => {
       </AppHeader>
 
       <div className="px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] py-3 space-y-3 max-w-lg lg:max-w-3xl mx-auto">
+        {!!jobError && (
+          <p role="status" className="flex items-center justify-between gap-3 rounded-xl bg-warning-soft px-3 py-1.5 text-[13px] leading-snug">
+            This job couldn't be refreshed. It shows the last version that loaded.
+            <Button type="button" variant="outline" size="sm" className="min-h-11 shrink-0" onClick={() => void refetchJob()}>Try again</Button>
+          </p>
+        )}
         {/* ── 1. HEADER ── */}
         <JobHeaderCard
           jobRef={jobRef}

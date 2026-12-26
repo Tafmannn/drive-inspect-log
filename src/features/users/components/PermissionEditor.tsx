@@ -7,59 +7,21 @@ import { usePermissions, useSetPermissionOverride } from "@/hooks/useUserManagem
 import { Loader2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { permissionNote, roleInWords, takesEffect } from "@/lib/permissionEffect";
+import { groupPermissions, type EffectiveState } from "../lib/permissionGroups";
 
 interface PermissionEditorProps {
   userId: string;
   userRole: string;
 }
 
-type EffectiveState = "allow" | "deny" | "default_allow" | "default_deny";
-
 export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
   const { isSuperAdmin } = useAuth();
   const { data, isLoading } = usePermissions(userId);
   const setOverrideMutation = useSetPermissionOverride();
 
-  const grouped = useMemo(() => {
-    if (!data) return {};
-    const groups: Record<string, Array<{
-      key: string;
-      label: string;
-      description: string | null;
-      is_sensitive: boolean;
-      roleDefault: boolean;
-      override: { grant_type: string } | null;
-      effective: EffectiveState;
-    }>> = {};
-
-    for (const perm of data.catalog) {
-      // Non-super admins can't see sensitive permissions
-      if (!isSuperAdmin && perm.is_sensitive) continue;
-
-      const roleDefault = data.role_defaults[perm.key] ?? false;
-      const override = data.overrides[perm.key] ?? null;
-
-      let effective: EffectiveState;
-      if (override) {
-        effective = override.grant_type === "allow" ? "allow" : "deny";
-      } else {
-        effective = roleDefault ? "default_allow" : "default_deny";
-      }
-
-      if (!groups[perm.category]) groups[perm.category] = [];
-      groups[perm.category].push({
-        key: perm.key,
-        label: perm.label,
-        description: perm.description,
-        is_sensitive: perm.is_sensitive,
-        roleDefault,
-        override,
-        effective,
-      });
-    }
-
-    return groups;
-  }, [data, isSuperAdmin]);
+  // Non-super admins can't see sensitive permissions
+  const grouped = useMemo(() => groupPermissions(data, isSuperAdmin), [data, isSuperAdmin]);
 
   if (isLoading) {
     return (
@@ -84,17 +46,15 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
   return (
     <div className="space-y-4">
       <p className="text-[10px] text-muted-foreground">
-        Role defaults for <span className="font-medium">{userRole}</span>. Per-user selections below are recorded, not enforced.
+        Default is what {roleInWords(userRole)} normally gets.
       </p>
-      {/* Overrides are stored and audited but not yet enforced: access is
-          currently decided by role (RLS + edge functions). Say so rather than
-          implying a deny takes effect. See docs/admin-audit/03-findings.md F-04. */}
+      {/* Only some choices are enforced. Say which, rather than implying every
+          one takes effect. See src/lib/permissionEffect.ts. */}
       <p
         role="note"
         className="text-[10px] rounded border border-warning/30 bg-warning-soft text-warning px-2 py-1.5"
       >
-        Overrides are recorded for audit but don't change access yet. The status labels below describe stored selections, not actual authorisation. What a user can do is
-        currently set by their role. To restrict someone, change their role or suspend them.
+        {permissionNote(userRole, Object.values(grouped).flat())}
       </p>
 
       {categories.map((cat) => (
@@ -117,7 +77,7 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
                           sensitive
                         </Badge>
                       )}
-                      <EffectiveBadge state={perm.effective} />
+                      <EffectiveBadge state={perm.effective} live={takesEffect(perm.key, userRole)} />
                     </div>
                     {perm.description && (
                       <p className="text-[9px] text-muted-foreground truncate">{perm.description}</p>
@@ -150,10 +110,11 @@ export function PermissionEditor({ userId, userRole }: PermissionEditorProps) {
   );
 }
 
-function EffectiveBadge({ state }: { state: EffectiveState }) {
+/** "Recorded" marks a choice that is saved but changes nothing yet. */
+function EffectiveBadge({ state, live }: { state: EffectiveState; live: boolean }) {
   const config: Record<EffectiveState, { label: string; className: string }> = {
-    allow: { label: "Recorded allow", className: "bg-success/10 text-success" },
-    deny: { label: "Recorded deny", className: "bg-destructive/10 text-destructive" },
+    allow: { label: live ? "Allowed" : "Recorded allow", className: "bg-success/10 text-success" },
+    deny: { label: live ? "Not allowed" : "Recorded deny", className: "bg-destructive/10 text-destructive" },
     default_allow: { label: "Role default: allow", className: "bg-muted text-muted-foreground" },
     default_deny: { label: "Role default: deny", className: "bg-muted text-muted-foreground" },
   };

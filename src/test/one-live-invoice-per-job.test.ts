@@ -20,7 +20,7 @@ describe("one live invoice per job — migration contract", () => {
     expect(sql).toContain("ERRCODE = '23505'");
   });
   it("legacy invoice page handles the 23505 refusal", () => {
-    const page = readFileSync("src/pages/InvoiceGenerator.tsx", "utf8");
+    const page = readFileSync("src/features/invoicing/hooks/useSingleInvoice.ts", "utf8");
     expect(page).toContain("isAlreadyInvoicedError(error)");
   });
 });

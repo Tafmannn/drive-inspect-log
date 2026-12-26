@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Download, Plus, ReceiptPoundSterling, Search, SlidersHorizontal, Truck, X } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/SearchBox";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useAddressSearch } from "@/hooks/useAddressSearch";
 import { cn } from "@/lib/utils";
 import { usePortalContext, usePortalInvoices, usePortalJobs, type PortalJobSummary } from "../api";
 import { STAGE_LABEL, isActiveStage, portalStage, type PortalStage } from "../lib/portalStatus";
@@ -52,18 +53,22 @@ export default function PortalJobs() {
   // Tab, search, status and date range live in the URL so "Back" from a move
   // returns the client to exactly the list they left.
   const tab: Tab = params.get("tab") === "completed" ? "completed" : "active";
-  const search = params.get("q") ?? "";
   const rangeParam = params.get("range");
   const range: Range = rangeParam === "30" || rangeParam === "90" || rangeParam === "365" ? rangeParam : "all";
   const stageFilter = (params.get("stage") as PortalStage | null) ?? null;
-  const setParam = (key: string, value: string | null, also?: Record<string, string | null>) => {
+  const paramsWith = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries({ [key]: value, ...also })) {
+    for (const [k, v] of Object.entries(changes)) {
       if (v) next.set(k, v);
       else next.delete(k);
     }
-    setParams(next, { replace: true });
+    return next;
   };
+  const { search, setSearch, typed } = useAddressSearch(params.get("q") ?? "", (q) =>
+    setParams(paramsWith({ q }), { replace: true }));
+  // The address follows the search box a moment later, so every other filter carries the text too.
+  const setFilters = (changes: Record<string, string | null>) =>
+    setParams(paramsWith({ ...changes, q: typed() }), { replace: true });
 
   usePortalTitle("Vehicle moves", ctx?.operator.name);
 
@@ -116,7 +121,8 @@ export default function PortalJobs() {
 
   const requestHref = ctx ? requestMoveMailto(ctx) : null;
   const filterCount = (activeStage ? 1 : 0) + (tab === "completed" && range !== "all" ? 1 : 0);
-  const back = `/portal${params.toString() ? `?${params}` : ""}`;
+  const here = paramsWith({ q: search }).toString();
+  const back = `/portal${here ? `?${here}` : ""}`;
 
   const exportCsv = () => {
     const rows = list.map((j) => {
@@ -204,7 +210,7 @@ export default function PortalJobs() {
             label="Vehicle moves"
             className="w-full lg:w-auto"
             value={tab}
-            onChange={(t) => setParam("tab", t === "completed" ? "completed" : null, { stage: null })}
+            onChange={(t) => setFilters({ tab: t === "completed" ? "completed" : null, stage: null })}
             options={[
               { value: "active", label: "In progress", count: isLoading || error ? undefined : active.length },
               { value: "completed", label: "Completed", count: isLoading || error ? undefined : completed.length },
@@ -213,9 +219,9 @@ export default function PortalJobs() {
           <div className="flex gap-2 lg:w-[26rem]">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-              <Input
+              <SearchBox
                 value={search}
-                onChange={(e) => setParam("q", e.target.value || null)}
+                onChange={setSearch}
                 placeholder="Search reg, ref or town"
                 aria-label="Search vehicle moves"
                 className="h-11 rounded-xl border-slate-200 bg-white pl-9 pr-9 text-base shadow-none sm:text-sm dark:border-border dark:bg-card"
@@ -223,7 +229,7 @@ export default function PortalJobs() {
               {search && (
                 <button
                   type="button"
-                  onClick={() => setParam("q", null)}
+                  onClick={() => setSearch("")}
                   aria-label="Clear search"
                   className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:text-slate-700"
                 >
@@ -258,7 +264,7 @@ export default function PortalJobs() {
                         key={s ?? "all"}
                         type="button"
                         aria-pressed={activeStage === s}
-                        onClick={() => setParam("stage", s)}
+                        onClick={() => setFilters({ stage: s })}
                         className={cn(
                           "min-h-8 rounded-lg border px-2.5 text-[13px] font-medium",
                           activeStage === s
@@ -277,7 +283,7 @@ export default function PortalJobs() {
                     <select
                       aria-label="Date range"
                       value={range}
-                      onChange={(e) => setParam("range", e.target.value === "all" ? null : e.target.value)}
+                      onChange={(e) => setFilters({ range: e.target.value === "all" ? null : e.target.value })}
                       className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
                     >
                       {(Object.keys(RANGE_LABEL) as Range[]).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
@@ -285,7 +291,7 @@ export default function PortalJobs() {
                   </label>
                 )}
                 {filterCount > 0 && (
-                  <Button variant="ghost" size="sm" className="w-full" onClick={() => setParam("stage", null, { range: null })}>
+                  <Button variant="ghost" size="sm" className="w-full" onClick={() => setFilters({ stage: null, range: null })}>
                     Clear filters
                   </Button>
                 )}
@@ -322,7 +328,7 @@ export default function PortalJobs() {
                   title={search ? `No moves match “${search}”` : "No moves match these filters"}
                   body="Try a registration, a job reference or a town, or clear the filters."
                   action={
-                    <Button variant="outline" size="sm" onClick={() => setParam("q", null, { stage: null, range: null })}>
+                    <Button variant="outline" size="sm" onClick={() => { setSearch(""); setFilters({ stage: null, range: null }); }}>
                       Clear search and filters
                     </Button>
                   }
