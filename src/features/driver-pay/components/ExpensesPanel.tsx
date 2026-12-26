@@ -24,6 +24,8 @@ export function FundingReview({expense,org,drivers,refresh}:Readonly<{expense:Ex
    <TextInput label="How did you verify the payer and job?" value={reason} onChange={setReason}/>
    <p className="text-sm">Confirming records the payer for the current job run. Driver reimbursement needs separate approval.</p>
    <ActionButton busy={action.busy} disabled={!expense.review_key||!payer||reason.trim().length<5||(payer==="driver_personal"&&!driver)} onClick={()=>void action.run(JSON.stringify(args),id=>payRpc("driver_pay_confirm_funding",{...args,p_request_id:id}),"Payer recorded.")}>Confirm payer</ActionButton>
+   <div className="space-y-1"><Button type="button" variant="outline" disabled>Review eligibility</Button>
+   <p className="text-sm text-muted-foreground">Eligibility review opens after personal payment is confirmed and a pay plan is linked.</p></div>
    <ActionFeedback action={action}/>
  </div>;
 }
