@@ -18,7 +18,7 @@ export interface MoneyInput {
   /** Costs passed on to the client on a live invoice. */
   recharged: number | null | undefined;
   /** An unverified rate, for estimates only. Null when the lookup was refused or failed. */
-  pay: { rate: number | null; basis: string | null } | null | undefined;
+  pay: { totals?: import("@/features/driver-pay/jobCosts").JobAmounts; rate: number | null; basis: string | null } | null | undefined;
 }
 
 export interface MoneyLine { key: string; label: string; amount: number | null; /** Shown in place of an amount. */ blank?: string; note?: string }
@@ -37,6 +37,7 @@ function payBlank({ hasDriver, pay, routeMiles }: MoneyInput): string {
   if (!hasDriver) return "No driver yet";
   if (pay === undefined) return "Checking";
   if (pay === null) return "Couldn't be loaded";
+  if (pay.totals?.payPending) return "Review earnings";
   if (pay.rate == null || !pay.basis) return "No rate saved";
   if (pay.basis === "hourly") return "Paid by the hour";
   return pay.basis === "per_mile" && routeMiles == null ? "Route length not known" : "Not known";
@@ -52,12 +53,13 @@ export function jobMoney(input: MoneyInput): JobMoney {
   for (const e of expenses ?? []) if (!isFuel(e)) others.set(e.category, (others.get(e.category) ?? 0) + (Number(e.amount) || 0));
 
   const sums = computeJobMargin({
-    totalPrice: price, routeDistanceMiles: input.routeMiles, loggedExpenses: sum(expenses ?? []), rechargedRevenue: recharged ?? 0,
+    totalPrice: price, routeDistanceMiles: input.routeMiles, loggedExpenses: pay?.totals?.expenses ?? sum(expenses ?? []), rechargedRevenue: recharged ?? 0,
     driverPayRate: input.hasDriver ? pay?.rate ?? null : null, driverPayBasis: input.hasDriver ? pay?.basis ?? null : null,
   });
   const loading = expenses === undefined || recharged === undefined || (input.hasDriver && pay === undefined);
   const fuelMissing = !!expenses && fuel.length === 0;
   const unknown = [
+    ...(pay?.totals?.incomplete ? ["the outstanding ledger items"] : []),
     ...(price == null ? ["a price"] : []),
     ...(sums.driverCost == null ? ["the driver's pay"] : []),
     ...(fuelMissing ? ["fuel"] : []),
@@ -72,7 +74,7 @@ export function jobMoney(input: MoneyInput): JobMoney {
     lines: [
       { key: "price", label: "Agreed price", amount: price, blank: "Not set" },
       ...(recharged ? [{ key: "recharged", label: "Costs billed to the client", amount: recharged }] : []),
-      { key: "pay", label: "Driver pay", amount: sums.driverCost, blank: payBlank(input), note: sums.driverCost != null ? "Estimate from their saved rate" : undefined },
+      { key: "pay", label: "Driver pay", amount: sums.driverCost, blank: payBlank(input), note: sums.driverCost != null ? (pay?.totals?"Approved ledger earnings":"Estimate from their saved rate") : undefined },
       { key: "fuel", label: "Fuel", amount: fuel.length ? sum(fuel) : null, blank: expenses === undefined ? "Checking" : expenses === null ? "Couldn't be loaded" : "Not recorded" },
       ...[...others].map(([category, amount]) => ({ key: `other:${category}`, label: category, amount })),
     ],

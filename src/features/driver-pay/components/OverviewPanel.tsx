@@ -17,7 +17,7 @@ const plannedLabel:Record<string,string>={operational_route_only:"Not locked",lo
 function MileageTable({ jobs, drivers,choose }: {jobs:JobCost[];drivers:Driver[];choose:(j:JobCost)=>void}) {
  return <div className="pay-mileage"><Table headers={["Job","Driver","Planned road mi","Odometer mi","Variance","Direct earnings","Logged expenses","Financial plan"]}>
   {jobs.map(j=><tr key={j.id}><Cell><Link className="font-medium text-primary hover:underline" to={`/jobs/${j.id}?from=/control/driver-pay`}>{j.reference}</Link><div className="text-xs text-muted-foreground">{ukDate(j.job_date??"No date")}</div><UKPlate reg={j.vehicle_reg} size="table"/></Cell>
-   <Cell>{driverName(drivers,j.driver_profile_id)}</Cell><Cell>{j.planned_miles??"—"}<div className="text-xs text-muted-foreground">{plannedLabel[j.planned_source]??"Unknown"}</div></Cell>
+   <Cell>{driverName(drivers,j.driver_profile_id)}</Cell><Cell>{j.planned_miles==null?"—":Number(j.planned_miles)}<div className="text-xs text-muted-foreground">{plannedLabel[j.planned_source]??"Unknown"}</div></Cell>
    <Cell>{j.odometer_miles??"—"}</Cell><Cell>{mileageVariance(j.planned_miles,j.odometer_miles)}</Cell>
    <Cell secondary>{j.direct_earnings.length?j.direct_earnings.map(m=><div key={m.currency+":"+m.currency_exponent}>{formatMinor(m)}</div>):"—"}</Cell>
    <Cell secondary>{j.logged_expenses.length?j.logged_expenses.map(m=><div key={m.currency}>{m.currency} {m.amount}</div>):"—"}</Cell>
@@ -36,7 +36,7 @@ function SplitPlan({drivers,first,legs,setLegs}:{drivers:Driver[];first:string;l
 function Rebind({org,segment,drivers,refresh}:{org:string;segment:Segment;drivers:Driver[];refresh:()=>void}) {
  const [driver,setDriver]=useState(segment.driver_profile_id??""),[reason,setReason]=useState("");
  const action=useAction(refresh);
- return <div className="rounded-md border p-3 space-y-3"><div className="flex flex-wrap gap-2 justify-between"><strong className="text-sm">Leg {segment.segment_no} · {segment.planned_miles??"Unknown"} mi</strong><Status value={segment.agreement_version_id?"rate_locked":"missing_agreement"}/></div>
+ return <div className="rounded-md border p-3 space-y-3"><div className="flex flex-wrap gap-2 justify-between"><strong className="text-sm">Leg {segment.segment_no} · {segment.planned_miles==null?"Unknown":Number(segment.planned_miles)} mi</strong><Status value={segment.agreement_version_id?"rate_locked":"missing_agreement"}/></div>
  <p className="text-sm text-muted-foreground">{segment.pickup_address} → {segment.delivery_address}</p>
  <div className="grid sm:grid-cols-2 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={setDriver}/><ReasonFields reason={reason} setReason={setReason}/></div>
  <ActionButton busy={action.busy} disabled={!driver||!reason.trim()} onClick={()=>void action.run(JSON.stringify([segment.id,driver,reason]),id=>payRpc("driver_pay_rebind_segment",{p_org_id:org,p_segment_id:segment.id,p_driver_id:driver,p_reason:reason,p_request_id:id}),"Rate-lock review saved.")}>Rebind before work</ActionButton><ActionFeedback action={action}/>

@@ -98,6 +98,7 @@ function renderForm(path = "/expenses/new?jobId=job-1") {
 function fillRequiredFields() {
   const amountInput = screen.getByLabelText("Amount (£)");
   fireEvent.change(amountInput, { target: { value: "42.50" } });
+  fireEvent.change(screen.getByLabelText("Who paid?"), { target: { value: "driver_personal" } });
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Fuel" } });
 }
 

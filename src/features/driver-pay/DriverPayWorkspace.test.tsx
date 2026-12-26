@@ -61,6 +61,7 @@ const responses:Record<string,unknown>={
 
  driver_pay_workspace_drivers:[driver,second],driver_pay_workspace_jobs:[job,unplanned],driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2026-12-01"}],
  driver_pay_list_work_records:[work],driver_pay_list_earnings:[earning],
+ driver_pay_preview_segment:{currency:"GBP",currency_exponent:2,gross_minor:"6145",lines:[{kind:"per_job",amount_minor:"2500"},{kind:"per_mile",amount_minor:"3645"}]},
  driver_pay_review_segment_evidence:{fingerprint:"hash",event:"segment",planned_miles:100.25,work_date:"2026-12-10",driver_profile_id:driver.id},
  driver_pay_record_segment_work:work,driver_pay_approve_segment_evidence:{ok:true},driver_pay_review_aggregate:{fingerprint:"aggregate-hash"},driver_pay_approve_aggregate:{ok:true},
  driver_pay_approve_adjustment:{ok:true},driver_pay_plan_job_segments:[segment],driver_pay_rebind_segment:{ok:true},
@@ -119,6 +120,8 @@ describe("driver pay workspace",()=>{
   await screen.findByText("Current evidence retrieved.");
   fireEvent.click(screen.getByText("Additional verified pay facts (if agreed)"));
   change("Approved working hours","4.5");change("Bank holiday","false");
+  expect(await screen.findByText(/Estimated gross.*61.45/)).toBeInTheDocument();
+  expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_record_segment_work",expect.anything());
   const reference=screen.getAllByLabelText("Evidence / agreement reference")[0],reasons=screen.getAllByLabelText("Reason");
   fireEvent.change(reference,{target:{value:"Signed evidence"}});fireEvent.change(reasons[0],{target:{value:"Checked photographs"}});
   click("Record reviewed work");await called("driver_pay_record_segment_work");
@@ -196,6 +199,8 @@ describe("driver pay workspace",()=>{
   expect(mock.rpc).not.toHaveBeenCalled();change("Organisation","org-1");await screen.findByText("AX-123");click("Settlements");
   fireEvent.click(await screen.findByText("Set the first pay date (super admin)"));
   const details=screen.getByText("Set the first pay date (super admin)").closest("details")!;
+  fireEvent.change(within(details).getByLabelText("Driver"),{target:{value:driver.id}});
+  expect(await within(details).findByRole("button",{name:"Amend unused cutoff"})).toBeDisabled();
   fireEvent.change(within(details).getByLabelText("Driver"),{target:{value:second.id}});
   fireEvent.change(within(details).getByLabelText("Evidence / agreement reference"),{target:{value:"Verified cutoff"}});
   fireEvent.change(within(details).getByLabelText("Reason"),{target:{value:"Pilot sign-off"}});

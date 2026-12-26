@@ -25,13 +25,24 @@ function LegEvidence({org,segment,refresh}:{org:string;segment:string;refresh:()
  <ActionButton busy={action.busy} disabled={!pickup||!delivery||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([pickup,delivery,reference,reason]),id=>payRpc("driver_pay_register_split_evidence",{p_org_id:org,p_segment_id:segment,p_pickup_document_id:pickup,p_delivery_document_id:delivery,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Handover evidence registered.")}>Register handovers</ActionButton><ActionFeedback action={action}/></div>;
 }
 const FACTS=[["approved_hours","Approved working hours"],["approved_wait_hours","Total waiting hours"],["approved_overnights","Overnight count"],["approved_reposition_miles","Approved repositioning miles"],["agreed_abort_hours","Agreed abort hours"]] as const;
-function RecordReview({org,segment,refresh}:{org:string;segment:string;refresh:()=>void}) {
+function RecordReview({org,segment,refresh,jobRef}:{jobRef:string;org:string;segment:string;refresh:()=>void}) {
  const [review,setReview]=useState<Evidence|null>(null),[facts,setFacts]=useState<Record<string,Json>>({}),[reference,setReference]=useState(""),[reason,setReason]=useState("");
  const action=useAction(refresh), reading=useAction();
+ const preview=useQuery({
+   queryKey:["driver-pay",org,"preview",segment,review?.fingerprint,facts],
+   enabled:!!review&&(!review.abort_stage_required||facts.abort_at_collection!==undefined),
+   retry:false,
+   queryFn:()=>payRpc("driver_pay_preview_segment",{p_org_id:org,p_segment_id:segment,p_evidence_fingerprint:review!.fingerprint,p_approved_facts:facts})
+ });
  function setFact(key:string,val:Json|undefined){setFacts(prev=>{const next={...prev};if(val===undefined)delete next[key];else next[key]=val;return next;});}
- async function read(){setReview(null);setFacts(({abort_at_collection:_,...rest})=>rest);await reading.run("review",async()=>setReview(await payRpc("driver_pay_review_segment_evidence",{p_org_id:org,p_segment_id:segment})),"Current evidence retrieved.");}
+ async function read(){setReference(v=>v||jobRef);setReview(null);setFacts(({abort_at_collection:_,...rest})=>rest);await reading.run("review",async()=>setReview(await payRpc("driver_pay_review_segment_evidence",{p_org_id:org,p_segment_id:segment})),"Current evidence retrieved.");}
  return <div className="space-y-3"><ActionButton busy={reading.busy} onClick={()=>void read()}>Review current evidence</ActionButton><ActionFeedback action={reading}/>
  {review&&<div className="rounded-md bg-muted/40 p-3 space-y-3"><div className="grid grid-cols-2 sm:grid-cols-3 text-sm gap-3"><div>Work date<br/><strong>{ukDate(review.work_date)}</strong></div><div>Planned miles<br/><strong>{review.planned_miles??"Unknown"}</strong></div><div>Event<br/><strong>{review.event}</strong></div></div>
+ {preview.isFetching?<p>Calculating expected earnings…</p>:preview.isError?<p role="alert">Estimate unavailable. Check the agreed pay facts before approving.</p>:preview.data?.lines&&<div className="space-y-1 rounded-md border p-3 text-sm">
+ <strong>Estimated gross · {formatMinor(preview.data)}</strong>
+ {preview.data.lines.map((line,i)=><div key={i} className="flex justify-between"><span>{line.kind.replace(/_/g," ")}</span><span>{formatMinor({...preview.data!,gross_minor:line.amount_minor})}</span></div>)}
+ {!!preview.data.deferred_components?.length&&<p>Daily or period entitlements are calculated separately.</p>}
+ <p>Excludes expense reimbursements. Approval is still required.</p></div>}
  {review.abort_stage_required&&<div className="space-y-1.5"><Field label="Did the driver reach collection before the job was aborted?"><select className={selectClass} value={factText(facts.abort_at_collection)} onChange={e=>setFact("abort_at_collection",e.target.value===""?undefined:e.target.value==="true")}><option value="">Choose an answer</option><option value="true">Yes, pay the abort fee</option><option value="false">No, nothing is paid</option></select></Field><p className="text-xs text-muted-foreground">{review.abort_from_status==="pickup_in_progress"?"Collection had been started in the app when the job was aborted.":"Collection had not been started in the app. The driver may still have been there, so check with them."}</p></div>}
  {review.waiting_free_minutes&&<p className="text-sm text-muted-foreground">Enter the full waiting time as decimal hours, such as 0.75 for 45 minutes. The first {review.waiting_free_minutes} minutes are taken off for you.</p>}
  <details className="rounded-md border bg-background p-3"><summary className="cursor-pointer font-medium text-sm">Additional verified pay facts (if agreed)</summary><div className="grid gap-3 sm:grid-cols-2 mt-3">{FACTS.map(([key,label])=><TextInput key={key} label={label} inputMode="decimal" value={factText(facts[key])} onChange={v=>setFact(key,v===""?undefined:v)}/>)}{(["bank_holiday","urgent"] as const).map(key=><Field key={key} label={key==="bank_holiday"?"Bank holiday":"Urgent job"}><select className={selectClass} value={factText(facts[key])} onChange={e=>setFact(key,e.target.value===""?undefined:e.target.value==="true")}><option value="">Not verified / not applicable</option><option value="true">Yes – verified</option><option value="false">No – verified</option></select></Field>)}</div></details>
@@ -43,10 +54,27 @@ function WorkReview({org,jobs,refresh}:{org:string;jobs:JobCost[];refresh:()=>vo
  const [jobId,setJob]=useState(""),[segmentId,setSegment]=useState("");
  const job=jobs.find(j=>j.id===jobId);
  return <ControlSection title="Evidence review"><div className="grid sm:grid-cols-2 gap-3"><Field label="Job"><select className={selectClass} value={jobId} onChange={e=>{setJob(e.target.value);setSegment("");}}><option value="">Select planned job</option>{jobs.filter(j=>j.segments.length>0).map(j=><option key={j.id} value={j.id}>{j.reference} · {ukDate(j.job_date)}</option>)}</select></Field>
- <Field label="Segment"><select className={selectClass} value={segmentId} onChange={e=>setSegment(e.target.value)}><option value="">Select leg</option>{job?.segments.map(s=><option key={s.id} value={s.id}>Leg {s.segment_no} · {s.planned_miles??"?"} mi</option>)}</select></Field></div>
+ <Field label="Segment"><select className={selectClass} value={segmentId} onChange={e=>setSegment(e.target.value)}><option value="">Select leg</option>{job?.segments.map(s=><option key={s.id} value={s.id}>Leg {s.segment_no} · {s.planned_miles==null?"?":Number(s.planned_miles).toLocaleString("en-GB",{maximumFractionDigits:4})} mi</option>)}</select></Field></div>
  {job&&<Link className="mt-3 inline-block text-sm text-primary hover:underline" to={`/jobs/${job.id}?from=/control/driver-pay`}>Open job evidence before approval</Link>}
- {job&&job.segments.some(s=>s.id===segmentId)&&<div className="space-y-3 mt-3" key={segmentId}>{job&&job.segment_count>1&&<><LegEvidence org={org} segment={segmentId} refresh={refresh}/><SplitLegCheck org={org} jobId={job.id} segmentId={segmentId} refresh={refresh}/></>}<RecordReview org={org} segment={segmentId} refresh={refresh}/></div>}
+ {job&&job.segments.some(s=>s.id===segmentId)&&<div className="space-y-3 mt-3" key={segmentId}>{job&&job.segment_count>1&&<><LegEvidence org={org} segment={segmentId} refresh={refresh}/><SplitLegCheck org={org} jobId={job.id} segmentId={segmentId} refresh={refresh}/></>}<RecordReview jobRef={job.reference} org={org} segment={segmentId} refresh={refresh}/></div>}
  </ControlSection>;
+}
+function AdditionalEvidence({org,work,refresh}:{org:string;work:Work;refresh:()=>void}) {
+ const [reason,setReason]=useState("");
+ const action=useAction(refresh);
+ const args={p_org_id:org,p_work_record_id:work.id};
+ const review=useQuery({queryKey:["driver-pay",org,"additions",work.id],enabled:false,retry:false,
+   queryFn:()=>payRpc("driver_pay_review_additions",args)});
+ const delta=review.data;
+ return <div className="space-y-2">
+   <ActionButton busy={review.isFetching} disabled={action.busy} onClick={()=>void review.refetch()}>Check additions</ActionButton>
+   <LoadState loading={false} error={review.error}/>
+   {delta&&!review.isError&&<><p>Added · {delta.photos} photos, {delta.damage} damage entries, {delta.other} other items</p>
+   <Link to={`/jobs/${work.job_id}?from=/control/driver-pay`} className="text-primary">Inspect job evidence</Link>
+   <TextInput label="Why does the additional evidence leave pay unchanged?" value={reason} onChange={setReason}/>
+   <ActionButton busy={action.busy} disabled={reason.trim().length<5||review.isFetching} onClick={()=>void action.run(JSON.stringify([delta.fingerprint,reason]),id=>payRpc("driver_pay_review_additions",{...args,p_reason:reason,p_request_id:id,p_expected:delta.fingerprint}),"Additional evidence reviewed. No new earning posted.")}>Confirm unchanged pay</ActionButton></>}
+   <ActionFeedback action={action}/>
+ </div>;
 }
 function ApproveWork({org,work,refresh}:{org:string;work:Work;refresh:()=>void}) {
  const [reason,setReason]=useState(""),action=useAction(refresh);
@@ -77,7 +105,7 @@ export function EarningsPanel({org,drivers,jobs,refresh}:{org:string;drivers:Dri
  </PaySummary>}
  <WorkReview org={org} jobs={jobs} refresh={refresh}/>
  <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
- <ControlSection title="Pending and approved work"><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="pending"&&w.source_state==="current"?<ApproveWork org={org} work={w} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
- <ControlSection title="Earnings ledger"><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{e.period_start} – {e.period_end}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={e.eligibility}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<Adjustment org={org} earning={e} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
+ <ControlSection title="Pending and approved work"><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Job","Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell><Link to={`/jobs/${w.job_id}?from=/control/driver-pay`}>{w.job_reference||jobs.find(j=>j.id===w.job_id)?.reference||"Open job"}</Link></Cell><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="approved"&&w.source_state==="held:DRIVER_PAY_EVIDENCE_CHANGED"?<AdditionalEvidence org={org} work={w} refresh={refresh}/>:w.review_state==="pending"&&w.source_state==="current"?<ApproveWork org={org} work={w} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
+ <ControlSection title="Earnings ledger"><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={e.eligibility}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<Adjustment org={org} earning={e} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
  </div>;
 }

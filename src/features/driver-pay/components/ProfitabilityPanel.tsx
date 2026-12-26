@@ -17,12 +17,12 @@ function Results({report,drivers}:{report:ContributionReport;drivers:Driver[]}) 
  const lines=report.lines.filter(r=>!driver||r.driver_profile_id===driver);
  const totals=report.totals;
  const revenue=Number(totals.revenue_minor);
- const margin=revenue>0 ? (100*Number(totals.contribution_minor)/revenue).toFixed(1)+"%" : "Unavailable";
+ const margin=totals.jobs_with_issues?"Review required":revenue>0 ? (100*Number(totals.contribution_minor)/revenue).toFixed(1)+"%" : "Unavailable";
  const name=(id:string|null)=>id?driverName(drivers,id):"Unallocated";
  return <div className="space-y-3">
  <PaySummary kind="profit" label="Provisional contribution margin" value={margin}>
    Company estimate · {totals.jobs} {totals.jobs===1?"job":"jobs"}
-   {revenue>0&&Number(totals.contribution_minor)>=0&&Number(totals.expenses_minor)>=0&&Number(totals.remuneration_minor)>=0&&
+   {!totals.jobs_with_issues&&revenue>0&&Number(totals.contribution_minor)>=0&&Number(totals.expenses_minor)>=0&&Number(totals.remuneration_minor)>=0&&
     <div className="pay-bar" aria-hidden="true">{[totals.remuneration_minor,totals.expenses_minor,totals.contribution_minor].map((v,i)=><span key={i} style={{flex:Number(v)}}/>)}</div>}
  </PaySummary>
  {report.totals.jobs_with_issues>0&&<Notice error>{report.totals.jobs_with_issues} of {report.totals.jobs} jobs have unresolved inputs. Displayed money is the known portion only; contribution is not final profit.</Notice>}
@@ -31,17 +31,17 @@ function Results({report,drivers}:{report:ContributionReport;drivers:Driver[]}) 
  {report.rows.map(r=><tr key={r.driver_profile_id??"unallocated"}><Cell>{name(r.driver_profile_id)}</Cell><Values row={r}/><Cell>{r.jobs_with_issues}</Cell></tr>)}
  </Table>
  <DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/>
- {lines.length?<Table headers={["Job reference","Driver","Revenue","Remuneration","Expenses","Contribution","Review issues"]}>{lines.map(r=><tr key={r.job_id+":"+r.driver_profile_id}><Cell>{r.job_id.slice(0,8)}</Cell><Cell>{name(r.driver_profile_id)}</Cell><Values row={r}/><Cell>{r.issues.map(i=>readableState(i)).join("; ")||"—"}</Cell></tr>)}</Table>:<Empty>No matching job allocations.</Empty>}
+ {lines.length?<Table headers={["Job reference","Driver","Revenue","Remuneration","Expenses","Known contribution","Review issues"]}>{lines.map(r=><tr key={r.job_id+":"+r.driver_profile_id}><Cell>{r.job_reference||"Reference unavailable"}</Cell><Cell>{name(r.driver_profile_id)}</Cell><Values row={r}/><Cell>{r.issues.map(i=>readableState(i)).join("; ")||"—"}</Cell></tr>)}</Table>:<Empty>No matching job allocations.</Empty>}
  <Button variant="outline" onClick={()=>downloadFinanceCsv("driver-job-contribution-GBP.csv",[
- ["Job ID","Driver","Revenue minor GBP","Remuneration minor GBP","Expenses minor GBP","Known contribution minor GBP","Review issues"],
- ...lines.map(r=>[r.job_id,name(r.driver_profile_id),r.revenue_minor,r.remuneration_minor,r.expenses_minor,r.contribution_minor,r.issues.join("; ")])
+ ["Job reference","Job ID","Driver","Revenue minor GBP","Remuneration minor GBP","Expenses minor GBP","Known contribution minor GBP","Review issues"],
+ ...lines.map(r=>[r.job_reference??"",r.job_id,name(r.driver_profile_id),r.revenue_minor,r.remuneration_minor,r.expenses_minor,r.contribution_minor,r.issues.join("; ")])
  ])}>Download job contribution CSV</Button>
  </div>;
 }
 export function ProfitabilityPanel({org,drivers}:{org:string;drivers:Driver[]}) {
  const [from,setFrom]=useState(()=>monthStart(londonDate())),[to,setTo]=useState(londonDate),[report,setReport]=useState<ContributionReport|null>(null);
  const action=useAction(),scope={p_org_id:org,p_from:from,p_to:to};
- return <ControlSection title="Allocated driver contribution" description="Operational job-date estimate (GBP only), not accounting profit. Revenue uses agreed job price or approved abort fee; shared revenue is split by planned road miles. Daily and retainer costs are apportioned equally across their verified work records before date filtering. Unallocated amounts stay in the company total.">
+ return <ControlSection title="Allocated driver contribution" description="Service-date estimate in GBP before platform fees and overheads. Revenue includes active invoice recharges on completed movements or the approved abort fee. Shared revenue is split by planned road miles. Daily and retainer costs are apportioned equally across their verified work records before date filtering. Unallocated amounts stay in the company total.">
  <div className="grid sm:grid-cols-2 gap-3">
  <Field label="Job contribution from"><Input type="date" value={from} onChange={e=>{setFrom(e.target.value);setReport(null);}}/></Field>
  <Field label="Job contribution to"><Input type="date" max={londonDate()} value={to} onChange={e=>{setTo(e.target.value);setReport(null);}}/></Field>

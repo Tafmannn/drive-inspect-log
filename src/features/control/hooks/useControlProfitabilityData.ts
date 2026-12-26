@@ -9,6 +9,8 @@
  *                             revenue, because the cost side already includes
  *                             the underlying expense — omitting it understated
  *                             margin on every job with a recharged train fare etc.
+ *   - Driver Pay allocations supply approved earnings and recognised expenses.
+ *     Legacy estimates are always marked incomplete when the ledger is unavailable.
  *   - legacy pay terms (UNVERIFIED) via rpc driver_pay_list_legacy_terms (N-01), keyed by jobs.driver_id = driver_profiles.id
  *
  * MARGIN DERIVATION (deliberately conservative — never guesses):
@@ -22,6 +24,7 @@
  *   the KPI totals stay honest about what's actually been logged rather
  *   than silently overstating margin.
  */
+import { fetchJobCosts } from "@/features/driver-pay/jobCosts";
 import { fetchLegacyPayTerms } from "@/lib/driverPayLegacyTerms";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -170,7 +173,7 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
       const jobIds = (jobs ?? []).map((j) => j.id);
       const driverIds = Array.from(new Set((jobs ?? []).map((j) => j.driver_id).filter((id): id is string => !!id)));
 
-      const [expensesRes, driversRes, rechargesRes] = await Promise.all([
+      const [expensesRes, driversRes, rechargesRes, ledger] = await Promise.all([
         jobIds.length > 0
           ? supabase.from("expenses").select("job_id, amount").eq("is_hidden", false).in("job_id", jobIds)
           : Promise.resolve({ data: [], error: null }),
@@ -182,6 +185,7 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
         jobIds.length > 0
           ? supabase.from("invoice_expenses").select("job_id, amount_charged").eq("voided", false).in("job_id", jobIds)
           : Promise.resolve({ data: [], error: null }),
+        fetchJobCosts(jobIds).catch(() => null),
       ]);
       if (expensesRes.error) throw expensesRes.error;
       if (rechargesRes.error) throw rechargesRes.error;
@@ -190,7 +194,7 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
         if (!r.job_id) continue;
         rechargedByJob.set(r.job_id, (rechargedByJob.get(r.job_id) ?? 0) + (Number(r.amount_charged) || 0));
       }
-      if (driversRes.error) throw driversRes.error;
+      // A missing legacy rate must never mask approved ledger costs.
 
       const expensesByJob = new Map<string, number>();
       for (const e of expensesRes.data ?? []) {
@@ -203,14 +207,15 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
 
       const rows: ProfitabilityRow[] = (jobs ?? []).map((j) => {
         const driver = j.driver_id ? driverById.get(j.driver_id) : undefined;
-        const loggedExpenses = expensesByJob.get(j.id) ?? 0;
+        const amounts = ledger?.get(j.id);
+        const loggedExpenses = amounts?.expenses ?? expensesByJob.get(j.id) ?? 0;
         const computed = computeJobMargin({
           totalPrice: j.total_price,
           routeDistanceMiles: j.route_distance_miles,
           loggedExpenses,
           rechargedRevenue: rechargedByJob.get(j.id) ?? 0,
-          driverPayRate: driver?.pay_rate ?? null,
-          driverPayBasis: driver?.pay_basis ?? null,
+          driverPayRate: amounts ? (amounts.payPending && !amounts.remuneration ? null : amounts.remuneration) : driver?.pay_rate ?? null,
+          driverPayBasis: amounts ? "per_job" : driver?.pay_basis ?? null,
         });
         return {
           id: j.id,
@@ -226,8 +231,8 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
           driverCost: computed.driverCost,
           cost: computed.cost,
           margin: computed.margin,
-          marginPct: computed.marginPct,
-          costIncomplete: computed.costIncomplete,
+          marginPct: !amounts || amounts.incomplete ? null : computed.marginPct,
+          costIncomplete: computed.costIncomplete || !amounts || amounts.incomplete,
           priceMissing: j.total_price == null,
           driverId: j.driver_id,
         };

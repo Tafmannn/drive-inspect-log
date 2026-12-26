@@ -55,7 +55,7 @@ export function profitHeading(r: ProfitabilityRow): string {
 }
 export function profitFacts(r: ProfitabilityRow): OrgFact[] {
   const out: OrgFact[] = [r.priceMissing ? { tone: "alert", text: "What you charged isn't recorded" } : { tone: "ok", text: "The price is recorded" }];
-  out.push(r.driverCost == null ? { tone: "alert", text: r.driverId ? "Driver pay couldn't be worked out from their pay rate" : "No driver is recorded, so their pay isn't known" } : { tone: "ok", text: "Driver pay is worked out from their usual rate" });
+  out.push(r.driverCost == null ? { tone: "alert", text: r.driverId ? "Driver pay couldn't be worked out from their pay rate" : "No driver is recorded, so their pay isn't known" } : { tone: "ok", text: "Check the job ledger for approved pay and outstanding costs" });
   if (!r.loggedExpenses) out.push({ tone: "none", text: "No fuel or other expenses are recorded" });
   return out;
 }

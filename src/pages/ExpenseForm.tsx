@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { hapticSuccess, hapticError } from "@/lib/haptics";
 import { useCreateExpense, useUpdateExpense, useUploadReceipt } from "@/hooks/useExpenses";
-import { expenseCategoryOptions } from "@/lib/expenseApi";
+import { expenseCategoryOptions, type ExpenseFunding } from "@/lib/expenseApi";
 import { supabase } from "@/integrations/supabase/client";
 import { Fuel, Car, CircleParking, TrainFront, Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
 import type { Job } from "@/lib/types";
@@ -43,7 +43,7 @@ export const ExpenseForm = () => {
 
 function ExpenseFormPage() {
   const navigate = useNavigate();
-  const { canUseGallery, user } = useAuth();
+  const { canUseGallery, user, isAdmin, isSuperAdmin } = useAuth();
   // Android can kill the page while its camera app is open, losing the photo.
   const { intercept: interceptCamera, camera } = useInAppCamera("Phone camera");
   const { expenseId } = useParams();
@@ -56,6 +56,8 @@ function ExpenseFormPage() {
   const DRAFT_KEY = draftKey("expense", (user?.id ?? "local") + ":" + initialJobId);
 
   const [job, setJob] = useState<Pick<Job, "vehicle_reg" | "external_job_number" | "pickup_city" | "delivery_city"> | null>(null);
+  const [funding,setFunding]=useState<ExpenseFunding|"">("");
+  const office = isAdmin || isSuperAdmin;
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -103,7 +105,7 @@ function ExpenseFormPage() {
 
   // ─── Autosave ─────────────────────────────────────────
 
-  const draftData = useMemo<ExpenseDraft>(() => ({ requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId }), [requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId]);
+  const draftData = useMemo<ExpenseDraft>(() => ({ funding, requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId }), [funding, requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId]);
   const saveDraftNow = useCallback((data: ExpenseDraft, files: PendingReceipt[]) => {
     const pending = draftQueue.current.catch(() => {}).then(() => writeExpenseDraft(DRAFT_KEY, data, files));
     draftQueue.current = pending;
@@ -134,6 +136,7 @@ function ExpenseFormPage() {
         if (draft.requestId) setRequestId(draft.requestId);
         setJobId(draft.jobId);
         setCategory(draft.category);
+        setFunding(draft.funding ?? "");
         setAmount(draft.amount);
         setDate(draft.date);
         setTime(draft.time);
@@ -374,6 +377,10 @@ function ExpenseFormPage() {
       toast({ title: "Job is required", description: "You must select a job before saving an expense.", variant: "destructive" });
       return;
     }
+    if (!isEdit && !createdExpenseId && (!funding || (office && funding==="driver_personal") || (!office && funding!=="driver_personal" && funding!=="unknown"))) {
+      toast({title:"Confirm who paid",description:"Choose a payer or send this expense for review.",variant:"destructive"});
+      return;
+    }
     if (!category) {
       toast({ title: "Category required", description: "Please select an expense category.", variant: "destructive" });
       return;
@@ -421,7 +428,7 @@ function ExpenseFormPage() {
         await updateExpense.mutateAsync({ id: expenseIdToUse, ...details });
       } else {
         await checkpoint();
-        const created = await createExpense.mutateAsync({ requestId, job_id: jobId, ...details });
+        const created = await createExpense.mutateAsync({ requestId, job_id: jobId, funded_by: funding || "unknown", ...details });
         expenseIdToUse = created.id;
         setCreatedExpenseId(created.id);
       }
@@ -464,7 +471,7 @@ function ExpenseFormPage() {
     if (submitting.current || draftBusy) return;
     if (isEdit && receiptFiles.length) { setShowDraftDialog(true); return; }
     if (!isEdit) {
-      const hasDraftChanges = category || amount || notes || receiptFiles.length > 0 || label || supplier || vatAmount || createdExpenseId || (jobId && !initialJobId);
+      const hasDraftChanges = funding || category || amount || notes || receiptFiles.length > 0 || label || supplier || vatAmount || createdExpenseId || (jobId && !initialJobId);
       if (hasDraftChanges) {
         setShowDraftDialog(true);
         return;
@@ -610,6 +617,19 @@ function ExpenseFormPage() {
               )}
             </Card>
 
+            {!isEdit && !createdExpenseId && <div className="space-y-2 rounded-xl border bg-card p-4">
+              <Label htmlFor="expense-payer">Who paid?</Label>
+              <select className="w-full rounded-md border bg-background p-3 text-sm" id="expense-payer" value={funding} onChange={e=>setFunding(e.target.value as ExpenseFunding)}>
+                  <option value="">Choose a payer</option>
+                  {!office && <option value="driver_personal">I paid personally</option>}
+                  {office && <option value="company_card">Company card</option>}
+                  {office && <option value="company_account">Company account</option>}
+                  {office && <option value="customer">Customer</option>}
+                  {office && <option value="third_party">Third party</option>}
+                  <option value="unknown">{office?"Driver or payer needs confirmation":"Other payer or unsure"} · send for review</option>
+                </select>
+              <p className="text-sm text-muted-foreground">{funding==="unknown"?"Office review is required before reimbursement.":"Keep the receipt. Reimbursement depends on the agreement."}</p>
+            </div>}
             <details className="rounded-xl border bg-card px-4">
               <summary className="cursor-pointer py-3 text-sm font-medium text-primary">Optional details</summary>
               <div className="space-y-3 pb-4">
