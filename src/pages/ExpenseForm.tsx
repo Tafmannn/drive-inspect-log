@@ -41,6 +41,19 @@ export const ExpenseForm = () => {
   return <ExpenseFormPage key={`${user?.id ?? "local"}:${expenseId ?? "new"}:${params.get("jobId") ?? ""}`} />;
 };
 
+function expenseFailureMessage(err: unknown, rowSaved: boolean): string {
+  const failure = err as { code?: string; message?: string } | null;
+  if (rowSaved) {
+    return "Expense saved. Some receipts are still pending. Retry to finish uploading.";
+  } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
+    return "This draft was already saved with different details. Open the existing expense to edit it.";
+  } else if (failure?.code === "42501") {
+    return "Save blocked. Ask the office to check your job assignment and expense permissions.";
+  } else {
+    return "Couldn’t confirm the save. Check your connection and retry from this form.";
+  }
+}
+
 function fundingValue(funding:ExpenseFunding|""):ExpenseFunding {
   return funding || "unknown";
 }
@@ -483,16 +496,7 @@ function ExpenseFormPage() {
       await clearDraftAndNavigateBack();
     } catch (err) {
       if (!isEdit && rowSaved) await checkpoint();
-      const failure = err as { code?: string; message?: string } | null;
-      if (rowSaved) {
-        setSaveError("Expense saved. Some receipts are still pending. Retry to finish uploading.");
-      } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
-        setSaveError("This draft was already saved with different details. Open the existing expense to edit it.");
-      } else if (failure?.code === "42501") {
-        setSaveError("Save blocked. Ask the office to check your job assignment and expense permissions.");
-      } else {
-        setSaveError("Couldn’t confirm the save. Check your connection and retry from this form.");
-      }
+      setSaveError(expenseFailureMessage(err, rowSaved));
       hapticError();
 
     } finally {
