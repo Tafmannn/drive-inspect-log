@@ -1,0 +1,270 @@
+file,line,element,text,routes
+src/components/ExpenseDraftCards.tsx,66,span,No amount,/expenses
+src/components/JobActionChoices.tsx,64,p,No valid contact number is available.,/dev/vehicle-badges; /; /jobs; /jobs/completed; /jobs/pending; /jobs/:jobId
+src/components/ListLoadError.tsx,8,OfflineListState,{noun},/; /jobs; /jobs/master [touch]; /jobs/master [desktop]; /jobs/new [desktop]; /jobs/:jobId/edit [desktop]; and 46 more
+src/components/PodEmailConfirmDialog.tsx,155,p,No contact email is on file for this job — enter one to send.,/jobs/:jobId/pod [touch]; /jobs/:jobId/pod [desktop]
+src/components/PricingAuditTimeline.tsx,153,EmptyHint,No pricing suggestions recorded for this job yet.,/jobs/:jobId
+src/features/abort/components/AbortQueueSection.tsx,55,div,No Abort requests or Aborts match your search .,/control/jobs
+src/features/attention/components/AttentionQueue.tsx,101,p,No operational exceptions require attention.,/super-admin/orgs [touch]; /super-admin/users [touch]; /super-admin/jobs [touch]; /super-admin/jobs/:jobId/corrections [touch]; /super-admin/audit [touch]; /super-admin/errors [touch]; and 4 more
+src/features/badge-review/VehicleBadgeGallery.tsx,192,p,No manufacturers match these filters.,/dev/vehicle-badges
+src/features/clients/components/ClientPickerCombobox.tsx,77,div,No clients match “…”. No active clients yet.,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]; /control/invoice-prep [touch]
+src/features/clients/components/ClientPickerCombobox.tsx,79,p,No clients match “…”. No active clients yet.,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]; /control/invoice-prep [touch]
+src/features/clients/pages/LinkJobsToClients.tsx,114,p,Every job is linked to a client.,/control/clients/link-jobs [touch]
+src/features/clients/pages/LinkJobsToClients.tsx,118,div,"No client recorded Contact: job s Exact match Check: No matching client — pick one or create it Tick the jobs that belong to one client, then choose the client (archived) Tick all · … · ·",/control/clients/link-jobs [touch]
+src/features/clients/pages/LinkJobsToClients.tsx,129,p,No client recorded,/control/clients/link-jobs [touch]
+src/features/clients/pages/LinkJobsToClients.tsx,150,span,No matching client — pick one or create it,/control/clients/link-jobs [touch]
+src/features/control/components/AssignDriverModal.tsx,235,div,No active drivers found.,/admin [touch]; /control; /control/jobs
+src/features/control/components/AssignDriverModal.tsx,241,p,No active drivers found.,/admin [touch]; /control; /control/jobs
+src/features/control/components/RunOrderModal.tsx,175,div,No active jobs assigned to this driver. · · →,/control/jobs
+src/features/control/components/RunOrderModal.tsx,181,p,No active jobs assigned to this driver.,/control/jobs
+src/features/control/desktop/admin/Onboarding.tsx,41,span,Not added,/admin/onboarding [desktop]
+src/features/control/desktop/admin/Onboarding.tsx,42,span,Not added,/admin/onboarding [desktop]
+src/features/control/desktop/admin/Onboarding.tsx,88,Failed,onboarding,/admin/onboarding [desktop]
+src/features/control/desktop/admin/Onboarding.tsx,89,TableCard,Forms you start appear here. Nobody matches “…”. Nothing is … right now.,/admin/onboarding [desktop]
+src/features/control/desktop/admin/OnboardingForm.tsx,102,Failed,this form,/admin/onboarding [desktop]
+src/features/control/desktop/admin/People.tsx,66,span,Not added,/super-admin/users [desktop]; /control/admin [desktop]
+src/features/control/desktop/admin/People.tsx,76,span,Nothing Not fully checked,/super-admin/users [desktop]; /control/admin [desktop]
+src/features/control/desktop/admin/People.tsx,163,Failed,users,/super-admin/users [desktop]; /control/admin [desktop]
+src/features/control/desktop/admin/People.tsx,164,TableCard,Nobody matches “…”. Nobody matches those choices.,/super-admin/users [desktop]; /control/admin [desktop]
+src/features/control/desktop/admin/PersonPage.tsx,63,p,"None yet. Until they have some, they can't see jobs or be given one. They are started for you when you let this person in.",/super-admin/users [desktop]; /control/admin [desktop]
+src/features/control/desktop/admin/PersonPage.tsx,92,Failed,permissions,/super-admin/users [desktop]; /control/admin [desktop]
+src/features/control/desktop/admin/PersonPage.tsx,213,Failed,this person,/super-admin/users [desktop]; /control/admin [desktop]
+src/features/control/desktop/admin/WorkDays.tsx,27,Failed,timesheets,/admin/timesheets [desktop]
+src/features/control/desktop/admin/WorkDays.tsx,28,TableCard,No activity in this period.,/admin/timesheets [desktop]
+src/features/control/desktop/admin/WorkDays.tsx,36,span,No readings,/admin/timesheets [desktop]
+src/features/control/desktop/booking/Booking.tsx,39,span,Nothing missing … needed,/jobs/new [desktop]; /jobs/:jobId/edit [desktop]
+src/features/control/desktop/booking/Booking.tsx,85,div,Not chosen yet Not set,/jobs/new [desktop]; /jobs/:jobId/edit [desktop]
+src/features/control/desktop/booking/Booking.tsx,91,span,Not chosen yet Not set,/jobs/new [desktop]; /jobs/:jobId/edit [desktop]
+src/features/control/desktop/booking/Booking.tsx,102,Failed,this job,/jobs/new [desktop]; /jobs/:jobId/edit [desktop]
+src/features/control/desktop/checks/Compliance.tsx,69,Failed,{noun},/control/compliance [desktop]
+src/features/control/desktop/checks/Compliance.tsx,73,TableCard,{empty},/control/compliance [desktop]
+src/features/control/desktop/checks/PodReview.tsx,95,Failed,delivered jobs,/control/pod-review [desktop]
+src/features/control/desktop/checks/PodReview.tsx,96,TableCard,No job here matches “…”.,/control/pod-review [desktop]
+src/features/control/desktop/clients/ClientList.tsx,51,span,Not added,/control/clients [desktop]; /control/clients/:clientId [desktop]
+src/features/control/desktop/clients/ClientList.tsx,52,span,Not added,/control/clients [desktop]; /control/clients/:clientId [desktop]
+src/features/control/desktop/clients/ClientList.tsx,53,span,Not added,/control/clients [desktop]; /control/clients/:clientId [desktop]
+src/features/control/desktop/clients/ClientList.tsx,93,span,Not checked,/control/clients [desktop]; /control/clients/:clientId [desktop]
+src/features/control/desktop/clients/ClientList.tsx,94,span,Not set,/control/clients [desktop]; /control/clients/:clientId [desktop]
+src/features/control/desktop/clients/ClientList.tsx,108,Failed,clients,/control/clients [desktop]; /control/clients/:clientId [desktop]
+src/features/control/desktop/clients/ClientList.tsx,109,TableCard,No client matches “…”.,/control/clients [desktop]; /control/clients/:clientId [desktop]
+src/features/control/desktop/clients/ClientPage.tsx,54,Failed,this client,/control/clients/:clientId [desktop]
+src/features/control/desktop/clients/ClientSetUp.tsx,112,Failed,this client's details,/control/clients/:clientId/complete [desktop]
+src/features/control/desktop/clients/LinkJobs.tsx,111,Failed,jobs without a client,/control/clients/link-jobs [desktop]
+src/features/control/desktop/clients/PortalCard.tsx,46,ListLoadError,portal sign-ins,/control/clients/:clientId [desktop]
+src/features/control/desktop/DecisionsPanel.tsx,100,p,"Every move has a driver, nothing is running over and no alerts are open.",/control
+src/features/control/desktop/DesktopOverview.tsx,95,ListLoadError,today's plan,/control
+src/features/control/desktop/drivers/DriverId.tsx,70,p,Nothing recorded yet.,/admin/drivers/:userId/id [desktop]
+src/features/control/desktop/drivers/DriverId.tsx,87,Failed,this Digital ID,/admin/drivers/:userId/id [desktop]
+src/features/control/desktop/drivers/DriverId.tsx,109,div,No Digital ID yet It is issued once they have driver details and their account is active.,/admin/drivers/:userId/id [desktop]
+src/features/control/desktop/drivers/DriverId.tsx,110,span,No Digital ID yet,/admin/drivers/:userId/id [desktop]
+src/features/control/desktop/drivers/DriverId.tsx,110,ListLoadError,this Digital ID,/admin/drivers/:userId/id [desktop]
+src/features/control/desktop/drivers/DriverList.tsx,60,span,Not added,/admin/drivers/:userId [desktop]; /control/drivers [desktop]
+src/features/control/desktop/drivers/DriverList.tsx,122,span,Nothing Not fully checked,/admin/drivers/:userId [desktop]; /control/drivers [desktop]
+src/features/control/desktop/drivers/DriverList.tsx,141,Failed,drivers,/admin/drivers/:userId [desktop]; /control/drivers [desktop]
+src/features/control/desktop/drivers/DriverList.tsx,142,TableCard,No driver matches “…”.,/admin/drivers/:userId [desktop]; /control/drivers [desktop]
+src/features/control/desktop/drivers/DriverPage.tsx,27,Failed,this driver,/admin/drivers/:userId [desktop]
+src/features/control/desktop/drivers/DriverSetUp.tsx,36,Failed,this driver's details,/admin/drivers/:userId/complete [desktop]
+src/features/control/desktop/exports/Exports.tsx,90,span,Every organisation Your organisation,/control/exports [desktop]
+src/features/control/desktop/exports/Exports.tsx,167,Failed,the accounts figures,/control/exports [desktop]
+src/features/control/desktop/invoices/InvoiceDesk.tsx,47,p,Nothing has changed on the invoice yet.,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/InvoiceDesk.tsx,86,span,Not added,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/InvoiceDesk.tsx,87,span,Not added,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/InvoiceDesk.tsx,126,span,Not known,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/InvoiceDesk.tsx,150,Failed,invoices,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/InvoiceDesk.tsx,151,TableCard,No invoices yet. The first one you create will show here. No invoice matches “…”. No invoices like that.,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/InvoiceDesk.tsx,182,Failed,this client,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/InvoicePanel.tsx,107,span,Not added,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/NewInvoice.tsx,28,Failed,this job's details,/invoice/new [desktop]; /invoice/new/:jobId [desktop]
+src/features/control/desktop/invoices/Worksheet.tsx,58,td,Not recorded,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/Worksheet.tsx,69,td,Not known,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/Worksheet.tsx,69,span,Not known,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/Worksheet.tsx,84,Failed,this client's jobs,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/Worksheet.tsx,86,p,No finished jobs between those dates. Everything for this client is already invoiced. This client has no finished jobs to invoice.,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/Worksheet.tsx,105,Failed,expenses for these jobs,/control/invoice-prep [desktop]
+src/features/control/desktop/invoices/Worksheet.tsx,117,span,No receipt,/control/invoice-prep [desktop]
+src/features/control/desktop/jobs/DesktopJobs.tsx,233,ListLoadError,jobs,/control/jobs
+src/features/control/desktop/jobs/DesktopJobs.tsx,237,div,Nothing in matches “ ” Checking for anything that needs you. Nothing found in the checks that loaded.,/control/jobs
+src/features/control/desktop/jobs/DesktopJobs.tsx,240,p,Nothing in matches “ ”,/control/jobs
+src/features/control/desktop/jobs/GiveJobsPanel.tsx,81,div,There are no active drivers.,/control/jobs
+src/features/control/desktop/jobs/GiveJobsPanel.tsx,89,p,There are no active drivers.,/control/jobs
+src/features/control/desktop/jobs/JobRecords.tsx,82,Failed,jobs,/jobs/master [desktop]
+src/features/control/desktop/jobs/JobRecords.tsx,83,TableCard,No jobs match. Nothing has been archived. No jobs yet.,/jobs/master [desktop]
+src/features/control/desktop/jobs/JobRecords.tsx,90,span,No date,/jobs/master [desktop]
+src/features/control/desktop/jobs/JobRecords.tsx,92,span,Not set,/jobs/master [desktop]
+src/features/control/desktop/jobs/JobRecords.tsx,92,span,Not set,/jobs/master [desktop]
+src/features/control/desktop/money/Finance.tsx,28,p,Nothing was spent .,/control/finance [desktop]
+src/features/control/desktop/money/Finance.tsx,90,span,Not linked,/control/finance [desktop]
+src/features/control/desktop/money/Finance.tsx,91,span,No receipt,/control/finance [desktop]
+src/features/control/desktop/money/Finance.tsx,101,Failed,expenses,/control/finance [desktop]
+src/features/control/desktop/money/Finance.tsx,104,TableCard,No expense matches “…”. Every expense has a receipt. No expenses have a receipt yet.,/control/finance [desktop]
+src/features/control/desktop/money/Profitability.tsx,52,span,Not known Lost …,/control/profitability [desktop]
+src/features/control/desktop/money/Profitability.tsx,54,TableCard,No jobs finished in this time.,/control/profitability [desktop]
+src/features/control/desktop/money/Profitability.tsx,72,span,Not recorded,/control/profitability [desktop]
+src/features/control/desktop/money/Profitability.tsx,73,span,No price,/control/profitability [desktop]
+src/features/control/desktop/money/Profitability.tsx,86,Failed,profitability,/control/profitability [desktop]
+src/features/control/desktop/money/Profitability.tsx,87,TableCard,No finished job matches “…”.,/control/profitability [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,36,span,No driver,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,69,span,Not recorded,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,72,TableCard,Nothing matches.,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,112,span,No date,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,113,span,Not known,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,114,span,None yet,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,118,TableCard,No job matches “…”. No jobs like this on these dates.,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,156,span,No receipt,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,160,TableCard,No claims like this. No driver has claimed an expense.,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,240,Failed,drivers what is waiting expense claims jobs,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,261,Failed,your organisation,/control/driver-pay [desktop]
+src/features/control/desktop/pay/DriverPayDesk.tsx,271,p,There are no organisations yet.,/control/driver-pay [desktop]
+src/features/control/desktop/PlanBoard.tsx,203,span,No time set,/control
+src/features/control/desktop/PlanBoard.tsx,219,p,No drivers or moves to show yet.,/control
+src/features/control/desktop/platform/ChangeViews.tsx,15,TableCard,{empty},/super-admin [desktop]; /super-admin/audit [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/ChangeViews.tsx,21,span,Every organisation,/super-admin [desktop]; /super-admin/audit [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/ChangeViews.tsx,39,p,Nothing more was recorded.,/super-admin [desktop]; /super-admin/audit [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/OrgViews.tsx,28,span,Nothing Not fully checked,/super-admin [desktop]; /super-admin/orgs [desktop]; /super-admin/orgs/:orgId [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/OrgViews.tsx,41,TableCard,"{empty ?? ""No organisations yet. Add the first one with New organisation, at the top of the page.""}",/super-admin [desktop]; /super-admin/orgs [desktop]; /super-admin/orgs/:orgId [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/OrgViews.tsx,54,span,Not loaded,/super-admin [desktop]; /super-admin/orgs [desktop]; /super-admin/orgs/:orgId [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/OrgViews.tsx,83,p,Not loaded,/super-admin [desktop]; /super-admin/orgs [desktop]; /super-admin/orgs/:orgId [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/parts.tsx,59,ListLoadError,{noun},/jobs/master [desktop]; /jobs/new [desktop]; /jobs/:jobId/edit [desktop]; /jobs/:jobId/pod [desktop]; /admin/onboarding [desktop]; /admin/drivers/:userId [desktop]; and 31 more
+src/features/control/desktop/platform/PlatformChanges.tsx,42,Failed,changes,/super-admin/audit [desktop]
+src/features/control/desktop/platform/PlatformChanges.tsx,43,ChangeTable,No changes match. No changes recorded yet.,/super-admin/audit [desktop]
+src/features/control/desktop/platform/PlatformCorrections.tsx,50,p,None on this job.,/super-admin/jobs [desktop]; /super-admin/jobs/:jobId/corrections [desktop]
+src/features/control/desktop/platform/PlatformCorrections.tsx,96,Failed,jobs,/super-admin/jobs [desktop]; /super-admin/jobs/:jobId/corrections [desktop]
+src/features/control/desktop/platform/PlatformCorrections.tsx,97,TableCard,No job matches “…”. No jobs here.,/super-admin/jobs [desktop]; /super-admin/jobs/:jobId/corrections [desktop]
+src/features/control/desktop/platform/PlatformOrganisation.tsx,26,span,Not added,/super-admin/orgs/:orgId [desktop]
+src/features/control/desktop/platform/PlatformOrganisation.tsx,69,p,Not loaded,/super-admin/orgs/:orgId [desktop]
+src/features/control/desktop/platform/PlatformOrganisation.tsx,85,p,No recent changes.,/super-admin/orgs/:orgId [desktop]
+src/features/control/desktop/platform/PlatformOrganisation.tsx,107,Failed,this organisation,/super-admin/orgs/:orgId [desktop]
+src/features/control/desktop/platform/PlatformOrganisations.tsx,35,Failed,organisations,/super-admin/orgs [desktop]
+src/features/control/desktop/platform/PlatformOrganisations.tsx,36,OrgTable,No organisation matches “…”. Nothing needs you right now.,/super-admin/orgs [desktop]
+src/features/control/desktop/platform/PlatformOrgSetUp.tsx,32,Failed,this organisation's details,/super-admin/orgs/:orgId/complete [desktop]
+src/features/control/desktop/platform/PlatformOverview.tsx,51,Failed,organisations,/super-admin [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/PlatformOverview.tsx,58,Failed,problems,/super-admin [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/PlatformOverview.tsx,59,ProblemTable,Nothing has gone wrong today. The last one was …. Nothing has gone wrong today. Nothing has gone wrong in the last 7 days.,/super-admin [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/PlatformOverview.tsx,67,Failed,changes,/super-admin [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/PlatformOverview.tsx,68,ChangeTable,No changes to access or money yet. No changes recorded yet.,/super-admin [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/PlatformProblems.tsx,51,Failed,problems,/super-admin/errors [desktop]; /super-admin/attention [desktop]
+src/features/control/desktop/platform/PlatformProblems.tsx,52,ProblemTable,Nothing needs you. Anything the app dealt with by itself is listed below.,/super-admin/errors [desktop]; /super-admin/attention [desktop]
+src/features/control/desktop/platform/PlatformProblems.tsx,69,TableCard,{empty},/super-admin/errors [desktop]; /super-admin/attention [desktop]
+src/features/control/desktop/platform/PlatformProblems.tsx,164,Failed,alerts,/super-admin/errors [desktop]; /super-admin/attention [desktop]
+src/features/control/desktop/platform/PlatformProblems.tsx,165,AlertTable,Nothing urgent matches the filters. Nothing urgent.,/super-admin/errors [desktop]; /super-admin/attention [desktop]
+src/features/control/desktop/platform/PlatformProblems.tsx,168,AlertTable,None match the filters.,/super-admin/errors [desktop]; /super-admin/attention [desktop]
+src/features/control/desktop/platform/ProblemViews.tsx,32,TableCard,{empty},/super-admin [desktop]; /super-admin/errors [desktop]; /super-admin/attention [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/platform/ProblemViews.tsx,61,p,No organisation Someone not signed in,/super-admin [desktop]; /super-admin/errors [desktop]; /super-admin/attention [desktop]; /control/super-admin [desktop]
+src/features/control/desktop/pod/PodDesk.tsx,37,p,Nothing has been recorded yet.,/jobs/:jobId/pod [desktop]
+src/features/control/desktop/pod/PodDesk.tsx,94,Failed,this proof of delivery,/jobs/:jobId/pod [desktop]
+src/features/control/desktop/records/DocumentsCard.tsx,21,ListLoadError,documents,/admin/drivers/:userId [desktop]; /admin/drivers/:userId/complete [desktop]; /control/clients/:clientId/complete [desktop]; /super-admin/orgs/:orgId/complete [desktop]; /control/clients/:clientId [desktop]
+src/features/control/desktop/WorkTable.tsx,87,td,Not known,/control
+src/features/control/desktop/WorkTable.tsx,87,span,Not known,/control
+src/features/control/desktop/WorkTable.tsx,93,Empty,Nothing is on the road right now.,/control
+src/features/control/desktop/WorkTable.tsx,104,Empty,Nothing is booked for a later day.,/control
+src/features/control/desktop/WorkTable.tsx,105,ListLoadError,finished jobs,/control
+src/features/control/desktop/WorkTable.tsx,115,Empty,No finished jobs yet.,/control
+src/features/control/pages/ControlDrivers.tsx,137,span,No linked jobs,/control/drivers [touch]
+src/features/control/pages/ControlDrivers.tsx,206,span,No phone,/control/drivers [touch]
+src/features/control/pages/ControlDrivers.tsx,225,span,Not set,/control/drivers [touch]
+src/features/control/pages/ControlFinance.tsx,282,ListLoadError,expense totals,/control/finance [touch]
+src/features/control/pages/ControlFinance.tsx,288,ListLoadError,expenses,/control/finance [touch]
+src/features/control/pages/ControlOverview.tsx,299,ListLoadError,dashboard totals,/control
+src/features/control/pages/ControlProfitability.tsx,89,span,No price,/control/profitability [touch]
+src/features/control/pages/ControlProfitability.tsx,105,span,Not known,/control/profitability [touch]
+src/features/control/pages/ControlProfitability.tsx,161,ListLoadError,profitability data,/control/profitability [touch]
+src/features/control/pages/drivers/DriverCard.tsx,64,span,Not known,/control/drivers [touch]
+src/features/control/pages/drivers/DriverCard.tsx,65,span,No recent jobs,/control/drivers [touch]
+src/features/control/pages/drivers/DriverCard.tsx,179,span,No phone,/control/drivers [touch]
+src/features/damage/components/DamageEditor.tsx,102,p,Not linked to a panel,/dev/damage-inspector; /jobs/:jobId/damage/:stage; /inspection/:jobId/:inspectionType
+src/features/damage/components/DamageInspector.tsx,450,span,Not linked to a panel,/dev/damage-inspector; /jobs/:jobId/damage/:stage; /inspection/:jobId/:inspectionType
+src/features/damage/components/DamageInspector.tsx,470,p,No damage recorded,/dev/damage-inspector; /jobs/:jobId/damage/:stage; /inspection/:jobId/:inspectionType
+src/features/driver-pay/components/AccountingPackagesPanel.tsx,35,Empty,No approved account transactions in this closed month.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/AccountingPackagesPanel.tsx,51,Empty,No unissued closed months.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/agreements/AgreementReview.tsx,31,p,No upcoming jobs are assigned to this driver.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/agreements/AgreementSteps.tsx,56,span,Every mile after,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/agreements/AgreementSteps.tsx,160,p,Every claim is checked before it is paid,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/agreements/RateCalculator.tsx,29,p,No jobs have a measured route yet. Use the slider instead.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/AutomationPanel.tsx,39,Empty,No automatic draft schedules configured.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/AutomationPanel.tsx,52,Empty,No review tasks returned.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/Batch05Controls.tsx,116,Empty,Nothing unusual in this period.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,80,Empty,No recorded work.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,81,Empty,No earnings.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,42,div,No receipt View job No matching expenses.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,42,span,No receipt,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,42,Empty,No matching expenses.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/FinalSettlementPanel.tsx,15,div,No additional eligible obligations. Existing balances are still shown below. Final approval is blocked. Resolve every exception and review again. Multiple currencies require separate finance review.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/FinalSettlementPanel.tsx,17,Empty,No additional eligible obligations. Existing balances are still shown below.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/FinalSettlementPanel.tsx,44,Empty,No final reconciliations.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/FinanceReportsPanel.tsx,17,Empty,No approved finance transactions in the selected dates.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/FinanceReportsPanel.tsx,59,Empty,No balances to reconcile.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/FinanceReportsPanel.tsx,64,Empty,No closed periods.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/OverviewPanel.tsx,74,div,No matching jobs. No jobs in this date range.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/OverviewPanel.tsx,74,Empty,No matching jobs. No jobs in this date range.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,28,Empty,No eligible outstanding settlements for this driver and currency. An explicitly confirmed advance can still be recorded.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,108,Empty,No payments in this filter.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,115,Empty,No recorded credits.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ProfitabilityPanel.tsx,34,Empty,No matching job allocations.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementLedger.tsx,35,Empty,No verified balances.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementLedger.tsx,117,Empty,No approved settlements.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,17,Empty,No eligible monetary items; total is not inferred.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,69,Empty,No drafts prepared.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,72,Empty,No driver cutoff configured.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/StatementDeliveryPanel.tsx,60,Empty,Issue a statement before archiving.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/DriverPayWorkspace.tsx,35,Empty,Select an organisation to access its driver pay workspace.,/control/driver-pay [touch]
+src/features/driver/UpNextCard.tsx,41,ListLoadError,jobs,/
+src/features/driver/UpNextCard.tsx,47,p,No jobs assigned,/
+src/features/invoicing/components/ExpensePicker.tsx,62,div,No un-invoiced expenses on the selected jobs.,/control/invoice-prep [touch]
+src/features/invoicing/components/InvoiceList.tsx,249,div,No invoices created yet.,/control/invoice-prep [touch]
+src/features/invoicing/components/InvoiceList.tsx,301,div,No invoices match these filters.,/control/invoice-prep [touch]
+src/features/invoicing/components/ReadyToBillPanel.tsx,39,p,Nothing waiting to be invoiced.,/control/invoice-prep [touch]
+src/features/invoicing/pages/InvoicePrepScreen.tsx,179,span,No price,/control/invoice-prep [touch]
+src/features/jobs/components/MotHistoryPanel.tsx,45,p,No outstanding recall reported by this response.,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]; /jobs/:jobId; /inspection/:jobId/:inspectionType
+src/features/jobs/components/MotHistoryPanel.tsx,69,p,No defects listed.,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]; /jobs/:jobId; /inspection/:jobId/:inspectionType
+src/features/onboarding/components/DocumentsUploader.tsx,71,p,No file uploaded.,/admin/drivers/:userId/complete [touch]; /control/clients/:clientId/complete [touch]; /super-admin/orgs/:orgId/complete [touch]
+src/features/onboarding/pages/ClientOnboardingWizard.tsx,216,ListLoadError,this client's details,/control/clients/:clientId/complete [touch]
+src/features/onboarding/pages/ClientProfileDetail.tsx,136,p,No documents uploaded yet.,/control/clients/:clientId [touch]
+src/features/onboarding/pages/DriverProfileDetail.tsx,204,p,No documents uploaded yet.,/admin/drivers/:userId [touch]
+src/features/onboarding/pages/OrganisationProfileDetail.tsx,202,p,No documents uploaded yet.,/super-admin/orgs/:orgId [touch]
+src/features/portal/pages/PortalInvoices.tsx,72,EmptyState,No invoices yet,/portal/invoices
+src/features/portal/pages/PortalInvoices.tsx,84,EmptyState,Nothing to pay. You're all up to date. No paid invoices yet.,/portal/invoices
+src/features/portal/pages/PortalJobDetail.tsx,178,p,No photos available.,/portal/jobs/:jobId
+src/features/portal/pages/PortalJobs.tsx,327,EmptyState,No moves match “…” No moves match these filters,/portal
+src/features/portal/pages/PortalJobs.tsx,337,EmptyState,No vehicle moves in progress,/portal
+src/features/portal/pages/PortalJobs.tsx,343,EmptyState,No completed moves yet,/portal
+src/features/users/components/UserIndex.tsx,178,div,No users found.,/admin/users [touch]; /super-admin/orgs [touch]; /super-admin/users [touch]; /super-admin/jobs [touch]; /super-admin/jobs/:jobId/corrections [touch]; /super-admin/audit [touch]; and 4 more
+src/features/vehicleCatalogue/pages/VehicleImageLibrary.tsx,326,p,No images yet.,/super-admin/settings [desktop]; /super-admin/vehicle-images [touch]; /super-admin/vehicle-images [desktop]
+src/pages/AdminDashboard.tsx,705,EmptyLine,,/admin [touch]
+src/pages/AdminDashboard.tsx,766,EmptyLine,No recent job updates.,/admin [touch]
+src/pages/AdminOnboarding.tsx,90,p,No onboarding records found,/admin/onboarding [touch]
+src/pages/CompletedJobs.tsx,28,div,No completed jobs in the last 14 days.,/jobs/completed
+src/pages/CompletedJobs.tsx,32,ListLoadError,completed jobs,/jobs/completed
+src/pages/CompletedJobs.tsx,37,p,No completed jobs in the last 14 days.,/jobs/completed
+src/pages/ExpenseForm.tsx,511,p,No jobs are available.,/expenses/new; /expenses/:expenseId/edit
+src/pages/Expenses.tsx,223,ListLoadError,expenses,/expenses
+src/pages/Expenses.tsx,229,p,No expenses logged for this job yet No expenses found,/expenses
+src/pages/Expenses.tsx,260,span,No receipt,/expenses
+src/pages/InspectionFlow.tsx,1449,ListLoadError,this job job,/inspection/:jobId/:inspectionType
+src/pages/InspectionFlow.tsx,1513,p,Not your job,/inspection/:jobId/:inspectionType
+src/pages/InspectionFlow.tsx,1977,span,None found (confirmed) Not stated,/inspection/:jobId/:inspectionType
+src/pages/InvoiceGenerator.tsx,93,p,Not VAT registered — no VAT charged.,/invoice/new [touch]; /invoice/new/:jobId [touch]
+src/pages/InvoiceGenerator.tsx,185,p,Not VAT registered,/invoice/new [touch]; /invoice/new/:jobId [touch]
+src/pages/JobDetail.tsx,299,ListLoadError,this job job,/jobs/:jobId
+src/pages/JobDetail.tsx,609,p,No pickup or delivery inspection is required for an aborted collection. Existing evidence stays on record; any Abort fee is reviewed separately.,/jobs/:jobId
+src/pages/JobForm.tsx,1211,p,Not linked to a client — this job won't appear in a client portal.,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]
+src/pages/JobForm.tsx,1809,span,No driver assigned,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]
+src/pages/JobForm.tsx,1828,div,No active drivers match “…”. No active drivers found.,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]
+src/pages/JobForm.tsx,1845,p,No active drivers match “…”. No active drivers found.,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]
+src/pages/JobList.tsx,86,div,No jobs assigned Your admin will assign work when ready. No active jobs found. Call bg-success text-success-foreground Navigate bg-primary text-primary-foreground,/jobs
+src/pages/JobList.tsx,97,ListLoadError,jobs,/jobs
+src/pages/JobList.tsx,104,p,No jobs assigned,/jobs
+src/pages/JobMasterList.tsx,164,ListLoadError,jobs,/jobs/master [touch]
+src/pages/JobMasterList.tsx,165,p,No jobs found.,/jobs/master [touch]
+src/pages/PendingJobs.tsx,30,div,No pending jobs.,/jobs/pending
+src/pages/PendingJobs.tsx,34,ListLoadError,jobs,/jobs/pending
+src/pages/PendingJobs.tsx,39,p,No pending jobs.,/jobs/pending
+src/pages/PendingUploads.tsx,192,p,No pending uploads. All photos are synced.,/pending-uploads
+src/pages/PodReport.tsx,126,span,Not signed,/jobs/:jobId/pod [touch]; /jobs/:jobId/pod [desktop]
+src/pages/PodReport.tsx,465,ListLoadError,this job job,/jobs/:jobId/pod [touch]; /jobs/:jobId/pod [desktop]
+src/pages/SuperAdminDashboard.tsx,157,p,No audit events yet.,/super-admin [touch]
+src/pages/SuperAdminPages.tsx,139,EmptyState,No organisations found.,/super-admin/orgs [touch]; /super-admin/users [touch]; /super-admin/jobs [touch]; /super-admin/jobs/:jobId/corrections [touch]; /super-admin/audit [touch]; /super-admin/errors [touch]; and 2 more
+src/pages/SuperAdminPages.tsx,258,EmptyState,No jobs found.,/super-admin/orgs [touch]; /super-admin/users [touch]; /super-admin/jobs [touch]; /super-admin/jobs/:jobId/corrections [touch]; /super-admin/audit [touch]; /super-admin/errors [touch]; and 2 more
+src/pages/SuperAdminPages.tsx,366,EmptyState,No audit entries yet.,/super-admin/orgs [touch]; /super-admin/users [touch]; /super-admin/jobs [touch]; /super-admin/jobs/:jobId/corrections [touch]; /super-admin/audit [touch]; /super-admin/errors [touch]; and 2 more
+src/pages/SuperAdminPages.tsx,409,EmptyState,No errors logged.,/super-admin/orgs [touch]; /super-admin/users [touch]; /super-admin/jobs [touch]; /super-admin/jobs/:jobId/corrections [touch]; /super-admin/audit [touch]; /super-admin/errors [touch]; and 2 more
+src/pages/Timesheets.tsx,66,ListLoadError,timesheets,/admin/timesheets [touch]
+src/pages/Timesheets.tsx,88,p,No activity in this period,/admin/timesheets [touch]

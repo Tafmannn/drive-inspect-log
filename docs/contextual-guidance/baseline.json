@@ -1,0 +1,35 @@
+{
+ "installed": {
+  "files": 346,
+  "onDeviceMB": 12.79,
+  "downloadMB": 9.36,
+  "limitMB": 25
+ },
+ "speed": {
+  "phone": {
+   "runs": 5,
+   "firstOpenMs": 8201,
+   "firstOpenRangeMs": [
+    8179,
+    8839
+   ],
+   "firstOpenFilesKB": 901,
+   "repeatOpenMs": 1574,
+   "repeatUsesSavedCopy": true,
+   "slowestSectionChangeMs": 182
+  },
+  "desktop": {
+   "runs": 5,
+   "firstOpenMs": 833,
+   "firstOpenRangeMs": [
+    829,
+    844
+   ],
+   "firstOpenFilesKB": 919,
+   "repeatOpenMs": 351,
+   "repeatUsesSavedCopy": true,
+   "slowestSectionChangeMs": 23
+  }
+ },
+ "unexpectedWrites": []
+}
