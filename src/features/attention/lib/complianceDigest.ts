@@ -55,7 +55,7 @@ const SEV_RANK: Record<DigestGroup["highestSeverity"], number> = {
 export function complianceKind(exc: AttentionException): "expired" | "expiring" | "missing" | "check" {
   const t = exc.title.toLowerCase();
   // First, because "Missing licence expiry" also mentions expiry.
-  if (/^missing|not captured/.test(t)) return "missing";
+  if (/(?:^missing)|(?:not captured)/.test(t)) return "missing";
   if (t.includes("expired")) return "expired";
   if (t.includes("expir") || t.includes("ending soon")) return "expiring";
   return "check";

@@ -46,7 +46,7 @@ function Photos({ line, form }: { line: FormLine; form: Form }) {
           </div>
         ))}
       </div>
-      <input ref={picker} type="file" accept="image/*" aria-label="Choose a photo" tabIndex={-1} className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file && photo) form.upload.mutate({ photo, file }); e.target.value = ""; }} />
+      <input ref={picker} type="file" accept="image/*" aria-label="Choose a photo" tabIndex={-1} className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file && photo) { form.upload.mutate({ photo, file }); } e.target.value = ""; }} />
     </Card>
   );
 }

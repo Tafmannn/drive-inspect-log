@@ -40,7 +40,7 @@ export function useDriverFits(plan: DayPlan | null, target: PlacedJob | null, dr
   const starts = useMemo(() => {
     if (!plan || !target) return [];
     const own = plan.drivers.filter((d) => !d.blockedReason).map((d) => driverOrigin(d, plan, target).postcode);
-    return [...new Set(own.filter((p): p is string => !!p))].sort().slice(0, MAX_LOOKUPS);
+    return [...new Set(own.filter((p): p is string => !!p))].sort((a, b) => a.localeCompare(b)).slice(0, MAX_LOOKUPS);
   }, [plan, target]);
   const pickup = target?.pickupPostcode ?? "";
   const { data: legs, isLoading } = useQuery({

@@ -358,7 +358,7 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || savingRef.current) return;
     const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
     if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.origin !== window.location.origin) return;
-    if (!isEdit) { if (draftTouched.current && !showDraftPrompt) persistDraftNow(); return; }
+    if (!isEdit) { if (draftTouched.current && !showDraftPrompt) { persistDraftNow(); } return; }
     if (!editDirty) return;
     e.preventDefault();
     e.stopPropagation();

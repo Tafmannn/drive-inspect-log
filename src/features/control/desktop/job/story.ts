@@ -108,7 +108,7 @@ const missing = (code: Code, acknowledged: string[] = []): Check => ({
     : { state: "fail" as const, detail: BLOCKER[code].detail }),
 });
 const unread = (facts: JobFacts) => unreadChecks(facts).map((p): Check => ({ key: `unread:${p}`, state: "none", title: UNREAD[p].title, detail: "Couldn't be loaded" }));
-const ordered = (checks: Check[]) => checks.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
+const ordered = (checks: Check[]) => [...checks].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
 
 /** On the road: is the pickup recorded well enough to compare the delivery with? */
 export function pickupChecks(facts: JobFacts): Check[] {

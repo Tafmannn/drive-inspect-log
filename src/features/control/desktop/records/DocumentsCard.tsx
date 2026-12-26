@@ -57,7 +57,7 @@ export function DocumentsCard({ orgId, owner, id, slots, title = "Documents" }: 
           })}
         </ul>
       )}
-      <input ref={picker} type="file" tabIndex={-1} aria-label="Choose a file" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file && slot) void handleFile(slot, file); e.target.value = ""; }} />
+      <input ref={picker} type="file" tabIndex={-1} aria-label="Choose a file" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file && slot) { void handleFile(slot, file); } e.target.value = ""; }} />
     </Card>
   );
 }

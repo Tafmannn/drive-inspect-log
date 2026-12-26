@@ -64,7 +64,7 @@ function IdPanel({ credential, status, refresh }: { credential: DigitalIdCredent
             <ConfirmAction title="Remove the photo from their ID?" description="It will show their initials until another photo is added." confirm="Remove" onConfirm={() => void remove()} trigger={<Button size="sm" variant="outline" className={quiet} disabled={busy}>Remove photo</Button>} />
           </div>
         )}
-        <input ref={picker} type="file" accept="image/*" aria-label="Choose an ID photo" tabIndex={-1} className="hidden" onChange={(e) => { const chosen = e.target.files?.[0]; if (chosen) void upload(chosen); e.target.value = ""; }} />
+        <input ref={picker} type="file" accept="image/*" aria-label="Choose an ID photo" tabIndex={-1} className="hidden" onChange={(e) => { const chosen = e.target.files?.[0]; if (chosen) { void upload(chosen); } e.target.value = ""; }} />
       </PanelSection>
       <PanelSection title="History">
         {historyError ? <p className="text-[13px] leading-[18px] text-muted-foreground">The history couldn't be loaded.</p> : !events.length ? <p className="text-[13px] leading-[18px] text-muted-foreground">Nothing recorded yet.</p> : (

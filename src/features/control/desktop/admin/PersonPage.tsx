@@ -93,7 +93,7 @@ function PermissionsCard({ user, locked }: { user: UserProfile; locked: boolean 
   return (
     <Card title="Permissions">
       <p className={muted}>{permissionNote(user.role, Object.values(groups).flat())}</p>
-      {Object.keys(groups).sort().map((name) => (
+      {Object.keys(groups).sort((a, b) => a.localeCompare(b)).map((name) => (
         <section key={name} className="mt-4">
           <h3 className="border-b pb-1.5 text-[13px] font-semibold leading-[18px]">{name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/^Pod\b/, "POD")}</h3>
           <ul className="divide-y">

@@ -62,7 +62,7 @@ export function JobRecords() {
   const [picked, setPicked] = useState<string | null>(null);
   const jobs = query.data;
   const rows = useMemo(() => findJobs(jobs ?? [], search, status), [jobs, search, status]);
-  const statuses = useMemo(() => [...new Set((jobs ?? []).map((j) => j.status))].sort(), [jobs]);
+  const statuses = useMemo(() => [...new Set((jobs ?? []).map((j) => j.status))].sort((a, b) => a.localeCompare(b)), [jobs]);
   const current = rows.find((j) => j.id === picked) ?? rows[0];
   const failed = query.isError && !jobs;
   const filtered = !!(search || status);

@@ -1,3 +1,4 @@
+import { afterAll } from "vitest";
 import "@testing-library/jest-dom";
 import "fake-indexeddb/auto";
 
@@ -82,4 +83,25 @@ Object.defineProperty(window, "matchMedia", {
       return realFetch(input, init);
     }) as typeof fetch;
   }
+}
+
+// A pop-up message closes itself seconds later, and the toast library does not
+// cancel that timer when the page goes away. If it fires after the file's page
+// has been taken down it fails the whole run ("document is not defined"), so
+// timers a file leaves behind are cancelled with it.
+{
+  const realSetTimeout = globalThis.setTimeout;
+  const left = new Set<ReturnType<typeof setTimeout>>();
+  globalThis.setTimeout = Object.assign(
+    (...args: Parameters<typeof setTimeout>) => {
+      const timer = realSetTimeout(...args);
+      left.add(timer);
+      return timer;
+    },
+    realSetTimeout,
+  ) as typeof setTimeout;
+  afterAll(() => {
+    left.forEach((timer) => clearTimeout(timer));
+    left.clear();
+  });
 }

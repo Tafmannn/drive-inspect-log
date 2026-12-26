@@ -90,7 +90,7 @@ export function compareMarks({ job, pickup, delivery }: Pick<JobFacts, "job" | "
     ...before.filter((p) => !taken.has(p.id)).map((p) => mark(p, null)),
   ];
   const order = (m: Omit<Mark, "number">) => (m.kind === "new" ? 0 : m.worse ? 1 : 2);
-  return all.sort((a, b) => order(a) - order(b)).map((m, i) => ({ ...m, number: i + 1 }));
+  return [...all].sort((a, b) => order(a) - order(b)).map((m, i) => ({ ...m, number: i + 1 }));
 }
 
 /** The shape to draw: the one the driver marked up, then what is known of the vehicle. Null is never guessed. */

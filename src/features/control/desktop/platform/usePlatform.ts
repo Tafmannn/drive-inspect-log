@@ -151,7 +151,7 @@ export function useProblems(): { today: Problem[]; week: Problem[]; loaded: bool
 const NO_REGS: ReadonlyMap<string, string> = new Map();
 /** Registrations for the jobs a problem or an alert is about. */
 export function useJobRegs(ids: string[]): ReadonlyMap<string, string> {
-  const wanted = [...new Set(ids)].slice(0, 100).sort();
+  const wanted = [...new Set(ids)].slice(0, 100).sort((a, b) => a.localeCompare(b));
   return useQuery({
     queryKey: ["jobs", "platform-regs", wanted],
     enabled: wanted.length > 0,

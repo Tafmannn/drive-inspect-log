@@ -106,7 +106,7 @@ export function DriverSetUp() {
       {driverProfileId ? <DocumentsCard orgId={orgId} owner="driver" id={driverProfileId} slots={DRIVER_DOC_SLOTS} /> : <p className="text-[13px] text-muted-foreground">You can add their licence photos and other files once these details are saved.</p>}
       <SaveBar>
         {said.length > 0 && blank.length > 0 && <p role="alert" className="mb-2 text-[13px] font-semibold text-destructive">Add their {listText(blank, 5)} first.</p>}
-        <SaveRow label={isNew ? "Add this driver" : "Save details"} changed={changed} saving={saving} disabled={!orgId} onSave={() => void save()} onUndo={() => { if (loaded.current) setData(loaded.current); setSaid([]); }} />
+        <SaveRow label={isNew ? "Add this driver" : "Save details"} changed={changed} saving={saving} disabled={!orgId} onSave={() => void save()} onUndo={() => { if (loaded.current) { setData(loaded.current); } setSaid([]); }} />
       </SaveBar>
     </Page>
   );

@@ -113,7 +113,7 @@ export function LinkJobs() {
       )}
       <NewClient
         open={!!adding} onOpenChange={(open) => { if (!open) setAdding(null); }} company={adding ? adding.company || adding.contact : ""}
-        onCreated={(c) => { if (adding) setChosenClient((now) => ({ ...now, [adding.key]: c.id })); setAdding(null); void qc.invalidateQueries({ queryKey: LINK_JOBS_KEY }); }}
+        onCreated={(c) => { if (adding) { setChosenClient((now) => ({ ...now, [adding.key]: c.id })); } setAdding(null); void qc.invalidateQueries({ queryKey: LINK_JOBS_KEY }); }}
       />
     </Page>
   );

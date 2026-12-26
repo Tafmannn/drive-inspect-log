@@ -134,7 +134,7 @@ function alertDecisions(exceptions: AttentionException[]): Decision[] {
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
   return [...groups].map(([key, list]) => {
-    const worst = list.reduce((a, b) => (RANK[b.severity] < RANK[a.severity] ? b : a));
+    const worst = list.reduce((a, b) => (RANK[b.severity] < RANK[a.severity] ? b : a), list[0]);
     const kind = alertKind(worst.title);
     const many = list.length > 1;
     // Records and documents: the rule's title can hold a stored code, so say it in plain words, and whose it is.
