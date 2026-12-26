@@ -587,3 +587,43 @@ it("requires a fresh additions review before releasing held evidence",async()=>{
  click("Confirm unchanged pay");
  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_review_additions",expect.objectContaining({p_expected:"new",p_work_record_id:work.id})));
 });
+
+it("keeps historical cash outside settlement payments and clears confirmation on edits",async()=>{
+ withPayData({driver_pay_history_register:[]});
+ await openTab("Payment History");
+ fireEvent.click(await screen.findByText("Reconcile historical payments"));
+ fireEvent.click(await screen.findByText("Enter payment manually"));
+ const form=within(screen.getByText("Reconcile historical payments").closest("details")!);
+ function enter(label:string,value:string){fireEvent.change(form.getByLabelText(label),{target:{value}});}
+ enter("Driver",driver.id);
+ enter("Date paid","2026-12-24");
+ enter("Historical payment method","cash");
+ enter("Amount paid in GBP","75");
+ enter("Unique bank or cash receipt reference","Receipt-123");
+ fireEvent.click(await form.findByText(/Match one or more jobs · 1/));
+ fireEvent.change(form.getByLabelText(/AX-123/),{target:{value:"50"}});
+ expect(form.getByText("Unmatched · £25.00")).toBeInTheDocument();
+ enter("Historical review reason or evidence","Verified signed receipt");
+ const verify=form.getByLabelText(/I verified the driver/);
+ fireEvent.click(verify);
+ enter("Amount paid in GBP","80");
+ expect(verify).not.toBeChecked();
+ fireEvent.click(verify);
+ click("Save verified history");
+ await called("driver_pay_history_review");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_history_review",expect.objectContaining({p_minor:"8000",p_method:"cash",p_parts:[{job:job.id,run:job.run_id,ref:job.reference,minor:"5000"}]}));
+ expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_record_payment",expect.anything());
+});
+
+it("suggests the driver but waits for a verified statement match",async()=>{
+ withPayData({driver_pay_history_register:[]});
+ await openTab("Payment History");
+ fireEvent.click(await screen.findByText("Reconcile historical payments"));
+ const file={size:90,text:async()=>"Date,Money Out,Description,Transaction ID\n24/12/2026,20.05,Sam Driver AX-123,ABC"};
+ fireEvent.change(await screen.findByLabelText("Bank statement CSV"),{target:{files:[file]}});
+ fireEvent.click(await screen.findByText("Review suggested driver · Sam Driver"));
+ expect(screen.getByLabelText("Amount paid in GBP")).toHaveValue("20.05");
+ expect(screen.getByLabelText("Unique bank or cash receipt reference")).toHaveValue("ABC");
+ expect(screen.getByRole("button",{name:"Save verified history"})).toBeDisabled();
+ expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_history_review",expect.anything());
+});

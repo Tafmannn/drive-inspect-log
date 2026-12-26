@@ -782,3 +782,74 @@ begin
 end $$;
 revoke all on function public.driver_pay_standard_review(uuid,uuid,uuid[]),public.driver_pay_approve_standard(uuid,uuid,jsonb,text,uuid) from public,anon,service_role;
 grant execute on function public.driver_pay_standard_review(uuid,uuid,uuid[]),public.driver_pay_approve_standard(uuid,uuid,jsonb,text,uuid) to authenticated;
+
+-- Historical evidence is separate from cash, credits and settlement approval.
+create or replace function public.driver_pay_history_register(p_org_id uuid)
+returns setof jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+ perform driver_pay.require_agreement_org(p_org_id,'driver_pay.payments.view');
+ return query select e.new_values from driver_pay.audit_events e
+ where e.org_id=p_org_id and e.entity_type='historical_receipt'
+ and not exists(select from driver_pay.audit_events v where v.org_id=e.org_id
+   and v.entity_type='historical_void' and v.new_values->>'void_id'=e.entity_id::text)
+ order by e.new_values->>'paid_on' desc,e.entity_id;
+end $$;
+
+create or replace function public.driver_pay_history_review(p_org_id uuid,p_request_id uuid,p_reason text,
+ p_driver_profile_id uuid,p_paid_on date,p_minor text,p_method text,p_reference text,p_parts jsonb,p_void_id uuid,p_similar boolean)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare actor record; previous jsonb; result jsonb; part jsonb; total numeric:=0; amount numeric; ref text; kind text;
+begin
+ select * into actor from driver_pay.require_agreement_org(p_org_id,'driver_pay.payments.record');
+ if actor.role is null or actor.role not in ('admin','super_admin') then raise exception 'DRIVER_PAY_STAFF_ONLY'; end if;
+ perform driver_pay.require_ledger_request(p_request_id,p_reason);
+ if length(trim(p_reason))<5 then raise exception 'DRIVER_PAY_REASON_REQUIRED'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_org_id::text||':historical-register',0));
+ kind:=case when p_void_id is null then 'historical_receipt' else 'historical_void' end;
+ result:=jsonb_build_object('id',p_request_id,'driver',p_driver_profile_id,'paid_on',p_paid_on,'minor',p_minor,
+ 'method',p_method,'reference',trim(p_reference),'parts',p_parts,'void_id',p_void_id,'reason',trim(p_reason),'actor',actor.user_id,'similar',p_similar);
+ select new_values into previous from driver_pay.audit_events where org_id=p_org_id and entity_type in ('historical_receipt','historical_void') and entity_id=p_request_id;
+ if found then
+   if previous is distinct from result then raise exception 'DRIVER_PAY_REQUEST_CONFLICT'; end if;
+   return result;
+ end if;
+ if p_void_id is not null then
+   perform driver_pay.require_agreement_org(p_org_id,'driver_pay.payments.reverse');
+   if not exists(select from public.driver_pay_history_register(p_org_id) h where h->>'id'=p_void_id::text and h->>'driver'=p_driver_profile_id::text)
+     then raise exception 'DRIVER_PAY_HISTORY_CHANGED'; end if;
+ else
+   if p_method is null or p_method not in ('bank','cash','advance_bank','advance_cash')
+      or p_paid_on is null or not isfinite(p_paid_on) or p_paid_on>(now() at time zone 'Europe/London')::date
+      or p_minor is null or p_minor!~'^[1-9][0-9]{0,14}$' or jsonb_typeof(p_parts) is distinct from 'array'
+      or jsonb_array_length(p_parts)>100 or not exists(select from public.driver_profiles where org_id=p_org_id and id=p_driver_profile_id)
+   then raise exception 'DRIVER_PAY_HISTORY_INVALID'; end if;
+   ref:=driver_pay.payment_reference(p_reference);
+   amount:=driver_pay.parse_positive_minor(p_minor);
+   perform driver_pay.ledger_lock(p_org_id,p_driver_profile_id);
+   if exists(select from public.driver_pay_history_register(p_org_id) h where driver_pay.payment_reference(h->>'reference')=ref)
+     or exists(select from driver_pay.external_payments where org_id=p_org_id and reference_key=ref)
+     then raise exception 'DRIVER_PAY_HISTORY_DUPLICATE'; end if;
+   if p_similar is not true and (exists(select from public.driver_pay_history_register(p_org_id) h where h->>'driver'=p_driver_profile_id::text
+      and h->>'paid_on'=p_paid_on::text and h->>'minor'=p_minor)
+      or exists(select from driver_pay.external_payments where org_id=p_org_id and driver_profile_id=p_driver_profile_id and paid_on=p_paid_on and currency='GBP' and amount_minor=amount))
+     then raise exception 'DRIVER_PAY_HISTORY_SIMILAR'; end if;
+   if (select count(distinct (x->>'job')::uuid) from jsonb_array_elements(p_parts) x)<>jsonb_array_length(p_parts)
+     then raise exception 'DRIVER_PAY_HISTORY_INVALID'; end if;
+   for part in select * from jsonb_array_elements(p_parts) loop
+     if part->>'minor' is null or part->>'minor'!~'^[1-9][0-9]{0,14}$' or not exists(
+       select from public.jobs j where j.org_id=p_org_id and j.id=(part->>'job')::uuid and j.current_run_id=(part->>'run')::uuid
+       and j.driver_id=p_driver_profile_id and not j.is_hidden and not j.is_test and j.status in ('delivery_complete','pod_ready','completed','aborted')
+       and coalesce(nullif(j.external_job_number,''),j.vehicle_reg)=part->>'ref'
+       and not exists(select from driver_pay.job_segments s where s.job_id=j.id and s.run_id=j.current_run_id and s.org_id=j.org_id
+        and (select a.driver_profile_id from driver_pay.segment_assignments a where a.segment_id=s.id and a.org_id=j.org_id order by assignment_no desc limit 1) is distinct from p_driver_profile_id)
+     ) then raise exception 'DRIVER_PAY_HISTORY_CHANGED'; end if;
+     total:=total+(part->>'minor')::numeric;
+   end loop;
+   if total>amount then raise exception 'DRIVER_PAY_HISTORY_INVALID'; end if;
+ end if;
+ insert into driver_pay.audit_events(actor_user_id,actor_role,org_id,entity_type,entity_id,action,reason,new_values)
+ values(actor.user_id,actor.role,p_org_id,kind,p_request_id,'reviewed',trim(p_reason),result);
+ return result;
+end $$;
+revoke all on function public.driver_pay_history_register(uuid),public.driver_pay_history_review(uuid,uuid,text,uuid,date,text,text,text,jsonb,uuid,boolean) from public,anon,service_role;
+grant execute on function public.driver_pay_history_register(uuid),public.driver_pay_history_review(uuid,uuid,text,uuid,date,text,text,text,jsonb,uuid,boolean) to authenticated;

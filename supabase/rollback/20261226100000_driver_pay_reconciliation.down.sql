@@ -1,9 +1,11 @@
 -- Transactional rollback only before the revision, funding and addenda ledgers are used.
 do $$ begin
  if exists(select from driver_pay.cutoff_revisions) or exists(select from driver_pay.evidence_addenda)
- or exists(select from driver_pay.funding_reviews) or exists(select from driver_pay.audit_events where entity_type='standard_batch')
+ or exists(select from driver_pay.funding_reviews) or exists(select from driver_pay.audit_events where entity_type in ('standard_batch','historical_receipt','historical_void'))
  then raise exception 'Reconciliation history exists. Use a forward correction.'; end if;
 end $$;
+drop function public.driver_pay_history_review(uuid,uuid,text,uuid,date,text,text,text,jsonb,uuid,boolean);
+drop function public.driver_pay_history_register(uuid);
 drop trigger require_signed_delivery_submission on public.inspections;
 drop function driver_pay.check_delivery_signatures();
 drop function public.driver_pay_approve_standard(uuid,uuid,jsonb,text,uuid);

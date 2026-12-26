@@ -218,7 +218,7 @@ function Workspace({ org, orgName, isSuperAdmin, address, orgPick }: { org: stri
     : section.key === "expenses" ? claimView(claims.data!, desk, chosen, pick) : null;
   const known = inbox.data;
   const title = section.key === "jobs" ? (jobs.data && !blocked ? planHeadline(jobs.data) : "Pay plans") : section.key === "expenses" && claims.data ? claimHeadline(claims.data) : sectionHeadline(section, known);
-  const stale = need.concat(section.key ? [inbox] : []).filter((q) => q.isError && q !== failed);
+  const stale = [...need, ...(section.key ? [inbox] : [])].filter((q) => q.isError && q !== failed);
 
   return (
     <div className={cn("contents", focus && "pay-desk--focus")}>

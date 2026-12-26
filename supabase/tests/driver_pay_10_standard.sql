@@ -27,5 +27,27 @@ BEGIN
   ASSERT NOT EXISTS(SELECT FROM public.driver_pay_standard_review(org,dr,ARRAY[seg]));
   ASSERT EXISTS(SELECT FROM public.driver_pay_job_costs(ARRAY[pg_temp.job9(3)]) x WHERE x->>'remuneration_minor'=review->'amount'->>'gross_minor');
 END $$;
+DO $$
+DECLARE org uuid:=pg_temp.o9(); dr uuid:=pg_temp.d9(); req uuid:=gen_random_uuid(); parts jsonb; rec jsonb; n integer;
+BEGIN
+ SELECT count(*) INTO n FROM public.driver_pay_list_payments(org,dr);
+ SELECT jsonb_build_array(jsonb_build_object('job',x->>'id','ref',x->>'reference','run',x->>'run_id','minor','2100'))
+ INTO STRICT parts FROM public.driver_pay_workspace_jobs(org,current_date-10,current_date) x WHERE x->>'id'=pg_temp.job9(3)::text;
+ rec:=public.driver_pay_history_review(org,req,'Cash receipt',dr,current_date-2,'2500','cash','R9',parts,null,false);
+ ASSERT rec=public.driver_pay_history_review(org,req,'Cash receipt',dr,current_date-2,'2500','cash','R9',parts,null,false);
+ ASSERT exists(select from public.driver_pay_history_register(org) x where x->>'id'=req::text);
+ BEGIN
+  PERFORM public.driver_pay_history_review(org,gen_random_uuid(),'Repeated receipt',dr,current_date-2,'2500','cash',' r9 ',parts,null,true);
+  RAISE EXCEPTION 'Duplicate accepted';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'DRIVER_PAY_HISTORY_DUPLICATE' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.driver_pay_history_review(org,gen_random_uuid(),'Overallocated',dr,current_date-2,'500','bank','R10',parts,null,false);
+  RAISE EXCEPTION 'Excess allocation accepted';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'DRIVER_PAY_HISTORY_INVALID' THEN RAISE; END IF; END;
+ PERFORM public.driver_pay_history_review(org,gen_random_uuid(),'Wrong match',dr,current_date-2,'2500','cash','R9',parts,req,false);
+ ASSERT not exists(select from public.driver_pay_history_register(org) x where x->>'id'=req::text);
+ ASSERT n=(select count(*) from public.driver_pay_list_payments(org,dr));
+END $$;
+\echo PASS: HISTORICAL CASH REVIEW, DUPLICATE PROTECTION AND VOID
 RESET ROLE;
 \echo PASS: DRIVER PAY RECONCILIATION PREVIEW, ATOMIC APPROVAL AND RETRY

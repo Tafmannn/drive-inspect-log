@@ -1,3 +1,4 @@
+import {HistoryAlert} from "./HistoricalPayments";
 import { ukDate } from "@/lib/formatDisplay";
 import { LockDraftForm, LockedSettlements, OpeningBalances } from "./SettlementLedger";
 import { useAction } from "../usePayAction";
@@ -70,7 +71,7 @@ export function SettlementsPanel({org,drivers,refresh,isSuperAdmin}:{org:string;
    setResolution("Unable to load the original draft. Refresh the settlement history and try again.");
   }
  }
- return <div className="space-y-4"><LockedSettlements resolveDay={resolveDay} org={org} drivers={drivers} refresh={refresh}/>
+ return <div className="space-y-4"><HistoryAlert org={org} drivers={drivers}/><LockedSettlements resolveDay={resolveDay} org={org} drivers={drivers} refresh={refresh}/>
  <ControlSection title="Draft history"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/><LoadState loading={query.isLoading} error={query.error}/>
  <div className="mt-3">{query.data?.length?<Table headers={["Driver","Period","Version","Totals","State","Review"]}>{query.data.map(d=><tr key={d.id}><Cell>{driverName(drivers,d.period.driver_profile_id)}</Cell><Cell>{ukDate(d.period.starts_on)} – {ukDate(d.period.ends_before)} (exclusive)</Cell><Cell>{d.revision}</Cell><Cell>{d.snapshot.totals.map(m=><div key={m.currency+":"+m.currency_exponent}>{formatMinor(m)}</div>)}</Cell><Cell><Status value={d.status==="locked"?"locked":d.latest?"draft":"historical_revision"}/></Cell><Cell><Button variant="outline" size="sm" onClick={()=>setSelected(d.id)}>Inspect snapshot</Button></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No drafts prepared.</Empty>}</div>
  <div id="pay-draft-resolution" role="status">{resolution}</div>

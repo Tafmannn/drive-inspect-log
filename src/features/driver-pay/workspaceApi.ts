@@ -2,6 +2,7 @@ import type { StatementPresentation } from "../../../supabase/functions/_shared/
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
+export interface HistoricalReceipt {id:string;driver:string;minor:string;method:string;reference:string;paid_on:string;parts:{job:string;run:string;ref:string;minor:string}[];reason:string}
 export interface Driver { id: string; name: string; active: boolean }
 export interface Segment { id: string; segment_no: number; planned_miles: string | null; pickup_address: string; delivery_address: string; driver_profile_id: string | null; agreement_version_id: string | null }
 export interface StandardReview {
@@ -143,6 +144,8 @@ interface Contracts {
   driver_pay_list_locked_settlements: [Scope & { p_driver_profile_id: string | null }, LockedSettlement[]];
   driver_pay_review_correction: [Scope & { p_line_id: string }, CorrectionReview];
   driver_pay_approve_correction: [Scope & Requested & { p_line_id: string; p_fingerprint: string; p_review_reference: string }, Json];
+  driver_pay_history_register:[Scope,HistoricalReceipt[]];
+  driver_pay_history_review:[DriverScope & Requested & {p_method:string;p_paid_on:string;p_minor:string;p_reference:string;p_parts:Json;p_void_id:string|null;p_similar:boolean},HistoricalReceipt];
   driver_pay_list_payments: [Scope & { p_driver_profile_id: string | null }, Payment[]];
   driver_pay_list_credits: [Scope & { p_driver_profile_id: string | null }, DriverCredit[]];
   driver_pay_record_payment: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number; p_amount_minor: string; p_paid_on: string; p_bank_reference: string; p_allocations: Json; p_confirm_credit: boolean; p_confirm_similar: boolean }, Json];
@@ -202,6 +205,10 @@ export async function payRpc<K extends keyof Contracts>(name: K, args: Contracts
   const { data, error } = await supabase.rpc(name as never, args as never);
   if (error) {
     const messages: Record<string,string> = {
+      DRIVER_PAY_HISTORY_DUPLICATE:"This reference already exists in the register or payment ledger.",
+      DRIVER_PAY_HISTORY_CHANGED:"The job, assignment or receipt changed. Refresh and check the match.",
+      DRIVER_PAY_HISTORY_INVALID:"Check the payment date, amount and allocations.",
+      DRIVER_PAY_HISTORY_SIMILAR:"A matching date and amount already exist. Check for a duplicate.",
       DRIVER_PAY_BATCH_CHANGED: "The work or amount changed. Refresh and review the jobs again. No additional earnings were posted by this attempt.",
       DRIVER_PAY_CUTOFF_EXISTS: "First pay date already set. Refresh to see the saved date.",
       DRIVER_PAY_CUTOFF_IN_USE: "This date is in use. Reconcile balances, settlements and automation before changing it.",
