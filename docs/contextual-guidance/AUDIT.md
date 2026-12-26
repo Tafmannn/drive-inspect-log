@@ -1,7 +1,7 @@
 # Contextual guidance: audit, reuse and baseline
 
 Step 1 of the requirements specification v1.0 (26 December 2026). The audit itself changed no app behaviour,
-database or setting. The owner then approved one fix, G-01, which is on the development branch and not released.
+database or setting. The owner then approved two fixes, G-01 and G-17, on the development branch and not released.
 Everything else still needs the owner's go-ahead.
 
 | Recorded | Value |
@@ -21,8 +21,8 @@ How each statement below was checked:
 
 ## In short
 
-1. **A weak signal could lock a working driver out of an inspection** (G-01). Fixed on the development branch.
-   Admins have a similar fault that is not fixed (G-17).
+1. **A weak signal could lock a working driver out of an inspection** (G-01) and move an admin off their page
+   (G-17). Both are fixed on the development branch. A related sign-in fault is not (G-18).
 2. **Seven kinds of screen report a failed load as "nothing here"**, including "All clear" (G-02).
 3. Driver Pay approves earnings without showing the amount (G-03). The figure is already available
    from the database, so this needs no database change.
@@ -34,8 +34,8 @@ How each statement below was checked:
 ## Findings
 
 Severity: **High** stops work or could lead to a wrong money or safety decision. **Medium** causes a
-wrong turn or a support call. **Low** is unclear but harmless. Only G-01 has been fixed and retested. Its line
-numbers, and every other reference here, are for the commit above.
+wrong turn or a support call. **Low** is unclear but harmless. Only G-01 and G-17 have been fixed and
+retested. Line numbers here are for the commit above.
 
 ### High
 
@@ -65,7 +65,19 @@ numbers, and every other reference here, are for the commit above.
   successful check, but on the home page, so the page they were on is lost.
 - Cause: `handleSession` in `src/context/AuthContext.tsx` rebuilds the person's role each time and drops to driver when
   the read fails. Dropping to the least access is deliberate on first sign-in; here it also replaces a confirmed role.
-- Remedy: keep the confirmed role for the same signed-in person when a re-check fails. First sign-in stays as it is.
+- The same fault stopped a suspended person being blocked until the next successful check, and moved clients out of the portal.
+- **Fixed, not released.** When a re-check fails, the same person's last confirmed role and status stand. With nothing
+  confirmed yet, no page opens and they see "Couldn't Check Your Account". Try again returns them to the page they asked
+  for. A failed read still never grants a role, and one person's access never passes to the next.
+- Retest: on a new production build an admin stayed on Clients with their search text, and a suspended admin stayed
+  blocked. A role removed later was still lost at the next successful check. Tests: `src/test/account-recheck-failed.test.tsx`.
+
+**G-18. Opening the app on a weak signal can show the sign-in page to someone who is signed in**
+- Who and where: everyone, when the app is opened more than an hour after it was last used. Defect; Seen in a production build.
+- Observed: the saved sign-in needs renewing. When the renewal fails, the app shows the sign-in page. It signs the person
+  back in by itself once the signal returns, but on the home page and not the page they opened.
+- Cause: `handleSession` in `src/context/AuthContext.tsx` treats "couldn't renew" as "signed out".
+- Remedy: when a saved sign-in exists but can't be renewed, show "Couldn't Check Your Account" with Try again. Not fixed.
 
 **G-02. Failed loads are shown as empty or all clear**
 - Who and where: the phone and tablet designs, plus Digital ID at every size. Desktop pages handle this well. Defect; Seen.
@@ -169,8 +181,8 @@ they are explained. Use the lists to find places to look, not as a score.
 
 | Order | Work | Findings | Database change |
 |---|---|---|---|
-| Done | Driver lock-out (not released) | G-01 | No |
-| 1 | Admin moved out of the admin pages | G-17 | No |
+| Done | Driver lock-out and admin moved off the page (not released) | G-01, G-17 | No |
+| 1 | Sign-in page shown on a weak signal | G-18 | No |
 | 2 | Honest failed loads | G-02, G-04 | No |
 | 3 | Pilot: Driver Pay guidance, desktop and phone | G-03, G-05 to G-12, G-14, G-15 | No |
 | 4 | Missing labels | G-13 | No |
@@ -196,8 +208,8 @@ controls, a restricted user, the financial preview, empty states, keyboard, scre
 
 | Decision | Recommendation |
 |---|---|
-| Release the G-01 fix before the pilot? | Yes, on its own |
-| Fix G-17 next? | Yes. It is small, but it is in the sign-in code, so it needs its own review |
+| Release the G-01 and G-17 fixes before the pilot? | Yes, together, after a check on staging |
+| Fix G-18? | Yes, but it need not hold up the release: it puts itself right when the signal returns |
 | Where does help text live? | Field help in the app, since it says no more than the screen does. Manuals, screenshots and restricted articles in the database, under the same access rules as the screens |
 | Which actions need an acknowledgement? | Start with first pay date, adjustments and approving an earning |
 | Save the guidance mode across devices during the pilot? | Wait until the pilot text is agreed, as it needs a new table |
@@ -207,7 +219,7 @@ controls, a restricted user, the financial preview, empty states, keyboard, scre
 - A signed-in run on staging, or the real refusal shown to an admin whose pay permission was removed.
 - Screens with a job, driver, client or invoice in the address, apart from the one inspection in G-01. Their code is in the inventory.
 - The all-screens browser check used empty data, so controls that appear only with records were not tested.
-- The G-01 fix on staging or a real phone.
+- The G-01 and G-17 fixes on staging or a real phone.
 - Photos taken just before the lock-out in G-01, and how often it has happened to real drivers.
 - Real phones, screen readers and colour contrast.
 - Every line of the final settlement, accounting package and statement delivery panels.
