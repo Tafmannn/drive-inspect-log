@@ -245,7 +245,7 @@ export function DesktopJobs() {
                 )}
               </div>
             ) : (
-              <div ref={listRef} onKeyDown={onListKey} className="space-y-4">
+              <div ref={listRef} role="presentation" onKeyDown={onListKey} className="space-y-4">
                 {sections.map((s, i) => (
                   <JobsTable key={s.key} title={s.title} note={s.note} lines={s.lines} today={work.today} from={url} heads={i === 0} selectedId={current?.id ?? null} onSelect={select} ticks={ticks} />
                 ))}

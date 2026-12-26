@@ -119,7 +119,7 @@ const GROUP_TITLES: Record<string, (n: number) => string> = {
 
 /** "Expires in 12d: insurance" and "Expires in 3d: V5C" are the same kind of problem. */
 export function alertKind(title: string): string {
-  return title.replace(/:.*$/, "").replace(/\s+in\s+\d+d$/, "").replace(/^\d+\s+/, "").trim();
+  return title.split(":")[0].replace(/ in \d+d$/, "").replace(/^\d+\s+/, "").trim();
 }
 
 export function withFrom(route: string, from = HOME): string {

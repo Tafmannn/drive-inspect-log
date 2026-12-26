@@ -145,7 +145,7 @@ export function fitReason(fit: DriverFit, target: PlacedJob): string {
   return `${from} ${target.collectFrom || target.collectTo ? "The agreed collection time has passed" : "There is no collection time on this job"}, so check the timing.`;
 }
 
-const outward = (postcode: string) => postcode.trim().toUpperCase().replace(/\s*\d[A-Z]{2}$/, "").trim();
+const outward = (postcode: string) => postcode.trim().toUpperCase().replace(/\d[A-Z]{2}$/, "").trim();
 
 export interface RunPair {
   job: PlacedJob;

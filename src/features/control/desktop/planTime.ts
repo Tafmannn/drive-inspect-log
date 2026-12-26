@@ -23,7 +23,7 @@ export function dayMinutes(iso: string | null | undefined, today: string): numbe
 
 /** "14:30", "14:30:00", "2pm" or "2.30 pm" as minutes. Null for anything else. */
 export function parseClock(text: string | null | undefined): number | null {
-  const m = /^\s*(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?\s*(am|pm)?\s*$/i.exec(text ?? "");
+  const m = /^(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?\s*(am|pm)?$/i.exec((text ?? "").trim());
   if (!m || (!m[2] && !m[3])) return null;
   let hours = Number(m[1]);
   const minutes = Number(m[2] ?? 0);

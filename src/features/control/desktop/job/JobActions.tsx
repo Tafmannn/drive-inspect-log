@@ -39,7 +39,7 @@ export function JobActions({ job, here, editHref, podHref, backTo, onAbort }: { 
     try {
       await remove.mutateAsync(job.id);
       toast({ title: "Job deleted" });
-      navigate(backTo, { replace: true });
+      void navigate(backTo, { replace: true });
     } catch (e) {
       toast({ title: "Delete failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     }

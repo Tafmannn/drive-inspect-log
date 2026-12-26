@@ -963,7 +963,7 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
         toast({ title: `Job ${updRef} updated.` });
         hapticSuccess();
         await clearBackLayers();
-        navigate(withFrom(`/jobs/${jobId}`, searchParams), { replace: true });
+        void navigate(withFrom(`/jobs/${jobId}`, searchParams), { replace: true });
       } else {
         const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob, finalReviewConfirmed: true });
         clearSavedDraft();
