@@ -26,7 +26,12 @@ vi.mock("@/integrations/supabase/client", () => ({
 // The driver's own check has its own tests.
 vi.mock("@/hooks/useDriverGate", () => ({ useDriverGate: () => ({ status: "active", isDriverOnly: true, recheck: () => {}, checking: false }) }));
 
-import { ProtectedRoute } from "@/App";
+const drain = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock("@/lib/submitQueue", async (original) => ({ ...(await original<object>()), drainSubmitQueue: drain, installSubmitQueueDrainer: () => () => {} }));
+vi.mock("@/lib/retryOrchestrator", async (original) => ({ ...(await original<object>()), triggerRetry: async () => {}, installRetryTriggers: () => () => {} }));
+vi.mock("@/lib/evidence/queueRuntime", async (original) => ({ ...(await original<object>()), drainEvidenceQueue: async () => {}, installEvidenceDrainTriggers: () => () => {} }));
+
+import { BackgroundUploader, ProtectedRoute } from "@/App";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ControlRoute } from "@/features/control/guards/ControlRoute";
 import { PortalRoute } from "@/features/portal/components/PortalRoute";
@@ -151,6 +156,17 @@ describe("when nothing has been confirmed yet", () => {
     expect(screen.getByTestId("roles")).toHaveTextContent("nobody");
     expect(screen.getByText("Login page")).toBeInTheDocument();
   });
+});
+
+it("holds saved inspections back until the account is confirmed, then sends them", async () => {
+  drain.mockClear();
+  server.row = lost;
+  render(<AuthProvider><BackgroundUploader /></AuthProvider>);
+  await settle();
+  expect(drain).not.toHaveBeenCalled();
+  server.row = account("driver");
+  await comeBack();
+  expect(drain).toHaveBeenCalled();
 });
 
 it("treats someone with no account row as before: a driver, not a failed check", async () => {

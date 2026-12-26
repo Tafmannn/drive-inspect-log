@@ -10,8 +10,9 @@ import {
 } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { preferredName } from "@/lib/preferredName";
-import type { User as SupaUser, Session } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type User as SupaUser, type Session } from "@supabase/supabase-js";
 import { roleSatisfies, rolesForProfileRole, type AppRole } from "@/lib/roleModel";
+import { forgetSavedSignIn, savedUser } from "@/lib/savedSignIn";
 
 /* ── Feature toggle ──────────────────────────────────────────────────
  * VITE_ENABLE_AUTH=false is ONLY honoured in development mode.
@@ -24,6 +25,9 @@ const AUTH_ENABLED =
   (import.meta.env.DEV
     ? (import.meta.env.VITE_ENABLE_AUTH as string | undefined) !== "false"
     : true);
+
+/** How long to wait at start-up before saying the account couldn't be checked. */
+const SLOW_START_MS = 8_000;
 
 /* ── Public types ──────────────────────────────────────────────────── */
 
@@ -214,29 +218,50 @@ function RealAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    /** Someone is signed in on this device but it can't be confirmed yet: opens nothing, and isn't "signed out". */
+    const holdSavedSignIn = () => {
+      const saved = savedUser();
+      if (saved) setAppUser((last) => last ?? { ...deriveAppUser(saved), accountStatus: "unconfirmed" });
+      return !!saved;
+    };
+
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      // At start-up "no session" can also mean it couldn't be renewed. getSession below says which.
+      if (event === "INITIAL_SESSION" && !session) return;
       handleSession(session).then(() => setLoading(false));
     });
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      handleSession(session).then(() => setLoading(false));
-    });
+    // On a weak signal the checks can hang for minutes instead of failing.
+    const slow = setTimeout(() => { if (holdSavedSignIn()) setLoading(false); }, SLOW_START_MS);
 
-    return () => subscription.unsubscribe();
+    supabase.auth.getSession().then(async ({ data: { session }, error }) => {
+      if (isAuthRetryableFetchError(error)) holdSavedSignIn();
+      else await handleSession(session);
+    }).finally(() => { clearTimeout(slow); setLoading(false); });
+
+    return () => { clearTimeout(slow); subscription.unsubscribe(); };
   }, [handleSession]);
 
   const logout = useCallback(async () => {
-    await supabase.auth.signOut();
-    signedInAs.current = null;
-    setAppUser(null);
+    try {
+      // Without a confirmed session there is nothing to tell the server, only a wait for a renewal.
+      if (signedInAs.current) await supabase.auth.signOut();
+    } finally {
+      // With no signal supabase-js keeps the sign-in, and would bring the person back later.
+      forgetSavedSignIn();
+      signedInAs.current = null;
+      setAppUser(null);
+    }
   }, []);
 
   const recheckAccount = useCallback(async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    // No session here can just mean it couldn't be renewed; a real sign-out has its own event.
+    const session = signedInAs.current ? (await supabase.auth.getSession()).data.session : null;
+    // supabase-js won't retry a failed renewal for a minute, and waits on one that hangs.
+    // Nothing is open yet, so start afresh at the same address.
     if (session) await handleSession(session);
+    else window.location.reload();
   }, [handleSession]);
 
   const value = useMemo(

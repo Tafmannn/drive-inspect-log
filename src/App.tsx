@@ -175,7 +175,7 @@ const queryClient = new QueryClient({
   },
 });
 
-function BackgroundUploader() {
+export function BackgroundUploader() {
   const { authLoading, user } = useAuth();
 
   // Retry on auth-ready (initial app boot + later sign-ins).
@@ -184,6 +184,8 @@ function BackgroundUploader() {
   useEffect(() => {
     // Portal (CLIENT) users never capture evidence — nothing to drain.
     if (authLoading || !user || user.roles.includes("CLIENT")) return;
+    // Sent without a valid sign-in, saved inspections would be refused and set aside as failed.
+    if (user.accountStatus === "unconfirmed") return;
     void drainSubmitQueue().finally(() => {
       void triggerRetry("auth_ready");
       // Evidence v2 uploads (capture-time queue) — independent of the legacy
