@@ -95,8 +95,13 @@ export function jobMoney(input: MoneyInput): JobMoney {
       { key: "price", label: "Agreed price", amount: price, blank: "Not set" },
       ...(recharged ? [{ key: "recharged", label: "Costs billed to the client", amount: recharged }] : []),
       { key: "pay", label: "Driver pay", amount: sums.driverCost, blank: payBlank(input), note: sums.driverCost != null ? payNote : undefined },
+      ...(pay?.totals ? [{
+        key: "recognised", label: "Expenses counted", amount: pay.totals.expenses,
+        note: "Includes company costs and approved driver reimbursements. Open Expenses to check individual receipts.",
+      }] : [
       { key: "fuel", label: "Fuel", amount: fuel.length ? fuelTotal : null, blank: fuelBlank(expenses) },
       ...[...others].map(([category, amount]) => ({ key: `other:${category}`, label: category, amount })),
+      ]),
     ],
   };
 }

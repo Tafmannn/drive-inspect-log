@@ -19,3 +19,13 @@ describe("shared ledger amounts",()=>{
     expect(()=>groupJobCosts([{...row,expenses_minor:"10.5"}])).toThrow();
   });
 });
+
+it("shows the expense amount used in margin even when receipts include customer-paid fuel",async()=>{
+  const {jobMoney}=await import("../control/desktop/job/jobMoney");
+  const totals={remuneration:60,expenses:10,incomplete:false,payPending:false};
+  const result=jobMoney({price:120,routeMiles:100,hasDriver:true,expenses:[{category:"Fuel",amount:40}],
+    pay:{totals,rate:60,basis:"per_job"},recharged:0});
+  expect(result.lines.find(line=>line.key==="recognised")?.amount).toBe(10);
+  expect(result.lines.some(line=>line.amount===40)).toBe(false);
+  expect(result.left).toBe(50);
+});

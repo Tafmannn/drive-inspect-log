@@ -15,7 +15,8 @@ export function leftText(r: ProfitabilityRow): { main: string; sub: string; tone
   if (r.priceMissing) return { main: "Not known", sub: "No price", tone: "warning" };
   const main = r.margin < 0 ? `Lost ${formatGbp(-r.margin)}` : formatGbp(r.margin);
   if (r.margin < 0) return { main, sub: r.costIncomplete ? incompleteLabel(r) : "", tone: "danger" };
-  return { main, sub: r.costIncomplete ? incompleteLabel(r) : r.marginPct == null ? "" : `${Math.round(r.marginPct)}% of the price`, tone: undefined };
+  const percentage = r.marginPct == null ? "" : `${Math.round(r.marginPct)}% of the price`;
+  return { main, sub: r.costIncomplete ? incompleteLabel(r) : percentage, tone: undefined };
 }
 
 /** Lost money first, then jobs with no price, then the smallest amount left. */

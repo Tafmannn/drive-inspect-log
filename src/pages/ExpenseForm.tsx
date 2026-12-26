@@ -41,10 +41,32 @@ export const ExpenseForm = () => {
   return <ExpenseFormPage key={`${user?.id ?? "local"}:${expenseId ?? "new"}:${params.get("jobId") ?? ""}`} />;
 };
 
+function fundingValue(funding:ExpenseFunding|""):ExpenseFunding {
+  return funding || "unknown";
+}
+
 function validPayer(office:boolean, funding:string) {
   if (!funding) return false;
   return office ? funding!=="driver_personal" : ["unknown","driver_personal"].includes(funding);
 }
+function PayerField({office,funding,setFunding}:Readonly<{
+  office:boolean; funding:ExpenseFunding|""; setFunding:(value:ExpenseFunding|"")=>void;
+}>) {
+  return <div className="space-y-2 rounded-xl border bg-card p-4">
+              <Label htmlFor="expense-payer">Who paid?</Label>
+              <select className="w-full rounded-md border bg-background p-3 text-sm" id="expense-payer" value={funding} onChange={e=>setFunding(e.target.value as ExpenseFunding)}>
+                  <option value="">Choose a payer</option>
+                  {!office && <option value="driver_personal">I paid personally</option>}
+                  {office && <option value="company_card">Company card</option>}
+                  {office && <option value="company_account">Company account</option>}
+                  {office && <option value="customer">Customer</option>}
+                  {office && <option value="third_party">Third party</option>}
+                  <option value="unknown">{office?"Driver or payer needs confirmation":"Other payer or unsure"} · send for review</option>
+                </select>
+              <p className="text-sm text-muted-foreground">{funding==="unknown"?"Office review is required before reimbursement.":"Keep the receipt. Reimbursement depends on the agreement."}</p>
+            </div>;
+}
+
 function ExpenseFormPage() {
   const navigate = useNavigate();
   const { canUseGallery, user, isAdmin, isSuperAdmin } = useAuth();
@@ -440,7 +462,7 @@ function ExpenseFormPage() {
         await updateExpense.mutateAsync({ id: expenseIdToUse, ...details });
       } else {
         await checkpoint();
-        const created = await createExpense.mutateAsync({ requestId, job_id: jobId, funded_by: funding || "unknown", ...details });
+        const created = await createExpense.mutateAsync({ requestId, job_id: jobId, funded_by: fundingValue(funding), ...details });
         expenseIdToUse = created.id;
         setCreatedExpenseId(created.id);
       }
@@ -629,19 +651,7 @@ function ExpenseFormPage() {
               )}
             </Card>
 
-            {needsPayer && <div className="space-y-2 rounded-xl border bg-card p-4">
-              <Label htmlFor="expense-payer">Who paid?</Label>
-              <select className="w-full rounded-md border bg-background p-3 text-sm" id="expense-payer" value={funding} onChange={e=>setFunding(e.target.value as ExpenseFunding)}>
-                  <option value="">Choose a payer</option>
-                  {!office && <option value="driver_personal">I paid personally</option>}
-                  {office && <option value="company_card">Company card</option>}
-                  {office && <option value="company_account">Company account</option>}
-                  {office && <option value="customer">Customer</option>}
-                  {office && <option value="third_party">Third party</option>}
-                  <option value="unknown">{office?"Driver or payer needs confirmation":"Other payer or unsure"} · send for review</option>
-                </select>
-              <p className="text-sm text-muted-foreground">{funding==="unknown"?"Office review is required before reimbursement.":"Keep the receipt. Reimbursement depends on the agreement."}</p>
-            </div>}
+            {needsPayer && <PayerField office={office} funding={funding} setFunding={setFunding}/>}
             <details className="rounded-xl border bg-card px-4">
               <summary className="cursor-pointer py-3 text-sm font-medium text-primary">Optional details</summary>
               <div className="space-y-3 pb-4">

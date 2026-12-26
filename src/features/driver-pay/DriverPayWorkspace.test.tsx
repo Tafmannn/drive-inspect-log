@@ -516,3 +516,74 @@ it.each([true,false])("finds the original daily draft without authorising a lock
  if(match) expect(await screen.findByRole("button",{name:"Review for approval"})).toBeInTheDocument();
  expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_approve_settlement",expect.anything());
 });
+
+function withPayData(data: Record<string,unknown>) {
+ mock.rpc.mockImplementation(async(name:string)=>({data:data[name]??responses[name]??{},error:null}));
+ renderWorkspace();
+}
+
+it("approves only checked, priced jobs with the reviewed evidence and amount",async()=>{
+ const amount={currency:"GBP",currency_exponent:2,gross_minor:"6145"};
+ withPayData({driver_pay_standard_review:[
+  {segment:segment.id,job:job.id,ref:job.reference,work_date:job.job_date,miles:171.5,amount,fingerprint:"hash"},
+  {segment:"blocked",job:"other",ref:"AX-789",issue:"Missing evidence"}
+ ]});
+ await openTab("Earnings");
+ fireEvent.click(await screen.findByText("Review standard jobs together"));
+ change("Standard review driver",driver.id);
+ fireEvent.click(await screen.findByLabelText("Verified AX-123"));
+ expect(screen.getByLabelText("Verified AX-789")).toBeDisabled();
+ const approve=screen.getByRole("button",{name:/Approve 1 ·/});
+ expect(approve).toBeDisabled();
+ change("Evidence review and approval reason","Checked handover and agreed mileage");
+ fireEvent.click(approve);
+ await called("driver_pay_approve_standard");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_standard",expect.objectContaining({p_items:[{segment:segment.id,amount,fingerprint:"hash"}]}));
+});
+
+it("confirms an unknown company expense without approving a reimbursement",async()=>{
+ withPayData({driver_pay_list_expense_reviews:[{...expense,funded_by:"unknown",review_key:"current"}]});
+ await openTab("Expenses");
+ fireEvent.click(await screen.findByRole("button",{name:"Review"}));
+ expect(screen.getByRole("button",{name:"Confirm payer"})).toBeDisabled();
+ change("Verified payer","company_card");
+ change("How did you verify the payer and job?","Card statement and receipt");
+ click("Confirm payer");
+ await called("driver_pay_confirm_funding");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_confirm_funding",expect.objectContaining({p_driver_profile_id:null,p_expected:"current",p_funded_by:"company_card"}));
+ expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_approve_expense",expect.anything());
+});
+
+it("checks the saved cutoff version and resets confirmation when the date changes",async()=>{
+ mock.isSuperAdmin=true;
+ withPayData({driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2027-01-07",request_id:"saved"}]});
+ await screen.findByText("Select an organisation to access its driver pay workspace.");
+ change("Organisation","org-1");
+ await openTab("Settlements");
+ const summary=await screen.findByText("Set the first pay date (super admin)");
+ fireEvent.click(summary);
+ const form=within(summary.closest("details")!);
+ function fill(label:string,value:string){fireEvent.change(form.getByLabelText(label),{target:{value}});}
+ fill("Driver",driver.id);
+ fill("First eligible service date","2026-12-01");
+ fill("Evidence / agreement reference","Account check");
+ fill("Reason","Verified against payment history");
+ fireEvent.click(form.getByRole("checkbox"));
+ fill("First eligible service date","2026-12-02");
+ expect(form.getByRole("button",{name:"Amend unused cutoff"})).toBeDisabled();
+ fireEvent.click(form.getByRole("checkbox"));
+ click("Amend unused cutoff");
+ await called("driver_pay_amend_unused_cutoff");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_amend_unused_cutoff",expect.objectContaining({p_starts_on:"2026-12-02",p_expected_request:"saved"}));
+});
+
+it("requires a fresh additions review before releasing held evidence",async()=>{
+ withPayData({driver_pay_list_work_records:[{...work,review_state:"approved",source_state:"held:DRIVER_PAY_EVIDENCE_CHANGED"}],
+ driver_pay_review_additions:{fingerprint:"new",photos:2,damage:0,other:0}});
+ await openTab("Earnings");
+ fireEvent.click(await screen.findByRole("button",{name:"Check additions"}));
+ expect(await screen.findByRole("button",{name:"Confirm unchanged pay"})).toBeDisabled();
+ change("Why does the additional evidence leave pay unchanged?","Only additional photos");
+ click("Confirm unchanged pay");
+ await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_review_additions",expect.objectContaining({p_expected:"new",p_work_record_id:work.id})));
+});
