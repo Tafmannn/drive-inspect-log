@@ -67,6 +67,8 @@ export function BrandAvatar({ initial }: { initial: string }) {
 export function BrandHeader({ className, rowClassName }: { className?: string; rowClassName?: string }) {
   const navigate = useNavigate();
   const { user, isSuperAdmin, isAdmin } = useAuth();
+  // Someone whose account couldn't be read is held as a driver; don't tell an admin that's what they are.
+  const unconfirmed = user?.accountStatus === "unconfirmed";
   const roleLabel = isSuperAdmin ? "Super Admin" : isAdmin ? "Admin" : "Driver App";
   const queryClient = useContext(QueryClientContext);
   const initial = (user?.name?.trim()[0] ?? "A").toUpperCase();
@@ -80,7 +82,7 @@ export function BrandHeader({ className, rowClassName }: { className?: string; r
           <BrandLockup />
         </button>
         <div className="flex shrink-0 items-center gap-2">
-          <BrandRoleBadge>{roleLabel}</BrandRoleBadge>
+          {!unconfirmed && <BrandRoleBadge>{roleLabel}</BrandRoleBadge>}
           {(
             <button type="button" onClick={() => navigate("/profile")}
               aria-label={`Profile${user?.name ? ` — ${user.name}` : ""}`}

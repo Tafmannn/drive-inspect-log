@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useCallback,
   type ReactNode,
@@ -34,8 +35,11 @@ export interface AppUser {
   email: string;
   roles: AppRole[];
   status: "active" | "inactive";
-  /** App-level account status from user_profiles */
-  accountStatus?: "pending_activation" | "active" | "suspended";
+  /**
+   * App-level account status from user_profiles. "unconfirmed" is the app's own: the
+   * account couldn't be read yet, so nothing opens until it is.
+   */
+  accountStatus?: "pending_activation" | "active" | "suspended" | "unconfirmed";
 }
 
 interface AuthContextValue {
@@ -50,6 +54,8 @@ interface AuthContextValue {
   isSuperAdmin: boolean;
   canUseGallery: boolean;
   logout: () => Promise<void>;
+  /** Reads the account again, e.g. from "Try again" after it couldn't be read. */
+  recheckAccount: () => Promise<void>;
 }
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
@@ -107,6 +113,7 @@ function buildContextValue(
   user: AppUser | null,
   loading: boolean,
   logoutFn: () => Promise<void>,
+  recheckAccount: () => Promise<void> = async () => {},
 ): AuthContextValue {
   const safeUser = user;
   const isAdmin = safeUser ? hasRoleCheck(safeUser, "ADMIN") : false;
@@ -122,6 +129,7 @@ function buildContextValue(
     isSuperAdmin,
     canUseGallery: isAdmin,
     logout: logoutFn,
+    recheckAccount,
   };
 }
 
@@ -137,6 +145,7 @@ const AuthContext = createContext<AuthContextValue>({
   isSuperAdmin: false,
   canUseGallery: false,
   logout: async () => {},
+  recheckAccount: async () => {},
 });
 
 /* ── Provider ──────────────────────────────────────────────────────── */
@@ -163,18 +172,22 @@ export function AuthProvider({
 function RealAuthProvider({ children }: { children: ReactNode }) {
   const [appUser, setAppUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Who is signed in now, so a slow read can't bring back someone who has left. */
+  const signedInAs = useRef<string | null>(null);
 
   const handleSession = useCallback(async (session: Session | null) => {
+    signedInAs.current = session?.user?.id ?? null;
     if (session?.user) {
-      const user = deriveAppUser(session.user);
+      let user = deriveAppUser(session.user), confirmed = true;
       // SECURITY: user_profiles is the SOLE authoritative source for ADMIN/SUPERADMIN.
       // Never trust JWT metadata for privileged roles — it can be stale or tampered.
       try {
-        const { data } = await (supabase as any)
+        const { data, error } = await (supabase as any)
           .from("user_profiles")
           .select("account_status, role, display_name, first_name, full_name")
           .eq("auth_user_id", session.user.id)
           .maybeSingle();
+        if (error) throw error;
         if (data?.account_status) {
           user.accountStatus = data.account_status as AppUser["accountStatus"];
         }
@@ -187,9 +200,14 @@ function RealAuthProvider({ children }: { children: ReactNode }) {
           user.roles = rolesForProfileRole(data.role);
         }
       } catch {
-        // Fail-closed: if DB lookup fails, the user keeps only the baseline DRIVER role.
+        // Fail-closed: a failed lookup never grants anything, and opens nothing by itself.
+        user = { ...deriveAppUser(session.user), accountStatus: "unconfirmed" };
+        confirmed = false;
       }
-      setAppUser(user);
+      if (signedInAs.current !== user.id) return;
+      // This runs again each time someone returns to the app. When it fails, what was
+      // last confirmed for the same person stands: their role, and any suspension.
+      setAppUser((last) => (!confirmed && last?.id === user.id ? last : user));
     } else {
       setAppUser(null);
     }
@@ -211,12 +229,19 @@ function RealAuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
+    signedInAs.current = null;
     setAppUser(null);
   }, []);
 
+  const recheckAccount = useCallback(async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    // No session here can just mean it couldn't be renewed; a real sign-out has its own event.
+    if (session) await handleSession(session);
+  }, [handleSession]);
+
   const value = useMemo(
-    () => buildContextValue(appUser, loading, logout),
-    [appUser, loading, logout],
+    () => buildContextValue(appUser, loading, logout, recheckAccount),
+    [appUser, loading, logout, recheckAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

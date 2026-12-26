@@ -2,6 +2,7 @@ import { Navigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { AccountStatusGate } from "@/components/AccountStatusGate";
+import { accountBlocked } from "@/lib/roleModel";
 
 /**
  * Guard for /portal/*. Only customer-portal logins (CLIENT role) get in;
@@ -24,7 +25,7 @@ export function PortalRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) return <Navigate to="/login" replace />;
 
-  if (user.accountStatus === "suspended" || user.accountStatus === "pending_activation") {
+  if (accountBlocked(user)) {
     return <AccountStatusGate user={user} />;
   }
 

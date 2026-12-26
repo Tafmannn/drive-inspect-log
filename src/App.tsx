@@ -39,6 +39,7 @@ import DriverDigitalIdV2 from "./features/onboarding/pages/DriverDigitalIdV2";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { BySize } from "@/features/control/desktop/BySize";
 import { AccountStatusGate } from "./components/AccountStatusGate";
+import { accountBlocked } from "@/lib/roleModel";
 import { DriverGateScreen, type BlockedStatus } from "./components/DriverGateScreen";
 import { useDriverGate } from "@/hooks/useDriverGate";
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
@@ -229,8 +230,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) return <Navigate to="/login" replace />;
 
-  // Block suspended or pending_activation users
-  if (user.accountStatus === "suspended" || user.accountStatus === "pending_activation") {
+  // Block suspended, pending_activation and not-yet-confirmed users
+  if (accountBlocked(user)) {
     return <AccountStatusGate user={user} />;
   }
 

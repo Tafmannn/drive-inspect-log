@@ -90,3 +90,8 @@ export function capabilitiesFor(roles: readonly AppRole[]): Set<Capability> {
   if (roleSatisfies(roles, "SUPERADMIN")) OWNER_CAPABILITIES.forEach((c) => caps.add(c));
   return caps;
 }
+
+/** Suspended, waiting for activation or not yet confirmed: route guards show AccountStatusGate instead of the page. */
+export function accountBlocked(user: { accountStatus?: string }): boolean {
+  return !!user.accountStatus && user.accountStatus !== "active";
+}
