@@ -6,12 +6,14 @@ import { AppHeader } from "@/components/AppHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Clock, ShieldX, UserX, LogOut } from "lucide-react";
+import { Clock, ShieldX, UserX, LogOut, RefreshCw, WifiOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import type { DriverGateStatus } from "@/hooks/useDriverGate";
 
-const STATUS_CONFIG: Record<Exclude<DriverGateStatus, "loading" | "active" | "ungated">, {
+export type BlockedStatus = Exclude<DriverGateStatus, "loading" | "active" | "ungated">;
+
+const STATUS_CONFIG: Record<BlockedStatus, {
   icon: React.ReactNode;
   title: string;
   subtitle: string;
@@ -39,12 +41,24 @@ const STATUS_CONFIG: Record<Exclude<DriverGateStatus, "loading" | "active" | "un
     badge: "Inactive",
     badgeVariant: "destructive",
   },
+  unavailable: {
+    icon: <WifiOff className="w-12 h-12 text-muted-foreground" aria-hidden />,
+    title: "Couldn't Check Your Account",
+    subtitle: "This is usually a weak signal. It doesn't mean your access has changed. Try again, or move to where the signal is better.",
+    badge: "Not checked",
+    badgeVariant: "outline",
+  },
 };
 
-export function DriverGateScreen({ gateStatus }: { gateStatus: Exclude<DriverGateStatus, "loading" | "active" | "ungated"> }) {
+export function DriverGateScreen({ gateStatus, onRetry, checking = false }: {
+  gateStatus: BlockedStatus;
+  onRetry: () => void;
+  checking?: boolean;
+}) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const config = STATUS_CONFIG[gateStatus];
+  const unavailable = gateStatus === "unavailable";
 
   return (
     <div className="min-h-screen bg-background pb-6">
@@ -73,8 +87,15 @@ export function DriverGateScreen({ gateStatus }: { gateStatus: Exclude<DriverGat
           </Card>
         )}
 
+        {unavailable && (
+          <Button className="w-full min-h-[48px]" disabled={checking} onClick={onRetry}>
+            <RefreshCw className={`w-4 h-4 mr-2 ${checking ? "motion-safe:animate-spin" : ""}`} aria-hidden />
+            {checking ? "Checking…" : "Try again"}
+          </Button>
+        )}
+
         <Button
-          variant="destructive"
+          variant={unavailable ? "outline" : "destructive"}
           className="w-full min-h-[48px]"
           onClick={async () => {
             await logout();

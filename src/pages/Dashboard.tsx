@@ -16,7 +16,7 @@ import { lazy, Suspense } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { DashboardCard } from "@/components/DashboardCard";
 import { BottomNav } from "@/components/BottomNav";
-import { DriverGateScreen } from "@/components/DriverGateScreen";
+import { DriverGateScreen, type BlockedStatus } from "@/components/DriverGateScreen";
 import { KpiPill } from "@/components/KpiPill";
 import { KpiRowSkeleton, ListRowsSkeleton } from "@/components/skeletons";
 import { InstallPrompt } from "@/components/InstallPrompt";
@@ -71,7 +71,7 @@ export const Dashboard = () => {
     );
   }
   if (gate.isDriverOnly && gate.status !== "active") {
-    return <DriverGateScreen gateStatus={gate.status as any} />;
+    return <DriverGateScreen gateStatus={gate.status as BlockedStatus} onRetry={gate.recheck} checking={gate.checking} />;
   }
 
   const isOps = isAdmin || isSuperAdmin;

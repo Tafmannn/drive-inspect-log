@@ -39,7 +39,7 @@ import DriverDigitalIdV2 from "./features/onboarding/pages/DriverDigitalIdV2";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { BySize } from "@/features/control/desktop/BySize";
 import { AccountStatusGate } from "./components/AccountStatusGate";
-import { DriverGateScreen } from "./components/DriverGateScreen";
+import { DriverGateScreen, type BlockedStatus } from "./components/DriverGateScreen";
 import { useDriverGate } from "@/hooks/useDriverGate";
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { installRetryTriggers, triggerRetry } from "@/lib/retryOrchestrator";
@@ -263,7 +263,7 @@ function DriverOnboardingGate({ children }: { children: React.ReactNode }) {
   }
 
   if (gate.isDriverOnly && gate.status !== "active") {
-    return <DriverGateScreen gateStatus={gate.status as Exclude<typeof gate.status, "loading" | "active" | "ungated">} />;
+    return <DriverGateScreen gateStatus={gate.status as BlockedStatus} onRetry={gate.recheck} checking={gate.checking} />;
   }
 
   return <>{children}</>;
