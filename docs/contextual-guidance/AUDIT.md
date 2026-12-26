@@ -1,7 +1,7 @@
 # Contextual guidance: audit, reuse and baseline
 
 Step 1 of the requirements specification v1.0 (26 December 2026). The audit itself changed no app behaviour,
-database or setting. The owner then approved two fixes, G-01 and G-17, on the development branch and not released.
+database or setting. The owner then approved fixes for G-01, G-17 and G-18, on the development branch and not released.
 Everything else still needs the owner's go-ahead.
 
 | Recorded | Value |
@@ -22,7 +22,8 @@ How each statement below was checked:
 ## In short
 
 1. **A weak signal could lock a working driver out of an inspection** (G-01) and move an admin off their page
-   (G-17). Both are fixed on the development branch. A related sign-in fault is not (G-18).
+   (G-17). Two related sign-in faults were found while fixing them (G-18, G-19).
+   All four are fixed on the development branch.
 2. **Seven kinds of screen report a failed load as "nothing here"**, including "All clear" (G-02).
 3. Driver Pay approves earnings without showing the amount (G-03). The figure is already available
    from the database, so this needs no database change.
@@ -34,7 +35,7 @@ How each statement below was checked:
 ## Findings
 
 Severity: **High** stops work or could lead to a wrong money or safety decision. **Medium** causes a
-wrong turn or a support call. **Low** is unclear but harmless. Only G-01 and G-17 have been fixed and
+wrong turn or a support call. **Low** is unclear but harmless. Only G-01, G-17, G-18 and G-19 have been fixed and
 retested. Line numbers here are for the commit above.
 
 ### High
@@ -77,7 +78,21 @@ retested. Line numbers here are for the commit above.
 - Observed: the saved sign-in needs renewing. When the renewal fails, the app shows the sign-in page. It signs the person
   back in by itself once the signal returns, but on the home page and not the page they opened.
 - Cause: `handleSession` in `src/context/AuthContext.tsx` treats "couldn't renew" as "signed out".
-- Remedy: when a saved sign-in exists but can't be renewed, show "Couldn't Check Your Account" with Try again. Not fixed.
+- It also lost a driver's place: if the phone closed the app mid-inspection, they came back to the home page.
+- **Fixed, not released.** When a saved sign-in can't be renewed, or start-up takes longer than 8 seconds, no page opens
+  and the person sees "Couldn't Check Your Account". The page they asked for opens by itself when the signal returns, or
+  on Try again. Saved inspections wait until then too: sent without a valid sign-in they would be refused and set aside as failed.
+- Someone who isn't signed in, or whose saved sign-in the server refuses, still gets the sign-in page.
+- Retest: on a new production build an admin came back to Clients and a driver to their open inspection, with and
+  without Try again. Tests: `src/test/saved-sign-in-weak-signal.test.tsx`, on the real sign-in library with a fake network.
+
+**G-19. Signing out with no signal didn't stick**
+- Who and where: everyone, on every Sign Out button. Defect; Seen in a test on the real sign-in library. It matters most on a shared phone.
+- Observed: the sign-in page appeared, but the sign-in stayed saved on the phone. The app signed the person back in later.
+- Cause: when the server can't be reached, supabase-js stops before removing the saved sign-in, and `logout` ignored that.
+- **Fixed, not released.** Sign Out now always removes it from the device. With no signal the server isn't told, so that
+  sign-in isn't ended on the person's other devices, as it is when Sign Out can reach the server.
+- Retest: signed out on a weak signal, a production build stayed on the sign-in page after the signal returned.
 
 **G-02. Failed loads are shown as empty or all clear**
 - Who and where: the phone and tablet designs, plus Digital ID at every size. Desktop pages handle this well. Defect; Seen.
@@ -181,14 +196,13 @@ they are explained. Use the lists to find places to look, not as a score.
 
 | Order | Work | Findings | Database change |
 |---|---|---|---|
-| Done | Driver lock-out and admin moved off the page (not released) | G-01, G-17 | No |
-| 1 | Sign-in page shown on a weak signal | G-18 | No |
-| 2 | Honest failed loads | G-02, G-04 | No |
-| 3 | Pilot: Driver Pay guidance, desktop and phone | G-03, G-05 to G-12, G-14, G-15 | No |
-| 4 | Missing labels | G-13 | No |
-| 5 | Guided, Standard and Compact saved per person | | New table |
-| 6 | Other screens, in the specification's order | | No |
-| 7 | Publishing, Help Centre, Academy, simulations | | New tables |
+| Done | Lock-outs, lost pages and sign-out on a weak signal (not released) | G-01, G-17, G-18, G-19 | No |
+| 1 | Honest failed loads | G-02, G-04 | No |
+| 2 | Pilot: Driver Pay guidance, desktop and phone | G-03, G-05 to G-12, G-14, G-15 | No |
+| 3 | Missing labels | G-13 | No |
+| 4 | Guided, Standard and Compact saved per person | | New table |
+| 5 | Other screens, in the specification's order | | No |
+| 6 | Publishing, Help Centre, Academy, simulations | | New tables |
 
 ## Proposed pilot
 
@@ -208,8 +222,7 @@ controls, a restricted user, the financial preview, empty states, keyboard, scre
 
 | Decision | Recommendation |
 |---|---|
-| Release the G-01 and G-17 fixes before the pilot? | Yes, together, after a check on staging |
-| Fix G-18? | Yes, but it need not hold up the release: it puts itself right when the signal returns |
+| Release the G-01, G-17, G-18 and G-19 fixes before the pilot? | Yes, together, after a check on staging |
 | Where does help text live? | Field help in the app, since it says no more than the screen does. Manuals, screenshots and restricted articles in the database, under the same access rules as the screens |
 | Which actions need an acknowledgement? | Start with first pay date, adjustments and approving an earning |
 | Save the guidance mode across devices during the pilot? | Wait until the pilot text is agreed, as it needs a new table |
@@ -219,7 +232,7 @@ controls, a restricted user, the financial preview, empty states, keyboard, scre
 - A signed-in run on staging, or the real refusal shown to an admin whose pay permission was removed.
 - Screens with a job, driver, client or invoice in the address, apart from the one inspection in G-01. Their code is in the inventory.
 - The all-screens browser check used empty data, so controls that appear only with records were not tested.
-- The G-01 and G-17 fixes on staging or a real phone.
+- The G-01, G-17, G-18 and G-19 fixes on staging or a real phone.
 - Photos taken just before the lock-out in G-01, and how often it has happened to real drivers.
 - Real phones, screen readers and colour contrast.
 - Every line of the final settlement, accounting package and statement delivery panels.
