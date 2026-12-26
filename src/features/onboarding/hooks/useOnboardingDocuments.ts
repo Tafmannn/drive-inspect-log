@@ -45,7 +45,7 @@ export function useOnboardingDocuments(orgId: string, relatedType: DocumentOwner
     setLoading(false);
   }, [relatedType, relatedId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const handleFile = async (slot: DocumentSlot, file: File) => {
     setUploadingType(slot.documentType);

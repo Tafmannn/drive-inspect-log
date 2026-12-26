@@ -82,7 +82,7 @@ export function useOrganisationForm(orgId: string) {
     }
   }, [orgId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const set = useCallback(<K extends keyof typeof EMPTY>(k: K, v: typeof EMPTY[K]) => {
     setData(prev => ({ ...prev, [k]: v }));

@@ -39,7 +39,7 @@ export function PlatformOrgSetUp() {
     if (problems.length || !(await persist())) return;
     void qc.invalidateQueries({ queryKey: ["platform"] });
     toast({ title: "Organisation details saved", variant: "success" });
-    navigate(profile, { replace: true });
+    void navigate(profile, { replace: true });
   };
   return (
     <Page

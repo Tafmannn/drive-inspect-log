@@ -51,7 +51,7 @@ function IdPanel({ credential, status, refresh }: { credential: DigitalIdCredent
         {candidate ? (
           <div className="space-y-3 rounded-[10px] bg-primary-soft p-3.5 text-[13px] leading-[18px]">
             <p className="text-sm font-semibold">Use this photo on their ID?</p>
-            <img src={candidate.preview} alt="Their profile photo" className="h-36 w-36 rounded-[10px] object-cover" />
+            <img src={candidate.preview} alt="The driver, from their profile" className="h-36 w-36 rounded-[10px] object-cover" />
             <p className="text-xs text-foreground/80">A copy is kept for the ID, so changing their profile photo later won't change it.</p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" className={small} disabled={busy} onClick={() => { const chosen = candidate.file; setCandidate(null); void upload(chosen); }}>Use this photo</Button>

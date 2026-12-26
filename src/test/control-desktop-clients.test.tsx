@@ -9,7 +9,7 @@ vi.mock("@/features/control/hooks/useIsDesktop", () => ({ useIsDesktop: () => h.
 
 import { ClientList, ClientPage, ClientSetUp, LinkJobs } from "@/features/control/desktop/clients";
 import { billText, byClientNeed, clientFacts, clientLine, clientsHeadline, findClients, owedByClient, type ClientRow } from "@/features/control/desktop/clients/clients";
-import { emailText, linkHeadline, suggestionRates } from "@/features/control/desktop/clients/clientWords";
+import { emailText, linkHeadline, looksLikeEmail, suggestionRates } from "@/features/control/desktop/clients/clientWords";
 import { clientChanges, clientForm, formProblems } from "@/features/control/desktop/clients/useClientForm";
 import { ukToday } from "@/lib/collectionDate";
 import { db } from "./helpers/deskDb";
@@ -133,4 +133,9 @@ describe("the desktop Clients pages", () => {
     fireEvent.click(screen.getByRole("button", { name: "Link 1 job" }));
     await waitFor(() => expect(db.rpc).toHaveBeenCalledWith("link_jobs_to_client", { p_job_ids: ["j2"], p_client_id: "c1" }));
   });
+});
+
+describe("an email address that could be right", () => {
+  it.each(["accounts@example.com", " a.b@mail.example.co.uk "])("accepts %j", (v) => expect(looksLikeEmail(v)).toBe(true));
+  it.each(["", "example.com", "@example.com", "a@", "a@example", "a@.com", "a@example.", "a@b@example.com", "a b@example.com"])("turns down %j", (v) => expect(looksLikeEmail(v)).toBe(false));
 });

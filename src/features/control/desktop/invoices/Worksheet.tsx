@@ -122,7 +122,7 @@ function Expenses({ desk }: { desk: InvoicePrep }) {
   return (
     <Card title="Expenses to charge" side={<span className="text-[13px] text-muted-foreground">{chosen.length} of {expenses.length} ticked, <span className="font-semibold tabular-nums text-foreground">{formatGbp(desk.draft.expensesTotal)}</span></span>}>
       <div className="space-y-3">
-        {desk.fuelNote && <p className="text-[13px] leading-[18px] text-muted-foreground">{desk.fuelNote.replace(/\s+—\s+/g, ", ")}</p>}
+        {desk.fuelNote && <p className="text-[13px] leading-[18px] text-muted-foreground">{desk.fuelNote.split(" — ").join(", ")}</p>}
         {kinds.length > 1 && (
           <div role="group" aria-label="Tick a whole kind of expense" className="flex flex-wrap gap-1.5">
             {kinds.map(({ k, all, on }) => <button key={k} type="button" aria-pressed={on === all.length} onClick={() => setExpensesSelected(all.map((e) => e.id), on !== all.length)}

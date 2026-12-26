@@ -141,7 +141,7 @@ export function useDriverSetUp(userId: string) {
     }
   }, [userId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const set = useCallback(<K extends keyof DriverSetUpData>(k: K, v: DriverSetUpData[K]) => {
     setData(prev => ({ ...prev, [k]: v }));

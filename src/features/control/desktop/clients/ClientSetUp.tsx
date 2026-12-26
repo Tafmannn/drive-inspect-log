@@ -36,7 +36,7 @@ function Form({ row, rates, isNew }: { row: ClientRow; rates: ClientRateCardRow 
     setTried(true);
     if (problems.length || !(await save())) return;
     toast({ title: "Client details saved", variant: "success" });
-    navigate(clientHref(row.id), { replace: true });
+    void navigate(clientHref(row.id), { replace: true });
   };
   return (
     <Page

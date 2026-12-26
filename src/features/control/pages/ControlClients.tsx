@@ -179,7 +179,7 @@ export function ControlClients() {
       className: "w-10",
       render: (row) => (
         // The menu sits inside a row that opens the client, so its taps and keys must not reach the row.
-        <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <div role="presentation" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Client actions">

@@ -19,7 +19,7 @@ export function NewOrganisation({ open, onOpenChange }: { open: boolean; onOpenC
       for (const queryKey of [["platform"], ["control-organisations"], ["organisations"]]) void qc.invalidateQueries({ queryKey });
       setName("");
       onOpenChange(false);
-      navigate(`/super-admin/orgs/${org.id}/complete?created=1`);
+      void navigate(`/super-admin/orgs/${org.id}/complete?created=1`);
     },
     onError: (e: Error) => toast({ title: "Couldn't add the organisation", description: e.message, variant: "destructive" }),
   });

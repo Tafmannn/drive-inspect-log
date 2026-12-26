@@ -34,7 +34,7 @@ function Form({ company, onDone, onCreated }: { company: string; onDone: () => v
       } as ClientInsert);
       toast({ title: "Client added", variant: "success" });
       onDone();
-      if (onCreated) onCreated(made); else navigate(`/control/clients/${made.id}/complete?created=1`);
+      if (onCreated) onCreated(made); else void navigate(`/control/clients/${made.id}/complete?created=1`);
     } catch (err) {
       toast({ title: "The client wasn't added", description: (err as Error).message, variant: "destructive" });
     }

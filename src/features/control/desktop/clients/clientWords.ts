@@ -8,7 +8,11 @@ import { plural } from "../planTime";
 import { listText } from "../platform/when";
 
 export type Group = UnlinkedGroup<UnlinkedJob>;
-export const looksLikeEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+/** One @ with something before it, and a dot inside what follows. The mail server decides the rest. */
+export function looksLikeEmail(v: string): boolean {
+  const [name, domain, ...more] = v.trim().split("@");
+  return !!name && !!domain && !more.length && !/\s/.test(name + domain) && /.\../.test(domain);
+}
 
 export function suggestionRates(rates: ClientRateCardRow | null | undefined): { text: string; known: boolean } {
   if (rates === undefined) return { text: "Couldn't be checked", known: false };

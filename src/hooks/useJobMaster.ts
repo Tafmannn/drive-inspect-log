@@ -29,7 +29,7 @@ export function useJobMaster(showArchived: boolean, onArchived?: () => void) {
     mutationFn: (jobId: string) => archiveJob(jobId),
     onSuccess: () => {
       toast({ title: "Job archived" });
-      queryClient.invalidateQueries({ queryKey: ["jobs-master"] });
+      void queryClient.invalidateQueries({ queryKey: ["jobs-master"] });
       onArchived?.();
     },
     onError: (e: Error) => toast({ title: "Archive failed", description: e.message, variant: "destructive" }),
@@ -39,7 +39,7 @@ export function useJobMaster(showArchived: boolean, onArchived?: () => void) {
     mutationFn: (jobId: string) => restoreJob(jobId),
     onSuccess: () => {
       toast({ title: "Job restored" });
-      queryClient.invalidateQueries({ queryKey: ["jobs-master"] });
+      void queryClient.invalidateQueries({ queryKey: ["jobs-master"] });
     },
     onError: (e: Error) => toast({ title: "Restore failed", description: e.message, variant: "destructive" }),
   });

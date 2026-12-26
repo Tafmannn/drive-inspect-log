@@ -44,7 +44,7 @@ export function DriverSetUp() {
     loaded.current = data;
     await client.invalidateQueries();
     toast({ title: isNew ? "Driver added" : "Driver details saved", variant: "success" });
-    if (!isNew) navigate(`/admin/drivers/${userId}`, { replace: true });
+    if (!isNew) void navigate(`/admin/drivers/${userId}`, { replace: true });
   };
   const text = (key: { [K in keyof DriverSetUpData]: DriverSetUpData[K] extends string | null ? K : never }[keyof DriverSetUpData], label: string, type?: string, required?: boolean, caps?: boolean) => (
     <Field label={label} type={type} required={required} value={(data[key] as string | null) ?? ""} onChange={(v) => set(key, (caps ? v.toUpperCase() : v) as never)} />
