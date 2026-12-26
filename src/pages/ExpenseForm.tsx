@@ -41,6 +41,10 @@ export const ExpenseForm = () => {
   return <ExpenseFormPage key={`${user?.id ?? "local"}:${expenseId ?? "new"}:${params.get("jobId") ?? ""}`} />;
 };
 
+function validPayer(office:boolean, funding:string) {
+  if (!funding) return false;
+  return office ? funding!=="driver_personal" : ["unknown","driver_personal"].includes(funding);
+}
 function ExpenseFormPage() {
   const navigate = useNavigate();
   const { canUseGallery, user, isAdmin, isSuperAdmin } = useAuth();
@@ -105,6 +109,7 @@ function ExpenseFormPage() {
 
   // ─── Autosave ─────────────────────────────────────────
 
+  const needsPayer = !isEdit && !createdExpenseId;
   const draftData = useMemo<ExpenseDraft>(() => ({ funding, requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId }), [funding, requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId]);
   const saveDraftNow = useCallback((data: ExpenseDraft, files: PendingReceipt[]) => {
     const pending = draftQueue.current.catch(() => {}).then(() => writeExpenseDraft(DRAFT_KEY, data, files));
@@ -369,15 +374,12 @@ function ExpenseFormPage() {
 
   // ─── Submit ───────────────────────────────────────────
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting.current || loadError || !draftReady) return;
-    setSaveError("");
+  function validateExpense(){
     if (!jobId) {
       toast({ title: "Job is required", description: "You must select a job before saving an expense.", variant: "destructive" });
       return;
     }
-    if (!isEdit && !createdExpenseId && (!funding || (office && funding==="driver_personal") || (!office && funding!=="driver_personal" && funding!=="unknown"))) {
+    if (needsPayer && !validPayer(office,funding)) {
       toast({title:"Confirm who paid",description:"Choose a payer or send this expense for review.",variant:"destructive"});
       return;
     }
@@ -386,7 +388,7 @@ function ExpenseFormPage() {
       return;
     }
     const amt = Number(amount);
-    if (!amt || isNaN(amt) || amt <= 0) {
+    if (!Number.isFinite(amt) || amt <= 0) {
       toast({ title: "Invalid amount", description: "Please enter a valid amount greater than zero.", variant: "destructive" });
       return;
     }
@@ -407,6 +409,16 @@ function ExpenseFormPage() {
       ...(vatNum != null || hadExtras ? { vat_amount: vatNum } : {}),
     };
 
+    return {amt,extras};
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting.current || loadError || !draftReady) return;
+    setSaveError("");
+    const validated=validateExpense();
+    if (!validated) return;
+    const {amt,extras}=validated;
     submitting.current = true;
     setSaving(true);
     // Hoisted so the catch block below can tell whether the expense row
@@ -617,7 +629,7 @@ function ExpenseFormPage() {
               )}
             </Card>
 
-            {!isEdit && !createdExpenseId && <div className="space-y-2 rounded-xl border bg-card p-4">
+            {needsPayer && <div className="space-y-2 rounded-xl border bg-card p-4">
               <Label htmlFor="expense-payer">Who paid?</Label>
               <select className="w-full rounded-md border bg-background p-3 text-sm" id="expense-payer" value={funding} onChange={e=>setFunding(e.target.value as ExpenseFunding)}>
                   <option value="">Choose a payer</option>

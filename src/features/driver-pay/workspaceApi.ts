@@ -4,6 +4,9 @@ import type { Json } from "@/integrations/supabase/types";
 
 export interface Driver { id: string; name: string; active: boolean }
 export interface Segment { id: string; segment_no: number; planned_miles: string | null; pickup_address: string; delivery_address: string; driver_profile_id: string | null; agreement_version_id: string | null }
+export interface StandardReview {
+  segment:string;job:string;ref:string|null;fingerprint?:string;work_date?:string;miles?:number;amount?:Money;issue?:string;
+}
 export interface Money { currency: string; currency_exponent: number; gross_minor: string }
 export interface JobCost { id: string; run_id: string; reference: string; vehicle_reg: string; job_date: string | null; status: string; driver_profile_id: string | null; planned_miles: string | null; planned_source: string; odometer_miles: string | null; segment_count: number; segments: Segment[]; direct_earnings: Money[]; logged_expenses: { currency: string; amount: string }[] }
 export interface Earning extends Money { job_reference?: string | null; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
@@ -160,6 +163,8 @@ interface Contracts {
   driver_pay_amend_unused_cutoff: [DriverScope & Requested & {p_expected_request:string;p_starts_on:string;p_verified_reference:string}, Json];
   driver_pay_confirm_funding: [Scope & Requested & {p_expense_id:string;p_driver_profile_id:string|null;p_funded_by:string;p_expected:string},Json];
   driver_pay_review_additions: [Scope & {p_work_record_id:string;p_expected?:string;p_reason?:string;p_request_id?:string},{fingerprint:string;photos:number;damage:number;other:number}];
+  driver_pay_standard_review: [DriverScope & {p_segments:string[]},StandardReview[]];
+  driver_pay_approve_standard: [DriverScope & Requested & {p_items:{segment:string;fingerprint:string;amount:Money}[]},Json];
   driver_pay_preview_segment: [SegmentScope & {p_evidence_fingerprint:string;p_approved_facts:Json}, Money & {lines:{kind:string;amount_minor:string}[];deferred_components:string[]}];
   driver_pay_workspace_cutoffs: [Scope, Cutoff[]];
   driver_pay_list_earnings: [Scope & { p_driver_profile_id: string | null }, Earning[]];
@@ -197,6 +202,7 @@ export async function payRpc<K extends keyof Contracts>(name: K, args: Contracts
   const { data, error } = await supabase.rpc(name as never, args as never);
   if (error) {
     const messages: Record<string,string> = {
+      DRIVER_PAY_BATCH_CHANGED: "The work or amount changed. Refresh and review the jobs again. No additional earnings were posted by this attempt.",
       DRIVER_PAY_CUTOFF_EXISTS: "First pay date already set. Refresh to see the saved date.",
       DRIVER_PAY_CUTOFF_IN_USE: "This date is in use. Reconcile balances, settlements and automation before changing it.",
       DRIVER_PAY_CUTOFF_CHANGED: "The first pay date changed. Refresh and review it again.",

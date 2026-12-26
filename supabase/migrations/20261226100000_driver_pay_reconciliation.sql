@@ -1,6 +1,5 @@
 -- No historical updates. Preserve the original cutoff and all financial records.
-begin;
-create table driver_pay.cutoff_revisions (
+create table if not exists driver_pay.cutoff_revisions (
   revision bigint generated always as identity primary key,
   org_id uuid not null, driver_profile_id uuid not null, request_id uuid not null,
   starts_on date not null, previous_date date not null,
@@ -10,9 +9,10 @@ create table driver_pay.cutoff_revisions (
 );
 alter table driver_pay.cutoff_revisions enable row level security;
 revoke all on driver_pay.cutoff_revisions from public, anon, authenticated, service_role;
+drop trigger if exists immutable_cutoff_revisions on driver_pay.cutoff_revisions;
 create trigger immutable_cutoff_revisions before update or delete or truncate on driver_pay.cutoff_revisions
 for each statement execute function driver_pay.reject_agreement_mutation();
-create view driver_pay.effective_cutoffs as
+create or replace view driver_pay.effective_cutoffs as
 select c.org_id,c.driver_profile_id,coalesce(r.starts_on,c.starts_on) starts_on,
  coalesce(r.request_id,c.request_id) request_id,coalesce(r.reason,c.reason) reason,
  coalesce(r.verified_reference,c.verified_reference) verified_reference,
@@ -23,7 +23,7 @@ from driver_pay.settlement_cutoffs c left join lateral (
 ) r on true;
 revoke all on driver_pay.effective_cutoffs from public,anon,authenticated,service_role;
 
-create function public.driver_pay_amend_unused_cutoff(p_org_id uuid,p_driver_profile_id uuid,
+create or replace function public.driver_pay_amend_unused_cutoff(p_org_id uuid,p_driver_profile_id uuid,
  p_expected_request uuid,p_starts_on date,p_verified_reference text,p_reason text,p_request_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare actor record; old_row driver_pay.effective_cutoffs%rowtype; entry driver_pay.cutoff_revisions%rowtype;
@@ -82,7 +82,7 @@ end $$;
 
 -- Use the delivery evidence date for completed movements and confirmation date for aborts.
 -- Scheduling and rate locking continue to use their existing dates.
-create function driver_pay.service_day(j public.jobs) returns date
+create or replace function driver_pay.service_day(j public.jobs) returns date
 language sql stable set search_path='' as $$
  select coalesce(
  case when j.status='aborted' then
@@ -95,17 +95,18 @@ language sql stable set search_path='' as $$
 $$;
 revoke all on function driver_pay.service_day(public.jobs) from public,anon,authenticated,service_role;
 -- Historical expenses retain their original provenance. A verified link fills a missing run only for pay.
-create table driver_pay.funding_reviews (
+create table if not exists driver_pay.funding_reviews (
  expense_id uuid primary key, org_id uuid not null, request_id uuid not null, run_id uuid not null,
  driver_profile_id uuid, funded_by text not null, reviewed_by uuid not null, reason text not null,
  reviewed_at timestamptz not null default clock_timestamp(), unique(org_id,request_id)
 );
 alter table driver_pay.funding_reviews enable row level security;
 revoke all on driver_pay.funding_reviews from public,anon,authenticated,service_role;
+drop trigger if exists immutable_funding_reviews on driver_pay.funding_reviews;
 create trigger immutable_funding_reviews before update or delete or truncate on driver_pay.funding_reviews
 for each statement execute function driver_pay.reject_agreement_mutation();
 
-create function public.driver_pay_confirm_funding(p_org_id uuid,p_expense_id uuid,p_driver_profile_id uuid,
+create or replace function public.driver_pay_confirm_funding(p_org_id uuid,p_expense_id uuid,p_driver_profile_id uuid,
  p_funded_by text,p_expected text,p_reason text,p_request_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare actor record; e public.expenses%rowtype; r driver_pay.funding_reviews%rowtype; run uuid;
@@ -147,7 +148,7 @@ revoke all on function public.driver_pay_confirm_funding(uuid,uuid,uuid,text,tex
 grant execute on function public.driver_pay_confirm_funding(uuid,uuid,uuid,text,text,text,uuid) to authenticated;
 
 -- An estimate calls the same engine as post_earning. It never writes an earning.
-create function public.driver_pay_preview_segment(p_org_id uuid,p_segment_id uuid,p_evidence_fingerprint text,p_approved_facts jsonb)
+create or replace function public.driver_pay_preview_segment(p_org_id uuid,p_segment_id uuid,p_evidence_fingerprint text,p_approved_facts jsonb)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare m jsonb; v driver_pay.agreement_versions%rowtype;
 begin
@@ -607,7 +608,7 @@ BEGIN
 END $function$;
 
 -- The control desk and job detail use exactly the same allocations as Driver Pay.
-create function public.driver_pay_job_costs(p_jobs uuid[])
+create or replace function public.driver_pay_job_costs(p_jobs uuid[])
 returns setof jsonb language plpgsql stable security definer set search_path='' as $$
 declare tenant uuid;
 begin
@@ -624,7 +625,7 @@ revoke all on function public.driver_pay_job_costs(uuid[]) from public,anon,serv
 grant execute on function public.driver_pay_job_costs(uuid[]) to authenticated;
 -- Block incomplete signed submissions before they are reported as completed.
 -- Existing unsigned inspections are left intact for recovery.
-create function driver_pay.check_delivery_signatures() returns trigger
+create or replace function driver_pay.check_delivery_signatures() returns trigger
 language plpgsql set search_path='' as $$
 begin
  if new.type='delivery' and new.archived_at is null and
@@ -634,12 +635,13 @@ begin
  return new;
 end $$;
 revoke all on function driver_pay.check_delivery_signatures() from public,anon,authenticated,service_role;
+drop trigger if exists require_signed_delivery_submission on public.inspections;
 create trigger require_signed_delivery_submission before insert or update of driver_signature_url,customer_signature_url,submission_session_id
 on public.inspections for each row execute function driver_pay.check_delivery_signatures();
 
 -- A changed signed inspection, removal, changed assignment or altered old photo
 -- always remains held. Approval of additions binds to the exact reviewed manifest.
-create table driver_pay.evidence_addenda (
+create table if not exists driver_pay.evidence_addenda (
  org_id uuid not null, work_id uuid not null references driver_pay.work_records(id),
  fingerprint text not null, manifest jsonb not null, request_id uuid not null,
  reviewed_by uuid not null, reason text not null, reviewed_at timestamptz not null default clock_timestamp(),
@@ -647,10 +649,11 @@ create table driver_pay.evidence_addenda (
 );
 alter table driver_pay.evidence_addenda enable row level security;
 revoke all on driver_pay.evidence_addenda from public,anon,authenticated,service_role;
+drop trigger if exists immutable_evidence_addenda on driver_pay.evidence_addenda;
 create trigger immutable_evidence_addenda before update or delete or truncate on driver_pay.evidence_addenda
 for each statement execute function driver_pay.reject_agreement_mutation();
 
-create function driver_pay.additions_only(original jsonb, candidate jsonb) returns boolean language sql immutable set search_path='' as $$
+create or replace function driver_pay.additions_only(original jsonb, candidate jsonb) returns boolean language sql immutable set search_path='' as $$
  select (original - array['fingerprint','photo_hashes','damage_hashes','evidence_hashes']) =
         (candidate - array['fingerprint','photo_hashes','damage_hashes','evidence_hashes'])
  and (candidate-'fingerprint') @> (original-'fingerprint')
@@ -658,7 +661,7 @@ create function driver_pay.additions_only(original jsonb, candidate jsonb) retur
 $$;
 revoke all on function driver_pay.additions_only(jsonb,jsonb) from public,anon,authenticated,service_role;
 
-create function public.driver_pay_review_additions(p_org_id uuid,p_work_record_id uuid,p_expected text default null,
+create or replace function public.driver_pay_review_additions(p_org_id uuid,p_work_record_id uuid,p_expected text default null,
  p_request_id uuid default null,p_reason text default null) returns jsonb language plpgsql security definer set search_path='' as $$
 declare w driver_pay.work_records%rowtype; actor record; m jsonb; info jsonb; previous jsonb;
 begin
@@ -708,4 +711,74 @@ BEGIN
  RETURN 'current';
 END $function$
 ;
-commit;
+-- Explicit, atomic batch for standard single-driver work. No settlements or money transfers.
+create or replace function public.driver_pay_standard_review(p_org_id uuid,p_driver_profile_id uuid,p_segments uuid[])
+returns setof jsonb language plpgsql stable security definer set search_path='' as $$
+declare item record; m jsonb; calc jsonb; cutoff date;
+begin
+ perform driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
+ perform driver_pay.require_agreement_org(p_org_id,'driver_pay.segments.view');
+ if coalesce(cardinality(p_segments),0) not between 1 and 50 then raise exception 'Select between 1 and 50 legs.'; end if;
+ select starts_on into cutoff from driver_pay.effective_cutoffs where org_id=p_org_id and driver_profile_id=p_driver_profile_id;
+ for item in
+  select s.id,s.job_id,j.external_job_number ref,v.rules from driver_pay.job_segments s
+  join public.jobs j on j.id=s.job_id and j.current_run_id=s.run_id and j.org_id=s.org_id
+  join lateral (select * from driver_pay.segment_assignments a where a.segment_id=s.id and a.org_id=s.org_id order by assignment_no desc limit 1) a on true
+  join driver_pay.agreement_versions v on v.id=a.agreement_version_id and v.org_id=s.org_id
+  where s.org_id=p_org_id and s.id=any(p_segments) and a.driver_profile_id=p_driver_profile_id
+  and j.status in ('delivery_complete','pod_ready','completed') and not j.is_test and not j.is_hidden
+  and not exists(select from driver_pay.work_records w where w.segment_id=s.id)
+  and not exists(select from driver_pay.job_segments other where other.job_id=s.job_id and other.run_id=s.run_id and other.id<>s.id)
+  order by s.job_id
+ loop
+  begin
+   m:=driver_pay.evidence_candidate(p_org_id,item.id);
+   if exists(select from jsonb_array_elements(item.rules->'components') c where c->>'kind' not in ('per_job','per_mile','minimum_job'))
+     then raise exception 'Review additional pay terms individually.' using errcode='22023'; end if;
+   calc:=public.driver_pay_preview_segment(p_org_id,item.id,m->>'fingerprint','{}'::jsonb);
+   return next jsonb_build_object('segment',item.id,'job',item.job_id,'ref',item.ref,'fingerprint',m->>'fingerprint',
+    'work_date',m->>'work_date','miles',m->'planned_miles','amount',calc,
+    'issue',case when cutoff is null or (m->>'work_date')::date<cutoff then 'Outside settlement eligibility' end);
+  exception when sqlstate '22023' then
+   return next jsonb_build_object('segment',item.id,'job',item.job_id,'ref',item.ref,'issue',sqlerrm);
+  end;
+ end loop;
+end $$;
+
+create or replace function public.driver_pay_approve_standard(p_org_id uuid,p_driver_profile_id uuid,p_items jsonb,p_reason text,p_request_id uuid)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare ids uuid[]; x jsonb; item jsonb; w jsonb; n integer:=0; actor record; previous jsonb; result jsonb;
+begin
+ select * into actor from driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.approve');
+ perform driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.record');
+ perform driver_pay.require_ledger_request(p_request_id,p_reason);
+ if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 50 or length(trim(p_reason))<5
+ then raise exception 'DRIVER_PAY_INVALID_BATCH'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_org_id::text||':standard-pay:'||p_request_id::text,0));
+ select new_values into previous from driver_pay.audit_events where org_id=p_org_id and entity_type='standard_batch' and entity_id=p_request_id;
+ result:=jsonb_build_object('driver',p_driver_profile_id,'items',p_items,'reason',trim(p_reason),'actor',actor.user_id);
+ if found then
+  if result is distinct from previous then raise exception 'DRIVER_PAY_REQUEST_CONFLICT'; end if;
+  return result;
+ end if;
+ select array_agg(distinct (z->>'segment')::uuid) into ids from jsonb_array_elements(p_items) z;
+ if cardinality(ids)<>jsonb_array_length(p_items) then raise exception 'DRIVER_PAY_DUPLICATE_SEGMENT'; end if;
+ perform 1 from public.jobs j join driver_pay.job_segments s on s.job_id=j.id and s.org_id=j.org_id
+  where j.org_id=p_org_id and s.id=any(ids) order by j.id for update of j;
+ perform driver_pay.ledger_lock(p_org_id,p_driver_profile_id);
+ for x in select * from public.driver_pay_standard_review(p_org_id,p_driver_profile_id,ids) loop
+   select z into strict item from jsonb_array_elements(p_items) z where z->>'segment'=x->>'segment';
+   if x->>'issue' is not null or x->>'fingerprint' is distinct from item->>'fingerprint'
+    or x->'amount' is distinct from item->'amount' then raise exception 'DRIVER_PAY_BATCH_CHANGED'; end if;
+   w:=public.driver_pay_record_segment_work(p_org_id,(x->>'segment')::uuid,x->>'fingerprint','{}'::jsonb,
+    'Handover review '||coalesce(x->>'ref',x->>'job'),p_reason,gen_random_uuid());
+   perform public.driver_pay_approve_segment_evidence(p_org_id,(w->>'id')::uuid,w->>'evidence_fingerprint',p_reason,gen_random_uuid());
+   n:=n+1;
+ end loop;
+ if n<>jsonb_array_length(p_items) then raise exception 'DRIVER_PAY_BATCH_CHANGED'; end if;
+ insert into driver_pay.audit_events(actor_user_id,actor_role,org_id,entity_type,entity_id,action,reason,new_values)
+ values(actor.user_id,actor.role,p_org_id,'standard_batch',p_request_id,'approved',trim(p_reason),result);
+ return result;
+end $$;
+revoke all on function public.driver_pay_standard_review(uuid,uuid,uuid[]),public.driver_pay_approve_standard(uuid,uuid,jsonb,text,uuid) from public,anon,service_role;
+grant execute on function public.driver_pay_standard_review(uuid,uuid,uuid[]),public.driver_pay_approve_standard(uuid,uuid,jsonb,text,uuid) to authenticated;

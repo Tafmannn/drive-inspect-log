@@ -11,7 +11,7 @@ import { formatMinor,payRpc,type Driver,type Expense,type ExpenseReview } from "
 import { ActionButton,ActionFeedback,Cell,DriverSelect,Empty,Field,LoadState,ReasonFields,selectClass,Status,Table,TextInput } from "./PayShared";
 import { driverName } from "../workspaceApi";
 
-export function FundingReview({expense,org,drivers,refresh}:{expense:Expense;org:string;drivers:Driver[];refresh:()=>void}) {
+export function FundingReview({expense,org,drivers,refresh}:Readonly<{expense:Expense;org:string;drivers:Driver[];refresh:()=>void}>) {
  const [payer,setPayer]=useState(""), [driver,setDriver]=useState(expense.driver_profile_id??""),[reason,setReason]=useState("");
  const action=useAction(refresh);
  const args={p_org_id:org,p_expense_id:expense.id,p_expected:expense.review_key??"",p_funded_by:payer,p_driver_profile_id:payer==="driver_personal"?driver:null,p_reason:reason};
@@ -53,7 +53,7 @@ export function ExpensesPanel({org,drivers,refresh}:{org:string;drivers:Driver[]
  {pending&&<PaySummary kind="expenses" label="Claims awaiting review" value={pending.length}>
    Without receipts: {pending.filter(e=>!e.receipt_count).length}
  </PaySummary>}
- {expense&&<div id="pay-expense">{expense.funded_by==="unknown"?<FundingReview key={expense.id} org={org} expense={expense} drivers={drivers} refresh={refresh}/>:expense.state==="pending_review"?<ExpenseApproval key={expense.id} org={org} expense={expense} refresh={refresh}/>:null}</div>}
+ {expense&&<div id="pay-expense">{expense.funded_by==="unknown"?<FundingReview key={expense.id} org={org} expense={expense} drivers={drivers} refresh={refresh}/>:expense.state==="pending_review"&&<ExpenseApproval key={expense.id} org={org} expense={expense} refresh={refresh}/>}</div>}
  <ControlSection title="Expense reimbursement review" description="Company, customer or third-party funding is not reimbursed to drivers. Unknown funding and unapproved claims require review."><DriverSelect drivers={drivers} value={driver} onChange={v=>{setSelected("");setDriver(v);}} all/><LoadState loading={query.isLoading} error={query.error}/>
  <RecordFilter options={["All","To review","Other"]} value={filter} change={f=>{setSelected("");setFilter(f);}}/>
  <div className="mt-3">{visible?.length?<Table headers={["Date","Driver","Category","Amount","Funding","Receipts","State","Review"]}>{visible.map(e=><tr key={e.id}><Cell>{ukDate(e.date)}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{e.job_reference} {e.category}</Cell><Cell>{e.currency} {e.amount}</Cell><Cell secondary>{e.funded_by.replace(/_/g," ")}</Cell><Cell>{e.receipt_count || <span className="pay-state blocked">No receipt</span>}</Cell><Cell><Status value={e.state}/></Cell><Cell>{needsReview(e)?<Button variant="outline" onClick={()=>{setSelected(e.id);requestAnimationFrame(()=>document.getElementById("pay-expense")?.scrollIntoView?.({block:"start"}));}} size="sm">Review</Button>:<Link className="text-primary text-sm hover:underline" to={`/jobs/${e.job_id}?from=/control/driver-pay`}>View job</Link>}</Cell><RecordToggle label="Funding details"/></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No matching expenses.</Empty>}</div></ControlSection></div>;

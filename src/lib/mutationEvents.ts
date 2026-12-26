@@ -89,6 +89,9 @@ const EVENT_INVALIDATIONS: Record<EventClass, QueryKey[]> = {
 
   // Narrower events — kept as-is to avoid over-invalidating.
   expense_changed: [
+    ["driver-pay"],
+    ["control-profitability"],
+    ["driver-job-costs"],
     ["expenses"],
     ["expense-totals"],
     ["dashboard-counts"],

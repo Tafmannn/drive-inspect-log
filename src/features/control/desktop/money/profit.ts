@@ -7,14 +7,15 @@ import type { OrgFact, Tone } from "../platform/orgHealth";
 export type ShowProfit = "all" | "lost" | "price" | "pay";
 export const SHOW_PROFIT: (readonly [ShowProfit, string])[] = [["all", "All finished jobs"], ["lost", "Lost money"], ["price", "No price"], ["pay", "Driver pay not known"]];
 
+const incompleteLabel = (r:ProfitabilityRow) => r.driverCost==null?"before driver pay":"provisional · review costs";
 const pennies = (n: number) => Math.round(n * 100) / 100;
 export const lostMoney = (r: ProfitabilityRow) => !r.priceMissing && r.margin < 0;
 
 export function leftText(r: ProfitabilityRow): { main: string; sub: string; tone: Tone | undefined } {
   if (r.priceMissing) return { main: "Not known", sub: "No price", tone: "warning" };
   const main = r.margin < 0 ? `Lost ${formatGbp(-r.margin)}` : formatGbp(r.margin);
-  if (r.margin < 0) return { main, sub: r.costIncomplete ? "before driver pay" : "", tone: "danger" };
-  return { main, sub: r.costIncomplete ? "before driver pay" : r.marginPct == null ? "" : `${Math.round(r.marginPct)}% of the price`, tone: undefined };
+  if (r.margin < 0) return { main, sub: r.costIncomplete ? incompleteLabel(r) : "", tone: "danger" };
+  return { main, sub: r.costIncomplete ? incompleteLabel(r) : r.marginPct == null ? "" : `${Math.round(r.marginPct)}% of the price`, tone: undefined };
 }
 
 /** Lost money first, then jobs with no price, then the smallest amount left. */
@@ -36,12 +37,14 @@ export function profitHeadline(rows: ProfitabilityRow[], period: string): { titl
   if (!priced.length) return { title: `No finished job ${when} has a price.`, detail: "Set the prices to see what each one left." };
   const sum = (of: (r: ProfitabilityRow) => number) => pennies(priced.reduce((s, r) => s + of(r), 0));
   const left = sum((r) => r.margin);
-  const unpaid = priced.filter((r) => r.costIncomplete).length;
+  const unpaid = priced.filter((r) => r.costIncomplete&&r.driverCost==null).length;
+  const provisional = priced.filter(r=>r.costIncomplete&&r.driverCost!=null).length;
   const title = left < 0 ? `Costs came to ${formatGbp(-left)} more than you charged ${when}.` : `${formatGbp(left)} left from ${plural(priced.length, "job")} ${when}.`;
   return {
     title,
     detail: [
       `You charged ${formatGbp(sum((r) => r.revenue))} and ${formatGbp(sum((r) => r.cost))} of costs are recorded.`,
+      provisional && `Costs for ${provisional} jobs still need review. The contribution is provisional.`,
       unpaid && `Driver pay isn't known for ${unpaid === priced.length ? "any of them" : `${unpaid} of them`}, so the real figure is lower.`,
       unpriced && `${countJobs(unpriced)} ${unpriced === 1 ? "has no price and isn't" : "have no price and aren't"} counted.`,
     ].filter(Boolean).join(" "),
@@ -51,7 +54,7 @@ export function profitHeadline(rows: ProfitabilityRow[], period: string): { titl
 export function profitHeading(r: ProfitabilityRow): string {
   if (r.priceMissing) return "This job has no price";
   if (r.margin < 0) return `This job lost ${formatGbp(-r.margin)}`;
-  return `${formatGbp(r.margin)} left ${r.costIncomplete ? "before driver pay" : "after costs"}`;
+  return `${formatGbp(r.margin)} left ${r.costIncomplete ? incompleteLabel(r) : "after costs"}`;
 }
 export function profitFacts(r: ProfitabilityRow): OrgFact[] {
   const out: OrgFact[] = [r.priceMissing ? { tone: "alert", text: "What you charged isn't recorded" } : { tone: "ok", text: "The price is recorded" }];
@@ -72,6 +75,6 @@ export function byClient(rows: ProfitabilityRow[]): ClientProfit[] {
     if (r.priceMissing) { map.set(key, { ...c, jobs: c.jobs + 1, unpriced: c.unpriced + 1 }); continue; }
     map.set(key, { ...c, jobs: c.jobs + 1, revenue: pennies(c.revenue + r.revenue), cost: pennies(c.cost + r.cost), left: pennies(c.left + r.margin), unpaid: c.unpaid + (r.costIncomplete ? 1 : 0) });
   }
-  return [...map.values()].map((c) => ({ ...c, share: c.revenue > 0 ? c.left / c.revenue : null })).sort((a, b) => b.left - a.left || a.name.localeCompare(b.name));
+  return [...map.values()].map((c) => ({ ...c, share: !c.unpaid && c.revenue > 0 ? c.left / c.revenue : null })).sort((a, b) => b.left - a.left || a.name.localeCompare(b.name));
 }
 export const countJobs = (n: number) => `${countWord(n, true)} ${n === 1 ? "job" : "jobs"}`;

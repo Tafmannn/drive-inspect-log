@@ -43,39 +43,59 @@ function payBlank({ hasDriver, pay, routeMiles }: MoneyInput): string {
   return pay.basis === "per_mile" && routeMiles == null ? "Route length not known" : "Not known";
 }
 
-export function jobMoney(input: MoneyInput): JobMoney {
-  const { expenses, recharged, pay } = input;
-  const price = input.price != null && Number(input.price) > 0 ? Number(input.price) : null; // £0 means it was never set
+function expenseGroups(expenses:MoneyInput["expenses"]) {
   const sum = (rows: { amount: number }[]) => rows.reduce((total, e) => total + (Number(e.amount) || 0), 0);
   const isFuel = (e: { category: string }) => e.category.trim().toLowerCase() === FUEL_CATEGORY.toLowerCase();
   const fuel = expenses?.filter(isFuel) ?? [];
   const others = new Map<string, number>();
   for (const e of expenses ?? []) if (!isFuel(e)) others.set(e.category, (others.get(e.category) ?? 0) + (Number(e.amount) || 0));
 
-  const sums = computeJobMargin({
-    totalPrice: price, routeDistanceMiles: input.routeMiles, loggedExpenses: pay?.totals?.expenses ?? sum(expenses ?? []), rechargedRevenue: recharged ?? 0,
-    driverPayRate: input.hasDriver ? pay?.rate ?? null : null, driverPayBasis: input.hasDriver ? pay?.basis ?? null : null,
-  });
+  return {fuel,others,total:sum(expenses??[]),fuelTotal:sum(fuel)};
+}
+
+function costStatus(input:MoneyInput,driverCost:number|null,margin:number,fuelMissing:boolean,price:number|null){
+  const {expenses,recharged,pay}=input;
   const loading = expenses === undefined || recharged === undefined || (input.hasDriver && pay === undefined);
-  const fuelMissing = !!expenses && fuel.length === 0;
   const unknown = [
     ...(pay?.totals?.incomplete ? ["the outstanding ledger items"] : []),
     ...(price == null ? ["a price"] : []),
-    ...(sums.driverCost == null ? ["the driver's pay"] : []),
+    ...(driverCost == null ? ["the driver's pay"] : []),
     ...(fuelMissing ? ["fuel"] : []),
   ];
   const failed = expenses === null || recharged === null;
-  const left = !loading && !failed && !unknown.length ? sums.margin : null;
+  const left = !loading && !failed && !unknown.length ? margin : null;
   return {
     fuelMissing, left,
-    why: loading || left != null ? null
-      : failed ? "There is no total because some costs couldn't be loaded."
-      : `The total stays blank until ${list(unknown)} ${unknown.length > 1 ? "are" : "is"} recorded, so a missing amount never counts as £0.`,
+    why: unknownReason(loading,left,failed,unknown),
+  };
+}
+function unknownReason(loading:boolean,left:number|null,failed:boolean,unknown:string[]) {
+  if(loading||left!=null)return null;
+  if(failed)return "There is no total because some costs couldn't be loaded.";
+  return `The total stays blank until ${list(unknown)} ${unknown.length>1?"are":"is"} recorded, so a missing amount never counts as £0.`;
+}
+function fuelBlank(expenses:MoneyInput["expenses"]){
+  if(expenses===undefined)return "Checking";
+  return expenses===null?"Couldn't be loaded":"Not recorded";
+}
+
+export function jobMoney(input: MoneyInput): JobMoney {
+  const { expenses, recharged, pay } = input;
+  const price = input.price != null && Number(input.price) > 0 ? Number(input.price) : null; // £0 means it was never set
+  const {fuel,others,total,fuelTotal}=expenseGroups(expenses);
+  const payNote=pay?.totals?"Approved ledger earnings":"Estimate from their saved rate";
+  const sums = computeJobMargin({
+    totalPrice: price, routeDistanceMiles: input.routeMiles, loggedExpenses: pay?.totals?.expenses ?? total, rechargedRevenue: recharged ?? 0,
+    driverPayRate: input.hasDriver ? pay?.rate ?? null : null, driverPayBasis: input.hasDriver ? pay?.basis ?? null : null,
+  });
+  const fuelMissing = !!expenses && fuel.length === 0;
+  return {
+    ...costStatus(input,sums.driverCost,sums.margin,fuelMissing,price),
     lines: [
       { key: "price", label: "Agreed price", amount: price, blank: "Not set" },
       ...(recharged ? [{ key: "recharged", label: "Costs billed to the client", amount: recharged }] : []),
-      { key: "pay", label: "Driver pay", amount: sums.driverCost, blank: payBlank(input), note: sums.driverCost != null ? (pay?.totals?"Approved ledger earnings":"Estimate from their saved rate") : undefined },
-      { key: "fuel", label: "Fuel", amount: fuel.length ? sum(fuel) : null, blank: expenses === undefined ? "Checking" : expenses === null ? "Couldn't be loaded" : "Not recorded" },
+      { key: "pay", label: "Driver pay", amount: sums.driverCost, blank: payBlank(input), note: sums.driverCost != null ? payNote : undefined },
+      { key: "fuel", label: "Fuel", amount: fuel.length ? fuelTotal : null, blank: fuelBlank(expenses) },
       ...[...others].map(([category, amount]) => ({ key: `other:${category}`, label: category, amount })),
     ],
   };

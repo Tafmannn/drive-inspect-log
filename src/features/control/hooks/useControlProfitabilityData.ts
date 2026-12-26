@@ -209,12 +209,13 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
         const driver = j.driver_id ? driverById.get(j.driver_id) : undefined;
         const amounts = ledger?.get(j.id);
         const loggedExpenses = amounts?.expenses ?? expensesByJob.get(j.id) ?? 0;
+        const knownPay = amounts?.payPending && !amounts.remuneration ? null : amounts?.remuneration;
         const computed = computeJobMargin({
           totalPrice: j.total_price,
           routeDistanceMiles: j.route_distance_miles,
           loggedExpenses,
           rechargedRevenue: rechargedByJob.get(j.id) ?? 0,
-          driverPayRate: amounts ? (amounts.payPending && !amounts.remuneration ? null : amounts.remuneration) : driver?.pay_rate ?? null,
+          driverPayRate: amounts ? knownPay : driver?.pay_rate ?? null,
           driverPayBasis: amounts ? "per_job" : driver?.pay_basis ?? null,
         });
         return {

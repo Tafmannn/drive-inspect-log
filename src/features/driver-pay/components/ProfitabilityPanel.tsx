@@ -17,7 +17,8 @@ function Results({report,drivers}:{report:ContributionReport;drivers:Driver[]}) 
  const lines=report.lines.filter(r=>!driver||r.driver_profile_id===driver);
  const totals=report.totals;
  const revenue=Number(totals.revenue_minor);
- const margin=totals.jobs_with_issues?"Review required":revenue>0 ? (100*Number(totals.contribution_minor)/revenue).toFixed(1)+"%" : "Unavailable";
+ const calculated=revenue>0 ? (100*Number(totals.contribution_minor)/revenue).toFixed(1)+"%" : "Unavailable";
+ const margin=totals.jobs_with_issues?"Review required":calculated;
  const name=(id:string|null)=>id?driverName(drivers,id):"Unallocated";
  return <div className="space-y-3">
  <PaySummary kind="profit" label="Provisional contribution margin" value={margin}>
