@@ -136,6 +136,28 @@ describe("the single-job invoice", () => {
     expect(db.rpc).not.toHaveBeenCalledWith("allocate_invoice_number", expect.anything());
   });
 
+  it("points to recording their invoice for a client who sends their own", async () => {
+    db.tables.clients = [{ ...CLIENT, billing_method: "self_billed" }];
+    open();
+    expect(await screen.findByRole("link", { name: "Record their invoice" })).toHaveAttribute("href", "/control/invoice-prep?clientId=c1");
+    save();
+    expect(writes("invoices")).toEqual([]);
+    expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "This client sends you their own invoice, so record theirs instead." }));
+  });
+
+  it("asks for the PO a client needs, and leaves off fuel already in their price", async () => {
+    db.tables.clients = [{ ...CLIENT, po_required: true, fuel_policy: "included" }];
+    open();
+    db.tables.expenses = [{ id: "f", job_id: "j1", is_hidden: false, billable_on_pod: true, category: "Fuel", amount: 30 }];
+    expect(await screen.findByText(/Fuel is left off/)).toBeInTheDocument();
+    save();
+    expect(writes("invoices")).toEqual([]);
+    fireEvent.change(screen.getByLabelText("Client PO / reference *"), { target: { value: "PO-7" } });
+    save();
+    await waitFor(() => expect(writes("invoices")).toHaveLength(1));
+    expect(writes("invoices")[0].row).toMatchObject({ client_ref: "PO-7", total: 150 });
+  });
+
   it("says so when the job has no client, and doesn't fill in the delivery address", async () => {
     open({ client_id: null });
     expect(await screen.findByText(/isn't linked to a client/)).toBeInTheDocument();

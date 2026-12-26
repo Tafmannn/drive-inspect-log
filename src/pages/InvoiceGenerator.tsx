@@ -1,4 +1,4 @@
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { resolveBackTarget } from "@/lib/navigationUtils";
 import { useAuth } from "@/context/AuthContext";
 import { AppHeader } from "@/components/AppHeader";
@@ -108,7 +108,7 @@ export function InvoiceGenerator() {
   const backTarget = resolveBackTarget(searchParams, jobId ? `/jobs/${jobId}` : "/admin");
   const { isAdmin, isSuperAdmin } = useAuth();
   const {
-    gaps, clientId, loading, generating, saving, job, invoiceNumber, savedInvoice, loadError, vatRegistered, vatRate, setVatRate,
+    gaps, clientId, selfBilled, poRequired, clientRef, setClientRef, fuelLeftOff, loading, generating, saving, job, invoiceNumber, savedInvoice, loadError, vatRegistered, vatRate, setVatRate,
     issueDate, setIssueDate, dueDate, setDueDate, paymentTerms, setPaymentTerms,
     clientName, setClientName, clientCompany, setClientCompany, clientEmail, setClientEmail, clientAddress, setClientAddress,
     notes, setNotes, lineItems, handleLineItemChange, addLineItem, removeLineItem, handleGeneratePdf, handleSave,
@@ -240,6 +240,12 @@ export function InvoiceGenerator() {
                 <Label className="text-xs text-muted-foreground">Address</Label>
                 <Input value={clientAddress} onChange={e => setClientAddress(e.target.value)} placeholder="Street, City, Postcode" className="mt-1 min-h-[40px]" />
               </div>
+              {poRequired && (
+                <div>
+                  <Label htmlFor="single-invoice-ref" className="text-xs text-muted-foreground">Client PO / reference *</Label>
+                  <Input id="single-invoice-ref" value={clientRef} onChange={e => setClientRef(e.target.value)} placeholder="e.g. PO-4500123" maxLength={60} className="mt-1 min-h-[40px]" />
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -269,6 +275,7 @@ export function InvoiceGenerator() {
               <Button variant="outline" size="sm" className="w-full" onClick={addLineItem}>
                 <Plus className="w-4 h-4 mr-1.5" />Add Line Item
               </Button>
+              {fuelLeftOff && !selfBilled && <p className="text-xs text-muted-foreground">Fuel is left off, because it's included in this client's price.</p>}
               <Separator />
               <InvoiceSummary items={lineItems} vatRate={vatRate} vatRegistered={vatRegistered} />
             </CardContent>
@@ -289,7 +296,7 @@ export function InvoiceGenerator() {
 
           </fieldset>
           {!savedInvoice && !loadError && gaps.length > 0 && (
-            <output className="block text-sm text-muted-foreground">Before saving: {gaps.join(". ")}.</output>
+            <output className="block text-sm text-muted-foreground">{selfBilled ? "" : "Before saving: "}{gaps.join(". ")}.{selfBilled && clientId && <> <Link to={`/control/invoice-prep?clientId=${clientId}`} className="font-medium text-primary underline">Record their invoice</Link></>}</output>
           )}
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1 min-h-[48px]" onClick={handleSave} disabled={saving || generating || loading || loadError || !!savedInvoice}>

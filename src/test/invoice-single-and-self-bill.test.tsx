@@ -64,6 +64,37 @@ describe("an invoice for one job", () => {
     expect((saved()[0].line_items as { description: string }[]).map((l) => l.description)).toContain("Tolls – M6");
     expect(said()).toEqual(["Invoice saved"]);
   });
+  it("never invoices a client who sends their own", async () => {
+    db.tables.clients = [{ ...CLIENT, billing_method: "self_billed", po_required: true }];
+    const f = await single();
+    expect(f()).toMatchObject({ selfBilled: true, poRequired: false, gaps: ["This client sends you their own invoice, so record theirs instead"] });
+    await act(() => f().handleSave());
+    expect(saved()).toEqual([]);
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+  it("leaves fuel off when it's in the client's price, and keeps everything else", async () => {
+    const cost = (id: string, category: string, amount: number) => ({ id, job_id: "j1", is_hidden: false, billable_on_pod: true, category, label: null, amount });
+    db.tables.expenses = [cost("x", "Fuel", 30), cost("y", "Tolls", 5)];
+    const separate = await single();
+    expect(separate()).toMatchObject({ fuelLeftOff: false, lineItems: [{ unitPrice: 150 }, { unitPrice: 30 }, { unitPrice: 5 }] });
+    db.tables.clients = [{ ...CLIENT, fuel_policy: "included" }];
+    const inside = await single();
+    expect(inside().fuelLeftOff).toBe(true);
+    await act(() => inside().handleSave());
+    expect(saved()[0]).toMatchObject({ total: 155 });
+  });
+  it("needs the client's PO before saving, and puts it on the invoice", async () => {
+    db.tables.clients = [{ ...CLIENT, po_required: true }];
+    const f = await single();
+    act(() => f().setClientRef("  "));
+    await act(() => f().handleSave());
+    expect(said()).toEqual(["Not ready to save yet"]);
+    expect(saved()).toEqual([]);
+    act(() => f().setClientRef(" PO-7 "));
+    await act(() => f().handleSave());
+    expect(saved()[0]).toMatchObject({ client_ref: "PO-7" });
+    expect(f().savedInvoice?.clientRef).toBe("PO-7");
+  });
   it("adds VAT only while registered, at the rate chosen", async () => {
     h.settings.vatRegistered = true;
     const f = await single();

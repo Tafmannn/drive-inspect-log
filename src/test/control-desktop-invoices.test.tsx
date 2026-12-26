@@ -271,3 +271,26 @@ describe("preparing one invoice", () => {
     expect(h.create).not.toHaveBeenCalled();
   });
 });
+
+describe("an invoice for one job follows the client's rules", () => {
+  const row = { id: "j1", status: "completed", vehicle_reg: "AB12 CDE", vehicle_make: "Ford", vehicle_model: "Focus", client_id: "c9" };
+  const start = (rules: Record<string, unknown>) => {
+    db.tables = { user_profiles: [{ auth_user_id: "me", org_id: "o1" }], jobs: [row], job_pricing: [{ job_id: "j1", total_price: 100 }], clients: [{ id: "c9", name: "Pat", email: "p@example.com", ...rules }], expenses: [{ id: "f", job_id: "j1", is_hidden: false, billable_on_pod: true, category: "Fuel", amount: 30 }] };
+    db.rpc.mockResolvedValue({ data: "INV-8", error: null });
+    open("/invoice/new/j1");
+  };
+  it("points to recording theirs when they invoice themselves", async () => {
+    start({ billing_method: "self_billed" });
+    expect(await screen.findByText("This client sends you their own invoice, so record theirs instead")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Open their invoice page" })).toHaveAttribute("href", "/control/invoice-prep?clientId=c9");
+  });
+  it("asks for the PO, leaves included fuel off, then saves both ways right", async () => {
+    start({ po_required: true, fuel_policy: "included" });
+    expect(await screen.findByText("Fuel is left off, because it's included in this client's price")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Their PO or reference *"), { target: { value: "PO-7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(db.writes).toMatchObject([{ table: "invoices", row: { client_ref: "PO-7", total: 100 } }]));
+  });
+});

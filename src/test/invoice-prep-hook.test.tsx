@@ -204,6 +204,42 @@ describe("invoicing cancelled work again", () => {
     expect(said()[0]).toMatchObject({ title: "Re-invoicing INV-1", description: expect.stringMatching(/^1 job ticked\. 3 could not be/) });
     expect(h.create).not.toHaveBeenCalled();
   });
+  it("waits for a fresh list, so a job freed by the cancellation is ticked", async () => {
+    h.jobs.c1 = [invoiced("a")];
+    (await onClient()).unmount();
+    h.jobs.c1 = [job("a")]; h.jobIds.mockResolvedValue(["a"]);
+    await client.invalidateQueries({ queryKey: ["invoice-prep-eligible"] });
+    const p = open();
+    await act(() => p.now().handleReinvoice(old()));
+    await waitFor(() => expect(ticked(p)).toEqual(["a"]));
+    expect(said().map((t) => t.title)).toEqual(["Re-invoicing INV-1"]);
+  });
+  it("says nothing about the jobs while the list can't be refreshed, then carries on once it can", async () => {
+    h.jobs.c1 = [invoiced("a")];
+    (await onClient()).unmount();
+    h.jobs.c1 = [job("a")]; h.jobIds.mockResolvedValue(["a"]);
+    await client.invalidateQueries({ queryKey: ["invoice-prep-eligible"] });
+    h.load.mockRejectedValueOnce(new Error("offline"));
+    const p = open();
+    await act(() => p.now().handleReinvoice(old()));
+    await waitFor(() => expect(p.now().eligibleError).toBeTruthy());
+    expect(said()).toEqual([]);
+    await act(async () => { await p.now().jobsQuery.refetch(); });
+    await waitFor(() => expect(ticked(p)).toEqual(["a"]));
+  });
+  it("forgets it when someone else is picked instead", async () => {
+    h.jobIds.mockResolvedValue(["a"]);
+    let answer: (v: unknown[]) => void = () => undefined;
+    h.load.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    const p = open();
+    await act(() => p.now().handleReinvoice(old()));
+    act(() => p.now().handleClientChange("c2"));
+    await act(async () => answer([job("a")]));
+    act(() => p.now().handleClientChange("c1"));
+    await waitFor(() => expect(p.now().billableJobs).toHaveLength(1));
+    expect(ticked(p)).toEqual([]);
+    expect(said()).toEqual([]);
+  });
   it("says so when every job is ready, and when none is", async () => {
     h.jobIds.mockResolvedValue(["a", "b"]);
     const all = open();

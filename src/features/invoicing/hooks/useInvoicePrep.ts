@@ -131,7 +131,7 @@ export function useInvoicePrep(opts: { onClientChange?: (id: string | null) => v
     dateTo: dateTo?.toISOString(),
   });
 
-  const { data: eligibleJobs, isLoading, error: eligibleError } = jobsQuery;
+  const { data: eligibleJobs, isLoading, isFetching: jobsRefreshing, error: eligibleError } = jobsQuery;
   const jobs = useMemo(() => eligibleJobs ?? [], [eligibleJobs]);
 
   // A link can open Invoice Prep on a client. It chooses once for each visit, so that
@@ -162,6 +162,8 @@ export function useInvoicePrep(opts: { onClientChange?: (id: string | null) => v
   const [reinvoice, setReinvoice] = useState<{ clientId: string; jobIds: string[]; invoiceNumber: string } | null>(null);
   useEffect(() => {
     if (!reinvoice || selectedClientId !== reinvoice.clientId || !eligibleJobs) return;
+    // A list remembered from before the cancellation still calls these jobs invoiced.
+    if (jobsRefreshing || eligibleError) return;
     const wanted = new Set(reinvoice.jobIds);
     const ready = eligibleJobs.filter(
       (j) => wanted.has(j.id) && j.readiness?.ready && !j.readiness?.alreadyInvoiced,
@@ -177,7 +179,7 @@ export function useInvoicePrep(opts: { onClientChange?: (id: string | null) => v
       variant: ready.length > 0 ? undefined : "destructive",
     });
     setReinvoice(null);
-  }, [reinvoice, selectedClientId, eligibleJobs]);
+  }, [reinvoice, selectedClientId, eligibleJobs, jobsRefreshing, eligibleError]);
 
   const selectedJobs = useMemo(
     () => jobs.filter((j) => selectedJobIds.has(j.id)),
@@ -282,6 +284,7 @@ export function useInvoicePrep(opts: { onClientChange?: (id: string | null) => v
   // Reset selection when client changes
   const handleClientChange = (id: string | null) => {
     opts.onClientChange?.(id);
+    setReinvoice(null);
     setSelectedClientId(id);
     setSelectedJobIds(new Set());
     setExpenseOverrides(new Map());
