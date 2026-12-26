@@ -4,6 +4,7 @@ type StoredReceipt = { id?: string; name: string; type: string; lastModified: nu
 export interface ExpenseDraft {
   jobId: string;
   category: string;
+  funding?: import("./expenseApi").ExpenseFunding | "";
   amount: string;
   date: string;
   time: string;

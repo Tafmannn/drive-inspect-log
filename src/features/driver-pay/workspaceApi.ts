@@ -2,19 +2,23 @@ import type { StatementPresentation } from "../../../supabase/functions/_shared/
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
+export interface HistoricalReceipt {id:string;driver:string;minor:string;method:string;reference:string;paid_on:string;parts:{job:string;run:string;ref:string;minor:string}[];reason:string}
 export interface Driver { id: string; name: string; active: boolean }
 export interface Segment { id: string; segment_no: number; planned_miles: string | null; pickup_address: string; delivery_address: string; driver_profile_id: string | null; agreement_version_id: string | null }
+export interface StandardReview {
+  segment:string;job:string;ref:string|null;fingerprint?:string;work_date?:string;miles?:number;amount?:Money;issue?:string;
+}
 export interface Money { currency: string; currency_exponent: number; gross_minor: string }
 export interface JobCost { id: string; run_id: string; reference: string; vehicle_reg: string; job_date: string | null; status: string; driver_profile_id: string | null; planned_miles: string | null; planned_source: string; odometer_miles: string | null; segment_count: number; segments: Segment[]; direct_earnings: Money[]; logged_expenses: { currency: string; amount: string }[] }
-export interface Earning extends Money { id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
-export interface Work { id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string }
+export interface Earning extends Money { job_reference?: string | null; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
+export interface Work { job_reference?: string | null; id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string }
 export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null; abort_stage_required?: boolean; abort_from_status?: string | null; waiting_free_minutes?: string | null }
-export interface Expense { id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string; approval?: (Money & { id: string; eligibility: string }) | null }
+export interface Expense { job_reference?: string | null; review_key?: string; id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string; approval?: (Money & { id: string; eligibility: string }) | null }
 export interface ExpenseReview extends Money { fingerprint: string; expense_id: string; expense_date: string; category: string; driver_profile_id: string; receipts: { id: string }[]; claimed_minor?: string; repaid_percent?: string; prior_approval_required?: boolean }
 export interface DraftItem extends Money { kind: string; source_id: string; source_date: string; event_kind: string; carried_forward: boolean }
 export interface DraftSnapshot { fingerprint: string; cutoff: string; period: { starts_on: string; ends_before: string; cycle: string }; items: DraftItem[]; exceptions: { kind: string; source_id: string; exception: string }[]; reconciliation?: (Money & { kind: string; source_id: string; original_draft_id: string; state: string })[]; totals: Money[] }
 export interface Draft { status?: string; locked_id?: string | null; id: string; revision: number; created_at: string; latest: boolean; period: { starts_on: string; ends_before: string; cycle: string; driver_profile_id: string }; snapshot: DraftSnapshot }
-export interface Cutoff { driver_profile_id: string; starts_on: string }
+export interface Cutoff { request_id?: string; driver_profile_id: string; starts_on: string }
 export interface Agreement { id: string; version_no: number; effective_from: string; settlement_cycle: string; currency: string; currency_exponent: number; vat_mode: string; vat_rate: number|string; verified_reference: string; reason: string; rules: Json; activated_at: string }
 export interface AgreementRecord extends Agreement { state: "active"|"scheduled"|"ended"|"cancelled"; activated_by_name: string|null; cancelled_at?: string; cancel_reason?: string; cancelled_by_name?: string|null }
 export interface AgreementDraft { revision: number; payload: Json; updated_at: string; updated_by_name: string|null }
@@ -88,7 +92,7 @@ export interface FinalReview {
 }
 export interface FinalHistory {id:string;driver_profile_id:string;last_service_date:string;approved_at:string;settlement_id:string|null}
 export interface ContributionAmounts {revenue_minor:string;remuneration_minor:string;expenses_minor:string;contribution_minor:string}
-export interface ContributionLine extends ContributionAmounts {job_id:string;driver_profile_id:string|null;issues:string[]}
+export interface ContributionLine extends ContributionAmounts {job_reference?:string|null;job_id:string;driver_profile_id:string|null;issues:string[]}
 export interface ContributionTotal extends ContributionAmounts {jobs:number;jobs_with_issues:number}
 export interface ContributionReport {from:string;to:string;currency:"GBP";currency_exponent:2;lines:ContributionLine[];rows:(ContributionTotal & {driver_profile_id:string|null})[];totals:ContributionTotal}
 export interface StatementDeliveryStatus {driver_profile_id:string;account_email:string|null;verified_recipient:{id:string;email:string}|null;files:{statement_id:string;archived:boolean;pdf_sha256:string|null;status:string|null;provider_id:string|null;error_code:string|null;current:boolean}[]}
@@ -125,6 +129,7 @@ interface Contracts {
   driver_pay_confirm_accounting_handoff:[Scope & Requested & {p_package_id:string;p_handed_off_on:string;p_external_reference:string},Json];
   driver_pay_statement_delivery_status:[Scope & {p_settlement_id:string},StatementDeliveryStatus];
   driver_pay_verify_statement_recipient:[DriverScope & Requested & {p_email:string|null;p_verified:boolean;p_reference:string},Json];
+  driver_pay_job_costs: [{p_jobs:string[]},ContributionLine[]];
   driver_pay_profitability:[Scope & {p_from:string;p_to:string},ContributionReport];
   driver_pay_review_final_settlement:[DriverScope & {p_last_service_date:string},FinalReview];
   driver_pay_approve_final_settlement:[DriverScope & Requested & {p_last_service_date:string;p_fingerprint:string;p_review_reference:string},Json];
@@ -139,6 +144,8 @@ interface Contracts {
   driver_pay_list_locked_settlements: [Scope & { p_driver_profile_id: string | null }, LockedSettlement[]];
   driver_pay_review_correction: [Scope & { p_line_id: string }, CorrectionReview];
   driver_pay_approve_correction: [Scope & Requested & { p_line_id: string; p_fingerprint: string; p_review_reference: string }, Json];
+  driver_pay_history_register:[Scope,HistoricalReceipt[]];
+  driver_pay_history_review:[DriverScope & Requested & {p_method:string;p_paid_on:string;p_minor:string;p_reference:string;p_parts:Json;p_void_id:string|null;p_similar:boolean},HistoricalReceipt];
   driver_pay_list_payments: [Scope & { p_driver_profile_id: string | null }, Payment[]];
   driver_pay_list_credits: [Scope & { p_driver_profile_id: string | null }, DriverCredit[]];
   driver_pay_record_payment: [DriverScope & Requested & { p_currency: string; p_currency_exponent: number; p_amount_minor: string; p_paid_on: string; p_bank_reference: string; p_allocations: Json; p_confirm_credit: boolean; p_confirm_similar: boolean }, Json];
@@ -156,6 +163,12 @@ interface Contracts {
   driver_pay_workspace_drivers: [Scope, Driver[]];
   driver_pay_workspace_jobs: [Scope & { p_from: string; p_to: string }, JobCost[]];
   driver_pay_workspace_leg_documents: [SegmentScope, LegDocument[]];
+  driver_pay_amend_unused_cutoff: [DriverScope & Requested & {p_expected_request:string;p_starts_on:string;p_verified_reference:string}, Json];
+  driver_pay_confirm_funding: [Scope & Requested & {p_expense_id:string;p_driver_profile_id:string|null;p_funded_by:string;p_expected:string},Json];
+  driver_pay_review_additions: [Scope & {p_work_record_id:string;p_expected?:string;p_reason?:string;p_request_id?:string},{fingerprint:string;photos:number;damage:number;other:number}];
+  driver_pay_standard_review: [DriverScope & {p_segments:string[]},StandardReview[]];
+  driver_pay_approve_standard: [DriverScope & Requested & {p_items:{segment:string;fingerprint:string;amount:Money}[]},Json];
+  driver_pay_preview_segment: [SegmentScope & {p_evidence_fingerprint:string;p_approved_facts:Json}, Money & {lines:{kind:string;amount_minor:string}[];deferred_components:string[]}];
   driver_pay_workspace_cutoffs: [Scope, Cutoff[]];
   driver_pay_list_earnings: [Scope & { p_driver_profile_id: string | null }, Earning[]];
   driver_pay_list_work_records: [Scope & { p_driver_profile_id: string | null }, Work[]];
@@ -190,7 +203,26 @@ interface Contracts {
 // contract explicit until a real release regenerates schema types.
 export async function payRpc<K extends keyof Contracts>(name: K, args: Contracts[K][0]): Promise<Contracts[K][1]> {
   const { data, error } = await supabase.rpc(name as never, args as never);
-  if (error) throw new Error(error.message);
+  if (error) {
+    const messages: Record<string,string> = {
+      DRIVER_PAY_HISTORY_DUPLICATE:"This reference already exists in the register or payment ledger.",
+      DRIVER_PAY_HISTORY_CHANGED:"The job, assignment or receipt changed. Refresh and check the match.",
+      DRIVER_PAY_HISTORY_INVALID:"Check the payment date, amount and allocations.",
+      DRIVER_PAY_HISTORY_SIMILAR:"A matching date and amount already exist. Check for a duplicate.",
+      DRIVER_PAY_BATCH_CHANGED: "The work or amount changed. Refresh and review the jobs again. No additional earnings were posted by this attempt.",
+      DRIVER_PAY_CUTOFF_EXISTS: "First pay date already set. Refresh to see the saved date.",
+      DRIVER_PAY_CUTOFF_IN_USE: "This date is in use. Reconcile balances, settlements and automation before changing it.",
+      DRIVER_PAY_CUTOFF_CHANGED: "The first pay date changed. Refresh and review it again.",
+      DRIVER_PAY_CUTOFF_REQUIRED: "Check the first eligible service date. It must fall before the end of this period.",
+      DRIVER_PAY_VERIFIED_OPENING_REQUIRED: "Verify the opening balance for this driver and currency first, including zero.",
+      DRIVER_PAY_PERIOD_NOT_CLOSED: "Choose a completed week or month.",
+      DRIVER_PAY_DELIVERY_SIGNATURES_REQUIRED: "Delivery signature missing. Check both signatures on the original handover before approval.",
+      DRIVER_PAY_EXPENSE_CHANGED: "The expense or job run changed. Refresh before reviewing.",
+      DRIVER_PAY_CHECK_DRIVER_PLAN: "Choose a driver assigned to the current pay plan.",
+      DRIVER_PAY_EVIDENCE_CHANGED: "Evidence changed. Review the current job before proceeding.",
+    };
+    throw new Error(messages[error.message] ?? error.message);
+  }
   return data as Contracts[K][1];
 }
 export function londonDate(date = new Date()): string {

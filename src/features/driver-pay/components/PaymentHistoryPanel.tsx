@@ -1,3 +1,4 @@
+import {HistoricalPayments,HistoryAlert} from "./HistoricalPayments";
 import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { PaySummary } from "./PaySummary";
@@ -115,4 +116,4 @@ function CreditHistory({org,drivers}:Props) {
  {query.data?.length?<Table headers={["Driver","Origin","Original credit","Available to offset"]}>{query.data.map(c=><tr key={c.id}><Cell>{driverName(drivers,c.driver_profile_id)}</Cell><Cell><Status value={c.source_kind}/></Cell><Cell>{formatMinor(c)}</Cell><Cell>{moneyAmount(c,c.remaining_minor)}</Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No recorded credits.</Empty>}
  </ControlSection>;
 }
-export function PaymentHistoryPanel(props:Props) {return <div className="space-y-4"><CashHistory {...props}/><RecordPayment {...props}/><CreditHistory {...props}/></div>;}
+export function PaymentHistoryPanel(props:Props) {return <div className="space-y-4"><HistoryAlert org={props.org} drivers={props.drivers}/><HistoricalPayments key={props.org} {...props}/><CashHistory {...props}/><RecordPayment {...props}/><CreditHistory {...props}/></div>;}

@@ -61,6 +61,7 @@ const responses:Record<string,unknown>={
 
  driver_pay_workspace_drivers:[driver,second],driver_pay_workspace_jobs:[job,unplanned],driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2026-12-01"}],
  driver_pay_list_work_records:[work],driver_pay_list_earnings:[earning],
+ driver_pay_preview_segment:{currency:"GBP",currency_exponent:2,gross_minor:"6145",lines:[{kind:"per_job",amount_minor:"2500"},{kind:"per_mile",amount_minor:"3645"}]},
  driver_pay_review_segment_evidence:{fingerprint:"hash",event:"segment",planned_miles:100.25,work_date:"2026-12-10",driver_profile_id:driver.id},
  driver_pay_record_segment_work:work,driver_pay_approve_segment_evidence:{ok:true},driver_pay_review_aggregate:{fingerprint:"aggregate-hash"},driver_pay_approve_aggregate:{ok:true},
  driver_pay_approve_adjustment:{ok:true},driver_pay_plan_job_segments:[segment],driver_pay_rebind_segment:{ok:true},
@@ -119,6 +120,8 @@ describe("driver pay workspace",()=>{
   await screen.findByText("Current evidence retrieved.");
   fireEvent.click(screen.getByText("Additional verified pay facts (if agreed)"));
   change("Approved working hours","4.5");change("Bank holiday","false");
+  expect(await screen.findByText(/Estimated gross.*61.45/)).toBeInTheDocument();
+  expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_record_segment_work",expect.anything());
   const reference=screen.getAllByLabelText("Evidence / agreement reference")[0],reasons=screen.getAllByLabelText("Reason");
   fireEvent.change(reference,{target:{value:"Signed evidence"}});fireEvent.change(reasons[0],{target:{value:"Checked photographs"}});
   click("Record reviewed work");await called("driver_pay_record_segment_work");
@@ -196,6 +199,8 @@ describe("driver pay workspace",()=>{
   expect(mock.rpc).not.toHaveBeenCalled();change("Organisation","org-1");await screen.findByText("AX-123");click("Settlements");
   fireEvent.click(await screen.findByText("Set the first pay date (super admin)"));
   const details=screen.getByText("Set the first pay date (super admin)").closest("details")!;
+  fireEvent.change(within(details).getByLabelText("Driver"),{target:{value:driver.id}});
+  expect(await within(details).findByRole("button",{name:"Amend unused cutoff"})).toBeDisabled();
   fireEvent.change(within(details).getByLabelText("Driver"),{target:{value:second.id}});
   fireEvent.change(within(details).getByLabelText("Evidence / agreement reference"),{target:{value:"Verified cutoff"}});
   fireEvent.change(within(details).getByLabelText("Reason"),{target:{value:"Pilot sign-off"}});
@@ -510,4 +515,115 @@ it.each([true,false])("finds the original daily draft without authorising a lock
  expect(await screen.findByText(match?/Matching revision selected/:/No unique open revision found/)).toBeInTheDocument();
  if(match) expect(await screen.findByRole("button",{name:"Review for approval"})).toBeInTheDocument();
  expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_approve_settlement",expect.anything());
+});
+
+function withPayData(data: Record<string,unknown>) {
+ mock.rpc.mockImplementation(async(name:string)=>({data:data[name]??responses[name]??{},error:null}));
+ renderWorkspace();
+}
+
+it("approves only checked, priced jobs with the reviewed evidence and amount",async()=>{
+ const amount={currency:"GBP",currency_exponent:2,gross_minor:"6145"};
+ withPayData({driver_pay_standard_review:[
+  {segment:segment.id,job:job.id,ref:job.reference,work_date:job.job_date,miles:171.5,amount,fingerprint:"hash"},
+  {segment:"blocked",job:"other",ref:"AX-789",issue:"Missing evidence"}
+ ]});
+ await openTab("Earnings");
+ fireEvent.click(await screen.findByText("Review standard jobs together"));
+ change("Standard review driver",driver.id);
+ fireEvent.click(await screen.findByLabelText("Verified AX-123"));
+ expect(screen.getByLabelText("Verified AX-789")).toBeDisabled();
+ const approve=screen.getByRole("button",{name:/Approve 1 ·/});
+ expect(approve).toBeDisabled();
+ change("Evidence review and approval reason","Checked handover and agreed mileage");
+ fireEvent.click(approve);
+ await called("driver_pay_approve_standard");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_standard",expect.objectContaining({p_items:[{segment:segment.id,amount,fingerprint:"hash"}]}));
+});
+
+it("confirms an unknown company expense without approving a reimbursement",async()=>{
+ withPayData({driver_pay_list_expense_reviews:[{...expense,funded_by:"unknown",review_key:"current"}]});
+ await openTab("Expenses");
+ fireEvent.click(await screen.findByRole("button",{name:"Review"}));
+ expect(screen.getByRole("button",{name:"Confirm payer"})).toBeDisabled();
+ change("Verified payer","company_card");
+ change("How did you verify the payer and job?","Card statement and receipt");
+ click("Confirm payer");
+ await called("driver_pay_confirm_funding");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_confirm_funding",expect.objectContaining({p_driver_profile_id:null,p_expected:"current",p_funded_by:"company_card"}));
+ expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_approve_expense",expect.anything());
+});
+
+it("checks the saved cutoff version and resets confirmation when the date changes",async()=>{
+ mock.isSuperAdmin=true;
+ withPayData({driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2027-01-07",request_id:"saved"}]});
+ await screen.findByText("Select an organisation to access its driver pay workspace.");
+ change("Organisation","org-1");
+ await openTab("Settlements");
+ const summary=await screen.findByText("Set the first pay date (super admin)");
+ fireEvent.click(summary);
+ const form=within(summary.closest("details")!);
+ function fill(label:string,value:string){fireEvent.change(form.getByLabelText(label),{target:{value}});}
+ fill("Driver",driver.id);
+ fill("First eligible service date","2026-12-01");
+ fill("Evidence / agreement reference","Account check");
+ fill("Reason","Verified against payment history");
+ fireEvent.click(form.getByRole("checkbox"));
+ fill("First eligible service date","2026-12-02");
+ expect(form.getByRole("button",{name:"Amend unused cutoff"})).toBeDisabled();
+ fireEvent.click(form.getByRole("checkbox"));
+ click("Amend unused cutoff");
+ await called("driver_pay_amend_unused_cutoff");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_amend_unused_cutoff",expect.objectContaining({p_starts_on:"2026-12-02",p_expected_request:"saved"}));
+});
+
+it("requires a fresh additions review before releasing held evidence",async()=>{
+ withPayData({driver_pay_list_work_records:[{...work,review_state:"approved",source_state:"held:DRIVER_PAY_EVIDENCE_CHANGED"}],
+ driver_pay_review_additions:{fingerprint:"new",photos:2,damage:0,other:0}});
+ await openTab("Earnings");
+ fireEvent.click(await screen.findByRole("button",{name:"Check additions"}));
+ expect(await screen.findByRole("button",{name:"Confirm unchanged pay"})).toBeDisabled();
+ change("Why does the additional evidence leave pay unchanged?","Only additional photos");
+ click("Confirm unchanged pay");
+ await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_review_additions",expect.objectContaining({p_expected:"new",p_work_record_id:work.id})));
+});
+
+it("keeps historical cash outside settlement payments and clears confirmation on edits",async()=>{
+ withPayData({driver_pay_history_register:[]});
+ await openTab("Payment History");
+ fireEvent.click(await screen.findByText("Reconcile historical payments"));
+ fireEvent.click(await screen.findByText("Enter payment manually"));
+ const form=within(screen.getByText("Reconcile historical payments").closest("details")!);
+ function enter(label:string,value:string){fireEvent.change(form.getByLabelText(label),{target:{value}});}
+ enter("Driver",driver.id);
+ enter("Date paid","2026-12-24");
+ enter("Historical payment method","cash");
+ enter("Amount paid in GBP","75");
+ enter("Unique bank or cash receipt reference","Receipt-123");
+ fireEvent.click(await form.findByText(/Match one or more jobs · 1/));
+ fireEvent.change(form.getByLabelText(/AX-123/),{target:{value:"50"}});
+ expect(form.getByText("Unmatched · £25.00")).toBeInTheDocument();
+ enter("Historical review reason or evidence","Verified signed receipt");
+ const verify=form.getByLabelText(/I verified the driver/);
+ fireEvent.click(verify);
+ enter("Amount paid in GBP","80");
+ expect(verify).not.toBeChecked();
+ fireEvent.click(verify);
+ click("Save verified history");
+ await called("driver_pay_history_review");
+ expect(mock.rpc).toHaveBeenCalledWith("driver_pay_history_review",expect.objectContaining({p_minor:"8000",p_method:"cash",p_parts:[{job:job.id,run:job.run_id,ref:job.reference,minor:"5000"}]}));
+ expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_record_payment",expect.anything());
+});
+
+it("suggests the driver but waits for a verified statement match",async()=>{
+ withPayData({driver_pay_history_register:[]});
+ await openTab("Payment History");
+ fireEvent.click(await screen.findByText("Reconcile historical payments"));
+ const file={size:90,text:async()=>"Date,Money Out,Description,Transaction ID\n24/12/2026,20.05,Sam Driver AX-123,ABC"};
+ fireEvent.change(await screen.findByLabelText("Bank statement CSV"),{target:{files:[file]}});
+ fireEvent.click(await screen.findByText("Review suggested driver · Sam Driver"));
+ expect(screen.getByLabelText("Amount paid in GBP")).toHaveValue("20.05");
+ expect(screen.getByLabelText("Unique bank or cash receipt reference")).toHaveValue("ABC");
+ expect(screen.getByRole("button",{name:"Save verified history"})).toBeDisabled();
+ expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_history_review",expect.anything());
 });
