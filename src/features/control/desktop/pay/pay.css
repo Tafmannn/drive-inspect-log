@@ -68,6 +68,7 @@
 .pay-desk .space-y-2:not(td *, .ag *) > :not([hidden]) ~ :not([hidden]) { margin-top: 12px; }
 .pay-shell.pay-desk select:not(.ag *) { border-color: hsl(var(--input)); }
 .pay-shell.pay-desk .hover\:bg-accent:hover { background-color: hsl(var(--muted)); color: hsl(var(--foreground)); }
-.pay-desk .ag-bars > div { grid-template-columns: 68px 1fr 88px; }
-.pay-desk .ag-bars strong { white-space: nowrap; }
 .pay-desk .ag-card label.ag-field { max-width: none; }
+/* A link between two parts of a form keeps their gap, and looks like the other links. */
+.pay-desk :is(section, details, div) > a.underline:not(.ag *) { display: block; width: fit-content; margin-block: 12px; text-decoration: none; }
+.pay-desk :is(section, details, div) > a.underline:not(.ag *):hover { text-decoration: underline; }
