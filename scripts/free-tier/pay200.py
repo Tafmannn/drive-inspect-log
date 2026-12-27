@@ -21,7 +21,12 @@ if int(db("show max_connections"))<225:
     ids=sp.check_output(["docker","ps","--format","{{.Names}}"],text=True).split()
     names=[name for name in ids if name.startswith("supabase_db_") and "54322" in sp.check_output(["docker","port",name,"5432/tcp"],text=True)]
     if len(names)!=1: sys.exit("No unique local container: "+str(ids))
-    db("alter system set max_connections='240';")
+    # Local Supabase's postgres role is an application role. Configure the
+    # throwaway server as its bundled DB administrator via the container socket.
+    local=["docker","exec",names[0],"psql","-X","-U","supabase_admin","-d","postgres","-At","-v","ON_ERROR_STOP=1","-c"]
+    if sp.check_output(local+["select shobj_description(oid,'pg_database') from pg_database where datname=current_database()"],text=True).strip()!="axentra-local-disposable":
+        sys.exit("Unmarked container")
+    sp.check_call(local+["alter system set max_connections='240'"])
     sp.check_call(["docker","restart",names[0]])
     for _ in range(60):
         if not sp.run(["pg_isready","-q"]).returncode: break
