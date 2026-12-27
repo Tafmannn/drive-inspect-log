@@ -1,7 +1,20 @@
-import type { AppUser } from "@/context/AuthContext";
+import { useState } from "react";
+import { DriverGateScreen } from "@/components/DriverGateScreen";
+import { useAuth, type AppUser } from "@/context/AuthContext";
+
+function UnconfirmedAccount() {
+  const { recheckAccount } = useAuth();
+  const [checking, setChecking] = useState(false);
+  const retry = () => {
+    setChecking(true);
+    void recheckAccount().finally(() => setChecking(false));
+  };
+  return <DriverGateScreen gateStatus="unavailable" onRetry={retry} checking={checking} />;
+}
 
 /**
- * Blocks functional access for suspended / pending-activation accounts.
+ * Blocks functional access for suspended / pending-activation accounts, and for
+ * anyone whose account couldn't be read yet.
  * Returns null (render nothing extra) when the account is active or has no
  * status recorded, so callers can render this unconditionally ahead of their
  * guarded content. Shared by every route guard so a suspended/pending status
@@ -30,6 +43,8 @@ export function AccountStatusGate({ user }: { user: AppUser | null }) {
       </div>
     );
   }
+
+  if (user?.accountStatus === "unconfirmed") return <UnconfirmedAccount />;
 
   return null;
 }
