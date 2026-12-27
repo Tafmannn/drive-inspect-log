@@ -73,7 +73,8 @@ section>.pay-summary{margin-bottom:16px}
 @media(max-width:375px){.pay-nav button:not(.pay-more) svg{display:none}}
 @media(max-width:767px){
  .pay-shell section{padding:14px}
- .pay-shell .pay-records{border:0;overflow:visible}
+ /* The hidden headings are positioned: keep them inside their table, or they stretch the whole page. */
+ .pay-shell .pay-records{position:relative;border:0;overflow:visible}
  .pay-records thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
  .pay-records :is(table,tbody){display:block;width:100%}
  .pay-records tbody tr{display:grid;gap:8px;margin:10px 0;padding:13px;border:1px solid var(--pay-edge);border-radius:14px;box-shadow:var(--pay-shadow);background:var(--pay-panel)}

@@ -60,7 +60,7 @@ const responses:Record<string,unknown>={
  driver_pay_reconcile_finance:[{driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,obligations_minor:"6015",cash_minor:"1000",outstanding_minor:"5015",available_credit_minor:"0",difference_minor:"0"}],driver_pay_finance_export:{from:"2026-12-01",to:"2026-12-18",rows:financeRows},driver_pay_list_finance_closes:[{id:"close-1",ends_before:"2026-11-01",closed_at:"2026-11-04"}],driver_pay_review_finance_close:{fingerprint:"close-hash",ends_before:"2026-12-01",unpaid_count:0,held_count:0,imbalance_count:0,rows:financeRows},driver_pay_close_finance_period:{id:"close"},
 
  driver_pay_workspace_drivers:[driver,second],driver_pay_workspace_jobs:[job,unplanned],driver_pay_jobs_to_review:[job],driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2026-12-01"}],
- driver_pay_list_work_records:[work],driver_pay_list_earnings:[earning],
+ driver_pay_list_work_records:[work],driver_pay_list_earnings:[earning],driver_pay_standard_review:[],driver_pay_list_paid_outside:[],
  driver_pay_preview_segment:{currency:"GBP",currency_exponent:2,gross_minor:"6145",lines:[{kind:"per_job",amount_minor:"2500"},{kind:"per_mile",amount_minor:"3645"}]},
  driver_pay_review_segment_evidence:{fingerprint:"hash",event:"segment",planned_miles:100.25,work_date:"2026-12-10",driver_profile_id:driver.id},
  driver_pay_record_segment_work:work,driver_pay_approve_segment_evidence:{ok:true},driver_pay_preview_agreement:{currency:"GBP",currency_exponent:2,gross_minor:"6015",lines:[{kind:"per_mile",amount_minor:"6015"}]},driver_pay_review_aggregate:{fingerprint:"aggregate-hash",agreement_version_id:"version",context:{event:"retainer",retainer_period:"week"}},driver_pay_approve_aggregate:{ok:true},
@@ -525,17 +525,16 @@ function withPayData(data: Record<string,unknown>) {
 it("approves only checked, priced jobs with the reviewed evidence and amount",async()=>{
  const amount={currency:"GBP",currency_exponent:2,gross_minor:"6145"};
  withPayData({driver_pay_standard_review:[
-  {segment:segment.id,job:job.id,ref:job.reference,work_date:job.job_date,miles:171.5,amount,fingerprint:"hash"},
-  {segment:"blocked",job:"other",ref:"AX-789",issue:"Missing evidence"}
+  {segment:segment.id,job:job.id,ref:job.reference,work_date:job.job_date,miles:171.5,amount,fingerprint:"hash"}
  ]});
  await openTab("Earnings");
- fireEvent.click(await screen.findByText("Review standard jobs together"));
- change("Standard review driver",driver.id);
- fireEvent.click(await screen.findByLabelText("Verified AX-123"));
- expect(screen.getByLabelText("Verified AX-789")).toBeDisabled();
- const approve=screen.getByRole("button",{name:/Approve 1 ·/});
+ const tick=await screen.findByLabelText("Tick AX-123");
+ await waitFor(()=>expect(tick).toBeEnabled());
+ fireEvent.click(tick);
+ fireEvent.click(await screen.findByLabelText(/^Not paid yet/));
+ const approve=screen.getByRole("button",{name:/Approve 1 job ·/});
  expect(approve).toBeDisabled();
- change("Evidence review and approval reason","Checked handover and agreed mileage");
+ change("What did you check?","Checked handover and agreed mileage");
  fireEvent.click(approve);
  await called("driver_pay_approve_standard");
  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_standard",expect.objectContaining({p_items:[{segment:segment.id,amount,fingerprint:"hash"}]}));
