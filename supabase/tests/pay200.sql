@@ -61,8 +61,7 @@ begin
  perform public.driver_pay_verify_opening_balance(org,dr,'GBP',2::smallint,'0','Verified empty test account','Synthetic opening',gen_random_uuid());
  for idx in 0..1 loop
   jid:=(c->'jobs'->>idx)::uuid;
-  perform public.driver_pay_plan_job_segments(org,jid,(select current_run_id from public.jobs where id=jid),'Verified simulation',gen_random_uuid(),null);
-  select (a->'segments'->0->>'id')::uuid into strict seg from public.driver_pay_workspace_jobs(org,wd,wd) a where a->>'id'=jid::text;
+  select (a->>'id')::uuid into strict seg from public.driver_pay_plan_job_segments(org,jid,(select current_run_id from public.jobs where id=jid),'Verified simulation',gen_random_uuid(),null) a;
   f:=public.driver_pay_review_segment_evidence(org,seg)->>'fingerprint';
   x:=public.driver_pay_preview_segment(org,seg,f,c->'facts'->idx);
   preview[idx+1]:=(x->>'gross_minor')::int;
