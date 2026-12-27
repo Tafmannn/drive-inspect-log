@@ -57,3 +57,4 @@ else
 fi
 python3 scripts/free-tier/driver-load.py
 python3 scripts/free-tier/pay200.py
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/journey-to-pay.sql
