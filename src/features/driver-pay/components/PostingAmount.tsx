@@ -26,5 +26,5 @@ export function PostingAmount({ amount }: Readonly<{ amount: ReturnType<typeof u
     <p role="alert">This can't be approved until its amount is known. {whyNot(amount.error)}</p>
     <Button type="button" variant="outline" className="min-h-11" onClick={() => void amount.refetch()}>Try again</Button>
   </div>;
-  return <p role="status" className="text-sm">Working out the amount…</p>;
+  return <output className="block text-sm">Working out the amount…</output>;
 }

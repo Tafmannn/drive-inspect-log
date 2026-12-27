@@ -1,7 +1,7 @@
 # Contextual guidance: audit, reuse and baseline
 
 Step 1 of the requirements specification v1.0 (26 December 2026). The audit itself changed no app behaviour,
-database or setting. The owner then approved fixes for G-01, G-03, G-17 and G-18, on the development branch and not released.
+database or setting. The owner then approved fixes for G-01, G-03, G-17, G-18, G-20 and G-21, on development branches and not released.
 Everything else still needs the owner's go-ahead.
 
 | Recorded | Value |
@@ -36,7 +36,7 @@ How each statement below was checked:
 ## Findings
 
 Severity: **High** stops work or could lead to a wrong money or safety decision. **Medium** causes a
-wrong turn or a support call. **Low** is unclear but harmless. Only G-01, G-03, G-17, G-18 and G-19 have been
+wrong turn or a support call. **Low** is unclear but harmless. Only G-01, G-03, G-17, G-18, G-19 and G-21 have been
 fixed and retested. Line numbers here are for the commit above. Driver Pay changed on `main` after that commit (pull
 requests 260 and 262), so its findings, G-03 to G-12, G-14 and G-15, were checked again on the new version.
 
@@ -146,6 +146,7 @@ requests 260 and 262), so its findings, G-03 to G-12, G-14 and G-15, were checke
 | G-11 | Driver Pay errors | 234 of 270 server codes have no written explanation (235 of 253 before). Bulk drafts now explain an unfinished period in plain English | Bulk drafts Seen; count Read | Explain the codes a user can cause, with a plain fallback |
 | G-12 | Expenses on a phone | "No matching expenses." both when there are none and when a filter hides them | Seen | Separate messages, with Clear filter |
 | G-13 | Labels for screen readers | 15 controls on 4 desktop screens and 38 on 15 phone screens have no accessible name; mostly filters and search boxes, plus the profile and invoice forms | Seen | Link the visible label or add one |
+| G-20 | Earnings, evidence review | A finished job waiting for review is listed only while its date is inside the dates chosen, which start at the 1st of this month. On 1 January all 13 waiting in production would have left the list. A job with no date is never listed. Found on staging, 27 December | Seen | List every waiting job, whatever its date. Fix in a separate pull request, as it needs a database change |
 
 ### Low
 
@@ -154,6 +155,7 @@ requests 260 and 262), so its findings, G-03 to G-12, G-14 and G-15, were checke
 | G-14 | Driver Pay tables | Internal words such as "segment" and "current"; "(exclusive)" end dates; 8-character codes used as references. `main` has fixed the dates in the earnings ledger | Seen |
 | G-15 | Phone Driver Pay | The one-line section descriptions on desktop are missing | Read |
 | G-16 | Installed app size | An 846 kB original plate image that no screen uses is saved on every phone | Read |
+| G-21 | Phone Driver Pay, date boxes | The text field covered the top and bottom of the box's outline. **Fixed, not released** | Seen |
 
 Known already: most per-person permission overrides are recorded but not enforced. The app says so
 (`src/lib/permissionEffect.ts`), and Driver Pay permissions are the main exception.
@@ -206,7 +208,8 @@ they are explained. Use the lists to find places to look, not as a score.
 | Order | Work | Findings | Database change |
 |---|---|---|---|
 | Done | Lock-outs, lost pages and sign-out on a weak signal (not released) | G-01, G-17, G-18, G-19 | No |
-| Done | Amount shown before an earning is approved (not released) | G-03 | No |
+| Done | Amount shown before an earning is approved, and whole date boxes (not released) | G-03, G-21 | No |
+| Next | Every job waiting for review listed in Earnings | G-20 | One read-only function |
 | 1 | Honest failed loads | G-02, G-04 | No |
 | 2 | Pilot: Driver Pay guidance, desktop and phone | G-05 to G-12, G-14, G-15 | No |
 | 3 | Missing labels | G-13 | No |
@@ -242,7 +245,7 @@ controls, a restricted user, the financial preview, empty states, keyboard, scre
 - A signed-in run on staging, or the real refusal shown to an admin whose pay permission was removed.
 - Screens with a job, driver, client or invoice in the address, apart from the one inspection in G-01. Their code is in the inventory.
 - The all-screens browser check used empty data, so controls that appear only with records were not tested.
-- The G-01, G-03, G-17, G-18 and G-19 fixes on staging or a real phone.
+- The G-01, G-03, G-17, G-18, G-19 and G-21 fixes on staging or a real phone.
 - Photos taken just before the lock-out in G-01, and how often it has happened to real drivers.
 - Real phones, screen readers and colour contrast.
 - Every line of the final settlement, accounting package and statement delivery panels, and the standard job review and

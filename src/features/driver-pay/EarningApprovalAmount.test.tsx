@@ -28,7 +28,7 @@ const approve = () => screen.getByRole("button", { name: /^Approve earning/ });
 beforeEach(() => {
   server.rpc.mockReset();
   server.rpc.mockImplementation(async (name: string) => {
-    const answer = await (server.answers[name] ?? {}) as { __error?: unknown };
+    const answer = await (server.answers[name] ?? []) as { __error?: unknown };
     return answer.__error ? { data: null, error: answer.__error } : { data: answer, error: null };
   });
 });
