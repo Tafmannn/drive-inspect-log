@@ -178,7 +178,7 @@ def earnings(driver):
     for e in driver["expenses"]:
         job = next(j for j in driver["jobs"] if j["ref"] == e["job"])
         t = terms_for(driver, job)["terms"]; pol = t["expenses"]
-        pay = e["funded"] == "driver" and e["category"] in pol["cats"] and (e["receipt"] or not pol["receipt"])
+        pay = not e.get("mistake") and e["funded"] == "driver" and e["category"] in pol["cats"] and (e["receipt"] or not pol["receipt"])
         if pay:
             g = share(pence(e["amount"]), pol["cats"][e["category"]])
             out.append(dict(kind="expense", key=e["ref"], day=date.fromisoformat(e["date"]), lines={"expense": g}, net=g, vat=0, gross=g, terms=t))
@@ -196,3 +196,53 @@ def statements(driver):
         s["expenses" if row["kind"] == "expense" else "wages"] += row["gross"]
         s["items"] += 1
     return res
+
+
+def add(*rows):
+    return tuple(sum(r[k] for r in rows) for k in ("net", "vat", "gross"))
+
+
+def expected(driver):
+    """Where every penny should end up: paid through the app, already paid outside it, or still owed.
+
+    Follows what happened to the driver, in order: a first settlement with whatever the office got wrong at the time,
+    the corrections that put it right, a second settlement, and the payments made. None of this looks at the app."""
+    jobs = {j["ref"]: j for j in driver["jobs"]}
+    cut = date.fromisoformat(driver["cutoff"])
+    begins = lambda row: period_of(row["day"], "weekly" if (row["day"] - date.fromisoformat(row["key"])).days < 7 else "monthly") if row["kind"] == "retainer" else row["day"]
+    final = earnings(driver)
+    for row in final:
+        j = jobs.get(row["key"], {}) if row["kind"] in ("segment", "abort", "adjustment") else {}
+        out = j.get("out")
+        row["job"], row["place"] = j, "before cut-off" if begins(row) < cut else "outside" if out and not out["undone"] else "recovered" if j.get("recovered") else "app"
+
+    # As first settled: wrong hours not yet corrected, the mistaken expense still in, the recovered job still in.
+    first = dict(driver, jobs=[dict(j, facts=j.get("wrong_facts", j["facts"])) for j in driver["jobs"]], expenses=[{k: v for k, v in e.items() if k != "mistake"} for e in driver["expenses"]])
+    again = driver.get("again")
+    extra = [r for r in earnings(dict(driver, jobs=[again], expenses=[])) if r["kind"] == "segment"] if again else []
+    if again and again["paid"] == "outside":                       # driven again, but the driver already has the money
+        extra = [dict(r, repeat=True) for r in extra]
+    settled = {}
+    for row in earnings(first) + extra:
+        j = jobs.get(row["key"], {}) if row["kind"] in ("segment", "abort", "adjustment") else {}
+        out = j.get("out")
+        if begins(row) < cut or row.get("repeat") or (out and not out["undone"]):
+            continue
+        start = period_of(row["day"], driver["cycle"])
+        if out and out["undone"] and out["when"] == 1:             # owed again, so it joins the next settlement
+            start = period_end(start, driver["cycle"])
+        settled.setdefault(start.isoformat(), []).append(row)
+    statement = {k: dict(zip(("net", "vat", "gross"), add(*v)), items=len(v)) for k, v in sorted(settled.items())}
+
+    entitled, once = add(*[r for r in final if r["place"] == "app"]), add(*[r for rows in settled.values() for r in rows])
+    correction = tuple(a - b for a, b in zip(entitled, once))      # whatever it takes to end at the right amount
+    p1 = period_of(date(2027, 3, 22), driver["cycle"]).isoformat()
+    due1 = driver["opening"] + statement.get(p1, dict(gross=0))["gross"] if p1 in statement else 0
+    paid1 = due1 * 2 // 5 if driver["pay1"] == "part" else due1
+    kept = 0 if driver["bounced"] else paid1
+    last = driver["opening"] + sum(s["gross"] for s in statement.values()) + correction[2] - kept - driver["advance"]
+    pay2 = {"full": last, "part": last // 2, "unpaid": 0}[driver["final"]]
+    return dict(rows=final, again=extra, settled=settled, statements=statement, correction=correction, app=entitled[2],
+                outside=add(*[r for r in final if r["place"] == "outside"])[2], recovered=add(*[r for r in final if r["place"] == "recovered"])[2],
+                before=add(*[r for r in final if r["place"] == "before cut-off"])[2],
+                payments=[p for p in (paid1, driver["advance"], pay2) if p], returned=paid1 if driver["bounced"] else 0, cash=kept + driver["advance"] + pay2, owed=last - pay2)

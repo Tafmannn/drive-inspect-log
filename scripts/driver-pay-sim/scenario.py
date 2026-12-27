@@ -2,6 +2,7 @@
 The fortnight holds Good Friday, the clock change (Sun 28 Mar), Easter Monday and a month end."""
 import random, uuid
 from datetime import datetime, date, time, timedelta
+import extras
 from oracle import LONDON
 NS = uuid.UUID("5a3e0000-0000-4000-8000-00000000da7a")
 uid = lambda *a: str(uuid.uuid5(NS, ":".join(map(str, a))))
@@ -136,11 +137,13 @@ def build(n=200, seed=20270322):
                 category=dict(share="Food & Drink", prior="Accommodation", notallowed="Misc / Other").get(kind, r.choice(["Fuel", "Tolls", "Parking"])),
                 receipt=kind != "noreceipt", declared="unknown" if kind in ("company", "unknown") else "driver_personal", funded="company" if kind == "company" else "driver"))
         drivers.append(d)
-    return drivers
+    return extras.add(drivers, seed, uid, HOLIDAYS)
 
 
 if __name__ == "__main__":
-    from oracle import statements, earnings
-    ds = build(); js = [j for d in ds for j in d["jobs"]]
-    print(len(ds), "drivers", len(js), "jobs", sum(1 for j in js if j.get("aborted")), "aborted", sum(len(d["expenses"]) for d in ds), "expenses", sum(1 for j in js if j.get("rate_locked")), "pre-planned", sum(len(d["versions"]) > 1 for d in ds), "with rate change")
-    print("expected gross £", sum(s["gross"] for d in ds for s in statements(d).values()) / 100, "earning rows", sum(len(earnings(d)) for d in ds))
+    from collections import Counter
+    from oracle import expected
+    ds = build(); js = [j for d in ds for j in d["jobs"]]; X = [expected(d) for d in ds]
+    print(len(ds), "drivers", len({j["id"] for j in js}), "jobs", sum(1 for j in js if j.get("aborted")), "aborted", sum(len(d["expenses"]) for d in ds), "expenses", sum(len(d["versions"]) > 1 for d in ds), "with changed terms")
+    print(Counter(t for d in ds for t in d["tags"])); print(Counter((j["out"]["method"], j["out"]["mode"], j["out"]["undone"]) for j in js if j.get("out")))
+    print({k: sum(x[k] for x in X) / 100 for k in ("app", "outside", "recovered", "before", "cash", "owed")}, "negative last payments:", [d["name"] for d, x in zip(ds, X) if x["owed"] < 0 or min(x["payments"], default=0) < 0])

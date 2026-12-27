@@ -134,6 +134,17 @@ DO $$ DECLARE d jsonb; n integer; r jsonb; BEGIN
  d:=pg_temp.draft15(6); ASSERT d->'exceptions'='[]'::jsonb AND d->'totals'->0->>'gross_minor'='4000',d::text;
  ASSERT (SELECT sum((x->>'due_minor')::numeric) FROM public.driver_pay_list_locked_settlements(pg_temp.o9(),pg_temp.d15(6)) x)=4000,'one 40.00 job left in the old settlement';
 END $$;
+-- Settled by mistake: driver 6 had been paid for job 2 in cash. The line is reversed, then the cash is recorded.
+CREATE FUNCTION pg_temp.cost15() RETURNS jsonb LANGUAGE sql AS $$SELECT x FROM public.driver_pay_job_costs(ARRAY[pg_temp.job15(6,2)]) x$$;
+DO $$ DECLARE v_line uuid; v_was jsonb:=pg_temp.draft15(6); BEGIN
+ PERFORM pg_temp.denied($q$SELECT pg_temp.mark15(6,jsonb_build_object('segment',pg_temp.seg15(6,2)))$q$,'DRIVER_PAY_PAID_OUTSIDE_SETTLED');
+ SELECT (l->>'id')::uuid INTO STRICT v_line FROM public.driver_pay_list_locked_settlements(pg_temp.o9(),pg_temp.d15(6)) x CROSS JOIN LATERAL jsonb_array_elements(x->'lines') l WHERE l->>'state'<>'corrected';
+ PERFORM public.driver_pay_approve_correction(pg_temp.o9(),v_line,public.driver_pay_review_correction(pg_temp.o9(),v_line)->>'fingerprint','Paid in cash','Paid in cash that day',gen_random_uuid());
+ ASSERT pg_temp.cost15()->>'remuneration_minor'='0','reversed, and nothing else recorded';
+ PERFORM pg_temp.mark15(6,jsonb_build_object('segment',pg_temp.seg15(6,2)));
+ ASSERT pg_temp.listed15(6)->0->'amount'->>'gross_minor'='4000' AND pg_temp.cost15()->>'remuneration_minor'='4000',pg_temp.cost15()::text;
+ ASSERT pg_temp.draft15(6)->'items'=v_was->'items' AND pg_temp.draft15(6)->'exceptions'='[]'::jsonb,'and it is never offered for payment again';
+END $$;
 -- Approved, not settled, then reopened. The old pay waits as an exception until the new run is approved, then gives way to it.
 SELECT public.reopen_job(pg_temp.job15(5,2),'Photo missing');
 DO $$ DECLARE d jsonb:=pg_temp.draft15(5); BEGIN ASSERT d->'exceptions'->0->>'eligibility'='superseded' AND d->'totals'->0->>'gross_minor'='5000',d::text; END $$;
