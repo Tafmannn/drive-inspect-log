@@ -1,3 +1,4 @@
+import { MobilePlan } from "../components/MobilePlan";
 import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Admin Control Centre — /control (index route)
@@ -205,10 +206,11 @@ function TouchOverview() {
   const { data: kpis, isLoading: kpisLoading, isError: kpisError, refetch: refetchKpis } = useAdminKpis();
   const { data: dispatch, isLoading: dispatchLoading } = useDispatchBoard();
   const { data: unassigned, isLoading: unassignedLoading } = useUnassignedQueue();
-  const { data: podQueue, isLoading: podLoading } = usePodReviewQueue();
+  const { data: podQueue, isLoading: podLoading, isError: podError, refetch: refreshPods } = usePodReviewQueue();
   const { data: completed, isLoading: completedLoading } = useRecentCompleted();
   const [filters] = useState<AttentionFiltersState>(DEFAULT_FILTERS);
   const { data: attentionData, isLoading: attentionLoading, isError: attentionError, isFetching, refetch } = useAttentionData({ scope: "org", filters });
+  const [showAll, setShowAll] = useState(false);
   const [showAcknowledged, setShowAcknowledged] = useState(false);
   const [assignTarget, setAssignTarget] = useState<{ jobId: string; jobRef: string; driverId: string | null } | null>(null);
 
@@ -254,11 +256,11 @@ function TouchOverview() {
   }, []);
 
   const kpiItems = [
-    { label: "Ready to Dispatch", value: kpis?.readyToDispatch, icon: Send, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
-    { label: "In Transit", value: kpis?.inTransit, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
-    { label: "Exceptions", value: exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, onClick: scrollToAttention, ariaLabel: `Exceptions: ${exceptionsKpi.value}. Jump to attention queue.` },
+    { label: "Awaiting collection", value: kpis?.readyToDispatch, icon: Send, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=ready" },
+    { label: "In progress", value: kpis?.inTransit, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=moving" },
+    { label: "Exceptions", value: attentionError ? "—" : exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, onClick: scrollToAttention, ariaLabel: attentionError ? "Exceptions unavailable" : `Exceptions: ${exceptionsKpi.value}. Jump to attention queue.` },
     { label: "POD Review", value: kpis?.podReview, icon: ClipboardCheck, variant: "default" as const, loading: kpisLoading, href: "/control/pod-review" },
-    { label: "Completed Today", value: kpis?.completedToday, icon: CheckCircle, variant: "success" as const, loading: kpisLoading, href: "/control/jobs?view=completed" },
+    { label: "Completed Today", value: kpis?.completedToday, icon: CheckCircle, variant: "success" as const, loading: kpisLoading, href: "/control/jobs?view=today" },
     { label: "Unassigned", value: kpis?.unassigned, icon: UserX, variant: "default" as const, loading: kpisLoading, href: "/control/jobs?view=unassigned" },
     { label: "Stale (>24h)", value: kpis?.stale, icon: Clock, variant: kpis?.stale ? "warning" as const : "default" as const, loading: kpisLoading, href: "/control/jobs?view=stale" },
   ];
@@ -294,6 +296,17 @@ function TouchOverview() {
         }
       />
 
+      {import.meta.env.VITE_MOBILE_PLANNING === "true" && (
+        <MobilePlan
+          exceptions={exceptions}
+          pods={podQueue ?? []}
+          podTotal={kpis?.podReview ?? podQueue?.length ?? 0}
+          incomplete={attentionError || !attentionData || podError || !podQueue || kpisError || !kpis}
+          refresh={() => { void refetch(); void refreshPods(); void refetchKpis(); }}
+          assign={job => setAssignTarget({ jobId: job.id, jobRef: job.ref, driverId: job.driverId })}
+        />
+      )}
+
       {/* A. KPI Strip — responsive 2 / 3 / 6 col */}
       <KpiStrip items={kpiItems} />
       {kpisError && <ListLoadError noun="dashboard totals" onRetry={refetchKpis} />}
@@ -305,7 +318,7 @@ function TouchOverview() {
       <div id="attention-section" className="scroll-mt-20">
       <ControlSection
         title="Attention Required"
-        description={`${exceptions.length} active exception${exceptions.length !== 1 ? "s" : ""}`}
+        description={attentionError ? "Alerts unavailable" : `${exceptions.length} active exception${exceptions.length !== 1 ? "s" : ""}`}
         actions={
           <Button
             variant="ghost" size="sm" className="h-7 text-xs gap-1"
@@ -315,15 +328,17 @@ function TouchOverview() {
           </Button>
         }
       >
-        <AttentionQueue
-          exceptions={exceptions.slice(0, 10)}
-          showOrg={false}
-          loading={attentionLoading}
-        />
-        {exceptions.length > 10 && (
-          <p className="text-xs text-muted-foreground mt-2 text-center">
-            Showing top 10 of {exceptions.length} exceptions
-          </p>
+        {attentionError ? <ListLoadError noun="exceptions" onRetry={refetch} /> : (
+          <AttentionQueue
+            exceptions={showAll ? exceptions : exceptions.slice(0, 10)}
+            showOrg={false}
+            loading={attentionLoading}
+          />
+        )}
+        {!attentionError && exceptions.length > 10 && (
+          <Button variant="outline" className="min-h-11 w-full" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+            {showAll ? "Show first 10" : `Show all ${exceptions.length} exceptions`}
+          </Button>
         )}
         {(attentionData?.acknowledgedCount ?? 0) > 0 && (
           <div className="mt-3 border-t pt-3">

@@ -50,6 +50,9 @@ export function ControlTopbar({
         <div className="flex items-center gap-2 shrink-0">
           {actions}
 
+          <Button size="icon" variant="ghost" className="h-11 w-11 lg:hidden" aria-label="Search jobs and pages" onClick={() => setCmdOpen(true)}>
+            <Search aria-hidden className="h-5 w-5" />
+          </Button>
           {/* Global search */}
           <Button
             variant="outline"

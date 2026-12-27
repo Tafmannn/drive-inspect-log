@@ -1,3 +1,4 @@
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Assign Driver Modal — compact driver picker for dispatch workflows.
  * COMPLIANCE ENFORCEMENT: Checks onboarding eligibility before assignment.
@@ -71,26 +72,32 @@ export function AssignDriverModal({
   });
 
   // Drivers plus the onboarding records used for the compliance check.
-  const { drivers, driversLoading, onboardingMap } = useAssignableDrivers(open);
+  const { drivers, driversLoading, onboardingMap, driversError, onboardingError, onboardingReady, refetch } = useAssignableDrivers(open);
 
+  // Avoid launching hundreds of simultaneous map lookups on a large roster.
   // Proximity ranking — advisory only, never hides a driver. A driver with
   // no home_postcode, or whose route lookup fails, simply ranks after
   // drivers with a known distance (see driverAssignmentSuggestion.ts).
   const { data: rankedCandidates } = useQuery({
     queryKey: ["assign-driver-ranking", jobId, pickupPostcode, (drivers ?? []).map((d) => d.id).join(",")],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!pickupPostcode || !drivers || drivers.length === 0) return [];
-      const distances = await Promise.all(
-        drivers.map(async (d) => {
-          if (!d.home_postcode) return { driverId: d.id, distanceMiles: null as number | null };
+      const distances = drivers.map(d => ({ driverId: d.id, distanceMiles: null as number | null }));
+      let index = 0;
+      const worker = async () => {
+        while (!signal.aborted && index < drivers.length) {
+          const i = index++;
+          const origin = drivers[i].home_postcode;
+          if (!origin) continue;
           try {
-            const r = await calculateRoute(d.home_postcode, pickupPostcode);
-            return { driverId: d.id, distanceMiles: r.valid ? r.distanceMiles : null };
+            const route = await calculateRoute(origin, pickupPostcode);
+            if (route.valid) distances[i].distanceMiles = route.distanceMiles;
           } catch {
-            return { driverId: d.id, distanceMiles: null as number | null };
+            // Unknown distance leaves the driver available without a mileage estimate.
           }
-        }),
-      );
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, drivers.length) }, worker));
       return rankDriverCandidates(
         distances.map((d) => ({
           ...d,
@@ -108,17 +115,28 @@ export function AssignDriverModal({
     return map;
   }, [rankedCandidates]);
 
+  // Check the expected assignment in the write itself. A no-match must
+  // never send a driver notification or show a successful assignment.
+  const changeDriver = async (id: string | null, name: string | null) => {
+    const update = supabase.from("jobs").update({ driver_id: id, driver_name: name })
+      .eq("id", jobId).eq("is_hidden", false);
+    const guarded = currentDriverId ? update.eq("driver_id", currentDriverId) : update.is("driver_id", null);
+    const { data, error } = await guarded.select("id").maybeSingle();
+    if (error) throw withMotMessage(error);
+    if (!data) {
+      invalidateForEvent(queryClient, "driver_assignment_changed");
+      onOpenChange(false);
+      throw new Error("Job changed or unavailable. Review the current assignment and try again.");
+    }
+  };
+
   const assignMutation = useMutation({
     mutationFn: async (driver: DriverOption) => {
       const displayName = driver.display_name || driver.full_name;
-      const { error } = await supabase
-        .from("jobs")
-        .update({
-          driver_id: driver.id,
-          driver_name: displayName,
-        } as any)
-        .eq("id", jobId);
-      if (error) throw withMotMessage(error);
+      if (!onboardingReady || !checkDriverEligibility(driver, onboardingMap).eligible) {
+        throw new Error("Refresh driver checks before assigning.");
+      }
+      await changeDriver(driver.id, displayName);
       return displayName;
     },
     onSuccess: (displayName) => {
@@ -140,14 +158,7 @@ export function AssignDriverModal({
 
   const unassignMutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase
-        .from("jobs")
-        .update({
-          driver_id: null,
-          driver_name: null,
-        } as any)
-        .eq("id", jobId);
-      if (error) throw error;
+      await changeDriver(null, null);
     },
     onSuccess: () => {
       invalidateForEvent(queryClient, "driver_assignment_changed");
@@ -223,7 +234,7 @@ export function AssignDriverModal({
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 text-[10px] px-2 text-destructive"
+              className="min-h-11 text-xs px-2 text-destructive"
               disabled={isMutating}
               onClick={() => unassignMutation.mutate()}
             >
@@ -233,7 +244,9 @@ export function AssignDriverModal({
         )}
 
         <div className="flex-1 overflow-y-auto min-h-0 space-y-0.5 -mx-1 px-1">
-          {driversLoading ? (
+          {driversError || onboardingError ? (
+            <ListLoadError noun="driver checks" onRetry={refetch} />
+          ) : driversLoading || !onboardingReady ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
@@ -252,7 +265,7 @@ export function AssignDriverModal({
                   type="button"
                   key={driver.id}
                   disabled={isMutating || (!isCurrentDriver && !eligibility.eligible)}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-left transition-colors
+                  className={`min-h-11 w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-left transition-colors
                     ${isCurrentDriver
                       ? "bg-primary/10 border border-primary/20"
                       : eligibility.eligible

@@ -2,6 +2,7 @@
  * Admin Control Centre – hooks for real operational data.
  * Uses existing Supabase queries, aligned with Jobs dispatch semantics.
  */
+import { MOVING, READY, ukWindow } from "../dispatchQueues";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STATUSES, PENDING_STATUSES } from "@/lib/statusConfig";
@@ -22,16 +23,16 @@ export function useAdminKpis() {
   return useQuery({
     queryKey: ["control-admin-kpis"],
     queryFn: async () => {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const [start, end] = ukWindow();
       const staleThreshold = staleThresholdIso();
 
       const [readyRes, transitRes, podRes, completedRes, unassignedRes, staleRes] = await Promise.all([
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
-          .in("status", ["ready_for_pickup", "assigned"]),
+          .in("status", READY),
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
-          .in("status", ["pickup_in_progress", "in_transit", "delivery_in_progress"]),
+          .in("status", MOVING),
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
           .in("status", ["pod_ready", "delivery_complete"]),
@@ -40,7 +41,7 @@ export function useAdminKpis() {
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
           .eq("status", "completed")
-          .gte("completed_at", `${todayStr}T00:00:00`),
+          .gte("completed_at", start).lt("completed_at", end),
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
           .in("status", ACTIVE_STATUSES as string[])
