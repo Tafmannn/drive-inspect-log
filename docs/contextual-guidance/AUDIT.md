@@ -37,6 +37,8 @@ How each statement below was checked:
 Severity: **High** stops work or could lead to a wrong money or safety decision. **Medium** causes a
 wrong turn or a support call. **Low** is unclear but harmless. Only G-01, G-17, G-18 and G-19 have been fixed and
 retested. Line numbers here are for the commit above.
+Driver Pay changed on `main` after that commit (pull requests 260 and 262). Its findings, counts and screenshots here
+have not been repeated on the new version, and need to be before the pilot starts.
 
 ### High
 
@@ -119,6 +121,8 @@ retested. Line numbers here are for the commit above.
   returns the agreement version and calculation inputs, and `driver_pay_preview_agreement` runs the same
   `calculate_v1` call that posting uses. Nothing in the app calls that preview today.
 - Evidence: `evidence/g03-approve-without-amount.png`
+- Since the audit: `main` now shows an estimate while evidence is being reviewed, and the job on each row. From reading the
+  code, the row with the Approve earning button still shows no amount. Not retested on screen.
 
 **G-04. A failed settings read says Driver Pay is switched off**
 - Who and where: admin and super admin, Driver Pay, both designs. Defect; Seen.
