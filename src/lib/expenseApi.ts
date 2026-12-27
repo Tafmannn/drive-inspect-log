@@ -40,7 +40,9 @@ export const POD_EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'Public Transport',
 ];
 
+export type ExpenseFunding = "driver_personal" | "company_card" | "company_account" | "customer" | "third_party" | "unknown";
 export interface Expense {
+  funded_by?: ExpenseFunding;
   id: string;
   job_id: string;
   date: string;
@@ -186,6 +188,7 @@ export async function getExpensesForJob(jobId: string): Promise<ExpenseWithRecei
 // ─── Create / Update ─────────────────────────────────────────────────
 
 export async function createExpense(input: {
+  funded_by?: ExpenseFunding;
   requestId?: string;
   job_id: string;
   date: string;
@@ -208,6 +211,7 @@ export async function createExpense(input: {
     .insert({
       id,
       job_id: input.job_id,
+      ...(input.funded_by ? { funded_by: input.funded_by } : {}),
       date: input.date,
       time: input.time ?? null,
       amount: input.amount,
@@ -228,7 +232,7 @@ export async function createExpense(input: {
     .eq('org_id', orgId)
     .single();
   if (error) throw error;
-  if (insertError && (data.currency !== (input.currency ?? "GBP") || Number(data.amount) !== input.amount || data.category !== input.category ||
+  if (insertError && ((input.funded_by && (data as Expense).funded_by !== input.funded_by) || data.currency !== (input.currency ?? "GBP") || Number(data.amount) !== input.amount || data.category !== input.category ||
       data.date !== input.date || (data.time ?? '').slice(0, 5) !== (input.time ?? '').slice(0, 5) ||
       (data.label ?? null) !== (input.label ?? null) || (data.notes ?? null) !== (input.notes ?? null) ||
       (data.supplier ?? null) !== (input.supplier ?? null) ||

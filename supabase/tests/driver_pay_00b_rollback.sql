@@ -12,6 +12,7 @@ VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-0000000
 INSERT INTO driver_pay.legacy_pay_terms (driver_profile_id, org_id, pay_rate, pay_basis, payout_terms, source)
 VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-000000000a01', 95.5, 'per_job', 'weekly', 'legacy_driver_profiles_import');
 
+\ir ../rollback/20261226100000_driver_pay_reconciliation.down.sql
 \ir ../rollback/20261224220000_driver_pay_09_backdated_agreements.down.sql
 \ir ../rollback/20261224010000_driver_pay_07_statement_presentation.down.sql
 \ir ../rollback/20261221200000_driver_pay_06g_negative_period_credit_netting.down.sql
@@ -100,5 +101,18 @@ END $$;
 \ir ../migrations/20261221200000_driver_pay_06g_negative_period_credit_netting.sql
 \ir ../migrations/20261224010000_driver_pay_07_statement_presentation.sql
 \ir ../migrations/20261224220000_driver_pay_09_backdated_agreements.sql
+\ir ../migrations/20261226100000_driver_pay_reconciliation.sql
+set local plpgsql.check_asserts=on;
+do $$ declare j public.jobs; a jsonb:='{"photo_hashes":[{"id":"a","hash":"x"}],"work_date":"2026-12-24"}'; begin
+  j.job_date:='2026-12-01'; j.completed_at:='2026-12-24T11:00:00Z';
+  assert driver_pay.service_day(j)='2026-12-24'::date;
+  assert driver_pay.additions_only(a,jsonb_set(a,'{photo_hashes,1}','{"id":"b","hash":"z"}'));
+  assert not driver_pay.additions_only(a,jsonb_set(a,'{photo_hashes,0,hash}','"changed"'));
+  assert not driver_pay.additions_only(a,a||'{"work_date":"2026-12-26"}');
+  assert not has_function_privilege('anon','public.driver_pay_job_costs(uuid[])','execute');
+  assert not has_function_privilege('authenticated','driver_pay.scoped_lines(uuid,date,date,uuid[])','execute');
+  assert not exists(select from pg_proc where pronamespace in ('driver_pay'::regnamespace,'public'::regnamespace) and prosrc like '%driver_pay.settlement_cutoffs%' and proname<>'driver_pay_set_pilot_cutoff');
+end $$;
+select count(*) tested_lines from driver_pay.scoped_lines(gen_random_uuid(),current_date,current_date,null);
 \echo PASS: DRIVER PAY 00B ROLLBACK AND RE-APPLY
 ROLLBACK;

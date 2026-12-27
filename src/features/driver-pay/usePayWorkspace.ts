@@ -31,7 +31,7 @@ export const isDated = (tab: Tab) => tab === "Overview" || tab === "Earnings";
 
 export function usePayWorkspace(org: string, tab: Tab, from: string, to: string) {
   const client = useQueryClient();
-  const refresh = () => { void client.invalidateQueries({ queryKey: ["driver-pay", org] }); };
+  const refresh = () => { for(const queryKey of [["driver-pay", org],["driver-job-costs"],["control-profitability"]]) void client.invalidateQueries({queryKey}); };
   const drivers = useQuery({ queryKey: ["driver-pay", org, "drivers"], queryFn: () => payRpc("driver_pay_workspace_drivers", { p_org_id: org }) });
   const jobs = useQuery({ queryKey: ["driver-pay", org, "jobs", from, to], enabled: !!from && !!to && from <= to && isDated(tab), queryFn: () => payRpc("driver_pay_workspace_jobs", { p_org_id: org, p_from: from, p_to: to }) });
   const inbox = useQuery({ queryKey: ["driver-pay", org, "review-inbox"], queryFn: () => payRpc("driver_pay_review_inbox", { p_org_id: org }), refetchInterval: 60000 });

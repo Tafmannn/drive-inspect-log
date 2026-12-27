@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { findAlreadyInvoicedJobs } from "@/features/invoicing/api/createInvoice";
 import { useJobExpenses } from "@/hooks/useExpenses";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchJobCosts } from "@/features/driver-pay/jobCosts";
 import { fetchLegacyPayTerms } from "@/lib/driverPayLegacyTerms";
 import { fetchSelfBilledClientIds } from "@/lib/selfBilledClients";
 import { JOB_STATUS } from "@/lib/statusConfig";
@@ -24,8 +25,10 @@ export function useJobMoney(job: DeskJob) {
     staleTime: 30_000,
   });
   const pay = useQuery({
-    queryKey: ["driver-legacy-terms", job.driver_id],
+    queryKey: ["driver-job-costs", job.id, job.driver_id],
     queryFn: async () => {
+      const totals = (await fetchJobCosts([job.id]).catch(()=>null))?.get(job.id);
+      if (totals) return {rate: totals.payPending && !totals.remuneration ? null : totals.remuneration, basis:"per_job", totals};
       const terms = (await fetchLegacyPayTerms([job.driver_id!])).get(job.driver_id!);
       return { rate: terms?.payRate ?? null, basis: terms?.payBasis ?? null };
     },

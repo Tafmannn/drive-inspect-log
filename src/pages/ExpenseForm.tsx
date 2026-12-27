@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { hapticSuccess, hapticError } from "@/lib/haptics";
 import { useCreateExpense, useUpdateExpense, useUploadReceipt } from "@/hooks/useExpenses";
-import { expenseCategoryOptions } from "@/lib/expenseApi";
+import { expenseCategoryOptions, type ExpenseFunding } from "@/lib/expenseApi";
 import { supabase } from "@/integrations/supabase/client";
 import { Fuel, Car, CircleParking, TrainFront, Loader2, Camera, ImagePlus, X, ScanLine } from "lucide-react";
 import type { Job } from "@/lib/types";
@@ -41,9 +41,48 @@ export const ExpenseForm = () => {
   return <ExpenseFormPage key={`${user?.id ?? "local"}:${expenseId ?? "new"}:${params.get("jobId") ?? ""}`} />;
 };
 
+function expenseFailureMessage(err: unknown, rowSaved: boolean): string {
+  const failure = err as { code?: string; message?: string } | null;
+  if (rowSaved) {
+    return "Expense saved. Some receipts are still pending. Retry to finish uploading.";
+  } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
+    return "This draft was already saved with different details. Open the existing expense to edit it.";
+  } else if (failure?.code === "42501") {
+    return "Save blocked. Ask the office to check your job assignment and expense permissions.";
+  } else {
+    return "Couldn’t confirm the save. Check your connection and retry from this form.";
+  }
+}
+
+function fundingValue(funding:ExpenseFunding|""):ExpenseFunding {
+  return funding || "unknown";
+}
+
+function validPayer(office:boolean, funding:string) {
+  if (!funding) return false;
+  return office ? funding!=="driver_personal" : ["unknown","driver_personal"].includes(funding);
+}
+function PayerField({office,funding,setFunding}:Readonly<{
+  office:boolean; funding:ExpenseFunding|""; setFunding:(value:ExpenseFunding|"")=>void;
+}>) {
+  return <div className="space-y-2 rounded-xl border bg-card p-4">
+              <Label htmlFor="expense-payer">Who paid?</Label>
+              <select className="w-full rounded-md border bg-background p-3 text-sm" id="expense-payer" value={funding} onChange={e=>setFunding(e.target.value as ExpenseFunding)}>
+                  <option value="">Choose a payer</option>
+                  {!office && <option value="driver_personal">I paid personally</option>}
+                  {office && <option value="company_card">Company card</option>}
+                  {office && <option value="company_account">Company account</option>}
+                  {office && <option value="customer">Customer</option>}
+                  {office && <option value="third_party">Third party</option>}
+                  <option value="unknown">{office?"Driver or payer needs confirmation":"Other payer or unsure"} · send for review</option>
+                </select>
+              <p className="text-sm text-muted-foreground">{funding==="unknown"?"Office review is required before reimbursement.":"Keep the receipt. Reimbursement depends on the agreement."}</p>
+            </div>;
+}
+
 function ExpenseFormPage() {
   const navigate = useNavigate();
-  const { canUseGallery, user } = useAuth();
+  const { canUseGallery, user, isAdmin, isSuperAdmin } = useAuth();
   // Android can kill the page while its camera app is open, losing the photo.
   const { intercept: interceptCamera, camera } = useInAppCamera("Phone camera");
   const { expenseId } = useParams();
@@ -56,6 +95,8 @@ function ExpenseFormPage() {
   const DRAFT_KEY = draftKey("expense", (user?.id ?? "local") + ":" + initialJobId);
 
   const [job, setJob] = useState<Pick<Job, "vehicle_reg" | "external_job_number" | "pickup_city" | "delivery_city"> | null>(null);
+  const [funding,setFunding]=useState<ExpenseFunding|"">("");
+  const office = isAdmin || isSuperAdmin;
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -103,7 +144,8 @@ function ExpenseFormPage() {
 
   // ─── Autosave ─────────────────────────────────────────
 
-  const draftData = useMemo<ExpenseDraft>(() => ({ requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId }), [requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId]);
+  const needsPayer = !isEdit && !createdExpenseId;
+  const draftData = useMemo<ExpenseDraft>(() => ({ funding, requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId }), [funding, requestId, jobId, category, amount, date, time, label, notes, supplier, vatAmount, createdExpenseId]);
   const saveDraftNow = useCallback((data: ExpenseDraft, files: PendingReceipt[]) => {
     const pending = draftQueue.current.catch(() => {}).then(() => writeExpenseDraft(DRAFT_KEY, data, files));
     draftQueue.current = pending;
@@ -134,6 +176,7 @@ function ExpenseFormPage() {
         if (draft.requestId) setRequestId(draft.requestId);
         setJobId(draft.jobId);
         setCategory(draft.category);
+        setFunding(draft.funding ?? "");
         setAmount(draft.amount);
         setDate(draft.date);
         setTime(draft.time);
@@ -366,12 +409,13 @@ function ExpenseFormPage() {
 
   // ─── Submit ───────────────────────────────────────────
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting.current || loadError || !draftReady) return;
-    setSaveError("");
+  function validateExpense(){
     if (!jobId) {
       toast({ title: "Job is required", description: "You must select a job before saving an expense.", variant: "destructive" });
+      return;
+    }
+    if (needsPayer && !validPayer(office,funding)) {
+      toast({title:"Confirm who paid",description:"Choose a payer or send this expense for review.",variant:"destructive"});
       return;
     }
     if (!category) {
@@ -379,7 +423,7 @@ function ExpenseFormPage() {
       return;
     }
     const amt = Number(amount);
-    if (!amt || isNaN(amt) || amt <= 0) {
+    if (!Number.isFinite(amt) || amt <= 0) {
       toast({ title: "Invalid amount", description: "Please enter a valid amount greater than zero.", variant: "destructive" });
       return;
     }
@@ -400,6 +444,16 @@ function ExpenseFormPage() {
       ...(vatNum != null || hadExtras ? { vat_amount: vatNum } : {}),
     };
 
+    return {amt,extras};
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting.current || loadError || !draftReady) return;
+    setSaveError("");
+    const validated=validateExpense();
+    if (!validated) return;
+    const {amt,extras}=validated;
     submitting.current = true;
     setSaving(true);
     // Hoisted so the catch block below can tell whether the expense row
@@ -421,7 +475,7 @@ function ExpenseFormPage() {
         await updateExpense.mutateAsync({ id: expenseIdToUse, ...details });
       } else {
         await checkpoint();
-        const created = await createExpense.mutateAsync({ requestId, job_id: jobId, ...details });
+        const created = await createExpense.mutateAsync({ requestId, job_id: jobId, funded_by: fundingValue(funding), ...details });
         expenseIdToUse = created.id;
         setCreatedExpenseId(created.id);
       }
@@ -442,16 +496,7 @@ function ExpenseFormPage() {
       await clearDraftAndNavigateBack();
     } catch (err) {
       if (!isEdit && rowSaved) await checkpoint();
-      const failure = err as { code?: string; message?: string } | null;
-      if (rowSaved) {
-        setSaveError("Expense saved. Some receipts are still pending. Retry to finish uploading.");
-      } else if (failure?.message === "EXPENSE_DRAFT_CONFLICT") {
-        setSaveError("This draft was already saved with different details. Open the existing expense to edit it.");
-      } else if (failure?.code === "42501") {
-        setSaveError("Save blocked. Ask the office to check your job assignment and expense permissions.");
-      } else {
-        setSaveError("Couldn’t confirm the save. Check your connection and retry from this form.");
-      }
+      setSaveError(expenseFailureMessage(err, rowSaved));
       hapticError();
 
     } finally {
@@ -464,7 +509,7 @@ function ExpenseFormPage() {
     if (submitting.current || draftBusy) return;
     if (isEdit && receiptFiles.length) { setShowDraftDialog(true); return; }
     if (!isEdit) {
-      const hasDraftChanges = category || amount || notes || receiptFiles.length > 0 || label || supplier || vatAmount || createdExpenseId || (jobId && !initialJobId);
+      const hasDraftChanges = funding || category || amount || notes || receiptFiles.length > 0 || label || supplier || vatAmount || createdExpenseId || (jobId && !initialJobId);
       if (hasDraftChanges) {
         setShowDraftDialog(true);
         return;
@@ -610,6 +655,7 @@ function ExpenseFormPage() {
               )}
             </Card>
 
+            {needsPayer && <PayerField office={office} funding={funding} setFunding={setFunding}/>}
             <details className="rounded-xl border bg-card px-4">
               <summary className="cursor-pointer py-3 text-sm font-medium text-primary">Optional details</summary>
               <div className="space-y-3 pb-4">

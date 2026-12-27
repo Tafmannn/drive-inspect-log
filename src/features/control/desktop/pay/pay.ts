@@ -83,16 +83,17 @@ export function planFacts(job: JobCost): OrgFact[] {
   return [
     plan,
     ...(job.driver_profile_id ? [] : [{ tone: "alert", text: "No driver on the job" } as OrgFact]),
-    job.planned_miles == null ? { tone: "alert", text: "Route miles not known" } : { tone: "none", text: `Route is ${job.planned_miles} miles` },
+    job.planned_miles == null ? { tone: "alert", text: "Route miles not known" } : { tone: "none", text: `Route is ${Number(job.planned_miles)} miles` },
     job.odometer_miles == null ? { tone: "none", text: "No odometer reading to compare" } : { tone: "none", text: `Odometer moved ${job.odometer_miles} miles. This is a check only and never changes pay` },
     ...(job.direct_earnings.length ? [] : [{ tone: "none", text: "No pay approved for this job yet" } as OrgFact]),
   ];
 }
 
-export const waiting = (e: Expense) => e.state === "pending_review";
+export const waiting = (e: Expense) => e.state === "pending_review" || e.funded_by === "unknown";
 export const claimHeadline = (claims: Expense[]) => { const n = claims.filter(waiting).length; return n ? `${countWord(n, true)} expense ${n === 1 ? "claim" : "claims"} to check` : claims.length ? "Every expense claim has been checked" : "No expense claims"; };
 export const byClaim = (a: Expense, b: Expense) => Number(waiting(b)) - Number(waiting(a)) || (waiting(a) ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date));
 export const claimText = (e: Expense) => {
+  if (e.funded_by === "unknown") return "Check payer";
   if (waiting(e)) return "To check";
   if (e.state === "not_reimbursable") return "Not paid back";
   const said = readableState(e.state);

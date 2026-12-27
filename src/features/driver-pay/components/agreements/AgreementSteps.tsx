@@ -155,6 +155,11 @@ export function ExpensesStep({ form, change, issues }: StepProps) {
   const choices = expenseChoices(form);
   return <><Card title="What can this driver claim back?" hint={`${form.expenses.length} of ${choices.length} selected`}><div className="ag-cats">{choices.map(name => { const I = expenseIcons[name] ?? MoreHorizontal, on = form.expenses.includes(name);
       return <div key={name}><label data-on={on || undefined}><I aria-hidden="true"/><span>{name}</span><Checkbox aria-label={name} checked={on} onCheckedChange={checked => change({ ...form, expenses: checked ? [...form.expenses, name] : form.expenses.filter(x => x !== name) })}/></label>{on && <ClaimTerms name={name} form={form} change={change} error={issueFor(issues, "repaid-" + name)}/>}</div>; })}</div>
+      <Button type="button" variant="outline" onClick={()=>change({...form,
+        expenses:[...new Set([...form.expenses.filter(n=>!["Bus / Underground","Public Transport"].includes(n)),"Train","Tolls"])],
+        repaid:{...form.repaid,Train:"50"},priorApproval:[...new Set([...form.priorApproval,"Tolls"])],receipt:true
+      })}>Use 50% train fares and pre-agreed tolls</Button>
+      <p className="ag-was">This draft option requires receipts and excludes buses, Underground and unclassified public transport. Check fuel terms for each client.</p>
       <p className="ag-was">Anything not ticked is not repaid. Agree first means the driver needs a yes from your team before spending.</p></Card>
     <Card title="Claim rules"><div className="ag-list"><div><ReceiptText aria-hidden="true"/><div><strong>Receipt required</strong><p>{form.expenses.length ? "Claims without one cannot be approved" : "Choose an expense first"}</p></div><Switch aria-label="Receipt required" disabled={!form.expenses.length} checked={form.receipt} onCheckedChange={receipt => change({ ...form, receipt })}/></div>
       <div><LockKeyhole aria-hidden="true"/><div><strong>Admin approval</strong><p>Every claim is checked before it is paid</p></div><Pill tone="quiet">Always on</Pill></div></div></Card></>;

@@ -14,7 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PaySection } from "@/features/driver-pay/PaySection";
 import { DraftAutomation } from "@/features/driver-pay/components/AutomationPanel";
 import { FinanceAlertsPanel } from "@/features/driver-pay/components/Batch05Controls";
-import { ExpenseApproval } from "@/features/driver-pay/components/ExpensesPanel";
+import { ExpenseApproval, FundingReview } from "@/features/driver-pay/components/ExpensesPanel";
 import { PlanReview } from "@/features/driver-pay/components/OverviewPanel";
 import { isDated, usePayOrganisations, usePayWorkspace } from "@/features/driver-pay/usePayWorkspace";
 import { driverName, formatMinor, londonDate, monthStart, payRpc, type Driver, type Expense, type JobCost, type ReviewTask } from "@/features/driver-pay/workspaceApi";
@@ -110,7 +110,7 @@ function planView(jobs: JobCost[], desk: Desk, picked: string | null, pick: (id:
   const columns: Column<JobCost>[] = [
     { label: "Vehicle", width: "w-[148px]", cell: (j) => <UKPlate reg={j.vehicle_reg} size="table" /> },
     { label: "Driver", cell: (j) => <><Person name={driverName(desk.drivers, j.driver_profile_id)} /><span className="block text-xs text-muted-foreground">{j.job_date ? dayText(j.job_date, desk.today) : "No date"}</span></> },
-    { label: "Route", width: "w-[92px]", className: "cc-plat__org", cell: (j) => j.planned_miles == null ? <span className="text-muted-foreground">Not known</span> : <span className="whitespace-nowrap tabular-nums">{j.planned_miles} mi</span> },
+    { label: "Route", width: "w-[92px]", className: "cc-plat__org", cell: (j) => j.planned_miles == null ? <span className="text-muted-foreground">Not known</span> : <span className="whitespace-nowrap tabular-nums">{Number(j.planned_miles).toLocaleString("en-GB",{maximumFractionDigits:4})} mi</span> },
     { label: "Pay approved", width: "w-[112px]", className: "cc-plat__setup", cell: (j) => j.direct_earnings.length ? j.direct_earnings.map((m) => <span key={`${m.currency}${m.currency_exponent}`} className="block tabular-nums">{formatMinor(m)}</span>) : <span className="text-muted-foreground">None yet</span> },
     { label: "Plan", width: "w-[128px]", cell: (j) => { const s = planState(j); return <span className={cn("font-semibold", s === "ready" ? TONE.success : s === "none" ? TONE.warning : TONE.danger)}>{PLAN_TEXT[s]}</span>; } },
   ];
@@ -126,11 +126,11 @@ function ClaimPanel({ claim, desk }: { claim: Expense; desk: Desk }) {
   return (
     <>
       <PanelSection>
-        <h3 className="text-[17px] font-semibold leading-6 tracking-[-0.01em]">{claim.category}, {claim.currency === "GBP" ? "£" : `${claim.currency} `}{claim.amount}</h3>
+        <h3 className="text-[17px] font-semibold leading-6 tracking-[-0.01em]">{claim.job_reference} {claim.category}, {claim.currency === "GBP" ? "£" : `${claim.currency} `}{claim.amount}</h3>
         <Facts>
           {claim.receipt_count ? <Fact tone="ok">{plural(claim.receipt_count, "receipt")} on file</Fact> : <Fact tone="alert">No receipt on file</Fact>}
           <Fact tone={claim.funded_by === "driver_personal" ? "ok" : claim.funded_by === "unknown" ? "alert" : "none"}>{claim.funded_by === "driver_personal" ? "The driver paid for it" : claim.funded_by === "unknown" ? "Who paid is not recorded" : `Paid by: ${fundedText(claim.funded_by).toLowerCase()}`}</Fact>
-          {!claim.segment_ids.length && waiting(claim) && <Fact tone="alert">The job has no pay plan, so this can't be approved yet</Fact>}
+          {!claim.segment_ids.length && claim.state==="pending_review" && <Fact tone="alert">The job has no pay plan, so this can't be approved yet</Fact>}
         </Facts>
         <dl className="space-y-2">
           <Pair label="Driver">{driverName(desk.drivers, claim.driver_profile_id)}</Pair>
@@ -139,7 +139,7 @@ function ClaimPanel({ claim, desk }: { claim: Expense; desk: Desk }) {
         </dl>
         <Go to={`/jobs/${claim.job_id}?from=${encodeURIComponent(desk.address.from)}`}>Open job and receipts</Go>
       </PanelSection>
-      {waiting(claim) && <Form><ExpenseApproval key={claim.id} org={desk.org} expense={claim} refresh={desk.refresh} /></Form>}
+      {claim.funded_by==="unknown"?<Form><FundingReview key={claim.id} org={desk.org} expense={claim} drivers={desk.drivers} refresh={desk.refresh}/></Form>:waiting(claim) && <Form><ExpenseApproval key={claim.id} org={desk.org} expense={claim} refresh={desk.refresh} /></Form>}
     </>
   );
 }
@@ -147,7 +147,7 @@ function ClaimPanel({ claim, desk }: { claim: Expense; desk: Desk }) {
 function claimView(claims: Expense[], desk: Desk, picked: string | null, pick: (id: string) => void) {
   const { params, search, setSearch, show } = desk.address;
   const which = params.get("show") ?? "";
-  const rows = claims.filter((e) => (!which || (which === "waiting") === waiting(e)) && matches(search, driverName(desk.drivers, e.driver_profile_id), e.category)).sort(byClaim);
+  const rows = claims.filter((e) => (!which || (which === "waiting") === waiting(e)) && matches(search, driverName(desk.drivers, e.driver_profile_id), e.job_reference??"", e.category)).sort(byClaim);
   const current = rows.find((e) => e.id === picked) ?? rows[0];
   const columns: Column<Expense>[] = [
     { label: "Claim", cell: (e) => <span className="block text-sm font-semibold leading-[19px]">{e.category}</span> },
@@ -218,7 +218,7 @@ function Workspace({ org, orgName, isSuperAdmin, address, orgPick }: { org: stri
     : section.key === "expenses" ? claimView(claims.data!, desk, chosen, pick) : null;
   const known = inbox.data;
   const title = section.key === "jobs" ? (jobs.data && !blocked ? planHeadline(jobs.data) : "Pay plans") : section.key === "expenses" && claims.data ? claimHeadline(claims.data) : sectionHeadline(section, known);
-  const stale = need.concat(section.key ? [inbox] : []).filter((q) => q.isError && q !== failed);
+  const stale = [...need, ...(section.key ? [inbox] : [])].filter((q) => q.isError && q !== failed);
 
   return (
     <div className={cn("contents", focus && "pay-desk--focus")}>

@@ -1025,6 +1025,7 @@ export type Database = {
       }
       expenses: {
         Row: {
+          funded_by: string
           amount: number
           billable_on_pod: boolean
           category: string
@@ -1046,6 +1047,7 @@ export type Database = {
           vat_amount: number | null
         }
         Insert: {
+          funded_by?: string
           amount: number
           billable_on_pod?: boolean
           category: string
@@ -1067,6 +1069,7 @@ export type Database = {
           vat_amount?: number | null
         }
         Update: {
+          funded_by?: string
           amount?: number
           billable_on_pod?: boolean
           category?: string
