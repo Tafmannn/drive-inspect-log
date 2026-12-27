@@ -2,6 +2,8 @@
 
 Migration: `20261227233000_driver_pay_16_unsettled_earnings_any_date.sql`, straight after batch 15.
 
+**On staging since 27 Dec 2026** (rehearsal run 52172427256, apply run 52173077586, commit `7b6ec50d`). Not on production.
+
 **Release order:** database first, then the app, together with batches 11 to 15.
 
 ## The fault
@@ -29,6 +31,8 @@ used this list. The live app was not affected: it does not send dates.
   that settlement is about to include. All 200 drivers are still paid correctly.
 - Speed, on six months of history for 200 drivers (34,307 earnings): a month's first page takes about 5 seconds with or
   without this update. Dates with no work in them take about 1.5 seconds.
+
+- Staging matches the tested build. The test driver's £201.40, from December, is now listed when January dates are chosen.
 
 ## Going back
 
