@@ -164,6 +164,7 @@ interface Contracts {
   driver_pay_list_finance_closes: [Scope, FinanceClose[]];
   driver_pay_workspace_drivers: [Scope, Driver[]];
   driver_pay_workspace_jobs: [Scope & { p_from: string; p_to: string }, JobCost[]];
+  driver_pay_jobs_to_review: [Scope, JobCost[]];
   driver_pay_workspace_leg_documents: [SegmentScope, LegDocument[]];
   driver_pay_amend_unused_cutoff: [DriverScope & Requested & {p_expected_request:string;p_starts_on:string;p_verified_reference:string}, Json];
   driver_pay_confirm_funding: [Scope & Requested & {p_expense_id:string;p_driver_profile_id:string|null;p_funded_by:string;p_expected:string},Json];

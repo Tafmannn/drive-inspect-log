@@ -11,7 +11,9 @@ export function StandardReviewPanel({org,drivers,jobs,refresh}:Readonly<{org:str
   const [driver,setDriver]=useState("");
   const segments=jobs.filter(j=>j.segment_count===1 && j.segments[0]?.driver_profile_id===driver &&
     ["completed","delivery_complete","pod_ready"].includes(j.status)).map(j=>j.segments[0].id);
-  const [page,setPage]=useState(0);
+  const [turned,setPage]=useState(0);
+  // Approved jobs leave the list, so the page last opened may no longer exist.
+  const page=Math.min(turned,Math.max(0,Math.ceil(segments.length/50)-1));
   const ids=segments.slice(page*50,page*50+50);
   const review=useQuery({
     queryKey:["driver-pay",org,"standard",driver,ids],
@@ -20,7 +22,7 @@ export function StandardReviewPanel({org,drivers,jobs,refresh}:Readonly<{org:str
   });
   return <details className="space-y-3 rounded-lg border p-3">
     <summary className="cursor-pointer font-medium">Review standard jobs together</summary>
-    <p className="text-sm">Unrecorded single-driver jobs in the selected date range. Review split jobs, extras and corrections individually.</p>
+    <p className="text-sm">Finished single-driver jobs not recorded yet. Review split jobs, extras and corrections individually.</p>
     <label className="block text-sm">Standard review driver<select className="mt-1 block w-full rounded-md border bg-background p-2" value={driver} onChange={e=>{setDriver(e.target.value);setPage(0);}}><option value="">Select a driver for review</option>{drivers.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
     <LoadState loading={review.isLoading} error={review.error}/>
     {driver&&!review.isFetching&&!review.isError&&!review.data?.length&&<p>No unrecorded jobs on this page.</p>}

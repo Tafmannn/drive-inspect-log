@@ -425,4 +425,5 @@ RESET ROLE;
 \ir driver_pay_07_statement_presentation.sql
 \ir driver_pay_09_backdated_agreements.sql
 \ir driver_pay_10_standard.sql
+\ir driver_pay_11_jobs_to_review.sql
 ROLLBACK;

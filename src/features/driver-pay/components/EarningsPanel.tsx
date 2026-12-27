@@ -1,4 +1,5 @@
 import { StandardReviewPanel } from "./StandardReviewPanel";
+import { Notice } from "./PayShared";
 import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { PaySummary } from "./PaySummary";
@@ -53,11 +54,20 @@ function RecordReview({org,segment,refresh,jobRef}:Readonly<{jobRef:string;org:s
  <ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()||(review.abort_stage_required&&facts.abort_at_collection===undefined)} onClick={()=>void action.run(JSON.stringify([review.fingerprint,facts,reference,reason]),id=>payRpc("driver_pay_record_segment_work",{p_org_id:org,p_segment_id:segment,p_evidence_fingerprint:review.fingerprint,p_approved_facts:facts,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Work recorded as pending; no earning posted.")}>Record reviewed work</ActionButton><ActionFeedback action={action}/></div>}
  </div>;
 }
-function WorkReview({org,jobs,refresh}:{org:string;jobs:JobCost[];refresh:()=>void}) {
- const [jobId,setJob]=useState(""),[segmentId,setSegment]=useState("");
- const job=jobs.find(j=>j.id===jobId);
- return <ControlSection title="Evidence review"><div className="grid sm:grid-cols-2 gap-3"><Field label="Job"><select className={selectClass} value={jobId} onChange={e=>{setJob(e.target.value);setSegment("");}}><option value="">Select planned job</option>{jobs.filter(j=>j.segments.length>0).map(j=><option key={j.id} value={j.id}>{j.reference} · {ukDate(j.job_date)}</option>)}</select></Field>
+const jobOption=(j:JobCost)=><option key={j.id} value={j.id}>{j.reference} · {ukDate(j.job_date)??"No date"}</option>;
+/** `waiting` is every finished job still to review, whatever its date. It is undefined until it loads, or if it can't. */
+function WorkReview({org,waiting,dated,refresh}:Readonly<{org:string;waiting?:JobCost[];dated:JobCost[];refresh:()=>void}>) {
+ const [picked,setPicked]=useState<JobCost>(),[segmentId,setSegment]=useState("");
+ const listed=[...waiting??[],...dated];
+ // Recording an older job takes it off both lists: keep it open so its result can be read.
+ const job=listed.find(j=>j.id===picked?.id)??picked;
+ const others=job&&!listed.includes(job)?[job,...dated]:dated;
+ return <ControlSection title="Evidence review"><div className="grid sm:grid-cols-2 gap-3"><Field label="Job"><select className={selectClass} value={job?.id??""} onChange={e=>{setPicked(listed.find(j=>j.id===e.target.value));setSegment("");}}><option value="">Select planned job</option>
+  {!!waiting?.length&&<optgroup label="Waiting for review, any date">{waiting.map(jobOption)}</optgroup>}
+  {!!others.length&&<optgroup label={waiting?"Other jobs on the dates chosen":"Jobs on the dates chosen"}>{others.map(jobOption)}</optgroup>}
+ </select></Field>
  <Field label="Segment"><select className={selectClass} value={segmentId} onChange={e=>setSegment(e.target.value)}><option value="">Select leg</option>{job?.segments.map(s=><option key={s.id} value={s.id}>Leg {s.segment_no} · {s.planned_miles==null?"?":Number(s.planned_miles).toLocaleString("en-GB",{maximumFractionDigits:4})} mi</option>)}</select></Field></div>
+ {waiting&&!waiting.length&&<p className="mt-3 text-sm text-muted-foreground">Nothing is waiting for review. A finished job appears here once it's in driver pay.</p>}
  {job&&<Link className="mt-3 inline-block text-sm text-primary hover:underline" to={`/jobs/${job.id}?from=/control/driver-pay`}>Open job evidence before approval</Link>}
  {job&&job.segments.some(s=>s.id===segmentId)&&<div className="space-y-3 mt-3" key={segmentId}>{job&&job.segment_count>1&&<><LegEvidence org={org} segment={segmentId} refresh={refresh}/><SplitLegCheck org={org} jobId={job.id} segmentId={segmentId} refresh={refresh}/></>}<RecordReview jobRef={job.reference} org={org} segment={segmentId} refresh={refresh}/></div>}
  </ControlSection>;
@@ -104,6 +114,9 @@ export function EarningsPanel({org,drivers,jobs,refresh}:{org:string;drivers:Dri
  const args={p_org_id:org,p_driver_profile_id:driver||null};
  const work=useQuery({queryKey:["driver-pay",org,"work",driver],queryFn:()=>payRpc("driver_pay_list_work_records",args)});
  const earnings=useQuery({queryKey:["driver-pay",org,"earnings",driver],queryFn:()=>payRpc("driver_pay_list_earnings",args)});
+ const toReview=useQuery({queryKey:["driver-pay",org,"to-review"],queryFn:()=>payRpc("driver_pay_jobs_to_review",{p_org_id:org})});
+ const waiting=toReview.data;
+ const dated=jobs.filter(j=>j.segments.length>0&&!waiting?.some(w=>w.id===j.id));
  function workAction(w:Work) {
    return w.review_state==="pending"&&w.source_state==="current"?<ApproveWork org={org} work={w} refresh={refresh}/>:"—";
  }
@@ -112,8 +125,9 @@ export function EarningsPanel({org,drivers,jobs,refresh}:{org:string;drivers:Dri
  {payable&&<PaySummary kind="earnings" label="Payable earnings" value={moneyTotals(payable)}>
    {payable.length} payable · All ledger dates
  </PaySummary>}
- <StandardReviewPanel org={org} drivers={drivers} jobs={jobs} refresh={refresh}/>
- <WorkReview org={org} jobs={jobs} refresh={refresh}/>
+ {toReview.isError&&!waiting&&<Notice error>Jobs from other dates couldn't be loaded. To review one, choose its date at the top of this page.</Notice>}
+ <StandardReviewPanel org={org} drivers={drivers} jobs={waiting??dated} refresh={refresh}/>
+ <WorkReview org={org} waiting={waiting} dated={dated} refresh={refresh}/>
  <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
  <ControlSection title="Pending and approved work"><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Job","Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell><Link to={`/jobs/${w.job_id}?from=/control/driver-pay`}>{w.job_reference||jobs.find(j=>j.id===w.job_id)?.reference||"Open job"}</Link></Cell><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="approved"&&w.source_state==="held:DRIVER_PAY_EVIDENCE_CHANGED"?<AdditionalEvidence org={org} work={w} refresh={refresh}/>:workAction(w)}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
  <ControlSection title="Earnings ledger"><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={e.eligibility}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<Adjustment org={org} earning={e} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
