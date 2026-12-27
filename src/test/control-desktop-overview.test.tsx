@@ -12,6 +12,8 @@ import type { DayPlan, PlacedJob } from "@/features/control/desktop/dayPlan";
 
 const h = vi.hoisted(() => ({
   desktop: true,
+  onAck: undefined as undefined | ((event: { eventType: string }) => void),
+  off: vi.fn(),
   day: {} as Record<string, unknown>,
   attention: {} as Record<string, unknown>,
   updates: [] as { values: unknown; filters: unknown[][] }[],
@@ -22,6 +24,13 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    channel: () => ({
+      on: (_event: string, filter: { table: string }, callback: typeof h.onAck) => {
+        if (filter.table === "attention_acknowledgements") h.onAck = callback;
+        return { subscribe: () => "ack-channel" };
+      },
+    }),
+    removeChannel: h.off,
     from: () => ({
       update: (values: unknown) => {
         const call = { values, filters: [] as unknown[][] };
@@ -238,4 +247,20 @@ it("reports unavailable phone alerts without claiming a clear queue", () => {
   open();
   expect(screen.getByText("Unable to load exceptions")).toBeInTheDocument();
   expect(screen.queryByText("All Clear")).toBeNull();
+});
+
+it.each([true, false])("refreshes the overview on another controller's acknowledgement (desktop=%s)", desktop => {
+  h.desktop = desktop;
+  h.onAck = undefined;
+  h.off.mockClear();
+  const client = new QueryClient();
+  const key = ["attention-center", "org", {}];
+  client.setQueryData(key, { exceptions: [] });
+  const page = render(<QueryClientProvider client={client}><MemoryRouter><ControlOverview /></MemoryRouter></QueryClientProvider>);
+  expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  const emit = () => h.onAck?.({ eventType: "INSERT" });
+  emit();
+  expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  page.unmount();
+  expect(h.off).toHaveBeenCalledWith("ack-channel");
 });

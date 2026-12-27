@@ -1,3 +1,4 @@
+import { useEvidenceAckRealtime } from "@/hooks/useEvidenceAckRealtime";
 import { MobilePlan } from "../components/MobilePlan";
 import { ListLoadError } from "@/components/ListLoadError";
 /**
@@ -189,6 +190,7 @@ function actionsCol(acts: RowActions): CompactColumn<DispatchBoardRow> {
 // ─── Main component ──────────────────────────────────────────────────
 
 export function ControlOverview() {
+  useEvidenceAckRealtime();
   const isDesktop = useIsDesktop();
 
   // Safety net for customer status emails: send anything still queued

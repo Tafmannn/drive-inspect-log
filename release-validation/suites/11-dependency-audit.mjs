@@ -1,4 +1,4 @@
-import { pass, fail, warn, notExecuted } from "../lib/types.mjs";
+import { pass, warn, notExecuted } from "../lib/types.mjs";
 import { run } from "../lib/exec.mjs";
 
 // Suite 11 — Dependency vulnerability audit (advisory, executed when online).
@@ -28,17 +28,27 @@ export default {
       };
     }
 
-    const v = data.metadata?.vulnerabilities || {};
+    const v = data?.metadata?.vulnerabilities;
+    if (!v || data.error || ![v.critical, v.high, v.moderate, v.low].every(Number.isInteger)) {
+      return { checks: [notExecuted("npm audit", "No usable advisory totals returned by npm")] };
+    }
     const crit = v.critical || 0;
     const high = v.high || 0;
     const mod = v.moderate || 0;
     const low = v.low || 0;
     const summary = `critical=${crit} high=${high} moderate=${mod} low=${low}`;
 
+    const details = Object.values(data.vulnerabilities ?? {})
+      .filter(item => ["high", "critical"].includes(item.severity))
+      .map(item => {
+        const fix = item.fixAvailable;
+        const target = fix?.version ? fix.name + "@" + fix.version : "review lockfile";
+        return [item.name, item.range, "via", ...item.via.map(x => x.url ?? x), "fix", target].join(" ");
+      });
     const checks = [
       crit + high === 0
         ? pass("No critical/high advisories", summary)
-        : warn("Critical/high advisories present", `${summary} — review before release`),
+        : warn("Critical/high advisories present", [summary, ...details].join(" — ")),
     ];
     if (mod + low > 0) checks.push(pass("Moderate/low advisories (informational)", `moderate=${mod} low=${low}`));
     return { checks };
