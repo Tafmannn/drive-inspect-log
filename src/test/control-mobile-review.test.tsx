@@ -1,10 +1,11 @@
+import { dispatchStatus } from "@/features/jobs/selectors";
 import { beforeEach, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReceiptPreview } from "@/features/control/components/ReceiptPreview";
 import { MarginCard } from "@/features/control/components/MarginCard";
-import { useClosureReviewQueue, useClosureKpis } from "@/features/control/hooks/useClosureReview";
+import { useClosureReviewQueue, useClosureKpis, selectClosureRows } from "@/features/control/hooks/useClosureReview";
 import { useProfitabilityData, costReason } from "@/features/control/hooks/useControlProfitabilityData";
 import type { FinanceRow } from "@/features/control/hooks/useControlFinanceData";
 
@@ -52,8 +53,10 @@ it("loads older and recent PODs beyond the former limits, including last-page si
 it("does not turn a failed signature read into missing signatures", async () => {
   h.fail = "inspections";
   const { result } = renderHook(useClosureReviewQueue, { wrapper: wrapper() });
-  await waitFor(() => expect(result.current.isError).toBe(true));
-  expect(result.current.data).toBeUndefined();
+  await waitFor(() => expect(result.current.data?.signaturesUnknown).toBe(true));
+  expect(result.current.data?.queue).toHaveLength(201);
+  expect(selectClosureRows(result.current.data, "missing_signatures")).toHaveLength(0);
+  expect(selectClosureRows(result.current.data, "ready")).toHaveLength(0);
 });
 it("rejects unavailable counts", async () => {
   const { result } = renderHook(useClosureKpis, { wrapper: wrapper() });
@@ -105,4 +108,11 @@ it("retries receipt loading, supports zoom, and isolates the selected expense", 
   expect(screen.getByRole("alert")).toBeVisible();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(close).toHaveBeenCalledTimes(1);
+});
+
+it("only shows completion once the controller has closed the job", () => {
+  const job = { id: "a", updated_at: "2026-12-27T09:00:00Z" };
+  expect(dispatchStatus({ ...job, status: "pod_ready" })).toMatchObject({ label: "POD review", tone: "info" });
+  expect(dispatchStatus({ ...job, status: "delivery_complete" })).toMatchObject({ label: "Delivered · review", tone: "info" });
+  expect(dispatchStatus({ ...job, status: "completed" }).label).toBe("COMPLETED");
 });

@@ -88,6 +88,7 @@ export type ClosureReviewRow = Pick<
   isStale: boolean;
   /** Which band this item belongs to */
   band: "review_queue" | "recently_completed";
+  signaturesUnknown?: boolean;
   /** Latest active delivery inspection has a customer signature */
   hasCustomerSignature: boolean;
   /** Latest active delivery inspection has a driver signature */
@@ -126,6 +127,10 @@ export function evidenceState(row: {
   return "complete";
 }
 
+export function isReadyForClosure(row: ClosureReviewRow) {
+  return row.evidence === "complete" && !row.missingPickupInspection && !row.signaturesUnknown;
+}
+
 export interface ClosureReviewData {
   queue: ClosureReviewRow[];
   recentlyCompleted: ClosureReviewRow[];
@@ -161,9 +166,9 @@ export function selectClosureRows(
   } else if (statusFilter === "missing_delivery_inspection") {
     rows = data.queue.filter(r => r.missingDeliveryInspection);
   } else if (statusFilter === "missing_signatures") {
-    rows = data.queue.filter(r => r.evidence === "missing_signatures");
+    rows = data.signaturesUnknown ? [] : data.queue.filter(r => r.evidence === "missing_signatures");
   } else if (statusFilter === "ready") {
-    rows = data.queue.filter(r => r.evidence === "complete");
+    rows = data.signaturesUnknown ? [] : data.queue.filter(isReadyForClosure);
   } else {
     rows = data.queue;
   }
@@ -212,15 +217,15 @@ export function buildSignatureMap(
 
 type ReviewJob = Omit<ClosureReviewRow, "status" | "resolvedDriverName" | "band" | "hasCustomerSignature" | "hasDriverSignature" | "evidence" | "missingPickupInspection" | "missingDeliveryInspection" | "isStale"> & { status: string; driver_profiles: { display_name: string | null; full_name: string } | null };
 
-function deriveRow({ driver_profiles: profile, ...job }: ReviewJob, band: ClosureReviewRow["band"], sigs: SignatureMap = {}): ClosureReviewRow {
+function deriveRow({ driver_profiles: profile, ...job }: ReviewJob, band: ClosureReviewRow["band"], sigs: SignatureMap | null = {}): ClosureReviewRow {
   const status = [...CLOSURE_REVIEW_STATUSES, RECENTLY_COMPLETED_STATUS].find(value => value === job.status);
   if (!status) throw new Error("Unexpected review status.");
   const hoursInState = (Date.now() - new Date(job.updated_at).getTime()) / 3_600_000;
   const resolvedDriverName = profile
     ? (profile.display_name || profile.full_name || job.driver_name)
     : (job.driver_name || null);
-  const hasCustomerSignature = sigs[job.id]?.customer ?? false;
-  const hasDriverSignature = sigs[job.id]?.driver ?? false;
+  const hasCustomerSignature = sigs?.[job.id]?.customer ?? false;
+  const hasDriverSignature = sigs?.[job.id]?.driver ?? false;
   return {
     ...job,
     status,
@@ -228,6 +233,7 @@ function deriveRow({ driver_profiles: profile, ...job }: ReviewJob, band: Closur
     band,
     hasCustomerSignature,
     hasDriverSignature,
+    signaturesUnknown: sigs === null,
     evidence: evidenceState({ has_delivery_inspection: job.has_delivery_inspection, hasCustomerSignature, hasDriverSignature }),
     missingPickupInspection: !job.has_pickup_inspection,
     missingDeliveryInspection: !job.has_delivery_inspection,
@@ -236,6 +242,19 @@ function deriveRow({ driver_profiles: profile, ...job }: ReviewJob, band: Closur
 }
 
 // ── Hooks ────────────────────────────────────────────────────────────
+
+async function readSignatures(ids: string[]) {
+  const sigs: SignatureMap = {};
+  // Keep requests within URL limits and reject partial signature reads.
+  for (let i = 0; i < ids.length; i += 100) {
+    const inspections = await readPages((first, last) => supabase.from("inspections")
+      .select("id, job_id, customer_signature_url, driver_signature_url, inspected_at, created_at", { count: "exact" })
+      .eq("type", "delivery").is("archived_at", null).in("job_id", ids.slice(i, i + 100))
+      .order("id").range(first, last));
+    Object.assign(sigs, buildSignatureMap(inspections));
+  }
+  return sigs;
+}
 
 export function useClosureReviewQueue() {
   return useQuery({
@@ -256,19 +275,11 @@ export function useClosureReviewQueue() {
       ]);
       const ids = [...queue, ...recent].map(j => j.id);
       if (new Set(ids).size !== ids.length) throw new Error("Review queue changed. Refresh to try again.");
-      const sigs: SignatureMap = {};
-      // Keep requests within URL limits and reject partial signature reads.
-      for (let i = 0; i < ids.length; i += 100) {
-        const inspections = await readPages((first, last) => supabase.from("inspections")
-          .select("id, job_id, customer_signature_url, driver_signature_url, inspected_at, created_at", { count: "exact" })
-          .eq("type", "delivery").is("archived_at", null).in("job_id", ids.slice(i, i + 100))
-          .order("id").range(first, last));
-        Object.assign(sigs, buildSignatureMap(inspections));
-      }
+      const sigs = await readSignatures(ids).catch(() => null);
       return {
         queue: queue.map(j => deriveRow(j, "review_queue", sigs)),
         recentlyCompleted: recent.map(j => deriveRow(j, "recently_completed", sigs)),
-        signaturesUnknown: false,
+        signaturesUnknown: sigs === null,
       };
     },
     staleTime: 20_000,

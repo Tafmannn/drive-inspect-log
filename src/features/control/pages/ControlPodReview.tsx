@@ -24,6 +24,7 @@ import { ResponsiveList } from "../components/shared/ResponsiveList";
 import type { CompactColumn } from "../components/shared/CompactTable";
 import {
   useClosureReviewQueue,
+  isReadyForClosure,
   useClosureKpis,
   selectClosureRows,
   type ClosureReviewRow,
@@ -36,7 +37,7 @@ import { PodReviewCard, EvidenceCues, type PodReviewActions } from "./pod/PodRev
 import { humanAge } from "./jobs/jobsUtils";
 import { UKPlate } from "@/components/UKPlate";
 import { Button } from "@/components/ui/button";
-import { getStatusStyle } from "@/lib/statusConfig";
+import { dispatchStatus } from "@/features/jobs/selectors";
 import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
 import { cn } from "@/lib/utils";
 import {
@@ -98,7 +99,7 @@ function buildColumns(a: PodReviewActions): CompactColumn<ClosureReviewRow>[] {
       header: "Status",
       className: "w-[100px]",
       render: (r) => {
-        const s = getStatusStyle(r.status);
+        const s = dispatchStatus(r);
         return (
           <span
             data-status-tone={s.tone}
@@ -127,7 +128,7 @@ function buildColumns(a: PodReviewActions): CompactColumn<ClosureReviewRow>[] {
       className: "w-[230px] text-right",
       render: (r) => (
         <div className="flex items-center justify-end gap-1">
-          {canConfirmReview(r) && r.evidence === "complete" && !r.missingPickupInspection && (
+          {canConfirmReview(r) && isReadyForClosure(r) && (
             <Button
               variant="ghost"
               size="sm"
@@ -190,11 +191,10 @@ export function ControlPodReview() {
   const columns = useMemo(() => buildColumns(actions), [actions]);
   const renderCard = useCallback((r: ClosureReviewRow) => <PodReviewCard row={r} actions={actions} />, [actions]);
 
-  const rowsFor = (f: ClosureStatusFilter) => selectClosureRows(data, f, search)
-    .filter(row => f !== "ready" || !row.missingPickupInspection);
+  const rowsFor = (f: ClosureStatusFilter) => selectClosureRows(data, f, search);
   const pickupOnly = rowsFor("all").filter(row => row.evidence === "complete" && row.missingPickupInspection);
-  const missingSignatures = data?.queue.filter((r) => r.evidence === "missing_signatures").length;
-  const ready = data?.queue.filter((r) => r.evidence === "complete" && !r.missingPickupInspection).length;
+  const missingSignatures = data?.signaturesUnknown ? undefined : data?.queue.filter((r) => r.evidence === "missing_signatures").length;
+  const ready = data?.signaturesUnknown ? undefined : data?.queue.filter(isReadyForClosure).length;
 
   const kpiItems = [
     { label: "Review queue", value: kpis?.reviewQueue, icon: ClipboardCheck, variant: "warning" as const, loading: kpisLoading, onClick: () => setView("all") },
@@ -228,6 +228,10 @@ export function ControlPodReview() {
         <ViewChips options={POD_VIEWS} value={view} onChange={setView} ariaLabel="POD review views" />
       </div>
 
+      {data?.signaturesUnknown && <div role="alert" className="rounded-xl border p-3 text-sm">
+        Signatures could not be verified. Refresh before confirming a delivery.
+        <Button type="button" className="min-h-11" variant="link" onClick={() => void refetch()}>Retry signature check</Button>
+      </div>}
       {error ? (
         <ControlSection>
           <div className="py-6 text-center">
@@ -242,9 +246,12 @@ export function ControlPodReview() {
           <Group title="Missing delivery inspection" icon={ClipboardList} iconClass="text-destructive"
             rows={rowsFor("missing_delivery_inspection")} loading={isLoading}
             emptyText={search ? "No matching jobs." : "All closure jobs have a delivery inspection."} columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
+          {data?.signaturesUnknown ? <Group title="Signatures unverified" icon={PenTool} iconClass="text-warning"
+            rows={rowsFor("all").filter(row => !row.missingDeliveryInspection)} loading={isLoading}
+            emptyText="No matching jobs." columns={columns} onRowClick={actions.onView} renderCard={renderCard} /> :
           <Group title="Missing signatures" icon={PenTool} iconClass="text-warning"
             rows={rowsFor("missing_signatures")} loading={isLoading}
-            emptyText={search ? "No matching jobs." : "All inspected jobs have both signatures."} columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
+            emptyText={search ? "No matching jobs." : "All inspected jobs have both signatures."} columns={columns} onRowClick={actions.onView} renderCard={renderCard} />}
           {!!pickupOnly.length && <Group title="Missing collection inspection" icon={ClipboardList} iconClass="text-warning"
             rows={pickupOnly} loading={isLoading} emptyText="No matching jobs." columns={columns} onRowClick={actions.onView} renderCard={renderCard} />}
           <Group title="Ready to confirm" icon={FileCheck} iconClass="text-primary"
@@ -264,7 +271,7 @@ export function ControlPodReview() {
             rows={rowsFor(view)}
             columns={columns}
             loading={isLoading}
-            emptyMessage="No jobs in this view."
+            emptyMessage={data?.signaturesUnknown && (view === "ready" || view === "missing_signatures") ? "Waiting for signature checks." : "No jobs in this view."}
             onRowClick={actions.onView}
             renderCard={renderCard}
           />

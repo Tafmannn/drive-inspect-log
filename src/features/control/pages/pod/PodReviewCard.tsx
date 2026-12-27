@@ -5,8 +5,8 @@
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { UKPlate } from "@/components/UKPlate";
-import { getStatusStyle } from "@/lib/statusConfig";
-import type { ClosureReviewRow } from "../../hooks/useClosureReview";
+import { dispatchStatus } from "@/features/jobs/selectors";
+import { isReadyForClosure, type ClosureReviewRow } from "../../hooks/useClosureReview";
 import { canConfirmReview } from "./podView";
 import {
   AlertTriangle, CheckCircle, ClipboardList, Clock, Eye, FileText, Loader2, MapPin, PenTool, User,
@@ -40,14 +40,17 @@ export function EvidenceCues({ row, compact = false }: { row: ClosureReviewRow; 
       </span>,
     );
   }
-  if (!row.missingDeliveryInspection && !row.hasCustomerSignature) {
+  if (row.signaturesUnknown && !row.missingDeliveryInspection) {
+    cues.push(<span key="unknown" className={`${cls} bg-muted text-muted-foreground`}>Delivery signatures unverified</span>);
+  }
+  if (!row.signaturesUnknown && !row.missingDeliveryInspection && !row.hasCustomerSignature) {
     cues.push(
       <span key="cs" className={`${cls} bg-warning/10 text-warning`}>
         <PenTool className="h-2.5 w-2.5" /> No customer signature at delivery
       </span>,
     );
   }
-  if (!row.missingDeliveryInspection && !row.hasDriverSignature) {
+  if (!row.signaturesUnknown && !row.missingDeliveryInspection && !row.hasDriverSignature) {
     cues.push(
       <span key="ds" className={`${cls} bg-warning/10 text-warning`}>
         <PenTool className="h-2.5 w-2.5" /> No driver signature at delivery
@@ -68,7 +71,7 @@ export function EvidenceCues({ row, compact = false }: { row: ClosureReviewRow; 
 }
 
 export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions: PodReviewActions }) {
-  const s = getStatusStyle(row.status);
+  const s = dispatchStatus(row);
   const confirming = actions.confirmingId === row.id;
 
   return (
@@ -98,7 +101,7 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
         </span>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <MapPin className="h-3 w-3 shrink-0" />
-          <span className="truncate">
+          <span className="min-w-0 break-words">
             {row.pickup_city || row.pickup_postcode} → {row.delivery_city || row.delivery_postcode}
           </span>
         </div>
@@ -119,7 +122,7 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
         >
           <FileText className="h-3.5 w-3.5 mr-1" /> Review POD
         </Button>
-        {canConfirmReview(row) && row.evidence === "complete" && !row.missingPickupInspection && (
+        {canConfirmReview(row) && isReadyForClosure(row) && (
           <Button
             size="sm"
             variant="outline"

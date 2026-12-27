@@ -81,6 +81,7 @@ vi.mock("@/features/control/hooks/useClosureReview", async (orig) => {
           closure("a", { vehicle_reg: "NOINSP", evidence: "missing_inspection", missingDeliveryInspection: true, has_delivery_inspection: false, status: "delivery_complete" }),
           closure("b", { vehicle_reg: "NOSIG", evidence: "missing_signatures", hasCustomerSignature: false }),
           closure("c", { vehicle_reg: "READY" }),
+          closure("e", { vehicle_reg: "NOPICK", missingPickupInspection: true, has_pickup_inspection: false }),
         ],
         recentlyCompleted: [closure("d", { vehicle_reg: "DONE", status: "completed", band: "recently_completed" })],
       },
@@ -89,7 +90,7 @@ vi.mock("@/features/control/hooks/useClosureReview", async (orig) => {
       refetch: vi.fn(),
     }),
     useClosureKpis: () => ({
-      data: { reviewQueue: 3, podReady: 2, deliveryComplete: 1, completedRecent: 1, missingDeliveryInspection: 1 },
+      data: { reviewQueue: 4, podReady: 3, deliveryComplete: 1, completedRecent: 1, missingDeliveryInspection: 1 },
       isLoading: false,
     }),
   };
@@ -212,6 +213,15 @@ describe("POD review screen", () => {
     expect(within(screen.getByRole("region", { name: "Missing signatures" })).getByText("NOSIG")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Ready to confirm" })).getByText("READY")).toBeInTheDocument();
     expect(screen.queryByText("DONE")).not.toBeInTheDocument();
+  });
+
+  it("keeps incomplete collections out of ready and reserves Confirm for complete evidence", () => {
+    renderAt("/control/pod-review", "/control/pod-review", <ControlPodReview />);
+    const group = screen.getByRole("region", { name: "Missing collection inspection" });
+    expect(within(group).getByText("NOPICK")).toBeVisible();
+    expect(within(group).getByText("POD review")).toHaveAttribute("data-status-tone", "info");
+    expect(within(screen.getByRole("region", { name: "Ready to confirm" })).queryByText("NOPICK")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^confirm$/i })).toHaveLength(1);
   });
 
   it("shows signature gaps on the card", () => {
