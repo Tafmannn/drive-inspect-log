@@ -25,10 +25,10 @@ const unsigned = { segment: "ax3-leg", job: "ax3", ref: "AX3", issue: "DRIVER_PA
 const earning = { ...gbp("6412"), id: "e1", segment_id: "ax9-leg", paid_outside: false, driver_profile_id: "d1", event_kind: "segment", period_start: "2026-12-24", period_end: "2026-12-24", eligibility: "payable", job_reference: "AX9" };
 const mark = { id: "m1", job_id: "ax8", reference: "AX8", vehicle_reg: "REG", job_date: "2026-11-19", driver_profile_id: "d1", paid_on: "2026-11-28", method: "cash", reason: "Cash in November", amount: gbp("4702") };
 
-function open(answers: Record<string, unknown> = {}) {
+function open(answers: Record<string, unknown> = {}, dated: JobCost[] = []) {
   server.answers = { driver_pay_jobs_to_review: [job("ax1"), job("ax2"), job("ax3")], driver_pay_standard_review: [priced("ax1", "4702"), priced("ax2", "3043"), unsigned], ...answers };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<MemoryRouter><QueryClientProvider client={client}><EarningsPanel org="o1" drivers={[{ id: "d1", name: "First Driver", active: true }, { id: "d2", name: "Second Driver", active: true }]} jobs={[]} refresh={() => void client.invalidateQueries()}/></QueryClientProvider></MemoryRouter>);
+  render(<MemoryRouter><QueryClientProvider client={client}><EarningsPanel org="o1" drivers={[{ id: "d1", name: "First Driver", active: true }, { id: "d2", name: "Second Driver", active: true }]} jobs={dated} refresh={() => void client.invalidateQueries()}/></QueryClientProvider></MemoryRouter>);
 }
 const section = (title: RegExp) => within(screen.getByRole("heading", { name: title }).closest("section")!);
 const sent = (name: string) => server.rpc.mock.calls.filter(([n]) => n === name).map(([, args]) => args as Record<string, unknown>);
@@ -110,6 +110,14 @@ describe("finished jobs to check", () => {
     open({ driver_pay_standard_review: { __error: "Offline" } });
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     for (const ref of ["AX1", "AX2", "AX3"]) expect(screen.getByLabelText(`Tick ${ref}`)).toBeDisabled();
+  });
+
+  it("never lists other jobs in its place when the server's list can't be loaded", async () => {
+    open({ driver_pay_jobs_to_review: { __error: "Offline" } }, [job("ax4", "d1", { status: "in_progress" })]);
+    expect(await screen.findByText(/Finished jobs waiting for pay couldn't be loaded/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Finished jobs to check/ })).toBeNull();
+    expect(screen.queryByLabelText("Tick AX4")).toBeNull();
+    expect(screen.getByRole("option", { name: /AX4/ })).toBeInTheDocument();
   });
 
   it("lists split jobs and jobs without an agreement, but doesn't offer them here", async () => {

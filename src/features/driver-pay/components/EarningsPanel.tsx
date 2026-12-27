@@ -146,8 +146,10 @@ export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drive
  {payable&&<PaySummary kind="earnings" label="Payable earnings" value={moneyTotals(payable)}>
    {payable.length} payable · {range?`${ukDate(range.from)} – ${ukDate(range.to)}`:"All ledger dates"}{!!settledOutside&&` · ${settledOutside} already paid, not counted`}
  </PaySummary>}
- {toReview.isError&&!waiting&&<Notice error>Jobs from other dates couldn't be loaded. To review one, choose its date at the top of this page.</Notice>}
- <WaitingJobsPanel key={org} org={org} drivers={drivers} jobs={waiting??dated} refresh={refresh}/>
+ {toReview.isError&&!waiting&&<Notice error>Finished jobs waiting for pay couldn't be loaded. Refresh to try again, or choose a job's date at the top of this page and use Evidence review.</Notice>}
+ {/* Only the server knows which jobs are finished and unpaid, so nothing stands in for its list. */}
+ <LoadState loading={toReview.isLoading} error={null}/>
+ {waiting&&<WaitingJobsPanel key={org} org={org} drivers={drivers} jobs={waiting} refresh={refresh}/>}
  <PaidOutsideList org={org} drivers={drivers} refresh={refresh}/>
  <WorkReview org={org} waiting={waiting} dated={dated} refresh={refresh}/>
  <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
