@@ -17,7 +17,7 @@ vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
     let one = false;
     const value = () => (table === "driver_profiles" ? (one ? h.record : h.rows) : table === "user_profiles" ? { org_id: "o1" } : table === "onboarding_documents" ? h.docs : []);
-    const chain: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => load(table, value()).then((data) => ({ data, error: null }), (error) => ({ data: null, error })).then(ok) };
+    const chain: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => load(table, value()).then((data) => ({ data, count: Array.isArray(data) ? data.length : null, error: null }), (error) => ({ data: null, error })).then(ok) };
     for (const op of ["select", "order", "limit", "eq", "in", "is", "not", "range", "gte", "update"]) chain[op] = () => chain;
     chain.maybeSingle = () => { one = true; return chain; };
     chain.upsert = (row: unknown) => { h.saved(row); return { select: () => ({ single: async () => ({ data: { id: "d1" }, error: null }) }) }; };

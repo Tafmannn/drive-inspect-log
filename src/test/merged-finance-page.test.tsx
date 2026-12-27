@@ -70,7 +70,7 @@ describe("Finance screen", () => {
     renderAt("/control/finance?receipt=without");
     expect(screen.getByText("No receipt", { selector: "span" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /open job AX0001/i }));
-    expect(loc()).toBe("/jobs/j1?from=%2Fcontrol%2Ffinance");
+    expect(loc()).toBe("/jobs/j1?from=%2Fcontrol%2Ffinance%3Freceipt%3Dwithout");
   });
 
   it("tapping the card opens the expense", () => {
