@@ -30,8 +30,8 @@ const network = vi.fn(async (input: RequestInfo | URL) => {
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 /** Starts the app from nothing, as opening it does. */
-async function open(path = "/control") {
-  vi.resetModules();
+async function open(path = "/control", fresh = true) {
+  if (fresh) vi.resetModules();
   const { AuthProvider, useAuth } = await import("@/context/AuthContext");
   const { ControlRoute } = await import("@/features/control/guards/ControlRoute");
   const Where = () => {
@@ -88,6 +88,16 @@ it("starts afresh on Try again, because the library won't retry for a minute", a
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await wait(100);
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it("says the check failed when the sign-in library itself breaks", async () => {
+  signal = "hanging";
+  vi.resetModules();
+  const { supabase } = await import("@/integrations/supabase/client");
+  vi.spyOn(supabase.auth, "getSession").mockRejectedValue(new Error("unexpected"));
+  await open("/control", false);
+  await wait(100);
+  expect(screen.getByText("Couldn't Check Your Account")).toBeInTheDocument();
 });
 
 it("shows the sign-in page when the server refuses the saved sign-in", async () => {

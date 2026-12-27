@@ -50,11 +50,11 @@ const STATUS_CONFIG: Record<BlockedStatus, {
   },
 };
 
-export function DriverGateScreen({ gateStatus, onRetry, checking = false }: {
+export function DriverGateScreen({ gateStatus, onRetry, checking = false }: Readonly<{
   gateStatus: BlockedStatus;
   onRetry: () => void;
   checking?: boolean;
-}) {
+}>) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const config = STATUS_CONFIG[gateStatus];

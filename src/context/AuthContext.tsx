@@ -239,7 +239,7 @@ function RealAuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(async ({ data: { session }, error }) => {
       if (isAuthRetryableFetchError(error)) holdSavedSignIn();
       else await handleSession(session);
-    }).finally(() => { clearTimeout(slow); setLoading(false); });
+    }).catch(holdSavedSignIn).finally(() => { clearTimeout(slow); setLoading(false); });
 
     return () => { clearTimeout(slow); subscription.unsubscribe(); };
   }, [handleSession]);
