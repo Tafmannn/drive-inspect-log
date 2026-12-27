@@ -93,6 +93,25 @@ describe("finished jobs to check", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
+  it("says what is still missing while a save button is grey", async () => {
+    open({ driver_pay_list_paid_outside: [mark] });
+    await tick("AX1");
+    fireEvent.click(screen.getByLabelText(/^Not paid yet/));
+    const panel = section(/Finished jobs/);
+    fill("What did you check?", "Pay");
+    expect(panel.getByText("Still needed: a note of at least 5 characters.")).toBeInTheDocument();
+    fill("What did you check?", "Checked handover");
+    expect(panel.queryByText(/^Still needed/)).toBeNull();
+    fireEvent.click(screen.getByLabelText(/^Already paid/));
+    expect(panel.getByText("Still needed: the date paid, how it was paid, a note of at least 5 characters.")).toBeInTheDocument();
+    fill("Date paid", "2999-01-01"); fill("How it was paid", "bank"); fill("Bank reference or note", "Pay");
+    expect(panel.getByText("Still needed: a date that isn't in the future, a note of at least 5 characters.")).toBeInTheDocument();
+    fill("Date paid", "2026-12-21"); fill("Bank reference or note", "Paid 21 Dec");
+    expect(panel.queryByText(/^Still needed/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark 1 job as already paid" })).toBeEnabled();
+    expect(section(/^Already paid/).getByText("Still needed: a reason of at least 5 characters.")).toBeInTheDocument();
+  });
+
   it("drops a tick when the pay changes, so nobody approves an amount they haven't seen", async () => {
     open();
     await tick("AX1");
