@@ -3,8 +3,7 @@
 Owner request, 27 Dec 2026: combine the "already paid" update with batches 11 to 14, keep both sets of rules, and
 prove nobody can be paid twice. Migration `20261227230000_driver_pay_15_reopened_paid_jobs.sql`.
 
-Rehearsed locally on staging's current pay functions. Staging results are added below once it has run there. Not on
-production.
+**On staging since 27 Dec 2026** (batches 11 to 15, run 52141672232). Not on production.
 
 ## One sequence
 
@@ -44,7 +43,8 @@ Guards stop the sequence, with nothing half applied, when:
   a period, so marking one job would not stop it being paid. A period already paid outside has no way to be recorded.
 - **Marked with no amount:** the job is listed as paid with its amount unknown, never as zero, and is left out of
   profitability totals until an amount is approved.
-- **Undoing a mark that had no amount,** after that day's guarantee was approved, puts the day on hold.
+- **Undoing a mark that had no amount** puts that day's pay on hold, if the day also has approved day pay from another
+  agreement.
 - The **accountant's export** covers settlements and transfers made through Axentra. Cash and bank payments made
   outside it are listed separately under Reports.
 - **The second driver on a split job cannot open the job,** so cannot upload their own signed handover photo. The
@@ -54,20 +54,33 @@ Guards stop the sequence, with nothing half applied, when:
   was already so, and what to pay for a part period is a pay decision. Until then, start a retainer driver's cut-off on
   the first day of a week or month. The simulated fleet avoids this case, so it does not test it.
 
+## Staging, 27 Dec 2026
+
+- Rehearsal run 52141006730, then apply run 52141672232, both from commit `0ccbd08d`. Each confirmed staging's
+  identity, took a fresh backup, restored it elsewhere with all 102 tables identical, and rehearsed the five updates.
+- Afterwards staging matched the tested build exactly: 223 pay functions and their access rights, 510 columns,
+  157 indexes, 87 triggers, row security and both schedules.
+- The test driver there was offered the same £201.40 before and after. The job already marked as paid stayed out.
+- The run's backup is deleted when the run ends. Going back means the rollback scripts, in reverse order.
+- The security advisor lists the two scheduled procedures as having no fixed search path. Procedures that commit as they
+  go cannot have one. Only the database owner can run them, and every name in them is qualified.
+
 ## Evidence
 
-Local copies only, cut off from staging and production.
+Local copies only, cut off from staging and production, with pay functions identical to staging's.
 
 - **Two fleets of 200 drivers** (`scripts/driver-pay-sim`), working at the same time and paid in two runs with
   corrections in between. 200 of 200 right to the penny in both, with nothing unexplained:
 
-| | Fleet 1 | Fleet 2 |
+| | Fleet 1, repeated after staging | Fleet 2 |
 | --- | --- | --- |
 | Entitlement | £260,334.55 | £262,096.98 |
-| Paid through the app | £204,463.16 | £201,113.18 |
-| Already paid outside | £36,910.05 | £40,878.23 |
-| Still owed, as intended | £18,961.34 | £20,105.57 |
+| Paid through the app | £204,555.76 | £201,113.18 |
+| Already paid outside | £36,863.41 | £40,878.23 |
+| Still owed, as intended | £18,915.38 | £20,105.57 |
 
+  "Already paid" includes jobs marked with no amount, valued from the agreement: £11,838.85 in fleet 1. The app lists
+  those as unknown.
 - **The check can fail.** Ten pay rules were broken on purpose, one at a time. All ten were caught.
 - **Reversible.** From staging's current functions, all five updates apply, roll back one by one to exactly the previous
   state, and apply again to exactly the same result. Each guard was triggered on purpose.

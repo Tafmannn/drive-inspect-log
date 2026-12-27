@@ -108,13 +108,19 @@ for d in ds:
     if again and want[again["of"]][2] is not None and next(j for j in d["jobs"] if j["ref"] == again["of"])["out"]["mode"] == "unpriced": pass
     p = profit.get(d["id"], dict(remuneration_minor="0"))
     if int(p["remuneration_minor"]) != report_pay: wrong.append(f"profit report pay {p['remuneration_minor']} expected {report_pay}")
-    known = sum(v[2] or 0 for v in want.values()); value = x["outside"] + x["recovered"]
-    entitled = x["app"] + d["opening"] + value; actual = cash + owed + (value if have == want else known)
+    # A job marked with no amount is listed as unknown. Its worth comes from the agreement and has its own column, never passed off as the app's figure.
+    worth = defaultdict(int)
+    for e in x["rows"]:
+        if e["place"] in ("outside", "recovered"): worth[e["key"]] += e["gross"]
+    listed, unstated = sum(v[2] or 0 for v in have.values()), sum(worth[ref] for ref, v in have.items() if v[2] is None)
+    value = sum(worth[ref] if v[2] is None else v[2] for ref, v in want.items())
+    entitled = x["app"] + d["opening"] + value; actual = cash + owed + listed + unstated
+    if actual != entitled: wrong.append(f"entitled {entitled}, accounted for {actual}")
     C["drivers exactly right" if not wrong else "drivers wrong"] += 1
     if wrong: bad.append((d["name"], d["archetype"], d["tags"], wrong))
-    T.update(app=x["app"], opening=d["opening"], cash=cash, returned=back, owed=owed, outside_listed=sum(v[2] or 0 for v in have.values()), wages=sum(e["gross"] for e in x["rows"] if e["place"] == "app" and e["kind"] != "expense"), expenses=sum(e["gross"] for e in x["rows"] if e["place"] == "app" and e["kind"] == "expense"))
+    T.update(app=x["app"], opening=d["opening"], cash=cash, returned=back, owed=owed, outside_listed=listed, outside_unstated=unstated, outside_unstated_jobs=sum(1 for v in have.values() if v[2] is None), entitled=entitled, wages=sum(e["gross"] for e in x["rows"] if e["place"] == "app" and e["kind"] != "expense"), expenses=sum(e["gross"] for e in x["rows"] if e["place"] == "app" and e["kind"] == "expense"))
     rows.append(dict(driver=d["name"], agreement=d["archetype"], pay_cycle=d["cycle"], vat=d["versions"][0]["terms"]["vat"][0], agreement_changed="yes" if len(d["versions"]) > 1 else "no", cut_off=d["cutoff"], jobs=sum(1 for j in d["jobs"] if j.get("delivered") and not j.get("leg")), split_legs=sum(1 for j in d["jobs"] if j.get("leg")), aborted=sum(1 for j in d["jobs"] if j.get("aborted")),
-        jobs_already_paid=len(want), scenarios="; ".join(d["tags"]), expected_entitlement=pounds(entitled), expected_paid_through_app=pounds(x["cash"]), app_paid=pounds(cash), expected_already_paid=pounds(value), app_already_paid_listed=pounds(sum(v[2] or 0 for v in have.values())), already_paid_no_amount=sum(1 for v in have.values() if v[2] is None),
+        jobs_already_paid=len(want), scenarios="; ".join(d["tags"]), expected_entitlement=pounds(entitled), expected_paid_through_app=pounds(x["cash"]), app_paid=pounds(cash), expected_already_paid=pounds(value), app_already_paid_with_amount=pounds(listed), jobs_paid_with_no_amount_recorded=sum(1 for v in have.values() if v[2] is None), worth_of_those_jobs=pounds(unstated),
         expected_still_owed=pounds(x["owed"]), app_still_owed=pounds(owed), returned_and_repaid=pounds(back), excluded_before_cut_off=pounds(x["before"]), actual_total=pounds(actual), difference=pounds(actual - entitled), result="Correct" if not wrong else "; ".join(wrong)[:300]))
 
 # The books as a whole.
@@ -138,7 +144,7 @@ if {x["u"] for x in strangers} - OFFICE: faults.append(f"audit records by others
 out = os.environ.get("SIM_OUT") or f"{WORK}/results.csv"
 with open(out, "w", newline="") as f: w = csv.DictWriter(f, rows[0]); w.writeheader(); w.writerows(rows)
 S = lambda k: sum(round(float(r[k]) * 100) for r in rows) / 100
-print(json.dumps(C, indent=1)); print("entitled £", S("expected_entitlement"), "= paid through the app £", S("app_paid"), "+ already paid outside £", S("expected_already_paid"), "+ still owed £", S("app_still_owed"), "| unexplained £", round(S("actual_total") - S("expected_entitlement"), 2), "| problems during the run:", len(R["problems"]))
+print(json.dumps(C, indent=1)); print("entitled £", S("expected_entitlement"), "= paid through the app £", S("app_paid"), "+ already paid outside £", S("app_already_paid_with_amount"), "+ marked paid with no amount, worth £", S("worth_of_those_jobs"), "+ still owed £", S("app_still_owed"), "| unexplained £", round(S("actual_total") - S("expected_entitlement"), 2), "| problems during the run:", len(R["problems"]))
 for f in faults: print("BOOKS:", f)
 for n, a, t, w in bad[:12]: print(n, "|", a, "|", t, "|", w[:3])
 json.dump(dict(counts=C, bad=bad, faults=faults, totals=T, books={" ".join(k): v for k, v in books.items()}, problems=R["problems"], checks=R["checks"], stats=R["stats"]), open(out + ".json", "w"), indent=1)
