@@ -6,7 +6,7 @@
  * `@/features/jobs/selectors` so the desktop Control surface and the mobile
  * Admin Jobs Queue cannot drift in their definitions of these concepts.
  */
-import { MOVING, READY, readPages, ukWindow } from "../dispatchQueues";
+import { MOVING, READY, isDispatchQueue, readPages, ukWindow } from "../dispatchQueues";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STATUSES, PENDING_STATUSES, TERMINAL_STATUSES } from "@/lib/statusConfig";
@@ -75,7 +75,7 @@ export function useControlJobs(filter: JobsFilter, enabled = true) {
         return query.order(sortCol, { ascending: false }).order("id").range(first, last);
       };
       // Keep the historical list bounded. Dispatch queues must match their totals.
-      const data = await (["ready", "moving", "today", "unassigned", "stale"].includes(filter.status)
+      const data = await (isDispatchQueue(filter.status)
         ? readPages(load)
         : load(0, 199).then(result => {
             if (result.error) throw result.error;

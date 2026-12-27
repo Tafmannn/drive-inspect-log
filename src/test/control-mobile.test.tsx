@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ACTIVE_STATUSES } from "@/lib/statusConfig";
 import { readPages, ukWindow, READY, MOVING } from "@/features/control/dispatchQueues";
@@ -54,8 +54,8 @@ function show(stale = false) {
     plan: buildDayPlan({ jobs: [job], drivers: [], today: "2026-11-20", now }) });
   render(<MemoryRouter><MobilePlan exceptions={[]} pods={[]} podTotal={0} incomplete={false} refresh={vi.fn()} assign={assign} /></MemoryRouter>);
   fireEvent.click(screen.getByRole("button", { name: /Planning board/ }));
-  fireEvent.click(screen.getByText("Decisions (1)"));
-  fireEvent.click(document.querySelectorAll("summary")[1]);
+  fireEvent.click(screen.getByRole("button", { name: /Decisions/ }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByText("AB26 ABC has no driver"));
   return assign;
 }
 it("preserves untimed jobs, searches spaced registrations, and passes the right assignment target", () => {
@@ -73,4 +73,13 @@ it("does not offer assignment when the last refresh failed", () => {
   show(true);
   expect(screen.queryByText("Review assignment")).toBeNull();
   expect(screen.getAllByText(/out of date/).length).toBeGreaterThan(0);
+});
+
+it("shows an explicit retry when the plan cannot load", () => {
+  const refetch = vi.fn();
+  day.mockReturnValue({ plan: null, isError: true, refetch });
+  render(<MemoryRouter><MobilePlan exceptions={[]} pods={[]} podTotal={0} incomplete={false} refresh={vi.fn()} assign={vi.fn()} /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(refetch).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/0 moves/)).toBeNull();
 });

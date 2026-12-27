@@ -38,3 +38,6 @@ export async function readPages<T extends { id: string }>(
   } while (rows.size < total);
   return Array.from(rows.values());
 }
+
+export const isDispatchQueue = (status?: string) =>
+  !!status && ["ready", "moving", "today", "unassigned", "stale", "active"].includes(status);

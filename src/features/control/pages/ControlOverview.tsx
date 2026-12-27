@@ -204,10 +204,10 @@ export function ControlOverview() {
 function TouchOverview() {
   const navigate = useNavigate();
   const { data: kpis, isLoading: kpisLoading, isError: kpisError, refetch: refetchKpis } = useAdminKpis();
-  const { data: dispatch, isLoading: dispatchLoading } = useDispatchBoard();
-  const { data: unassigned, isLoading: unassignedLoading } = useUnassignedQueue();
+  const { data: dispatch, isLoading: dispatchLoading, isError: dispatchError, refetch: refreshDispatch } = useDispatchBoard();
+  const { data: unassigned, isLoading: unassignedLoading, isError: unassignedError, refetch: refreshUnassigned } = useUnassignedQueue();
   const { data: podQueue, isLoading: podLoading, isError: podError, refetch: refreshPods } = usePodReviewQueue();
-  const { data: completed, isLoading: completedLoading } = useRecentCompleted();
+  const { data: completed, isLoading: completedLoading, isError: completedError, refetch: refreshCompleted } = useRecentCompleted();
   const [filters] = useState<AttentionFiltersState>(DEFAULT_FILTERS);
   const { data: attentionData, isLoading: attentionLoading, isError: attentionError, isFetching, refetch } = useAttentionData({ scope: "org", filters });
   const [showAll, setShowAll] = useState(false);
@@ -363,10 +363,10 @@ function TouchOverview() {
       </div>
 
       {/* D. Unassigned Queue — highest dispatch priority */}
-      {(unassigned?.length ?? 0) > 0 && (
+      {unassignedError ? <ListLoadError noun="unassigned jobs" onRetry={refreshUnassigned} /> : (unassigned?.length ?? 0) > 0 && (
         <ControlSection
           title="Needs Assignment"
-          description={`${unassigned?.length ?? 0} active jobs with no driver — oldest first`}
+          description="Oldest unassigned jobs first"
           flush
           actions={
             <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
@@ -389,7 +389,7 @@ function TouchOverview() {
       {/* E. Active Dispatch Board */}
       <ControlSection
         title="Active Dispatch Board"
-        description={`${dispatch?.length ?? 0} jobs in pipeline`}
+        description="Most recently updated jobs"
         flush
         actions={
           <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
@@ -398,21 +398,21 @@ function TouchOverview() {
           </Button>
         }
       >
-        <CompactTable
+        {dispatchError ? <ListLoadError noun="active jobs" onRetry={refreshDispatch} /> : (<CompactTable
           columns={dispatchColumns}
           data={dispatch ?? []}
           loading={dispatchLoading}
           emptyMessage="No active jobs in pipeline."
             onRowClick={(row) => navigate(`/jobs/${row.id}?from=/control`)}
           maxRows={15}
-        />
+        />)}
       </ControlSection>
 
       {/* F. POD Review Queue + Recently Completed */}
       <div className="grid lg:grid-cols-2 gap-4">
         <ControlSection
           title="POD Review Queue"
-          description={`${podQueue?.length ?? 0} jobs awaiting closure — oldest first`}
+          description="Oldest first"
           flush
           actions={
             <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
@@ -421,15 +421,15 @@ function TouchOverview() {
             </Button>
           }
         >
-          <CompactTable
+          {podError ? <ListLoadError noun="the POD queue" onRetry={refreshPods} /> : (<CompactTable
             columns={podColumns}
             data={podQueue ?? []}
             loading={podLoading}
             emptyMessage="No jobs awaiting POD review."
             onRowClick={(row) => navigate(`/jobs/${row.id}/pod?from=/control`)}
             maxRows={8}
-          />
-          {(kpis?.podReview ?? 0) > Math.min(podQueue?.length ?? 0, 8) && (
+          />)}
+          {!podError && (kpis?.podReview ?? 0) > Math.min(podQueue?.length ?? 0, 8) && (
             <p className="text-xs text-muted-foreground mt-2 text-center">
               Showing top {Math.min(podQueue?.length ?? 0, 8)} of {kpis?.podReview} jobs awaiting closure
             </p>
@@ -441,14 +441,14 @@ function TouchOverview() {
           description="Latest completed jobs"
           flush
         >
-          <CompactTable
+          {completedError ? <ListLoadError noun="recent completions" onRetry={refreshCompleted} /> : (<CompactTable
             columns={completedColumns}
             data={completed ?? []}
             loading={completedLoading}
             emptyMessage="No recent completions."
             onRowClick={(row) => navigate(`/jobs/${row.id}?from=/control`)}
             maxRows={8}
-          />
+          />)}
         </ControlSection>
       </div>
 

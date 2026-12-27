@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Expand, RefreshCw } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
@@ -58,7 +58,7 @@ export function PlanLanes({ plan }: { plan: DayPlan }) {
   return (
     <div className="min-w-0 space-y-3">
       <div className="sticky top-0 z-10 flex gap-2 bg-card pb-2">
-        <input aria-label="Search plan" type="search" placeholder="Driver, reg, place" className="min-h-11 min-w-0 flex-1 rounded-xl border bg-background px-3 text-base" value={query} onChange={e => setQuery(e.target.value)} />
+        <input aria-label="Search plan" type="search" placeholder="Find move" className="min-h-11 min-w-0 flex-1 rounded-xl border bg-background px-3 text-base" value={query} onChange={e => setQuery(e.target.value)} />
         <select aria-label="Stage" className="min-h-11 max-w-[46%] rounded-xl border bg-background px-2 text-base" value={stage} onChange={e => setStage(e.target.value)}>
           <option value="all">All stages</option>
           {Object.entries(stages).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -82,8 +82,10 @@ export function PlanLanes({ plan }: { plan: DayPlan }) {
 }
 
 export function MobilePlan({ exceptions, pods, podTotal, incomplete, refresh, assign }: Inputs) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const day = useDayPlan();
   const { plan, now, staleIds } = day;
+  const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const retry = () => { void day.refetch(); refresh(); };
   const decisions = useMemo(() => plan ? buildDecisions({ plan, pods, podTotal, exceptions, staleIds, nowMs: now.getTime() }) : [],
@@ -94,7 +96,7 @@ export function MobilePlan({ exceptions, pods, podTotal, incomplete, refresh, as
   const warning = stale ? "Plan may be out of date. Refresh before assigning." :
     incomplete || day.driversFailed || !day.driversChecked ? "Some checks are pending or unavailable. Decisions may be incomplete." : "";
   const summary = plan.counts.moves + " moves · " + plan.counts.road + " on road · " + plan.counts.unassigned + " unassigned";
-  const updated = "Plan updated " + time(day.updatedAt) + " UK";
+  const updated = "Updated " + time(day.updatedAt) + " UK";
   const refreshButton = <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Refresh plan and decisions" disabled={day.isFetching} onClick={retry}>
     <RefreshCw className={day.isFetching ? "h-4 w-4 motion-safe:animate-spin" : "h-4 w-4"} />
   </Button>;
@@ -110,18 +112,31 @@ export function MobilePlan({ exceptions, pods, podTotal, incomplete, refresh, as
         {decisions[0] && <p className="mb-3 text-sm font-medium">{decisions[0].title}</p>}
         <DialogTrigger asChild><Button className="min-h-12 w-full gap-2"><Expand className="h-4 w-4" />Planning board · {decisions.length} decisions</Button></DialogTrigger>
       </section>
-      <DialogContent className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-2 overflow-hidden rounded-none border-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:rounded-none motion-reduce:!animate-none [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center [&>button]:right-[max(1rem,env(safe-area-inset-right))] [&>button]:top-[max(1rem,env(safe-area-inset-top))]">
+      <DialogContent
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          heading.current?.focus();
+        }}
+        className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-2 overflow-hidden rounded-none border-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:rounded-none motion-reduce:!animate-none [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center [&>button]:right-[max(1rem,env(safe-area-inset-right))] [&>button]:top-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex shrink-0 items-center justify-between gap-2 pr-12">
-          <div><DialogTitle>Planning board</DialogTitle><DialogDescription>{updated} · {summary}</DialogDescription></div>
+          <div><DialogTitle className="outline-none" tabIndex={-1} ref={heading}>Planning board</DialogTitle>
+            <DialogDescription className="text-xs">{updated} · {plan.counts.moves} moves</DialogDescription></div>
           {refreshButton}
         </div>
         {warning && <p className="text-sm text-warning" role="status">{warning}</p>}
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto break-words sm:grid-cols-2 sm:overflow-hidden">
           <section className="min-w-0 sm:order-last sm:overflow-y-auto">
-            <details>
-              <summary className="min-h-11 cursor-pointer py-2 font-semibold">Decisions ({decisions.length})</summary>
+            <div>
+              <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+                className="flex min-h-11 w-full items-center justify-between rounded-xl bg-muted px-3 text-sm font-semibold sm:hidden">
+                Decisions ({decisions.length}) <span className="text-primary">{expanded ? "Hide" : "Show"}</span>
+              </button>
+              <h3 className="sticky top-0 z-10 hidden min-h-11 items-center rounded-xl bg-muted px-3 text-sm font-semibold sm:flex">Decisions ({decisions.length})</h3>
+              <div className={expanded ? "block" : "hidden sm:block"}>
+              {!decisions.length && !warning && <p className="py-3 text-sm">No decisions pending.</p>}
               {decisions.map(item => <DecisionRow key={item.id} item={item} onAssign={warning ? undefined : job => { setOpen(false); assign(job); }} />)}
-            </details>
+              </div>
+            </div>
           </section>
           <div className="min-w-0 sm:overflow-y-auto"><PlanLanes plan={plan} /></div>
         </div>

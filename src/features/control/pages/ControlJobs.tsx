@@ -84,10 +84,12 @@ function TouchJobs() {
   // Data: queue views read the grouped triage data, list views the server list.
   const queues = useAdminJobQueues();
   const listFilter: JobsFilter = useMemo(
-    () => ({ search, status: def.listStatus ?? "all", sort: sortMode }),
-    [search, def.listStatus, sortMode],
+    () => ({ search: "", status: def.listStatus ?? "all", sort: sortMode }),
+    [def.listStatus, sortMode],
   );
-  const list = useControlJobs(listFilter);
+  const list = useControlJobs(listFilter, def.source === "list");
+  // Typing must not trigger another paginated read for each character.
+  const visibleRows = useMemo(() => (list.data ?? []).filter(r => matchesJobSearch(r, search)), [list.data, search]);
   const { data: kpis, isLoading: kpisLoading } = useJobsKpis();
   useRefetchOnFocus(REFETCH_KEYS);
   useEvidenceAckRealtime();
@@ -233,11 +235,11 @@ function TouchJobs() {
       ) : def.source === "list" ? (
         <ControlSection
           title={def.label}
-          description={list.isLoading ? "Loading…" : `${list.data?.length ?? 0} jobs`}
+          description={list.isLoading ? "Loading…" : `${visibleRows.length} jobs`}
           flush
         >
           <ResponsiveList<JobControlRow>
-            rows={list.data ?? []}
+            rows={visibleRows}
             columns={columns}
             loading={list.isLoading}
             emptyMessage="No jobs match your filters."

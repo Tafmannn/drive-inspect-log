@@ -1,3 +1,4 @@
+import { isDispatchQueue } from "../../dispatchQueues";
 /**
  * Jobs on a desktop (1024px and up). Phones and small tablets keep the touch
  * layout in ControlJobs, with the same views, addresses and data.
@@ -184,7 +185,7 @@ export function DesktopJobs() {
     if (attention.isError) notes.push({ text: "Some checks couldn't be loaded, so signatures, prices and MOT may need attention without showing here.", retry: attention.refetch });
     if (source.isError) notes.push({ text: "This list couldn't be refreshed. It shows the last version that loaded.", retry: source.refetch });
     if (def.source === "queue" && queues.data?.truncated) notes.push({ text: "Only the 300 most recently updated jobs are checked here, so an older one may be missing." });
-    if (def.source === "list" && (list.data?.length ?? 0) >= LIST_LIMIT) {
+    if (def.source === "list" && !isDispatchQueue(def.listStatus) && (list.data?.length ?? 0) >= LIST_LIMIT) {
       notes.push({ text: `Only the ${LIST_LIMIT} ${byDate ? "with the latest collection dates" : "most recently updated"} are listed. Use the search at the top of the page to find any other job.` });
     }
   }

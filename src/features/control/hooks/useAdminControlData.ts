@@ -85,13 +85,18 @@ export interface DispatchBoardRow extends Pick<
 
 const DISPATCH_SELECT = "id, external_job_number, vehicle_reg, vehicle_make, vehicle_model, status, driver_id, driver_name, pickup_city, pickup_postcode, delivery_city, delivery_postcode, job_date, updated_at, priority, client_company, client_name, has_pickup_inspection, has_delivery_inspection, driver_profiles(display_name, full_name)";
 
-function resolveDriverRows(data: any[]): DispatchBoardRow[] {
-  return data.map((r: any) => {
+type DispatchRecord = {
+  driver_name: string | null;
+  driver_profiles: { display_name: string | null; full_name: string | null } | null;
+};
+
+function resolveDriverRows<T extends DispatchRecord>(data: T[]): DispatchBoardRow[] {
+  return data.map((r) => {
     const profile = r.driver_profiles;
     const resolvedDriverName = profile
       ? (profile.display_name || profile.full_name || r.driver_name)
       : (r.driver_name || null);
-    return { ...r, driver_profiles: undefined, resolvedDriverName } as DispatchBoardRow;
+    return { ...r, driver_profiles: undefined, resolvedDriverName } as unknown as DispatchBoardRow;
   });
 }
 

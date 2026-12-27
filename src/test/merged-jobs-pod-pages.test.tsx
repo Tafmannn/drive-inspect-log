@@ -241,3 +241,12 @@ describe("POD review screen", () => {
     expect(screen.queryByText("READY")).not.toBeInTheDocument();
   });
 });
+
+it.each(["ready", "moving", "today"])("keeps the %s queue when filtering the mobile list", async view => {
+  renderAt("/control/jobs?view=" + view, "/control/jobs", <ControlJobs />);
+  expect(screen.getByText("LIST9")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: /search jobs/i }), { target: { value: "Bath" } });
+  await waitFor(() => expect(screen.queryByText("LIST9")).toBeNull());
+  expect(h.listStatus).toHaveBeenLastCalledWith(view);
+  expect(loc()).toContain("view=" + view);
+});
