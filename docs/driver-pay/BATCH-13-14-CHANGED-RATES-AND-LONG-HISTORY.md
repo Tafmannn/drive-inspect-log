@@ -8,6 +8,11 @@ Migrations `20261227160000_driver_pay_13_two_agreements_one_day.sql` and
 Roll back in the opposite order. All four were renumbered to run after `20261227110000_driver_pay_jobs_to_review.sql`,
 which production and staging already have: batch 12 first had that same number and would have been skipped.
 
+**Not yet combined with "already paid outside Axentra"** (`20261227183000_driver_pay_paid_outside.sql`, branch
+`claude/great-wozniak-73tc69`). Both change the same functions. Batch 11 refuses to start if that rule is present
+(`DRIVER_PAY_PAID_OUTSIDE_RULE_WOULD_BE_LOST`), and that update refuses to run on top of these. Whichever is released
+second has to be adapted first.
+
 ## 13: one day with jobs under two agreements
 
 A new rate starts at midnight, but a job can already be planned, or collected overnight, under the old agreement.

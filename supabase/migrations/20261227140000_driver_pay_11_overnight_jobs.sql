@@ -15,6 +15,12 @@
 -- approved; every job and every day still needs its own approval.
 -- Forward-only. Rollback: supabase/rollback/20261227140000_driver_pay_11_overnight_jobs.down.sql
 
+-- Batches 12 and 14 replace functions that the "already paid outside Axentra" rule is written into. Applied
+-- over it, they would drop the rule and a job already paid could be paid again. Stop before changing anything.
+DO $$ BEGIN
+ IF to_regprocedure('driver_pay.paid_outside(uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'DRIVER_PAY_PAID_OUTSIDE_RULE_WOULD_BE_LOST'; END IF;
+END $$;
+
 CREATE OR REPLACE FUNCTION driver_pay.evidence_candidate(p_org_id uuid,p_segment_id uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path='' SET timezone='UTC' AS $$
 DECLARE s driver_pay.job_segments%ROWTYPE; j public.jobs%ROWTYPE; a driver_pay.segment_assignments%ROWTYPE;
