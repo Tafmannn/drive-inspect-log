@@ -15,7 +15,7 @@ function Workspace({org,orgName,isSuperAdmin,focus,setFocus}:{org:string;orgName
    from={from} to={to} setFrom={setFrom} setTo={setTo}/>}
  <LoadState loading={drivers.isLoading} error={drivers.error}/>
  {isDated(tab)&&<LoadState loading={jobs.isLoading} error={jobs.error}/>}
- {drivers.data&&<PaySection tab={tab} org={org} orgName={orgName} isSuperAdmin={isSuperAdmin} drivers={drivers.data} jobs={jobs.data} refresh={refresh} setFocus={setFocus}/>}
+ {drivers.data&&<PaySection tab={tab} org={org} orgName={orgName} isSuperAdmin={isSuperAdmin} drivers={drivers.data} jobs={jobs.data} range={{from,to}} refresh={refresh} setFocus={setFocus}/>}
  </div>;
 }
 export function DriverPayWorkspace() {

@@ -38,7 +38,7 @@ function ClosePeriod({org,refresh}:{org:string;refresh:()=>void}) {
 }
 function InternalExports({org,drivers}:{org:string;drivers:Driver[]}) {
  const [driver,setDriver]=useState(""),[from,setFrom]=useState(()=>monthStart(londonDate())),[to,setTo]=useState(londonDate);
- const earnings=useQuery({queryKey:["driver-pay",org,"finance-earnings",driver],queryFn:()=>payRpc("driver_pay_list_earnings",{p_org_id:org,p_driver_profile_id:driver||null})});
+ const earnings=useQuery({queryKey:["driver-pay",org,"finance-earnings",driver,from,to],enabled:!!from&&!!to&&from<=to,queryFn:()=>payRpc("driver_pay_list_earnings",{p_org_id:org,p_driver_profile_id:driver||null,p_from:from,p_to:to})});
  const expenses=useQuery({queryKey:["driver-pay",org,"finance-expenses",driver],queryFn:()=>payRpc("driver_pay_list_expense_reviews",{p_org_id:org,p_driver_profile_id:driver||null})});
  const e=(earnings.data??[]).filter(x=>x.period_end>=from&&x.period_end<=to),r=(expenses.data??[]).filter(x=>x.date>=from&&x.date<=to);
  return <ControlSection title="Internal driver reports" description="Operational dates, including pending/held items for staff review. These totals are not cash or approved accounting exports.">

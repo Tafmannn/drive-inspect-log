@@ -5,6 +5,10 @@ DO $$ BEGIN
  IF shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database') IS DISTINCT FROM 'axentra-local-disposable' THEN RAISE EXCEPTION 'REFUSE_NON_DISPOSABLE_DB'; END IF;
  IF current_setting('plpgsql.check_asserts') <> 'on' THEN RAISE EXCEPTION 'ASSERTIONS_DISABLED'; END IF;
 END $$;
+-- The rehearsals below replay earlier migrations. Take batches 12 and 11 off first,
+-- so an earlier list does not stand beside its dated version. Their own test puts them back.
+\ir ../rollback/20261227110000_driver_pay_12_large_fleet_reads.down.sql
+\ir ../rollback/20261227100000_driver_pay_11_overnight_jobs.down.sql
 -- Batch 05a: the module is off unless switched on; switch on inside this rolled-back transaction.
 INSERT INTO public.app_settings(key,value) VALUES('DRIVER_PAY_ENABLED','true'::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value;
 CREATE FUNCTION pg_temp.denied(p_sql text,p_pattern text) RETURNS void LANGUAGE plpgsql AS $$
@@ -425,4 +429,5 @@ RESET ROLE;
 \ir driver_pay_07_statement_presentation.sql
 \ir driver_pay_09_backdated_agreements.sql
 \ir driver_pay_10_standard.sql
+\ir driver_pay_11_overnight_jobs.sql
 ROLLBACK;

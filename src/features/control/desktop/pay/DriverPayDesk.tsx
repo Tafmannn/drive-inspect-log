@@ -240,7 +240,7 @@ function Workspace({ org, orgName, isSuperAdmin, address, orgPick }: { org: stri
           : failed ? <Failed noun={failed === drivers ? "drivers" : failed === inbox ? "what is waiting" : failed === claims ? "expense claims" : "jobs"} retry={() => Promise.all(need.filter((q) => q.isError).map((q) => q.refetch()))} />
           : loading ? <Loading rows={5} row="h-12" />
           : view ? view.table
-          : <div className={cn("pay-shell pay-desk", focus && "pay-focus")} data-section={section.key}><PaySection key={section.key} tab={section.tab} org={org} orgName={orgName} isSuperAdmin={isSuperAdmin} drivers={drivers.data!} jobs={jobs.data} refresh={refresh} setFocus={setFocus} /></div>}
+          : <div className={cn("pay-shell pay-desk", focus && "pay-focus")} data-section={section.key}><PaySection key={section.key} tab={section.tab} org={org} orgName={orgName} isSuperAdmin={isSuperAdmin} drivers={drivers.data!} jobs={jobs.data} range={{ from, to }} refresh={refresh} setFocus={setFocus} /></div>}
         {!section.key && drivers.data && <div className="pay-shell pay-desk space-y-4">
           <DraftAutomation org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin} />
           {isSuperAdmin && <FinanceAlertsPanel org={org} drivers={drivers.data} />}

@@ -627,3 +627,58 @@ it("suggests the driver but waits for a verified statement match",async()=>{
  expect(screen.getByRole("button",{name:"Save verified history"})).toBeDisabled();
  expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_history_review",expect.anything());
 });
+describe("large fleets",()=>{
+ const rows=(from:number,count:number)=>Array.from({length:count},(_,i)=>({...earning,id:"earning-"+(from+i)}));
+ it("reads every page of a long list, once each, and stops at the short page",async()=>{
+  const page=(from=0)=>from===0?rows(0,1000):from===1000?[...rows(999,1),...rows(1000,999)]:rows(1999,5);
+  mock.rpc.mockImplementation(async(_:string,args:{p_offset?:number})=>({data:page(args.p_offset),error:null}));
+  const all=await payRpc("driver_pay_list_earnings",{p_org_id:"org-1",p_driver_profile_id:null});
+  expect(all).toHaveLength(2004);
+  expect(new Set(all.map(e=>e.id)).size).toBe(2004);
+  expect(mock.rpc.mock.calls.map(c=>[c[1].p_limit,c[1].p_offset])).toEqual([[1000,undefined],[1000,1000],[1000,2000]]);
+ });
+ it("reads the rest of any other long list from the API",async()=>{
+  const range=vi.fn((from:number)=>Promise.resolve({data:rows(from,3),error:null}));
+  mock.rpc.mockImplementation(()=>Object.assign(Promise.resolve({data:rows(0,1000),error:null}),{range}));
+  expect(await payRpc("driver_pay_list_payments",{p_org_id:"org-1",p_driver_profile_id:null})).toHaveLength(1003);
+  expect(range.mock.calls).toEqual([[1000,1999]]);
+ });
+ it("fails rather than show part of a list",async()=>{
+  mock.rpc.mockImplementation(()=>Object.assign(Promise.resolve({data:rows(0,1000),error:null}),{range:()=>Promise.resolve({data:null,error:{message:"timed out"}})}));
+  await expect(payRpc("driver_pay_list_payments",{p_org_id:"org-1",p_driver_profile_id:null})).rejects.toThrow("timed out");
+ });
+ it("never repeats a call that is not a list",async()=>{
+  const range=vi.fn();
+  mock.rpc.mockImplementation(()=>Object.assign(Promise.resolve({data:rows(0,1000),error:null}),{range}));
+  await payRpc("driver_pay_reconcile_finance",{p_org_id:"org-1",p_driver_profile_id:null});
+  expect(range).not.toHaveBeenCalled();expect(mock.rpc).toHaveBeenCalledTimes(1);
+ });
+ it("asks for earnings in the chosen dates only",async()=>{
+  renderWorkspace();await openTab("Earnings");await screen.findByText(/1 payable · /);
+  const dates={p_from:londonDate().slice(0,7)+"-01",p_to:londonDate()};
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_earnings",expect.objectContaining(dates));
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_work_records",expect.objectContaining(dates));
+ });
+ it("limits all-driver settlements by date but shows one driver's in full",async()=>{
+  renderWorkspace();await openTab("Settlements");
+  const picker=await screen.findByLabelText("Approved from");
+  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_locked_settlements",{p_org_id:"org-1",p_driver_profile_id:null,p_from:londonDate(new Date(Date.now()-28*86400000))}));
+  fireEvent.change(within(picker.closest("section")!).getAllByLabelText("Driver")[0],{target:{value:driver.id}});
+  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_locked_settlements",{p_org_id:"org-1",p_driver_profile_id:driver.id}));
+  expect(screen.queryByLabelText("Approved from")).not.toBeInTheDocument();
+ });
+});
+describe("jobs that run past midnight",()=>{
+ it("shows the collection day beside the delivery day that is paid",async()=>{
+  withPayData({driver_pay_list_work_records:[],driver_pay_review_segment_evidence:{...responses.driver_pay_review_segment_evidence as object,collected_on:"2026-12-09"}});
+  await openTab("Earnings");change("Job","job-1");change("Segment","segment-1");click("Review current evidence");
+  expect(await screen.findByText("Collected 09/12/2026, delivered 10/12/2026. Pay counts on the delivery day.")).toBeInTheDocument();
+ });
+ it("tells the reviewer when a day's only work was collected the day before",async()=>{
+  withPayData({driver_pay_review_aggregate:{fingerprint:"aggregate-hash",overnight_only:true}});
+  await openTab("Earnings");await screen.findByText("Daily / retainer entitlement");
+  const section=screen.getByText("Daily / retainer entitlement").closest("section")!;
+  fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});change("Period start","2026-12-10");click("Review period");
+  expect(await screen.findByText(/only work on this day was collected the day before/)).toBeInTheDocument();
+ });
+});
