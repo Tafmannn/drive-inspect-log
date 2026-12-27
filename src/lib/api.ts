@@ -1,3 +1,5 @@
+import type { TablesUpdate } from "@/integrations/supabase/types";
+import { BookingConflict } from "./bookingConflict";
 import { supabase } from '@/integrations/supabase/client';
 import { withMotMessage } from "./motErrors";
 import type {
@@ -190,14 +192,18 @@ export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_
   }
 }
 
-export async function updateJob(jobId: string, input: Partial<Job>): Promise<Job> {
+export async function updateJob(jobId: string, input: Partial<Job>, expectedUpdatedAt?: string | null): Promise<Job> {
   const jobFields = omitPricingFields(input as Record<string, unknown>);
   if (Object.keys(jobFields).length === 0) {
     // A price-only edit: nothing to write on jobs.
     await saveJobPricing(jobId, input as Record<string, unknown>);
     return getJob(jobId);
   }
-  const { data, error } = await supabase.from('jobs').update(jobFields as any).eq('id', jobId).select().single();
+  if (expectedUpdatedAt !== undefined && !expectedUpdatedAt) throw new BookingConflict();
+  const write = supabase.from("jobs").update(jobFields as TablesUpdate<"jobs">).eq("id", jobId);
+  if (expectedUpdatedAt) write.eq("updated_at", expectedUpdatedAt);
+  const { data, error } = expectedUpdatedAt ? await write.select().maybeSingle() : await write.select().single();
+  if (!error && !data) throw new BookingConflict();
   if (error) throw withMotMessage(error);
   await saveJobPricing(jobId, input as Record<string, unknown>);
   return withPricingOne(data as Job);

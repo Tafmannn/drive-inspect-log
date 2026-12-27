@@ -101,6 +101,31 @@ describe("driver pay workspace",()=>{
   await called("driver_pay_plan_job_segments");
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_plan_job_segments",expect.objectContaining({p_job_id:"job-2",p_expected_run_id:"run-2",p_split:null}));
  });
+ it("filters incomplete costs and clears the old plan when the result scope changes",async()=>{
+  renderWorkspace();await screen.findByText("AX-123");
+  click("Check costs");
+  expect(screen.queryByText("AX-123")).toBeNull();
+  expect(screen.getByText("Financial plan needed.")).toBeVisible();
+  click("Plan / review");
+  expect(screen.getByText("Create financial plan")).toBeInTheDocument();
+  click("Planned");
+  expect(screen.queryByText("Create financial plan")).toBeNull();
+  expect(screen.getByText("AX-123")).toBeVisible();
+ });
+ it("uses a complete previous calendar month without retaining an invalid range",async()=>{
+  renderWorkspace();await screen.findByText("AX-123");
+  fireEvent.click(screen.getByText(/Jobs · /));
+  click("Previous month");
+  const end=new Date(londonDate().slice(0,7)+"-01T00:00:00Z");
+  end.setUTCDate(0);
+  const last=end.toISOString().slice(0,10);
+  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_workspace_jobs",{p_org_id:"org-1",p_from:last.slice(0,7)+"-01",p_to:last}));
+  change("Jobs from","");
+  expect(screen.getByText(/Choose both dates/)).toBeVisible();
+  expect(screen.queryByText("AX-123")).toBeNull();
+  click("Month to date");
+  expect(await screen.findByText("AX-123")).toBeVisible();
+ });
  it("submits structured split route details, never odometer or arbitrary earning amount",async()=>{
   renderWorkspace();await screen.findByText("AX-123");click("Plan / review");change("Plan type","split");
   fireEvent.change(screen.getAllByLabelText("Verified road miles")[0],{target:{value:"60"}});

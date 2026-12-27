@@ -1,3 +1,4 @@
+import { londonDate, monthStart } from "./workspaceApi";
 import { useState } from "react";
 import { CalendarDays, ChartColumnBig, ChevronDown, ChevronRight, Check, ClipboardCheck,
   FilePenLine, Inbox, Landmark, LayoutGrid, PoundSterling, ReceiptText, RefreshCw,
@@ -21,10 +22,10 @@ const primary: Tab[] = ["Overview", "Earnings", "Expenses"];
 
 
 interface Props {
-  tab:Tab; select:(next:Tab)=>void; refresh:()=>void; count?:number;
+  tab:Tab; select:(next:Tab)=>void; refresh:()=>void; count?:number; refreshing?:boolean;
   from:string; to:string; setFrom:(s:string)=>void; setTo:(s:string)=>void;
 }
-export function PayNavigation({tab,select,refresh,count,from,to,setFrom,setTo}:Props) {
+export function PayNavigation({tab,select,refresh,refreshing,count,from,to,setFrom,setTo}:Props) {
   const [open,setOpen] = useState(false);
   const dated = tab === "Overview" || tab === "Earnings";
   const invalid = !from || !to || from > to;
@@ -41,7 +42,7 @@ export function PayNavigation({tab,select,refresh,count,from,to,setFrom,setTo}:P
       {primary.map(t=>item(t))}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger className="pay-more" data-active={!primary.includes(tab)}>More <ChevronDown/></SheetTrigger>
-        <SheetContent side="bottom" className="pay-directory">
+        <SheetContent side="bottom" className="pay-directory motion-reduce:!animate-none [&>button]:min-h-11 [&>button]:min-w-11">
           <SheetTitle>Driver Pay &amp; Settlements</SheetTitle>
           <SheetDescription className="sr-only">Choose a section</SheetDescription>
           {groups.map(([name,items])=><div key={name}><h3>{name}</h3>{items.map(t=>item(t,true))}</div>)}
@@ -54,10 +55,22 @@ export function PayNavigation({tab,select,refresh,count,from,to,setFrom,setTo}:P
       <button type="button" aria-label="Open finance review inbox" onClick={()=>select("Review inbox")}>
         <Inbox/>{!!count && <span>{count>=500?"500+":count}</span>}
       </button>
-      <button type="button" aria-label="Refresh" title="Refresh" onClick={refresh}><RefreshCw/></button>
+      <button type="button" aria-label="Refresh" title="Refresh" onClick={refresh} aria-busy={refreshing} disabled={refreshing}><RefreshCw className={refreshing?"motion-safe:animate-spin":undefined}/></button>
     </div>
     {dated && <details className="pay-dates">
       <summary><CalendarDays/> {invalid ? "Check job dates" : "Jobs · "+display(from)+" – "+display(to)}<ChevronDown/></summary>
+      <div className="flex flex-wrap gap-2">
+        <button className="min-h-11 rounded-lg border px-3" type="button" onClick={()=>{
+          const today=londonDate();
+          setFrom(monthStart(today));setTo(today);
+        }}>Month to date</button>
+        <button className="min-h-11 rounded-lg border px-3" type="button" onClick={()=>{
+          const end=new Date(monthStart(londonDate())+"T00:00:00Z");
+          end.setUTCDate(0);
+          const last=end.toISOString().slice(0,10);
+          setFrom(monthStart(last));setTo(last);
+        }}>Previous month</button>
+      </div>
       <div><label>Jobs from<Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
       <label>Jobs to<Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
     </details>}
