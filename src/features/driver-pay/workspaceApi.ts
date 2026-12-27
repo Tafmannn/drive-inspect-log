@@ -13,7 +13,7 @@ export interface JobCost { id: string; run_id: string; reference: string; vehicl
 /** A leg to approve or mark as already paid, with the evidence and amount shown on screen when it has them. */
 export interface PaidItem { segment: string; fingerprint?: string; amount?: Money }
 export interface PaidOutside { id: string; job_id: string; reference: string; vehicle_reg: string; job_date: string | null; driver_profile_id: string; paid_on: string; method: string; reason: string; amount: Money | null; reopened?: boolean }
-export interface Earning extends Money { job_reference?: string | null; segment_id?: string | null; paid_outside?: boolean; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
+export interface Earning extends Money { job_reference?: string | null; segment_id?: string | null; paid_outside?: boolean; settled?: boolean; /** A settlement still has to deal with it. */ to_settle?: boolean; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
 export interface Work { job_reference?: string | null; id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string; agreement_version_id: string; calculation_context: Record<string, Json> }
 /** What `calculate_v1` returns. */
 export interface Calculation extends Money { lines: { kind: string; amount_minor: string }[]; deferred_components?: string[]; vat_mode?: string; vat_minor?: string }

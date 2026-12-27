@@ -206,7 +206,7 @@ describe("jobs already paid", () => {
 
   it("doesn't count them as owed, and marks pay approved earlier from the ledger", async () => {
     open({ driver_pay_list_earnings: [earning, { ...earning, id: "e2", segment_id: "ax8-leg", paid_outside: true, gross_minor: "4702", job_reference: "AX8" }] });
-    expect(await screen.findByText(/1 payable · All ledger dates · 1 already paid, not counted/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 payable · not yet settled, any date · 1 already paid, not counted/)).toBeInTheDocument();
     expect(screen.getByText("Payable earnings").closest("div")).toHaveTextContent("£64.12");
     const ledger = section(/Earnings ledger/), [, owed, handed] = ledger.getAllByRole("row");
     expect(handed).toHaveTextContent("already paid");

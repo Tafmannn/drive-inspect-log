@@ -296,6 +296,12 @@ async def payroll(d, n, start, seen_until, segs):
     snap = await look()
     left = [x for x in snap["exceptions"] if x["kind"] != "expense"]
     if left: problems.append((d["name"], f"{start}: unresolved {left[:3]}"))
+    # The ledger, opened on dates with no work in them, still shows every earning this settlement is about to include.
+    ledger = await rpc("driver_pay_list_earnings", tok, p_org_id=ORG, p_driver_profile_id=d["id"], p_from="2029-01-01", p_to="2029-01-31")
+    shown = {e["id"]: e["gross_minor"] for e in ledger if e["eligibility"] == "payable" and e["period_end"] < snap["period"]["ends_before"]}
+    owed = {x["source_id"]: x["gross_minor"] for x in snap["items"] if x["kind"] == "earning"}
+    checks["settlements compared with the ledger"] += 1; checks["earnings waiting in the ledger"] += len(owed)
+    if shown != owed or not all(e["to_settle"] and not e["settled"] for e in ledger): problems.append((d["name"], f"{start}: ledger and settlement differ {set(shown) ^ set(owed)}"[:400]))
     race = next((j for j in d["jobs"] if j.get("race")), None) if n == 2 else None
     for attempt in (1, 2):
         if not snap["items"]: break

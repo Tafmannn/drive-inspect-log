@@ -27,7 +27,8 @@ The current app keeps working on the new database. Roll back in the opposite ord
 - Balances no longer re-check evidence they do not use, and the to-do list, settlements and profitability check
   each source once.
 - Earnings, work and settlement lists accept dates (`p_from`, `p_to`). Work waiting for approval and settlements
-  still owed are always listed. Without dates the lists return everything, as before.
+  still owed are always listed. Without dates the lists return everything, as before. Batch 16 does the same for
+  approved pay not settled yet.
 - The app reads long lists in pages of 1,000. Before, rows past 1,000 were dropped with no warning. Earnings, work
   and jobs work out only the page asked for (`p_limit`, `p_offset`).
 - The heavy reads may run for up to 30 seconds through the API.

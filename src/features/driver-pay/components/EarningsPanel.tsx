@@ -128,6 +128,12 @@ function Adjustment({org,earning,refresh}:{org:string;earning:Earning;refresh:()
  const [amount,setAmount]=useState(""),[reference,setReference]=useState(""),[reason,setReason]=useState(""),action=useAction(refresh);
  return <details className="space-y-2"><summary className="cursor-pointer text-primary text-sm">Adjustment</summary>{earning.paid_outside&&<p className="text-left text-sm">This job is already paid, so an adjustment changes its recorded cost only. It won't go into a settlement.</p>}<TextInput label="Signed adjustment" inputMode="decimal" value={amount} onChange={setAmount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!amount||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([earning.id,amount,reference,reason]),id=>payRpc("driver_pay_approve_adjustment",{p_org_id:org,p_earning_id:earning.id,p_amount:amount,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Linked adjustment posted.")}>Approve adjustment</ActionButton><ActionFeedback action={action}/></details>;
 }
+/** An earning stays payable in itself once settled, so say where it has got to. */
+function ledgerState(e:Earning) {
+ if(e.paid_outside)return "already_paid";
+ if(e.eligibility!=="payable"||e.to_settle!==false)return e.eligibility;
+ return e.settled?"settled":"before_first_pay_date";
+}
 export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drivers:Driver[];jobs:JobCost[];range?:{from:string;to:string};refresh:()=>void}) {
  const [driver,setDriver]=useState("");
  const args={p_org_id:org,p_driver_profile_id:driver||null,...(range&&{p_from:range.from,p_to:range.to})};
@@ -139,12 +145,12 @@ export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drive
  function workAction(w:Work) {
    return w.review_state==="pending"&&w.source_state==="current"?<ApproveWork org={org} work={w} refresh={refresh}/>:"—";
  }
- // Pay already handed over outside Axentra is still an earning, but nothing is owed for it.
- const payable=earnings.data?.filter(e=>e.eligibility==="payable"&&!e.paid_outside);
+ // The list is the selected dates plus all pay still to settle, so only the latter can be counted as payable.
+ const payable=earnings.data?.filter(e=>e.eligibility==="payable"&&!e.paid_outside&&e.to_settle!==false);
  const settledOutside=earnings.data?.filter(e=>e.paid_outside).length;
  return <div className="space-y-4">
  {payable&&<PaySummary kind="earnings" label="Payable earnings" value={moneyTotals(payable)}>
-   {payable.length} payable · {range?`${ukDate(range.from)} – ${ukDate(range.to)}`:"All ledger dates"}{!!settledOutside&&` · ${settledOutside} already paid, not counted`}
+   {payable.length} payable · not yet settled, any date{!!settledOutside&&` · ${settledOutside} already paid, not counted`}
  </PaySummary>}
  {toReview.isError&&!waiting&&<Notice error>Finished jobs waiting for pay couldn't be loaded. Refresh to try again, or choose a job's date at the top of this page and use Evidence review.</Notice>}
  {/* Only the server knows which jobs are finished and unpaid, so nothing stands in for its list. */}
@@ -154,6 +160,6 @@ export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drive
  <WorkReview org={org} waiting={waiting} dated={dated} refresh={refresh}/>
  <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
  <ControlSection title="Pending and approved work" description={range&&"Approved work in the selected dates. Work waiting for approval is always listed."}><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Job","Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell><Link to={`/jobs/${w.job_id}?from=/control/driver-pay`}>{w.job_reference||jobs.find(j=>j.id===w.job_id)?.reference||"Open job"}</Link></Cell><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="approved"&&w.source_state==="held:DRIVER_PAY_EVIDENCE_CHANGED"?<AdditionalEvidence org={org} work={w} refresh={refresh}/>:workAction(w)}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
- <ControlSection title="Earnings ledger"><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={e.paid_outside?"already_paid":e.eligibility}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<>{e.segment_id&&!e.paid_outside&&<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>}<Adjustment org={org} earning={e} refresh={refresh}/></>:e.segment_id&&e.eligibility==="held:DRIVER_PAY_PAID_BEFORE_REOPEN"?<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>:e.eligibility==="held:DRIVER_PAY_SETTLED_BEFORE_REOPEN"?readableState("DRIVER_PAY_SETTLED_BEFORE_REOPEN"):"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
+ <ControlSection title="Earnings ledger" description={range&&"Earnings in the selected dates. Pay not yet settled is always listed."}><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={ledgerState(e)}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<>{e.segment_id&&!e.paid_outside&&<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>}<Adjustment org={org} earning={e} refresh={refresh}/></>:e.segment_id&&e.eligibility==="held:DRIVER_PAY_PAID_BEFORE_REOPEN"?<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>:e.eligibility==="held:DRIVER_PAY_SETTLED_BEFORE_REOPEN"?readableState("DRIVER_PAY_SETTLED_BEFORE_REOPEN"):"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
  </div>;
 }

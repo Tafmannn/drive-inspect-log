@@ -7,6 +7,7 @@ DO $$ BEGIN
 END $$;
 -- The rehearsals below replay earlier migrations. Take batches 14 to 11 off first,
 -- so an earlier list does not stand beside its dated version. Their own tests put them back.
+\ir ../rollback/20261227233000_driver_pay_16_unsettled_earnings_any_date.down.sql
 \ir ../rollback/20261227230000_driver_pay_15_reopened_paid_jobs.down.sql
 \ir ../rollback/20261227220000_driver_pay_14_long_history.down.sql
 \ir ../rollback/20261227210000_driver_pay_13_two_agreements_one_day.down.sql
@@ -441,4 +442,5 @@ SET LOCAL pay_test.run='1';
 \ir driver_pay_12_paid_outside_checks.sql
 \echo PASS: DRIVER PAY 12 JOBS ALREADY PAID, WITH BATCHES 11 TO 14
 \ir driver_pay_15_paid_and_changed_terms.sql
+\ir driver_pay_16_unsettled_earnings.sql
 ROLLBACK;

@@ -658,6 +658,20 @@ describe("large fleets",()=>{
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_earnings",expect.objectContaining(dates));
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_work_records",expect.objectContaining(dates));
  });
+ it("counts only pay still to settle, from any date, and says where the rest has got to",async()=>{
+  const row=(id:string,gross:string,date:string,extra:object)=>({...earning,id,job_reference:id,gross_minor:gross,period_start:date,period_end:date,eligibility:"payable",...extra});
+  const list=[
+   row("OLD","1000","2020-01-31",{settled:false,to_settle:true}),row("DONE","20000",londonDate(),{settled:true,to_settle:false}),
+   row("BEFORE","300000",londonDate(),{settled:false,to_settle:false}),row("HELD","4000000","2020-01-30",{settled:false,to_settle:true,eligibility:"superseded"})];
+  mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_list_earnings"?list:responses[name]??{},error:null}));
+  renderWorkspace();await openTab("Earnings");
+  expect(await screen.findByText(/^1 payable · not yet settled, any date$/)).toBeInTheDocument();
+  expect(screen.getByText("Payable earnings").closest("div")).toHaveTextContent("£10.00");
+  expect(screen.getByText("Earnings in the selected dates. Pay not yet settled is always listed.")).toBeInTheDocument();
+  const line=(ref:string)=>within(screen.getByRole("heading",{name:"Earnings ledger"}).closest("section")!).getByText(ref).closest("tr")!;
+  expect(line("OLD")).toHaveTextContent("payable");expect(line("DONE")).toHaveTextContent(/settled/);expect(line("DONE")).not.toHaveTextContent("payable");
+  expect(line("BEFORE")).toHaveTextContent("before first pay date");expect(line("HELD")).toHaveTextContent("superseded");
+ });
  it("limits all-driver settlements by date but shows one driver's in full",async()=>{
   renderWorkspace();await openTab("Settlements");
   const picker=await screen.findByLabelText("Approved from");
