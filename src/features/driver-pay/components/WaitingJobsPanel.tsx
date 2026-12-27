@@ -17,7 +17,7 @@ const payee = (j: JobCost) => j.segments[0]?.driver_profile_id ?? j.driver_profi
 
 const issues: Record<string, string> = {
   DRIVER_PAY_DELIVERY_SIGNATURES_REQUIRED: "Delivery signatures are missing.",
-  "Outside settlement eligibility": "The work is before this driver's first pay date.",
+  "Outside settlement eligibility": "This driver has no first pay date, or the work is before it.",
 };
 interface Row { job: JobCost; item: PaidItem; amount?: Money; note?: string; locked: boolean }
 /** What can be done with a waiting job from this list. `review` is undefined until its pay has been worked out. */
