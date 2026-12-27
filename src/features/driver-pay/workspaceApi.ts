@@ -86,7 +86,9 @@ export interface AutomationSetting {
  id:string; driver_profile_id:string; enabled:boolean; cycle:string; first_starts_on:string; overdue_days:number;
  health:{status:string;code:string|null;checked_at:string;period_start:string|null}|null
 }
-export interface ReviewTask {kind:string;source_id:string;driver_profile_id:string;service_date:string|null;code:string}
+/** One of the agreements a day's or period's jobs were planned under. Listed only when there are several. */
+export interface PeriodAgreement { version_no: number; starts_on: string; pays_period: boolean; jobs: number; currency: string; rates: { kind: string; unit: string; rate: string }[] | null }
+export interface ReviewTask {kind:string;source_id:string;driver_profile_id:string|null;service_date:string|null;code:string}
 export interface FinalReview {
  fingerprint:string;last_service_date:string;items:DraftItem[];exceptions:DraftSnapshot["exceptions"];totals:Money[];credit:CreditPreview|null;prior_balances:Reconciliation[];
 }
@@ -180,7 +182,7 @@ interface Contracts {
   driver_pay_register_split_evidence: [SegmentScope & Requested & { p_pickup_document_id: string; p_delivery_document_id: string; p_review_reference: string }, Json];
   driver_pay_plan_job_segments: [Scope & Requested & { p_job_id: string; p_expected_run_id: string; p_split: Json }, Json];
   driver_pay_rebind_segment: [SegmentScope & Requested & { p_driver_id: string }, Json];
-  driver_pay_review_aggregate: [DriverScope & { p_period_kind: string; p_period_start: string }, { fingerprint: string; overnight_only?: boolean }];
+  driver_pay_review_aggregate: [DriverScope & { p_period_kind: string; p_period_start: string }, { fingerprint: string; overnight_only?: boolean; agreements?: PeriodAgreement[] }];
   driver_pay_approve_aggregate: [DriverScope & Requested & { p_period_kind: string; p_period_start: string; p_source_fingerprint: string; p_day_fraction: string | null; p_review_reference: string }, Json];
   driver_pay_approve_adjustment: [Scope & Requested & { p_earning_id: string; p_amount: string; p_review_reference: string }, Json];
   driver_pay_review_expense: [ExpenseScope, ExpenseReview];
@@ -292,6 +294,9 @@ const explainedStates: Record<string, string> = {
   DRIVER_PAY_CUTOFF_TOO_OLD: "Choose a date within the last year.",
   DRIVER_PAY_DRIVER_NOT_FOUND_OR_INACTIVE: "This driver is not active, so their agreement cannot be changed.",
   DRIVER_PAY_UNUSED_CREDIT_AVAILABLE: "This driver has unused correction or negative-period credit that can pay this settlement. Apply available credit first, then record only the remaining cash.",
+  DRIVER_PAY_AGGREGATE_MIXED_MONEY: "Jobs on this day were planned under agreements with a different currency or VAT, so the daily guarantee cannot add them together. Check both agreements.",
+  DRIVER_PAY_AGGREGATE_RETAINER_ENDED: "This retainer ended before the period began. A job left over from the old agreement does not bring the retainer back.",
+  DRIVER_PAY_NARROW_PROFITABILITY_RANGE: "These dates have more than 10,000 jobs. Choose a shorter range.",
   DRIVER_PAY_ENTITLEMENT_REVERSED: "This line was corrected to zero after verified review. A zero entitlement is final and cannot be revised again.",
 };
 export function readableState(state: string): string {

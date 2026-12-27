@@ -9,7 +9,7 @@ import { Link } from "react-router-dom";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Input } from "@/components/ui/input";
 import type { Json } from "@/integrations/supabase/types";
-import { formatMinor, payRpc, type Driver, type JobCost, type Evidence, type Work, type Earning } from "../workspaceApi";
+import { formatMinor, payRpc, type Driver, type JobCost, type Evidence, type Work, type Earning, type PeriodAgreement } from "../workspaceApi";
 import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, ReasonFields, selectClass, Status, Table, TextInput } from "./PayShared";
 import { SplitLegCheck } from "./Batch05Controls";
 import { factText } from "../financeFormat";
@@ -84,14 +84,25 @@ function ApproveWork({org,work,refresh}:{org:string;work:Work;refresh:()=>void})
  const [reason,setReason]=useState(""),action=useAction(refresh);
  return <div className="min-w-[190px] space-y-2"><Input aria-label="Evidence approval reason" value={reason} onChange={e=>setReason(e.target.value)} placeholder="Approval reason"/><ActionButton busy={action.busy} disabled={!reason.trim()} onClick={()=>void action.run(JSON.stringify([work.id,reason]),id=>payRpc("driver_pay_approve_segment_evidence",{p_org_id:org,p_work_record_id:work.id,p_evidence_fingerprint:work.evidence_fingerprint,p_reason:reason,p_request_id:id}),"Evidence approved; earning posted.")}>Approve earning</ActionButton><ActionFeedback action={action}/></div>;
 }
+const PERIOD_RATE: Record<string,string>={per_day:"a day",daily_guarantee:"daily guarantee"};
+function PeriodAgreements({list,day}:Readonly<{list:PeriodAgreement[];day:boolean}>) {
+ const period=day?"day":"period";
+ const money=(a:PeriodAgreement,rate:string)=>Number(rate).toLocaleString("en-GB",{style:"currency",currency:a.currency});
+ return <div role="status" className="text-sm space-y-1">
+   <p>Jobs in this {period} were planned under {list.length} agreements. The {period} is paid once, on the agreement marked below. Each job keeps its own mileage, job or hourly pay.</p>
+   <ul className="list-disc pl-5">{list.map(a=><li key={a.version_no} className={a.pays_period?"font-semibold":undefined}>
+     From {ukDate(a.starts_on)} · {a.rates?.map(r=>`${money(a,r.rate)} ${PERIOD_RATE[r.kind]??`a ${r.unit}`}`).join(" + ")??`no ${day?"daily rate":"retainer"}`} · {a.jobs} {a.jobs===1?"job":"jobs"}{a.pays_period&&` · Pays this ${period}`}
+   </li>)}</ul>
+ </div>;
+}
 function AggregateApproval({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
- const [driver,setDriver]=useState(""),[kind,setKind]=useState("day"),[date,setDate]=useState(""),[fraction,setFraction]=useState("1"),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[proof,setProof]=useState(""),[overnight,setOvernight]=useState(false);
+ const [driver,setDriver]=useState(""),[kind,setKind]=useState("day"),[date,setDate]=useState(""),[fraction,setFraction]=useState("1"),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[proof,setProof]=useState(""),[overnight,setOvernight]=useState(false),[agreements,setAgreements]=useState<PeriodAgreement[]>([]);
  const review=useAction(),action=useAction(refresh);
  const args={p_org_id:org,p_driver_profile_id:driver,p_period_kind:kind,p_period_start:date};
  const reset=(setter:(v:string)=>void)=>(v:string)=>{setter(v);setProof("");};
- return <ControlSection title="Daily / retainer entitlement" description="Review all approved work in the closed period. The server blocks missing or mixed-source work."><div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={reset(setDriver)}/><Field label="Period kind"><select className={selectClass} value={kind} onChange={e=>reset(setKind)(e.target.value)}><option value="day">Day</option><option value="week">Week (Monday)</option><option value="month">Calendar month</option></select></Field><Field label="Period start"><Input type="date" value={date} onChange={e=>reset(setDate)(e.target.value)}/></Field></div>
- <div className="mt-3 space-y-3"><ActionButton busy={review.busy} disabled={!driver||!date} onClick={()=>void review.run(JSON.stringify(args),async()=>{setProof("");const found=await payRpc("driver_pay_review_aggregate",args);setOvernight(!!found.overnight_only);setProof(found.fingerprint);},"Source set reviewed.")}>Review period</ActionButton><ActionFeedback action={review}/>
- {proof&&<>{overnight&&<p role="status" className="text-sm">The only work on this day was collected the day before and delivered after midnight. Approving adds a separate daily entitlement for this date.</p>}{kind==="day"&&<TextInput label="Approved day fraction" inputMode="decimal" value={fraction} onChange={setFraction}/>}<ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([args,proof,fraction,reference,reason]),id=>payRpc("driver_pay_approve_aggregate",{...args,p_source_fingerprint:proof,p_day_fraction:kind==="day"?fraction:null,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Aggregate earning posted.")}>Approve entitlement</ActionButton><ActionFeedback action={action}/></>}</div></ControlSection>;
+ return <ControlSection title="Daily / retainer entitlement" description="Review all approved work in the closed period. The server blocks missing or changed work."><div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={reset(setDriver)}/><Field label="Period kind"><select className={selectClass} value={kind} onChange={e=>reset(setKind)(e.target.value)}><option value="day">Day</option><option value="week">Week (Monday)</option><option value="month">Calendar month</option></select></Field><Field label="Period start"><Input type="date" value={date} onChange={e=>reset(setDate)(e.target.value)}/></Field></div>
+ <div className="mt-3 space-y-3"><ActionButton busy={review.busy} disabled={!driver||!date} onClick={()=>void review.run(JSON.stringify(args),async()=>{setProof("");const found=await payRpc("driver_pay_review_aggregate",args);setOvernight(!!found.overnight_only);setAgreements(found.agreements??[]);setProof(found.fingerprint);},"Source set reviewed.")}>Review period</ActionButton><ActionFeedback action={review}/>
+ {proof&&<>{overnight&&<p role="status" className="text-sm">The only work on this day was collected the day before and delivered after midnight. Approving adds a separate daily entitlement for this date.</p>}{agreements.length>1&&<PeriodAgreements list={agreements} day={kind==="day"}/>}{kind==="day"&&<TextInput label="Approved day fraction" inputMode="decimal" value={fraction} onChange={setFraction}/>}<ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([args,proof,fraction,reference,reason]),id=>payRpc("driver_pay_approve_aggregate",{...args,p_source_fingerprint:proof,p_day_fraction:kind==="day"?fraction:null,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Aggregate earning posted.")}>Approve entitlement</ActionButton><ActionFeedback action={action}/></>}</div></ControlSection>;
 }
 function Adjustment({org,earning,refresh}:{org:string;earning:Earning;refresh:()=>void}) {
  const [amount,setAmount]=useState(""),[reference,setReference]=useState(""),[reason,setReason]=useState(""),action=useAction(refresh);

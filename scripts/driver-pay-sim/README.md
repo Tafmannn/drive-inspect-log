@@ -16,6 +16,7 @@ driver is a penny out. Results go to `$TMPDIR/axentra-pay-sim/results.csv`.
 
 - Everything is synthetic and local: throwaway containers on ports 54322 and 54324, cut off from hosted projects.
   `run.py` refuses a database without the `axentra-local-disposable` mark.
-- Covers 20 kinds of agreement, VAT, rate changes, weekly and monthly pay, aborts, expenses, overnight jobs, the clock
-  change, bank holidays, double taps, two admins approving at once and repeated payments.
-- Not covered: the screens, photo uploads, real network delay, and a day that mixes two day-rate agreements.
+- Covers 20 kinds of agreement, VAT, rate changes (including days and retainers with jobs under two agreements),
+  weekly and monthly pay, aborts, expenses, overnight jobs, the clock change, bank holidays, double taps, two admins
+  approving at once and repeated payments.
+- Not covered: the screens, photo uploads and real network delay.

@@ -3,6 +3,7 @@ import asyncio, aiohttp, base64, hashlib, hmac, json, os, random, struct, time, 
 from collections import Counter, defaultdict
 from datetime import datetime, date, timedelta
 from run_db import RUN, WORK, sql
+from oracle import terms_for
 from scenario import build, to_rules, uid, ORG, CLIENTS, DAYS, at, LONDON
 API = "http://127.0.0.1:54324"
 SECRET = b"synthetic-disposable-secret-for-local-pay-simulation"
@@ -104,7 +105,7 @@ def facts(t, j):
 approved = set()
 async def approve_job(d, j, seg, tok):
     ev = await rpc("driver_pay_review_segment_evidence", tok, p_org_id=ORG, p_segment_id=seg)
-    w = await rpc("driver_pay_record_segment_work", tok, p_org_id=ORG, p_segment_id=seg, p_evidence_fingerprint=ev["fingerprint"], p_approved_facts=facts(d["versions"][0]["terms"], j), p_review_reference="Timesheet " + j["ref"], p_reason="Checked", p_request_id=rid())
+    w = await rpc("driver_pay_record_segment_work", tok, p_org_id=ORG, p_segment_id=seg, p_evidence_fingerprint=ev["fingerprint"], p_approved_facts=facts(terms_for(d, j)["terms"], j), p_review_reference="Timesheet " + j["ref"], p_reason="Checked", p_request_id=rid())
     a = dict(p_org_id=ORG, p_work_record_id=w["id"], p_evidence_fingerprint=w["evidence_fingerprint"], p_reason="Approved")
     if RNG.random() < .1:       # two people press Approve at the same moment
         r = await asyncio.gather(*[http("POST", "/rpc/driver_pay_approve_segment_evidence", adm(d["i"] + n), {**a, "p_request_id": rid()}) for n in (1, 2)]); checks["two admins approving the same job"] += 1
@@ -114,11 +115,12 @@ async def approve_job(d, j, seg, tok):
 STD = {"mile_rate", "mile_bands", "job_fee", "min_job", "mile_rate_by_client", "job_fee_by_vehicle", "abort", "vat", "cycle", "expenses"}
 async def payroll(d, start, seen_until, segs):
     """What the office does for one driver and one pay period, following what the app says is outstanding."""
-    tok, t = adm(d["i"]), d["versions"][0]["terms"]; per = dict(p_org_id=ORG, p_driver_profile_id=d["id"], p_cycle=d["cycle"], p_starts_on=start.isoformat())
+    tok, terms = adm(d["i"]), [v["terms"] for v in d["versions"]]; per = dict(p_org_id=ORG, p_driver_profile_id=d["id"], p_cycle=d["cycle"], p_starts_on=start.isoformat())
     todo = [j for j in d["jobs"] if j["ref"] not in approved and datetime.fromisoformat(j.get("delivered") or j["aborted"]) < seen_until]
     lost = [j["ref"] for j in todo if j["id"] not in segs]
     if lost: problems.append((d["name"], f"finished jobs missing from the pay workspace: {lost}")); todo = [j for j in todo if j["id"] in segs]
-    if set(t) <= STD:            # simple agreements use the app's batch screen
+    std = all(set(t) <= STD for t in terms); has = lambda *f: any(t.get(x) for t in terms for x in f)
+    if std:                      # simple agreements use the app's batch screen
         batch = [j for j in todo if j.get("delivered")]
         if batch:
             rv = await rpc("driver_pay_standard_review", tok, p_org_id=ORG, p_driver_profile_id=d["id"], p_segments=[segs[j["id"]] for j in batch])
@@ -128,7 +130,7 @@ async def payroll(d, start, seen_until, segs):
             checks["jobs approved by batch"] += len(batch)
         rest = [j for j in todo if j.get("aborted")]
     else: rest = todo
-    approved.update(j["ref"] for j in batch) if set(t) <= STD else None
+    approved.update(j["ref"] for j in batch) if std else None
     for j in rest:
         approved.add(j["ref"])
         try: await approve_job(d, j, segs[j["id"]], tok)
@@ -154,10 +156,14 @@ async def payroll(d, start, seen_until, segs):
         if not due: break
         for x in due:
             day = date.fromisoformat(x["source_date"])
-            for has, kind, s0 in ((t.get("day_rate") or t.get("day_guarantee"), "day", day), (t.get("week_retainer"), "week", day - timedelta(days=day.weekday())), (t.get("month_retainer"), "month", day.replace(day=1))):
-                if not has or (kind, s0) in done: continue
+            for owed, kind, s0 in ((has("day_rate", "day_guarantee"), "day", day), (has("week_retainer"), "week", day - timedelta(days=day.weekday())), (has("month_retainer"), "month", day.replace(day=1))):
+                if not owed or (kind, s0) in done: continue
                 done.add((kind, s0)); q = dict(p_org_id=ORG, p_driver_profile_id=d["id"], p_period_kind=kind, p_period_start=s0.isoformat())
                 m = await rpc("driver_pay_review_aggregate", tok, **q)
+                # The reviewer enters part of a day only if the agreement paying that day allows it.
+                said = [a["version_no"] for a in m["agreements"] if a["pays_period"]]
+                t = d["versions"][said[0] - 1]["terms"] if said else next(terms_for(d, j)["terms"] for j in d["jobs"] if j.get("delivered") and j["work_day"] == x["source_date"])
+                if said: checks[f"{kind}s with jobs from two agreements"] += 1
                 await rpc("driver_pay_approve_aggregate", tok, **q, p_source_fingerprint=m["fingerprint"], p_day_fraction=(d["part_days"].get(s0.isoformat(), "1") if t.get("part_day_pay") else "1") if kind == "day" else None, p_review_reference=f"{kind} {s0}", p_reason="Period complete", p_request_id=rid())
     bonus = [j for j in d["jobs"] if j.get("bonus") and inside(j["work_day"]) and not j.get("blocked")]
     if bonus:

@@ -125,6 +125,16 @@ def period_end(start, unit):
     return (start.replace(day=28) + timedelta(days=5)).replace(day=1)
 
 
+def paying_terms(versions, begins, pays):
+    """A day, week or month is paid once. If its jobs were agreed under different terms, the terms in force
+    at its first midnight pay it (or the first to start after that), out of those that pay for such a period."""
+    versions = sorted({v["from"]: v for v in versions}.values(), key=lambda v: datetime.fromisoformat(v["from"]))
+    versions = [v for v in versions if any(v["terms"].get(f) for f in pays)]
+    midnight = datetime(begins.year, begins.month, begins.day, tzinfo=LONDON)
+    started = [v for v in versions if datetime.fromisoformat(v["from"]) <= midnight]
+    return (started[-1] if started else versions[0])["terms"] if versions else {}
+
+
 def earnings(driver):
     """Every amount this driver should be paid. Returns list of dict rows."""
     out, by_day = [], {}
@@ -143,8 +153,8 @@ def earnings(driver):
             n, vv, g = with_vat(pence(job["bonus"]), t["vat"])
             out.append(dict(kind="adjustment", key=job["ref"], day=day, lines={"adjustment": n if t["vat"][0] != "inclusive" else g}, net=n, vat=vv, gross=g, terms=t))
     for day, rows in sorted(by_day.items()):
-        t = rows[0][0]["terms"]
-        if t.get("day_rate") or t.get("day_guarantee"):
+        t = paying_terms([v for v, _, _ in rows], day, ("day_rate", "day_guarantee"))
+        if t:
             frac = F(driver["part_days"].get(day.isoformat(), "1")) if t.get("part_day_pay") else F(1)
             lines = {}
             if t.get("day_rate"):
@@ -155,15 +165,13 @@ def earnings(driver):
             n, vv, g = with_vat(sum(lines.values()), t["vat"])
             out.append(dict(kind="day", key=day.isoformat(), day=day, lines=lines, net=n, vat=vv, gross=g, terms=t))
     for unit, field in (("week", "week_retainer"), ("month", "month_retainer")):
-        seen = set()
+        periods = {}
         for day, rows in sorted(by_day.items()):
-            t = rows[0][0]["terms"]
-            if not t.get(field):
+            periods.setdefault(period_of(day, "weekly" if unit == "week" else "monthly"), []).extend(v for v, _, _ in rows)
+        for start, versions in periods.items():
+            t = paying_terms(versions, start, (field,))
+            if not t:
                 continue
-            start = period_of(day, "weekly" if unit == "week" else "monthly")
-            if start in seen:
-                continue
-            seen.add(start)
             p = pence(t[field]); n, vv, g = with_vat(p, t["vat"])
             last = period_end(start, unit) - timedelta(days=1)
             out.append(dict(kind="retainer", key=start.isoformat(), day=last, lines={"retainer": p}, net=n, vat=vv, gross=g, terms=t))

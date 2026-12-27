@@ -7,6 +7,8 @@ DO $$ BEGIN
 END $$;
 -- The rehearsals below replay earlier migrations. Take batches 12 and 11 off first,
 -- so an earlier list does not stand beside its dated version. Their own test puts them back.
+\ir ../rollback/20261227130000_driver_pay_14_long_history.down.sql
+\ir ../rollback/20261227120000_driver_pay_13_two_agreements_one_day.down.sql
 \ir ../rollback/20261227110000_driver_pay_12_large_fleet_reads.down.sql
 \ir ../rollback/20261227100000_driver_pay_11_overnight_jobs.down.sql
 -- Batch 05a: the module is off unless switched on; switch on inside this rolled-back transaction.
@@ -430,4 +432,6 @@ RESET ROLE;
 \ir driver_pay_09_backdated_agreements.sql
 \ir driver_pay_10_standard.sql
 \ir driver_pay_11_overnight_jobs.sql
+\ir driver_pay_13_two_agreements_one_day.sql
+\ir driver_pay_14_long_history.sql
 ROLLBACK;

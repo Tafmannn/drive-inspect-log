@@ -34,7 +34,10 @@ The current app keeps working on the new database. Roll back in the opposite ord
 
 No pay rule, amount, hold or fingerprint changes in batch 12.
 
-## Known limits
+## Known limits when this was written
+
+Batches 13 and 14 fix these, except that browser drawing time is still not measured. See
+`BATCH-13-14-CHANGED-RATES-AND-LONG-HISTORY.md`.
 
 - The to-do list re-checks every settlement ever made, so it slows down as history grows. At 200 drivers that is
   roughly 1.2 seconds for each week of pay, so it would reach the 30 second limit after about five months.

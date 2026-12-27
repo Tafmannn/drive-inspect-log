@@ -681,4 +681,15 @@ describe("jobs that run past midnight",()=>{
   fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});change("Period start","2026-12-10");click("Review period");
   expect(await screen.findByText(/only work on this day was collected the day before/)).toBeInTheDocument();
  });
+ it("shows which agreement pays a day whose jobs were planned under two",async()=>{
+  const agreement={currency:"GBP",currency_exponent:2,jobs:1};
+  withPayData({driver_pay_review_aggregate:{fingerprint:"aggregate-hash",agreements:[
+   {...agreement,version_no:1,starts_on:"2026-11-02",pays_period:false,rates:[{kind:"per_day",unit:"day",rate:"150"}]},
+   {...agreement,version_no:2,starts_on:"2026-12-10",pays_period:true,rates:[{kind:"per_day",unit:"day",rate:"160.5"}]}]}});
+  await openTab("Earnings");await screen.findByText("Daily / retainer entitlement");
+  const section=screen.getByText("Daily / retainer entitlement").closest("section")!;
+  fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});change("Period start","2026-12-10");click("Review period");
+  expect(await screen.findByText(/planned under 2 agreements\. The day is paid once/)).toBeInTheDocument();
+  expect(screen.getAllByRole("listitem").map(x=>x.textContent)).toEqual(expect.arrayContaining(["From 02/11/2026 · £150.00 a day · 1 job","From 10/12/2026 · £160.50 a day · 1 job · Pays this day"]));
+ });
 });

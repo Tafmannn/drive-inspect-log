@@ -16,6 +16,10 @@ ARCHETYPES = ["Mileage", "Mileage, 4-decimal rate, VAT on top", "Job fee + miles
   "Mileage, waiting after free time, abort at collection", "Everything combined, VAT on top"]
 
 
+# New terms of a different kind: day rate to mileage, job fee to mileage with a guarantee, and so on.
+SWITCH = {2: 8, 6: 0, 7: 8, 8: 6, 9: 4, 12: 6}
+
+
 def money(r, lo, hi, dp=2):
     return f"{r.uniform(lo, hi):.{dp}f}"
 
@@ -81,27 +85,30 @@ def build(n=200, seed=20270322):
         begin = at(date(2027, 3, 1), 0) if cycle == "monthly" else at(date(2027, 3, 15), 0)
         versions = [{"from": begin.isoformat(), "terms": t1}]
         change = None
-        if i % 5 == 2:
+        if i % 5 == 2 or (a in (6, 8, 9, 10, 11) and (i // 20) % 2 == 1):
             change = at(date(2027, 4, 1), 0) if cycle == "monthly" else at(date(2027, 3, 29), 0)
         elif a in (0, 1, 3, 4) and (i // 20) % 3 == 0:
             change = at(date(2027, 3, 25), 13)           # mid-shift rate change
         if change:
-            t2 = make_terms(a, r, cycle); t2["expenses"] = pol
+            t2 = make_terms(SWITCH[a] if a in SWITCH and i // 20 in (1, 4, 5) else a, r, cycle); t2["expenses"] = pol
             versions.append({"from": change.isoformat(), "terms": t2})
         d = dict(i=i, name=f"Sim Driver {i+1:03d}", id=uid("driver", i), user=uid("user", i), cycle=cycle, archetype=ARCHETYPES[a], versions=versions, jobs=[], expenses=[], part_days={},
                  opening=(r.randint(500, 20000) if i % 20 == 6 else -r.randint(500, 9000) if i % 20 == 13 else 0))
         worked = {DAYS[0], DAYS[7], *r.sample(DAYS[1:7], 4), *r.sample(DAYS[8:14], 3)}
         nights = {DAYS[6]} if i % 8 == 1 else set()                      # night of the clock change
         if cycle == "monthly" and i % 2: nights.add(DAYS[9])              # night of 31 March -> 1 April
-        aggregate = any(t1.get(x) for x in ("day_rate", "day_guarantee", "week_retainer", "month_retainer"))
+        aggregate = any(v["terms"].get(x) for v in versions for x in ("day_rate", "day_guarantee", "week_retainer", "month_retainer"))
+        if aggregate and change: worked.add(change.date())
         k, late = 0, False
         for day in DAYS:
             slots = (["A"] + (["B"] if r.random() < .35 else [])) if day in worked else []
-            eve = aggregate and change and day + timedelta(days=1) == change.date()   # two agreements in one paid day: probed separately
+            eve = aggregate and change and day + timedelta(days=1) == change.date()
+            first = aggregate and change and day == change.date()
+            if first and r.random() < .7: slots = ["A", "B"]                  # old-rate and new-rate work in one paid day
             # same calendar day in London, but still the day before in UTC (clocks went forward on 28 March)
             if not late and ((day == DAYS[7] and i % 8 == 1) or (day == DAYS[10] and cycle == "monthly" and i % 2)): slots.insert(0, "E")
             # collected before midnight, delivered after it
-            late = not eve and (day in nights or (day in worked and day != DAYS[13] and r.random() < .06))
+            late = day in nights or (day in worked and day != DAYS[13] and r.random() < .06) or bool(eve and r.random() < .3)
             if late: slots.append("C")
             for s in slots:
                 k += 1; col, dele = dict(A=(at(day, 7, 30), at(day, 11, 45)), B=(at(day, 13, 15), at(day, 17, 40)), C=(at(day, 21), at(day + timedelta(days=1), 0, 30)), E=(at(day, 0, 20), at(day, 0, 50)))[s]
@@ -115,9 +122,9 @@ def build(n=200, seed=20270322):
                     j["facts"] = dict(hours=r.choice([f"{r.randint(8, 40) * .25:.2f}", f"{r.uniform(1, 9):.4f}"]), wait_hours=r.choice(["0", f"{r.randint(1, 14) * .25:.2f}", f"{r.uniform(.1, 3):.2f}"]),
                                       nights=r.choice([0, 0, 0, 1, 2]), urgent=r.random() < .25, repo_miles=r.choice(["0", f"{r.uniform(1, 60):.1f}"]))
                 j["work_day"] = wd.isoformat(); j["bank_holiday"] = wd in HOLIDAYS
-                if t1.get("part_day_pay") and wd.isoformat() not in d["part_days"]: d["part_days"][wd.isoformat()] = r.choice(["1", "1", "0.5", "0.75"])
+                if any(v["terms"].get("part_day_pay") for v in versions) and wd.isoformat() not in d["part_days"]: d["part_days"][wd.isoformat()] = r.choice(["1", "1", "0.5", "0.75"])
                 # 15%: office locks the pay plan the evening before, instead of after the job
-                if r.random() < .15 and not (aggregate and change and day == change.date()): j["rate_locked"] = at(day - timedelta(days=1), 18, 30).isoformat()
+                if r.random() < (.7 if first and s == "A" else .15): j["rate_locked"] = at(day - timedelta(days=1), 18, 30).isoformat()
                 d["jobs"].append(j)
         done = [j for j in d["jobs"] if j.get("delivered")]
         for w in (0, 1):                                                   # one bonus or deduction for some drivers
