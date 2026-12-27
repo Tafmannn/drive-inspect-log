@@ -5,7 +5,7 @@ import { ListLoadError } from "@/components/ListLoadError";
  */
 import { MarginCard } from "../components/MarginCard";
 import { findProfit, SHOW_PROFIT } from "../desktop/money/profit";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ControlShell, ControlHeader, ControlSection } from "../components/shared/ControlShell";
 import { KpiStrip } from "../components/shared/KpiStrip";
 import type { CompactColumn } from "../components/shared/CompactTable";
@@ -78,13 +78,12 @@ export function ControlProfitability() {
       header: "Job",
       className: "w-[110px]",
       render: (r) => (
-        <button
-          type="button"
+        <Link
+          to={href(r.jobId)}
           className="text-xs text-primary hover:underline truncate block max-w-[110px]"
-          onClick={(e) => { e.stopPropagation(); navigate(href(r.jobId)); }}
         >
           {r.jobNumber || r.vehicleReg}
-        </button>
+        </Link>
       ),
     },
     {

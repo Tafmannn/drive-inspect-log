@@ -41,6 +41,12 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+function incidentCount(failed: boolean, loading: boolean, count: number) {
+  if (failed) return "Unable to verify incident count";
+  if (loading) return "Checking incidents…";
+  return `${count} active exception${count !== 1 ? "s" : ""} across all organisations`;
+}
+
 export function ControlSuperAdmin() {
   const navigate = useNavigate();
   useEvidenceAckRealtime();
@@ -162,7 +168,7 @@ export function ControlSuperAdmin() {
       {/* C. Global Attention Queue */}
       <ControlSection
         title="Global Incident Queue"
-        description={isError ? "Unable to verify incident count" : attentionLoading ? "Checking incidents…" : `${exceptions.length} active exception${exceptions.length !== 1 ? "s" : ""} across all organisations`}
+        description={incidentCount(isError, attentionLoading, exceptions.length)}
         actions={
           <Button
             variant="ghost"

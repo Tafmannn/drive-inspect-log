@@ -30,6 +30,15 @@ export const POD_CHOICES: (readonly [ClosureStatusFilter, string])[] = [
   ["pod_ready", "POD is ready"], ["delivery_complete", "Delivered, POD not ready"], ["recently_completed", "Closed in the last 7 days"],
 ];
 
+function reviewKind(row: ClosureReviewRow, signaturesUnknown: boolean, missingSignatures: number): PodKind {
+  if (row.band === "recently_completed") return "closed";
+  if (row.missingDeliveryInspection) return "inspection";
+  if (signaturesUnknown) return "unknown";
+  if (missingSignatures) return "signature";
+  if (row.missingPickupInspection) return "collection";
+  return "ready";
+}
+
 export function podLine(row: ClosureReviewRow, today: string, nowMs: number, signaturesUnknown = false): PodLine {
   const reg = row.vehicle_reg;
   const closed = row.band === "recently_completed";
@@ -37,7 +46,7 @@ export function podLine(row: ClosureReviewRow, today: string, nowMs: number, sig
   const unsigned = [!row.hasCustomerSignature && "customer", !row.hasDriverSignature && "driver"].filter((v): v is string => !!v);
   const nobody = unsigned.length === 2;
   const signature = nobody ? "Nobody has signed" : `The ${unsigned[0]} hasn't signed`;
-  const kind: PodKind = closed ? "closed" : noDelivery ? "inspection" : signaturesUnknown ? "unknown" : unsigned.length ? "signature" : row.missingPickupInspection ? "collection" : "ready";
+  const kind = reviewKind(row, signaturesUnknown, unsigned.length);
   const facts: PodLine["facts"] = [
     { tone: row.missingPickupInspection ? "alert" : "ok", text: `The collection inspection is ${row.missingPickupInspection ? "missing" : "in"}` },
     { tone: noDelivery ? "alert" : "ok", text: `The delivery inspection is ${noDelivery ? "missing" : "in"}` },

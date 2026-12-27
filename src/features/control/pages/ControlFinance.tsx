@@ -323,7 +323,7 @@ export function ControlFinance() {
 
 /* ─── Expense card (phones and tablets) ─────────────────────────── */
 
-function ExpenseCard({ row, onOpen, onJob, onPreview }: { row: FinanceRow; onPreview: () => void; onOpen: () => void; onJob?: () => void }) {
+function ExpenseCard({ row, onOpen, onJob, onPreview }: Readonly<{ row: FinanceRow; onPreview: () => void; onOpen: () => void; onJob?: () => void }>) {
   return (
     <Card
       className="p-0 border border-border overflow-hidden"

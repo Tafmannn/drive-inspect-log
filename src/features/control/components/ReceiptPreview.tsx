@@ -18,7 +18,7 @@ async function previewUrl(receipt: Receipt) {
 }
 
 function ReceiptImage({ receipt }: Readonly<{ receipt: Receipt }>) {
-  const [attempt, retry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -35,11 +35,11 @@ function ReceiptImage({ receipt }: Readonly<{ receipt: Receipt }>) {
   if (failed) return <div role="alert" className="space-y-2">
     <p>Receipt preview unavailable. Your expense is unchanged.</p>
     <Button className="min-h-11" variant="outline" type="button" onClick={() => {
-      setUrl(null); setLoaded(false); setFailed(false); retry(n => n + 1);
+      setUrl(null); setLoaded(false); setFailed(false); setAttempt(n => n + 1);
     }}>Try again</Button>
   </div>;
   return <div className="min-w-0">
-    {!loaded && <p role="status" className="rounded-lg bg-muted p-4">Loading receipt…</p>}
+    {!loaded && <output className="block rounded-lg bg-muted p-4">Loading receipt…</output>}
     {url && <div className="max-h-[55dvh] overflow-auto rounded-lg">
       <img className={zoom ? "w-[200%] max-w-none" : "w-full"} alt="Expense receipt" src={url} referrerPolicy="no-referrer"
         onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
