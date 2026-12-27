@@ -7,7 +7,7 @@ import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { useAction } from "../usePayAction";
 import { driverName, formatMinor, payRpc, readableState, type Driver, type JobCost, type Money, type PaidItem, type StandardReview } from "../workspaceApi";
-import { ActionButton, ActionFeedback, Field, LoadState, Notice, selectClass, TextInput } from "./PayShared";
+import { ActionButton, ActionFeedback, Field, LoadState, Notice, selectClass, StillNeeded, TextInput, tooShort } from "./PayShared";
 import { PaidOutsideForm } from "./PaidOutside";
 
 const PAGE = 50;
@@ -95,7 +95,8 @@ function Approve({ org, driver, rows, onDone, onRefused }: Decision) {
     {!!blocked.length && <Notice error>{names(blocked)} can't be approved here, so {blocked.length === 1 ? "it stays" : "they stay"} on this list.</Notice>}
     {!!items.length && <><TextInput label="What did you check?" value={reason} onChange={setReason}/>
       <p className="text-sm text-muted-foreground">Only approve jobs with no extra pay due. This doesn't send any money.</p>
-      <ActionButton busy={action.busy} disabled={reason.trim().length < 5} onClick={() => void approve()}>Approve {plural(items.length)} · {total(ready)}</ActionButton></>}
+      <StillNeeded items={[tooShort(reason) && "a note of at least 5 characters"]}/>
+      <ActionButton busy={action.busy} disabled={tooShort(reason)} onClick={() => void approve()}>Approve {plural(items.length)} · {total(ready)}</ActionButton></>}
     <ActionFeedback action={action}/>
   </div>;
 }

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { ukDate } from "@/lib/formatDisplay";
 import { useAction } from "../usePayAction";
 import { driverName, formatMinor, londonDate, payRpc, type Driver, type PaidItem, type PaidOutside } from "../workspaceApi";
-import { ActionButton, ActionFeedback, Cell, Field, Notice, selectClass, Table, TextInput } from "./PayShared";
+import { ActionButton, ActionFeedback, Cell, Field, Notice, selectClass, StillNeeded, Table, TextInput, tooShort } from "./PayShared";
 
 const methods: Record<string, string> = { bank: "Bank transfer", cash: "Cash" };
 
@@ -14,6 +14,7 @@ const methods: Record<string, string> = { bank: "Bank transfer", cash: "Cash" };
 export function PaidOutsideForm({ org, driver, items, label, busy, onDone, onRefused }: Readonly<{ org: string; driver: string; items: PaidItem[]; label: string; busy?: boolean; onDone: (message: string) => void; onRefused?: () => void }>) {
   const [paid, setPaid] = useState(""), [method, setMethod] = useState(""), [note, setNote] = useState("");
   const action = useAction(), count = items.length;
+  const missing = [!paid && "the date paid", paid > londonDate() && "a date that isn't in the future", !method && "how it was paid", tooShort(note) && "a note of at least 5 characters"];
   const args = { p_org_id: org, p_driver_profile_id: driver, p_items: items, p_paid_on: paid, p_method: method, p_reason: note.trim() };
   async function save() {
     const saved = await action.run(JSON.stringify(args), id => payRpc("driver_pay_mark_paid_outside", { ...args, p_request_id: id }), "");
@@ -26,7 +27,8 @@ export function PaidOutsideForm({ org, driver, items, label, busy, onDone, onRef
       <Field label="How it was paid"><select className={selectClass} value={method} onChange={e => setMethod(e.target.value)}><option value="">Choose</option>{Object.entries(methods).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></Field>
     </div>
     <TextInput label="Bank reference or note" value={note} onChange={setNote}/>
-    <ActionButton busy={action.busy} disabled={busy || !count || !paid || paid > londonDate() || !method || note.trim().length < 5} onClick={() => void save()}>{label}</ActionButton>
+    <StillNeeded items={missing}/>
+    <ActionButton busy={action.busy} disabled={busy || !count || missing.some(Boolean)} onClick={() => void save()}>{label}</ActionButton>
     <ActionFeedback action={action}/>
   </div>;
 }
@@ -40,7 +42,8 @@ function Undo({ org, entry, onDone }: Readonly<{ org: string; entry: PaidOutside
   }
   return <details className="space-y-2"><summary className="cursor-pointer py-2 text-sm text-primary" aria-describedby={id}>Undo</summary><span id={id} hidden>{entry.reference}</span>
     <div className="space-y-3 text-left"><TextInput label="Why is this being undone?" value={reason} onChange={setReason}/>
-    <ActionButton busy={action.busy} disabled={reason.trim().length < 5} onClick={() => void undo()}>Undo already paid</ActionButton><ActionFeedback action={action}/></div></details>;
+    <StillNeeded items={[tooShort(reason) && "a reason of at least 5 characters"]}/>
+    <ActionButton busy={action.busy} disabled={tooShort(reason)} onClick={() => void undo()}>Undo already paid</ActionButton><ActionFeedback action={action}/></div></details>;
 }
 
 /** Jobs marked as already paid. They stay out of settlements until the mark is undone. */
