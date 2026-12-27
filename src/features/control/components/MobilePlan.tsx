@@ -1,3 +1,5 @@
+import { EtaAlerts } from "../components/EtaAlerts";
+import { EtaUpdate } from "./EtaUpdate";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Expand, RefreshCw } from "lucide-react";
@@ -44,7 +46,7 @@ function DecisionRow({ item, onAssign }: Readonly<{ item: Decision; onAssign?: I
   );
 }
 
-export function PlanLanes({ plan }: Readonly<{ plan: DayPlan }>) {
+export function PlanLanes({ plan, refresh, disabled }: Readonly<{ plan: DayPlan; refresh: () => void; disabled: boolean }>) {
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState("all");
   const needle = query.toLowerCase().replace(/\s/g, "");
@@ -67,7 +69,7 @@ export function PlanLanes({ plan }: Readonly<{ plan: DayPlan }>) {
       {!groups.length && <output>{plan.jobs.length ? "No moves match these filters." : "No moves scheduled for today."}</output>}
       {groups.map(group => <section key={group.id} className="rounded-xl border">
         <h4 className="rounded-t-xl bg-muted px-3 py-2 text-sm font-semibold">{group.name} · {group.moves.length}</h4>
-        {group.moves.map(job => <Link className="block border-t p-3 motion-safe:transition-colors active:bg-primary/10" key={job.id} to={jobHref(job.id)}>
+        {group.moves.map(job => <div key={job.id}><Link className="block border-t p-3 motion-safe:transition-colors active:bg-primary/10" to={jobHref(job.id)}>
           <div className="flex flex-wrap justify-between gap-1 text-xs font-semibold">
             <span>{job.startMin == null ? "Time unset" : clock(job.startMin)}</span>
             <span className={job.stage === "delivered" ? "text-success" : "text-primary"}>{stages[job.stage]}</span>
@@ -75,7 +77,9 @@ export function PlanLanes({ plan }: Readonly<{ plan: DayPlan }>) {
           <div className="my-1 text-sm font-semibold">{job.pickupCity || job.pickupPostcode} → {job.deliveryCity || job.deliveryPostcode}</div>
           <div className="text-xs text-muted-foreground">{job.ref} · {job.reg}</div>
           {job.stage === "road" && job.expectedMin != null && <p className="mt-1 text-xs">Route estimate {clock(job.expectedMin)}</p>}
-        </Link>)}
+        </Link>
+        <EtaUpdate key={[job.updatedAt, job.report?.event_id, plan.today].join(":")} plan={plan} job={job} refresh={refresh} disabled={disabled} />
+        </div>)}
       </section>)}
     </div>
   );
@@ -125,7 +129,7 @@ export function MobilePlan({ exceptions, pods, podTotal, incomplete, refresh, as
           {refreshButton}
         </div>
         {warning && <output className="text-sm text-warning">{warning}</output>}
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto break-words sm:grid-cols-2 sm:overflow-hidden">
+        <div className="grid min-h-0 flex-1 content-start gap-4 sm:content-stretch overflow-y-auto break-words sm:grid-cols-2 sm:overflow-hidden">
           <section className="min-w-0 sm:order-last sm:overflow-y-auto">
             <div>
               <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
@@ -133,13 +137,14 @@ export function MobilePlan({ exceptions, pods, podTotal, incomplete, refresh, as
                 Decisions ({decisions.length}) <span className="text-primary">{expanded ? "Hide" : "Show"}</span>
               </button>
               <h3 className="sticky top-0 z-10 hidden min-h-11 items-center rounded-xl bg-muted px-3 text-sm font-semibold sm:flex">Decisions ({decisions.length})</h3>
+            <EtaAlerts plan={plan} />
               <div className={expanded ? "block" : "hidden sm:block"}>
               {!decisions.length && !warning && <p className="py-3 text-sm">No decisions pending.</p>}
               {decisions.map(item => <DecisionRow key={item.id} item={item} onAssign={warning ? undefined : job => { setOpen(false); assign(job); }} />)}
               </div>
             </div>
           </section>
-          <div className="min-w-0 sm:overflow-y-auto"><PlanLanes plan={plan} /></div>
+          <div className="min-w-0 sm:overflow-y-auto"><PlanLanes plan={plan} refresh={retry} disabled={!!warning || day.isFetching} /></div>
         </div>
       </DialogContent>
     </Dialog>

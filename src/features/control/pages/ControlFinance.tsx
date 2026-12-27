@@ -55,7 +55,7 @@ const RECEIPT_OPTIONS: { label: string; value: ReceiptFilter }[] = [
   { label: "With receipt", value: "with" },
 ];
 
-const FROM = encodeURIComponent("/control/finance");
+
 
 function receiptParam(v: string | null): ReceiptFilter {
   return v === "with" || v === "without" ? v : "all";
@@ -69,6 +69,7 @@ function shortDate(iso: string): string {
 export function ControlFinance() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const FROM = encodeURIComponent("/control/finance" + (searchParams.size ? "?" + searchParams : ""));
   const receiptFilter = receiptParam(searchParams.get("receipt"));
   const writeParams = useCallback(
     (receipt: ReceiptFilter, term: string, replace = false) => {

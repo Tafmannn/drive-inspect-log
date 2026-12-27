@@ -1,3 +1,4 @@
+import { readReports } from "../etaApi";
 /**
  * Loads today's work for the desktop Command Center and turns it into a plan.
  * Read-only: jobs, their collection and delivery inspection times, and drivers.
@@ -106,14 +107,17 @@ async function loadPlanJobs(today: string): Promise<{ jobs: PlanJob[]; staleIds:
   ]);
   // A move may have completed between the two reads. Prefer its delivered state.
   const rows = Array.from(new Map([...active, ...delivered].map(row => [row.id, row])).values()) as unknown as PlanRow[];
-  const times = await loadInspectionTimes(rows);
+  const [times, reports] = await Promise.all([
+    loadInspectionTimes(rows),
+    import.meta.env.VITE_MOBILE_PLANNING === "true" ? readReports(active.map(row => row.id)) : null,
+  ]);
   const byJob = new Map<string, InspectionTime[]>();
   for (const time of times) {
     const list = byJob.get(time.job_id) ?? [];
     list.push(time);
     byJob.set(time.job_id, list);
   }
-  return { jobs: rows.map((r) => toPlanJob(r, byJob.get(r.id) ?? [])), staleIds: rows.filter((r) => isJobStale(r)).map((r) => r.id) };
+  return { jobs: rows.map((r) => ({ ...toPlanJob(r, byJob.get(r.id) ?? []), report: reports?.get(r.id) })), staleIds: rows.filter((r) => isJobStale(r)).map((r) => r.id) };
 }
 
 /** The current time, refreshed often enough for a clock line. */

@@ -31,7 +31,8 @@ import { buildJobColumns, type JobsColumnActions } from "./jobs/JobsColumns";
 import {
   JOBS_VIEWS, jobsViewDef, jobsViewUrl, matchesJobSearch, resolveJobsView, type JobsView,
 } from "./jobs/jobsView";
-import { AdminJobCard } from "@/components/AdminJobCard";
+import { JobPreview } from "../components/JobPreview";
+import { AdminJobCard, type AdminJobRow } from "@/components/AdminJobCard";
 import { AbortQueueSection } from "@/features/abort/components/AbortQueueSection";
 import { useAdminJobQueues } from "@/hooks/useAdminJobQueues";
 import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
@@ -100,6 +101,7 @@ function TouchJobs() {
   const openAssign = useCallback((r: { id: string; external_job_number: string | null; driver_id: string | null }) => {
     setAssignTarget({ jobId: r.id, jobRef: r.external_job_number || r.id.slice(0, 8), driverId: r.driver_id ?? null });
   }, []);
+  const [preview, setPreview] = useState<AdminJobRow | null>(null);
   const onView = useCallback((r: { id: string }) => navigate(`/jobs/${r.id}?from=${from}`), [navigate, from]);
   const onPod = useCallback((r: { id: string }) => navigate(`/jobs/${r.id}/pod?from=${from}`), [navigate, from]);
   const onExpense = useCallback(
@@ -123,7 +125,7 @@ function TouchJobs() {
     (job: JobControlRow, evidence = false) => (
       <AdminJobCard
         job={job}
-        onView={onView}
+        onView={import.meta.env.VITE_MOBILE_PLANNING === "true" ? setPreview : onView}
         onAssign={openAssign}
         onPod={onPod}
         onExpense={onExpense}
@@ -338,6 +340,7 @@ function TouchJobs() {
         </>
       )}
 
+      {preview && <JobPreview job={preview} close={() => setPreview(null)} view={onView} pod={onPod} assign={openAssign} />}
       <RunOrderModal open={runOrderOpen} onOpenChange={setRunOrderOpen} />
 
       {assignTarget && (

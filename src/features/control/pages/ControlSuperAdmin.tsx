@@ -1,3 +1,5 @@
+import { useEvidenceAckRealtime } from "@/hooks/useEvidenceAckRealtime";
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Super Admin Control Centre — /control/super-admin
  * Platform-wide governance and operational oversight surface.
@@ -41,12 +43,13 @@ function timeAgo(iso: string): string {
 
 export function ControlSuperAdmin() {
   const navigate = useNavigate();
+  useEvidenceAckRealtime();
   const { data: kpis, isLoading: kpisLoading } = useSuperAdminKpis();
   const { data: orgs, isLoading: orgsLoading } = useOrganisations();
   const { data: auditLogs, isLoading: auditLoading } = useRecentAuditLogs();
   const { data: errorLogs, isLoading: errorsLoading } = useRecentErrors();
   const [filters] = useState<AttentionFiltersState>(DEFAULT_FILTERS);
-  const { data: attentionData, isLoading: attentionLoading, isFetching, refetch } = useAttentionData({ scope: "all", filters });
+  const { data: attentionData, isLoading: attentionLoading, isError, isFetching, refetch } = useAttentionData({ scope: "all", filters });
   const [showAcknowledged, setShowAcknowledged] = useState(false);
 
   const exceptions = attentionData?.exceptions ?? [];
@@ -56,7 +59,7 @@ export function ControlSuperAdmin() {
     { label: "Organisations", value: kpis?.totalOrgs, icon: Building2, variant: "default" as const, loading: kpisLoading, href: "/super-admin/orgs" },
     { label: "Total Users", value: kpis?.totalUsers, icon: Users, variant: "default" as const, loading: kpisLoading, href: "/super-admin/users" },
     { label: "Active Jobs", value: kpis?.activeJobs, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
-    { label: "Platform Exceptions", value: exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, href: "/super-admin/attention" },
+    { label: "Platform Exceptions", value: isError ? undefined : exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, href: "/super-admin/attention" },
     { label: "Audit Events Today", value: kpis?.auditEventsToday, icon: ScrollText, variant: "default" as const, loading: kpisLoading, href: "/super-admin/audit" },
   ];
 
@@ -77,7 +80,7 @@ export function ControlSuperAdmin() {
   ];
 
   // Audit table columns
-  const auditColumns: CompactColumn<any>[] = [
+  const auditColumns: CompactColumn<NonNullable<typeof auditLogs>[number]>[] = [
     {
       key: "time",
       header: "When",
@@ -112,7 +115,7 @@ export function ControlSuperAdmin() {
   ];
 
   // Error log columns
-  const errorColumns: CompactColumn<any>[] = [
+  const errorColumns: CompactColumn<NonNullable<typeof errorLogs>[number]>[] = [
     {
       key: "time",
       header: "When",
@@ -158,12 +161,12 @@ export function ControlSuperAdmin() {
       {/* C. Global Attention Queue */}
       <ControlSection
         title="Global Incident Queue"
-        description={`${exceptions.length} active exception${exceptions.length !== 1 ? "s" : ""} across all organisations`}
+        description={isError ? "Unable to verify incident count" : attentionLoading ? "Checking incidents…" : `${exceptions.length} active exception${exceptions.length !== 1 ? "s" : ""} across all organisations`}
         actions={
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 text-xs gap-1"
+            className="min-h-11 text-xs gap-1"
             onClick={() => refetch()}
             disabled={isFetching}
           >
@@ -171,15 +174,13 @@ export function ControlSuperAdmin() {
           </Button>
         }
       >
-        <AttentionQueue
+        {isError ? <ListLoadError noun="incidents" onRetry={() => refetch()} /> : <AttentionQueue
           exceptions={exceptions.slice(0, 10)}
           showOrg={true}
           loading={attentionLoading}
-        />
-        {exceptions.length > 10 && (
-          <p className="text-xs text-muted-foreground mt-2 text-center">
-            Showing top 10 of {exceptions.length}
-          </p>
+        />}
+        {!isError && exceptions.length > 10 && (
+          <Button variant="link" className="min-h-11" onClick={() => navigate("/super-admin/attention")}>View all {exceptions.length} incidents</Button>
         )}
         {(attentionData?.acknowledgedCount ?? 0) > 0 && (
           <div className="mt-3 border-t pt-3">
