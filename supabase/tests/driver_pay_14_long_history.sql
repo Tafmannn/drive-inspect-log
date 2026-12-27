@@ -9,6 +9,7 @@ CREATE FUNCTION pg_temp.all14() RETURNS jsonb LANGUAGE sql AS $$
  SELECT jsonb_build_object(
   'inbox',(SELECT jsonb_agg(x ORDER BY o) FROM public.driver_pay_review_inbox(pg_temp.o9()) WITH ORDINALITY t(x,o)),
   'jobs',(SELECT jsonb_agg(x ORDER BY o) FROM public.driver_pay_workspace_jobs(pg_temp.o9(),current_date-60,current_date) WITH ORDINALITY t(x,o)),
+  'waiting',(SELECT jsonb_agg(x ORDER BY o) FROM public.driver_pay_jobs_to_review(pg_temp.o9()) WITH ORDINALITY t(x,o)),
   'one_day',(SELECT jsonb_agg(x ORDER BY o) FROM public.driver_pay_workspace_jobs(pg_temp.o9(),pg_temp.m13(),pg_temp.m13()) WITH ORDINALITY t(x,o)),
   'profit',public.driver_pay_profitability(pg_temp.o9(),current_date-60,current_date),
   'profit_week',public.driver_pay_profitability(pg_temp.o9(),pg_temp.m13(),pg_temp.m13()+6)) $$;
@@ -25,7 +26,7 @@ SET LOCAL ROLE authenticated;
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
 INSERT INTO was14 VALUES('all',pg_temp.all14());
 RESET ROLE;
-\ir ../migrations/20261227130000_driver_pay_14_long_history.sql
+\ir ../migrations/20261227170000_driver_pay_14_long_history.sql
 DO $$ DECLARE was jsonb:=(SELECT v FROM was14 WHERE what='deep'); BEGIN
  ASSERT (SELECT count(*) FROM jsonb_object_keys(was->'drafts'))>5 AND jsonb_array_length(was->'lines')>5 AND (SELECT count(*) FROM jsonb_object_keys(was->'expenses'))>1,format('nothing to compare: %s drafts, %s lines, %s expenses',(SELECT count(*) FROM jsonb_object_keys(was->'drafts')),jsonb_array_length(was->'lines'),(SELECT count(*) FROM jsonb_object_keys(was->'expenses')));
  ASSERT pg_temp.deep14()=was,'drafts, profitability lines or expense checks changed';
@@ -33,8 +34,9 @@ END $$;
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
 DO $$ DECLARE was jsonb:=(SELECT v FROM was14 WHERE what='all'); BEGIN
- ASSERT jsonb_array_length(was->'inbox')>5 AND jsonb_array_length(was->'jobs')>20;
+ ASSERT jsonb_array_length(was->'inbox')>5 AND jsonb_array_length(was->'jobs')>20 AND jsonb_array_length(was->'waiting')>2;
  ASSERT pg_temp.all14()=was,'a screen changed';
+ ASSERT (SELECT jsonb_agg(x ORDER BY n,o) FROM generate_series(0,jsonb_array_length(was->'waiting')) n CROSS JOIN LATERAL public.driver_pay_jobs_to_review(pg_temp.o9(),1,n) WITH ORDINALITY t(x,o))=was->'waiting','jobs to review a page at a time';
 END $$;
 RESET ROLE;
 -- Jobs found by index are every job with anything on those days: compare with reading every job.
@@ -51,12 +53,13 @@ END $$;
 -- Pay driver 1 in full. Driver 2 is still owed.
 CREATE FUNCTION pg_temp.set14(n integer) RETURNS uuid LANGUAGE sql SECURITY DEFINER AS $$SELECT id FROM driver_pay.locked_settlements WHERE driver_profile_id=pg_temp.d13(n)$$;
 CREATE FUNCTION pg_temp.todo14(n integer) RETURNS text LANGUAGE sql AS $$SELECT string_agg(x->>'code',',' ORDER BY x->>'code') FROM public.driver_pay_review_inbox(pg_temp.o9()) x WHERE x->>'driver_profile_id'=pg_temp.d13(n)::text AND x->>'kind'='settlement'$$;
-GRANT EXECUTE ON FUNCTION pg_temp.set14(integer),pg_temp.todo14(integer) TO PUBLIC;
+CREATE FUNCTION pg_temp.waits14(n integer) RETURNS boolean LANGUAGE sql AS $$SELECT EXISTS(SELECT 1 FROM public.driver_pay_jobs_to_review(pg_temp.o9()) x WHERE x->>'id'=pg_temp.job13(n,2)::text)$$;
+GRANT EXECUTE ON FUNCTION pg_temp.set14(integer),pg_temp.todo14(integer),pg_temp.waits14(integer) TO PUBLIC;
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
 SELECT public.driver_pay_record_payment(pg_temp.o9(),pg_temp.d13(1),'GBP',2::smallint,'15000',current_date,'PAID14',jsonb_build_array(jsonb_build_object('settlement_id',pg_temp.set14(1),'amount_minor','15000')),false,false,'Verified synthetic transfer',gen_random_uuid());
 TRUNCATE was14;
-INSERT INTO was14 VALUES('inbox',pg_temp.all14()->'inbox');
+INSERT INTO was14 SELECT k,pg_temp.all14()->k FROM unnest(ARRAY['inbox','waiting']) k;
 DO $$ BEGIN ASSERT pg_temp.todo14(1) IS NULL AND pg_temp.todo14(2)='payment_outstanding'; END $$;
 RESET ROLE;
 DO $$ DECLARE n integer:=0; k integer; BEGIN
@@ -70,14 +73,17 @@ DO $$ DECLARE n integer:=0; k integer; BEGIN
 END $$;
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
-DO $$ BEGIN ASSERT pg_temp.all14()->'inbox'=(SELECT v FROM was14 WHERE what='inbox'),'stored checks changed the to-do list'; END $$;
+DO $$ BEGIN ASSERT pg_temp.all14()->'inbox'=(SELECT v FROM was14 WHERE what='inbox'),'stored checks changed the to-do list';
+ ASSERT pg_temp.all14()->'waiting'=(SELECT v FROM was14 WHERE what='waiting'),'stored checks changed the jobs to review'; END $$;
 RESET ROLE;
 -- Evidence behind both settlements changes.
 UPDATE public.photos SET url=url||'?changed' WHERE job_id IN (pg_temp.job13(1,2),pg_temp.job13(2,2));
 SET LOCAL ROLE authenticated;
 DO $$ BEGIN
  ASSERT pg_temp.todo14(2)='locked_source_hold','owed pay must be checked live';
- ASSERT pg_temp.todo14(1) IS NULL,'paid pay waits for its next check';
+ ASSERT pg_temp.todo14(1) IS NULL ,'paid pay waits for its next check';
+ -- Jobs to review: recent work paid by the day is checked live. Work in locked pay uses its last check.
+ ASSERT pg_temp.waits14(1) AND NOT pg_temp.waits14(2),format('jobs to review: %s %s',pg_temp.waits14(1),pg_temp.waits14(2));
  -- Opening the settlement never uses the stored result.
  ASSERT (SELECT (x->>'has_hold')::boolean FROM public.driver_pay_list_locked_settlements(pg_temp.o9(),pg_temp.d13(1)) x),'settlement must be live';
 END $$;
@@ -85,12 +91,12 @@ RESET ROLE;
 UPDATE driver_pay.evidence_checks SET checked_at=now()-interval '3 hours';
 DO $$ BEGIN PERFORM driver_pay.refresh_evidence_checks(now()-interval '2 hours',100000); END $$;
 SET LOCAL ROLE authenticated;
-DO $$ BEGIN ASSERT pg_temp.todo14(1)='locked_source_hold','the next check finds it'; END $$;
+DO $$ BEGIN ASSERT pg_temp.todo14(1)='locked_source_hold' AND pg_temp.waits14(1) AND pg_temp.waits14(2),'the next check finds it'; END $$;
 RESET ROLE;
 -- Once it is put right, the list says so at once: a result that is not clear is never trusted.
 UPDATE public.photos SET url=replace(url,'?changed','') WHERE job_id IN (pg_temp.job13(1,2),pg_temp.job13(2,2));
 SET LOCAL ROLE authenticated;
-DO $$ BEGIN ASSERT pg_temp.todo14(1) IS NULL AND pg_temp.todo14(2)='payment_outstanding'; END $$;
+DO $$ BEGIN ASSERT pg_temp.todo14(1) IS NULL AND pg_temp.todo14(2)='payment_outstanding' AND NOT pg_temp.waits14(1) AND NOT pg_temp.waits14(2); END $$;
 RESET ROLE;
 -- A check that has stopped is reported, and only for this organisation.
 UPDATE driver_pay.evidence_checks SET checked_at=now()-interval '25 hours' WHERE source_id=pg_temp.set14(1);
@@ -139,6 +145,7 @@ SET LOCAL ROLE authenticated;
 SELECT pg_temp.denied('SELECT public.driver_pay_profitability(pg_temp.o9(),current_date-300,current_date-300)','DRIVER_PAY_NARROW_PROFITABILITY_RANGE');
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000b1');
 SELECT pg_temp.denied('SELECT public.driver_pay_review_inbox(pg_temp.o9())','DRIVER_PAY_ORGANISATION_NOT_FOUND');
+SELECT pg_temp.denied('SELECT public.driver_pay_jobs_to_review(pg_temp.o9(),1,0)','DRIVER_PAY_ORGANISATION_NOT_FOUND');
 RESET ROLE;
 DO $$ DECLARE f text; r text; BEGIN
  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
@@ -147,6 +154,7 @@ DO $$ DECLARE f text; r text; BEGIN
   END LOOP;
   ASSERT NOT has_table_privilege(r,'driver_pay.evidence_checks','SELECT,INSERT,UPDATE,DELETE'),r;
  END LOOP;
+ ASSERT has_function_privilege('authenticated','public.driver_pay_jobs_to_review(uuid,integer,integer)','EXECUTE') AND NOT has_function_privilege('anon','public.driver_pay_jobs_to_review(uuid,integer,integer)','EXECUTE') AND to_regprocedure('public.driver_pay_jobs_to_review(uuid)') IS NULL;
  ASSERT (SELECT relrowsecurity FROM pg_class WHERE oid='driver_pay.evidence_checks'::regclass);
  ASSERT (SELECT array_agg(jobname||' '||command ORDER BY jobname) FROM cron.job WHERE jobname IN ('driver-pay-draft-scheduler','driver-pay-evidence-checks'))
   =ARRAY['driver-pay-draft-scheduler CALL driver_pay.run_scheduled_drafts();','driver-pay-evidence-checks CALL driver_pay.run_evidence_checks();'];

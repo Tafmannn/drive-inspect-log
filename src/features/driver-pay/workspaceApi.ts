@@ -11,7 +11,9 @@ export interface StandardReview {
 export interface Money { currency: string; currency_exponent: number; gross_minor: string }
 export interface JobCost { id: string; run_id: string; reference: string; vehicle_reg: string; job_date: string | null; status: string; driver_profile_id: string | null; planned_miles: string | null; planned_source: string; odometer_miles: string | null; segment_count: number; segments: Segment[]; direct_earnings: Money[]; logged_expenses: { currency: string; amount: string }[] }
 export interface Earning extends Money { job_reference?: string | null; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
-export interface Work { job_reference?: string | null; id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string }
+export interface Work { job_reference?: string | null; id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string; agreement_version_id: string; calculation_context: Record<string, Json> }
+/** What `calculate_v1` returns. */
+export interface Calculation extends Money { lines: { kind: string; amount_minor: string }[]; deferred_components?: string[]; vat_mode?: string; vat_minor?: string }
 export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null; abort_stage_required?: boolean; abort_from_status?: string | null; waiting_free_minutes?: string | null; collected_on?: string | null }
 export interface Expense { job_reference?: string | null; review_key?: string; id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string; approval?: (Money & { id: string; eligibility: string }) | null }
 export interface ExpenseReview extends Money { fingerprint: string; expense_id: string; expense_date: string; category: string; driver_profile_id: string; receipts: { id: string }[]; claimed_minor?: string; repaid_percent?: string; prior_approval_required?: boolean }
@@ -164,13 +166,15 @@ interface Contracts {
   driver_pay_list_finance_closes: [Scope, FinanceClose[]];
   driver_pay_workspace_drivers: [Scope, Driver[]];
   driver_pay_workspace_jobs: [Scope & { p_from: string; p_to: string }, JobCost[]];
+  driver_pay_jobs_to_review: [Scope, JobCost[]];
   driver_pay_workspace_leg_documents: [SegmentScope, LegDocument[]];
   driver_pay_amend_unused_cutoff: [DriverScope & Requested & {p_expected_request:string;p_starts_on:string;p_verified_reference:string}, Json];
   driver_pay_confirm_funding: [Scope & Requested & {p_expense_id:string;p_driver_profile_id:string|null;p_funded_by:string;p_expected:string},Json];
   driver_pay_review_additions: [Scope & {p_work_record_id:string;p_expected?:string;p_reason?:string;p_request_id?:string},{fingerprint:string;photos:number;damage:number;other:number}];
   driver_pay_standard_review: [DriverScope & {p_segments:string[]},StandardReview[]];
   driver_pay_approve_standard: [DriverScope & Requested & {p_items:{segment:string;fingerprint:string;amount:Money}[]},Json];
-  driver_pay_preview_segment: [SegmentScope & {p_evidence_fingerprint:string;p_approved_facts:Json}, Money & {lines:{kind:string;amount_minor:string}[];deferred_components:string[]}];
+  driver_pay_preview_segment: [SegmentScope & {p_evidence_fingerprint:string;p_approved_facts:Json}, Calculation];
+  driver_pay_preview_agreement: [Scope & { p_agreement_version_id: string; p_context: Json }, Calculation];
   driver_pay_workspace_cutoffs: [Scope, Cutoff[]];
   driver_pay_list_earnings: [Scope & { p_driver_profile_id: string | null; p_from?: string; p_to?: string }, Earning[]];
   driver_pay_list_work_records: [Scope & { p_driver_profile_id: string | null; p_from?: string; p_to?: string }, Work[]];
@@ -182,7 +186,7 @@ interface Contracts {
   driver_pay_register_split_evidence: [SegmentScope & Requested & { p_pickup_document_id: string; p_delivery_document_id: string; p_review_reference: string }, Json];
   driver_pay_plan_job_segments: [Scope & Requested & { p_job_id: string; p_expected_run_id: string; p_split: Json }, Json];
   driver_pay_rebind_segment: [SegmentScope & Requested & { p_driver_id: string }, Json];
-  driver_pay_review_aggregate: [DriverScope & { p_period_kind: string; p_period_start: string }, { fingerprint: string; overnight_only?: boolean; agreements?: PeriodAgreement[] }];
+  driver_pay_review_aggregate: [DriverScope & { p_period_kind: string; p_period_start: string }, { fingerprint: string; agreement_version_id: string; context: Record<string, Json>; overnight_only?: boolean; agreements?: PeriodAgreement[] }];
   driver_pay_approve_aggregate: [DriverScope & Requested & { p_period_kind: string; p_period_start: string; p_source_fingerprint: string; p_day_fraction: string | null; p_review_reference: string }, Json];
   driver_pay_approve_adjustment: [Scope & Requested & { p_earning_id: string; p_amount: string; p_review_reference: string }, Json];
   driver_pay_review_expense: [ExpenseScope, ExpenseReview];
@@ -205,7 +209,7 @@ interface Contracts {
 // list needs its next pages. Read-only lists only: a paged call runs again.
 const PAGE = 1000;
 // The longest lists work out one page at a time in the database.
-const PAGED = new Set<string>(["driver_pay_list_earnings", "driver_pay_list_work_records", "driver_pay_workspace_jobs"]);
+const PAGED = new Set<string>(["driver_pay_list_earnings", "driver_pay_list_work_records", "driver_pay_workspace_jobs", "driver_pay_jobs_to_review"]);
 const isList = (name: string) => name.startsWith("driver_pay_list_") || PAGED.has(name);
 async function restOfList<K extends keyof Contracts>(name: K, args: Contracts[K][0], first: { id?: string }[]) {
   const key = (row: { id?: string }) => row.id ?? JSON.stringify(row);
@@ -273,7 +277,20 @@ export function mileageVariance(planned: string | null, actual: string | null): 
   return (difference>0?"+":"") + difference.toLocaleString("en-GB", { maximumFractionDigits: 2 }) + " mi";
 }
 // Codes whose fix is an action, not just a label, get a full sentence.
+/** Facts an agreement can need before pay can be worked out, by the name the server uses. */
+export const PAY_FACTS = [["approved_hours","Approved working hours"],["approved_wait_hours","Total waiting hours"],["approved_overnights","Overnight count"],["approved_reposition_miles","Approved repositioning miles"],["agreed_abort_hours","Agreed abort hours"]] as const;
+export const PAY_FLAGS = [["bank_holiday","Bank holiday"],["urgent","Urgent job"]] as const;
+const needed = (label: string) => `This agreement needs “${label}”. Review the evidence again, fill it in under Additional verified pay facts and record the work, then approve it.`;
+const DAY_FRACTION = "Enter a day fraction above 0 and up to 1, such as 0.5. If the agreement only pays full days, enter 1.";
+
 const explainedStates: Record<string, string> = {
+  ...Object.fromEntries(PAY_FACTS.map(([key, label]) => [`DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:${key}`, needed(label)])),
+  ...Object.fromEntries(PAY_FLAGS.map(([key, label]) => [`DRIVER_PAY_CALC_MISSING_OR_INVALID_FLAG:${key}`, needed(label)])),
+  "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:planned_miles": "Route miles are missing. Check the route on the job first.",
+  "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:day_fraction": DAY_FRACTION,
+  DRIVER_PAY_CALC_INVALID_DAY_FRACTION: DAY_FRACTION,
+  DRIVER_PAY_CALC_NOT_APPLICABLE: "No pay in this driver's agreement covers this work. Check the agreement first.",
+  "PERMISSION_DENIED: driver_pay.calculation.preview": "Your account can't preview driver pay. Ask a super admin to allow “Preview driver pay calculations”.",
   DRIVER_PAY_PRIOR_APPROVAL_REQUIRED: "This agreement repays this expense only when it was agreed first. Record who agreed it and when.",
   DRIVER_PAY_EXPENSE_POLICY_NOT_ELIGIBLE: "This driver's agreement does not repay this type of expense.",
   "DRIVER_PAY_CALC_MISSING_OR_INVALID_FLAG:abort_at_collection": "Record whether the driver reached collection. Review the evidence again, answer that question and record the work, then approve it.",

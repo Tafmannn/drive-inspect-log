@@ -13,7 +13,7 @@
 --
 -- Unchanged: evidence fingerprints, amounts and dates of everything already
 -- approved; every job and every day still needs its own approval.
--- Forward-only. Rollback: supabase/rollback/20261227100000_driver_pay_11_overnight_jobs.down.sql
+-- Forward-only. Rollback: supabase/rollback/20261227140000_driver_pay_11_overnight_jobs.down.sql
 
 CREATE OR REPLACE FUNCTION driver_pay.evidence_candidate(p_org_id uuid,p_segment_id uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path='' SET timezone='UTC' AS $$

@@ -1,49 +1,10 @@
--- Driver Pay 13: one day, or one retainer period, with jobs planned under two agreements
--- (owner request, 27 Dec 2026).
---
--- A new rate starts at midnight, but a job can already be planned, or collected overnight,
--- under the old agreement. If its day also had a job under the new one, the day was refused
--- and the driver's whole pay period could not be approved.
---
---  * The day is paid once, on the agreement in force when that day began. A retainer works the
---    same way for its week or month.
---  * Each job keeps its own mileage, job or hourly pay from the agreement it was planned under.
---  * If only one of the agreements pays by the day, that one pays the day.
---  * A daily guarantee counts the job pay from both agreements.
---  * Still refused: a guarantee across different currencies or VAT bases, and a retainer that
---    had already ended before the period began.
---  * Corrections use the agreement that paid the day.
---
--- Unchanged: a day whose jobs all share one agreement. Its amount and fingerprint are the same,
--- so nothing already approved goes on hold.
--- Forward-only. Rollback: supabase/rollback/20261227120000_driver_pay_13_two_agreements_one_day.down.sql
-
-CREATE OR REPLACE FUNCTION driver_pay.period_agreement(p_org uuid, p_versions uuid[], p_kind text, p_start date)
- RETURNS uuid
- LANGUAGE plpgsql
- STABLE
- SET search_path TO ''
-AS $function$
-DECLARE began timestamptz:=p_start::timestamp AT TIME ZONE 'Europe/London'; chosen driver_pay.agreement_versions%ROWTYPE; current_id uuid;
-BEGIN
- -- The agreement in force when the day or period began, of those its jobs were planned under.
- SELECT v.id INTO current_id FROM driver_pay.agreement_versions v WHERE v.org_id=p_org AND v.id=ANY(p_versions)
- ORDER BY v.effective_from<=began DESC,CASE WHEN v.effective_from<=began THEN v.effective_from END DESC,v.effective_from LIMIT 1;
- -- Of those, only the ones that pay by the day, or this retainer.
- SELECT v.* INTO chosen FROM driver_pay.agreement_versions v WHERE v.org_id=p_org AND v.id=ANY(p_versions)
- AND EXISTS(SELECT 1 FROM jsonb_array_elements(v.rules->'components') c WHERE CASE WHEN p_kind='day' THEN c->>'kind' IN ('per_day','daily_guarantee') ELSE c->>'kind'='retainer' AND c->>'unit'=p_kind END)
- ORDER BY v.effective_from<=began DESC,CASE WHEN v.effective_from<=began THEN v.effective_from END DESC,v.effective_from LIMIT 1;
- IF NOT FOUND THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_NOT_APPLICABLE' USING ERRCODE='22023'; END IF;
- -- A retainer that had already ended is never paid because of one job left over from it.
- IF p_kind<>'day' AND chosen.id<>current_id THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_RETAINER_ENDED' USING ERRCODE='22023'; END IF;
- -- A daily guarantee adds up job pay, so every agreement must use the same money and VAT basis.
- IF EXISTS(SELECT 1 FROM jsonb_array_elements(chosen.rules->'components') c WHERE p_kind='day' AND c->>'kind'='daily_guarantee')
-  AND EXISTS(SELECT 1 FROM driver_pay.agreement_versions v WHERE v.id=ANY(p_versions) AND ((v.currency,v.currency_exponent)<>(chosen.currency,chosen.currency_exponent)
-   OR ('inclusive' IN (v.vat_mode,chosen.vat_mode) AND (v.vat_mode,v.vat_rate)<>(chosen.vat_mode,chosen.vat_rate))))
- THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_MIXED_MONEY' USING ERRCODE='22023'; END IF;
- RETURN chosen.id;
-END $function$;
-
+-- Rollback of 20261227160000_driver_pay_13_two_agreements_one_day.sql.
+-- Refused once such a day or period has been approved: the old rule would put that pay,
+-- and any settlement holding it, on hold.
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM driver_pay.earning_events e WHERE e.event_kind IN ('day','retainer') AND e.source_manifest ? 'agreement_versions')
+ THEN RAISE EXCEPTION 'DRIVER_PAY_TWO_AGREEMENT_DAYS_ALREADY_APPROVED' USING ERRCODE='22023'; END IF;
+END $$;
 CREATE OR REPLACE FUNCTION driver_pay.aggregate_candidate(p_org_id uuid, p_driver_id uuid, p_kind text, p_start date)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -53,7 +14,6 @@ AS $function$
 DECLARE finish date; today date:=(now() AT TIME ZONE 'Europe/London')::date; source jsonb; w driver_pay.work_records%ROWTYPE; v driver_pay.agreement_versions%ROWTYPE;
  e driver_pay.earning_events%ROWTYPE; chosen_version uuid; chosen_client jsonb; chosen_vehicle jsonb; scoped boolean; base numeric:=0; count_rows int:=0;
  ctx jsonb; source_rows jsonb:='[]'::jsonb; target_kinds text[]; state text;
- versions uuid[]:='{}'; mismatch boolean:=false; any_scoped boolean:=false;
 BEGIN
  IF p_start IS NULL OR NOT isfinite(p_start) OR p_kind IS NULL OR p_kind NOT IN ('day','week','month') THEN RAISE EXCEPTION 'DRIVER_PAY_INVALID_AGGREGATE_PERIOD' USING ERRCODE='22023'; END IF;
  finish:=CASE p_kind WHEN 'day' THEN p_start WHEN 'week' THEN p_start+6 ELSE (p_start+INTERVAL '1 month -1 day')::date END;
@@ -91,27 +51,21 @@ BEGIN
   SELECT y.* INTO e FROM driver_pay.evidence_approvals a JOIN driver_pay.earning_events y ON y.approval_id=a.id WHERE a.work_record_id=w.id AND a.org_id=p_org_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_INCOMPLETE_WORK' USING ERRCODE='22023'; END IF;
   SELECT * INTO v FROM driver_pay.agreement_versions x WHERE x.id=w.agreement_version_id;
-  IF count_rows=0 THEN chosen_client:=w.calculation_context->'client_id';chosen_vehicle:=w.calculation_context->'vehicle_type'; END IF;
-  IF NOT v.id=ANY(versions) THEN versions:=versions||v.id; END IF;
-  mismatch:=mismatch OR chosen_client IS DISTINCT FROM w.calculation_context->'client_id' OR chosen_vehicle IS DISTINCT FROM w.calculation_context->'vehicle_type';
+  -- Fail closed on a mixed agreement/day or period, even if another version
+  -- has an equal nominal rate. A deliberate correction must reconcile it.
+  IF chosen_version IS NULL THEN chosen_version:=v.id;chosen_client:=w.calculation_context->'client_id';chosen_vehicle:=w.calculation_context->'vehicle_type';
+  ELSIF chosen_version<>v.id THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_MIXED_AGREEMENTS' USING ERRCODE='22023'; END IF;
   scoped:=EXISTS(SELECT 1 FROM jsonb_array_elements(v.rules->'components') c WHERE c->>'kind'=ANY(target_kinds) AND (c ? 'client_id' OR c ? 'vehicle_type'));
-  any_scoped:=any_scoped OR scoped;
-  IF any_scoped AND mismatch THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_MIXED_SCOPE' USING ERRCODE='22023'; END IF;
+  IF scoped AND (chosen_client IS DISTINCT FROM w.calculation_context->'client_id' OR chosen_vehicle IS DISTINCT FROM w.calculation_context->'vehicle_type') THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_MIXED_SCOPE' USING ERRCODE='22023'; END IF;
   SELECT base+coalesce(sum((c->>'amount_minor')::numeric),0) INTO base FROM jsonb_array_elements(e.calculation_result->'lines') c WHERE c->>'kind' IN ('per_mile','per_job','hourly','minimum_job');
   source_rows:=source_rows||jsonb_build_object('work_record_id',w.id,'earning_id',e.id,'evidence_fingerprint',w.evidence_fingerprint);
   count_rows:=count_rows+1;
  END LOOP;
  IF count_rows=0 THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_NO_APPROVED_SERVICE' USING ERRCODE='22023'; END IF;
- -- One agreement: that one. Jobs planned under different agreements: the day or
- -- period is still paid once, on the agreement in force when it began.
- IF cardinality(versions)=1 THEN chosen_version:=versions[1]; ELSE chosen_version:=driver_pay.period_agreement(p_org_id,versions,p_kind,p_start); END IF;
- SELECT * INTO v FROM driver_pay.agreement_versions x WHERE x.id=chosen_version;
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v.rules->'components') c WHERE c->>'kind'=ANY(target_kinds)) THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_NOT_APPLICABLE' USING ERRCODE='22023'; END IF;
  ctx:=jsonb_build_object('event',CASE WHEN p_kind='day' THEN 'day' ELSE 'retainer' END,'client_id',chosen_client,'vehicle_type',chosen_vehicle,'scope_confirmed',true);
  IF p_kind='day' THEN ctx:=ctx||jsonb_build_object('day_other_base_minor',round(base,0)::text); ELSE ctx:=ctx||jsonb_build_object('retainer_period',p_kind); END IF;
  source:=jsonb_build_object('org_id',p_org_id,'driver_profile_id',p_driver_id,'agreement_version_id',chosen_version,'period_kind',p_kind,'period_start',p_start,'period_end',finish,'work_sources',source_rows,'context',ctx);
- -- Added only when there are several, so days on one agreement keep their fingerprints.
- IF cardinality(versions)>1 THEN source:=source||jsonb_build_object('agreement_versions',(SELECT jsonb_agg(x ORDER BY x) FROM unnest(versions) x)); END IF;
  RETURN source||jsonb_build_object('fingerprint',driver_pay.pay_hash(source));
 END $function$;
 
@@ -122,7 +76,7 @@ CREATE OR REPLACE FUNCTION driver_pay.correction_periods(w driver_pay.work_recor
  SET search_path TO ''
  SET "TimeZone" TO 'UTC'
 AS $function$
-DECLARE v driver_pay.agreement_versions%ROWTYPE; av driver_pay.agreement_versions%ROWTYPE; a driver_pay.earning_events%ROWTYPE;
+DECLARE v driver_pay.agreement_versions%ROWTYPE; a driver_pay.earning_events%ROWTYPE;
  e driver_pay.earning_events%ROWTYPE; m jsonb; ctx jsonb; calc jsonb; periods jsonb:='[]';
  need_day boolean; need_retainer boolean; base_delta numeric; item record; leg jsonb; checks jsonb; linked jsonb; prior driver_pay.earning_correction_proposals%ROWTYPE; old_line uuid; prior_gross numeric; dep driver_pay.locked_settlement_lines%ROWTYPE;
 BEGIN
@@ -137,9 +91,8 @@ BEGIN
  WHERE c->>'kind' IN ('per_mile','per_job','hourly','minimum_job');
  FOR a IN SELECT * FROM driver_pay.earning_events x WHERE x.org_id=w.org_id AND x.driver_profile_id=w.driver_profile_id
  AND x.event_kind IN ('day','retainer') AND w.work_date BETWEEN x.period_start AND x.period_end ORDER BY x.id LOOP
-  -- The day or period may be paid on a later agreement than this job. Its own sources must still include the job.
-  SELECT * INTO STRICT av FROM driver_pay.agreement_versions WHERE id=a.agreement_version_id AND org_id=w.org_id;
-  IF w.event<>'segment' OR (av.id=v.id AND ((a.event_kind='day' AND NOT need_day) OR (a.event_kind='retainer' AND NOT need_retainer)))
+  IF a.agreement_version_id<>v.id OR w.event<>'segment' OR
+    (a.event_kind='day' AND NOT need_day) OR (a.event_kind='retainer' AND NOT need_retainer)
   THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_MIXED_AGREEMENTS' USING ERRCODE='22023'; END IF;
   m:=driver_pay.aggregate_candidate(w.org_id,w.driver_profile_id,a.source_manifest->>'period_kind',a.period_start);
   IF m IS DISTINCT FROM a.source_manifest OR NOT (m->'work_sources' @> jsonb_build_array(jsonb_build_object('earning_id',e.id)))
@@ -151,10 +104,9 @@ BEGIN
    IF leg->>'status' NOT IN ('verified','not_split') THEN RAISE EXCEPTION 'DRIVER_PAY_SPLIT_VERIFICATION_REQUIRED' USING ERRCODE='22023'; END IF;
    checks:=checks||jsonb_build_array(leg);
    -- Fixed adjustments are separate entitlements, never guarantee base.
-   IF EXISTS(SELECT 1 FROM driver_pay.earning_events z JOIN driver_pay.earning_events y ON y.id=z.related_earning_id AND y.org_id=z.org_id JOIN driver_pay.agreement_versions zv ON zv.id=y.agreement_version_id
-   WHERE z.org_id=w.org_id AND z.related_earning_id IN (a.id,item.earning_id)
-   AND (z.agreement_version_id<>zv.id OR z.event_kind<>'adjustment' OR z.calculation_result IS DISTINCT FROM
-    driver_pay.calculate_v1(zv.rules,zv.currency,zv.currency_exponent,zv.vat_mode,trim_scale(zv.vat_rate)::text,z.calculation_context)))
+   IF EXISTS(SELECT 1 FROM driver_pay.earning_events z WHERE z.org_id=w.org_id AND z.related_earning_id IN (a.id,item.earning_id)
+   AND (z.agreement_version_id<>v.id OR z.event_kind<>'adjustment' OR z.calculation_result IS DISTINCT FROM
+    driver_pay.calculate_v1(v.rules,v.currency,v.currency_exponent,v.vat_mode,trim_scale(v.vat_rate)::text,z.calculation_context)))
    THEN RAISE EXCEPTION 'DRIVER_PAY_ADJUSTMENT_REVIEW_REQUIRED' USING ERRCODE='22023'; END IF;
    IF EXISTS(SELECT 1 FROM driver_pay.locked_settlement_lines l JOIN driver_pay.settlement_corrections sc ON sc.line_id=l.id
      WHERE l.org_id=w.org_id AND l.source_kind='earning' AND l.source_id IN (a.id,item.earning_id)
@@ -176,14 +128,14 @@ BEGIN
    ctx:=ctx||jsonb_build_object('day_fraction',a.calculation_context->'day_fraction',
      'day_other_base_minor',trim_scale((ctx->>'day_other_base_minor')::numeric+base_delta)::text);
   ELSE need_retainer:=false; END IF;
-  calc:=driver_pay.calculate_v1(av.rules,av.currency,av.currency_exponent,av.vat_mode,trim_scale(av.vat_rate)::text,ctx);
+  calc:=driver_pay.calculate_v1(v.rules,v.currency,v.currency_exponent,v.vat_mode,trim_scale(v.vat_rate)::text,ctx);
   linked:='{}';
   prior_gross:=driver_pay.corrected_gross(w.org_id,'earning',a.id,a.gross_minor);
   IF (calc->>'gross_minor')::numeric<>prior_gross THEN
    SELECT l.* INTO dep FROM driver_pay.locked_settlement_lines l JOIN driver_pay.locked_settlements s ON s.id=l.settlement_id AND s.org_id=l.org_id
    WHERE l.org_id=w.org_id AND l.source_kind='earning' AND l.source_id=a.id AND a.event_kind='day'
    AND (s.driver_profile_id,s.currency,s.currency_exponent,l.net_minor,l.vat_minor,l.gross_minor)=
-       (w.driver_profile_id,av.currency,av.currency_exponent,a.net_minor,a.vat_minor,a.gross_minor);
+       (w.driver_profile_id,v.currency,v.currency_exponent,a.net_minor,a.vat_minor,a.gross_minor);
    IF NOT FOUND THEN RAISE EXCEPTION 'DRIVER_PAY_LINKED_PERIOD_LOCK_REQUIRED' USING ERRCODE='22023'; END IF;
    dep:=driver_pay.effective_lock_line(w.org_id,dep.id);
    IF ((calc->>'gross_minor')::numeric-dep.gross_minor)*((revised->>'gross_minor')::numeric-driver_pay.corrected_gross(w.org_id,'earning',e.id,e.gross_minor))>=0
@@ -214,15 +166,7 @@ BEGIN
  -- only work is a job collected the day before still earns its own daily pay.
  RETURN m||jsonb_build_object('overnight_only',p_period_kind='day' AND NOT EXISTS(
   SELECT 1 FROM jsonb_array_elements(m->'work_sources') s JOIN driver_pay.work_records w ON w.id=(s->>'work_record_id')::uuid AND w.org_id=p_org_id
-  WHERE coalesce(driver_pay.collected_on(p_org_id,w.evidence_manifest),w.work_date)>=p_period_start))
- -- Jobs planned under more than one agreement: show each agreement and which one pays the day or period.
- ||jsonb_build_object('agreements',coalesce((SELECT jsonb_agg(jsonb_build_object('version_no',v.version_no,'starts_on',(v.effective_from AT TIME ZONE 'Europe/London')::date,
-   'pays_period',v.id::text=m->>'agreement_version_id',
-   'jobs',(SELECT count(*) FROM jsonb_array_elements(m->'work_sources') s JOIN driver_pay.work_records w ON w.id=(s->>'work_record_id')::uuid WHERE w.agreement_version_id=v.id),
-   'rates',(SELECT jsonb_agg(jsonb_build_object('kind',c->>'kind','unit',c->>'unit','rate',c->>'rate') ORDER BY c->>'kind',c->>'rate') FROM jsonb_array_elements(v.rules->'components') c
-    WHERE CASE WHEN p_period_kind='day' THEN c->>'kind' IN ('per_day','daily_guarantee') ELSE c->>'kind'='retainer' END),
-   'currency',v.currency,'currency_exponent',v.currency_exponent) ORDER BY v.effective_from)
-  FROM driver_pay.agreement_versions v WHERE v.org_id=p_org_id AND v.id::text IN (SELECT jsonb_array_elements_text(m->'agreement_versions'))),'[]'));
+  WHERE coalesce(driver_pay.collected_on(p_org_id,w.evidence_manifest),w.work_date)>=p_period_start));
 END $function$;
 
-REVOKE ALL ON FUNCTION driver_pay.period_agreement(uuid,uuid[],text,date) FROM PUBLIC,anon,authenticated,service_role;
+DROP FUNCTION IF EXISTS driver_pay.period_agreement(uuid,uuid[],text,date);

@@ -1,4 +1,4 @@
--- Rollback of 20261227100000_driver_pay_11_overnight_jobs.sql.
+-- Rollback of 20261227140000_driver_pay_11_overnight_jobs.sql.
 -- Refused once an overnight job has been approved under it on one of these
 -- agreements: the old rule would put that pay, and any settlement holding it, on hold.
 DO $$ BEGIN

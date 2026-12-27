@@ -3,14 +3,16 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useCallback,
   type ReactNode,
 } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { preferredName } from "@/lib/preferredName";
-import type { User as SupaUser, Session } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type User as SupaUser, type Session } from "@supabase/supabase-js";
 import { roleSatisfies, rolesForProfileRole, type AppRole } from "@/lib/roleModel";
+import { forgetSavedSignIn, savedUser } from "@/lib/savedSignIn";
 
 /* ── Feature toggle ──────────────────────────────────────────────────
  * VITE_ENABLE_AUTH=false is ONLY honoured in development mode.
@@ -24,6 +26,9 @@ const AUTH_ENABLED =
     ? (import.meta.env.VITE_ENABLE_AUTH as string | undefined) !== "false"
     : true);
 
+/** How long to wait at start-up before saying the account couldn't be checked. */
+const SLOW_START_MS = 8_000;
+
 /* ── Public types ──────────────────────────────────────────────────── */
 
 export type { AppRole };
@@ -34,8 +39,11 @@ export interface AppUser {
   email: string;
   roles: AppRole[];
   status: "active" | "inactive";
-  /** App-level account status from user_profiles */
-  accountStatus?: "pending_activation" | "active" | "suspended";
+  /**
+   * App-level account status from user_profiles. "unconfirmed" is the app's own: the
+   * account couldn't be read yet, so nothing opens until it is.
+   */
+  accountStatus?: "pending_activation" | "active" | "suspended" | "unconfirmed";
 }
 
 interface AuthContextValue {
@@ -50,6 +58,8 @@ interface AuthContextValue {
   isSuperAdmin: boolean;
   canUseGallery: boolean;
   logout: () => Promise<void>;
+  /** Reads the account again, e.g. from "Try again" after it couldn't be read. */
+  recheckAccount: () => Promise<void>;
 }
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
@@ -107,6 +117,7 @@ function buildContextValue(
   user: AppUser | null,
   loading: boolean,
   logoutFn: () => Promise<void>,
+  recheckAccount: () => Promise<void> = async () => {},
 ): AuthContextValue {
   const safeUser = user;
   const isAdmin = safeUser ? hasRoleCheck(safeUser, "ADMIN") : false;
@@ -122,6 +133,7 @@ function buildContextValue(
     isSuperAdmin,
     canUseGallery: isAdmin,
     logout: logoutFn,
+    recheckAccount,
   };
 }
 
@@ -137,6 +149,7 @@ const AuthContext = createContext<AuthContextValue>({
   isSuperAdmin: false,
   canUseGallery: false,
   logout: async () => {},
+  recheckAccount: async () => {},
 });
 
 /* ── Provider ──────────────────────────────────────────────────────── */
@@ -163,18 +176,22 @@ export function AuthProvider({
 function RealAuthProvider({ children }: { children: ReactNode }) {
   const [appUser, setAppUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Who is signed in now, so a slow read can't bring back someone who has left. */
+  const signedInAs = useRef<string | null>(null);
 
   const handleSession = useCallback(async (session: Session | null) => {
+    signedInAs.current = session?.user?.id ?? null;
     if (session?.user) {
-      const user = deriveAppUser(session.user);
+      let user = deriveAppUser(session.user), confirmed = true;
       // SECURITY: user_profiles is the SOLE authoritative source for ADMIN/SUPERADMIN.
       // Never trust JWT metadata for privileged roles — it can be stale or tampered.
       try {
-        const { data } = await (supabase as any)
+        const { data, error } = await (supabase as any)
           .from("user_profiles")
           .select("account_status, role, display_name, first_name, full_name")
           .eq("auth_user_id", session.user.id)
           .maybeSingle();
+        if (error) throw error;
         if (data?.account_status) {
           user.accountStatus = data.account_status as AppUser["accountStatus"];
         }
@@ -187,36 +204,69 @@ function RealAuthProvider({ children }: { children: ReactNode }) {
           user.roles = rolesForProfileRole(data.role);
         }
       } catch {
-        // Fail-closed: if DB lookup fails, the user keeps only the baseline DRIVER role.
+        // Fail-closed: a failed lookup never grants anything, and opens nothing by itself.
+        user = { ...deriveAppUser(session.user), accountStatus: "unconfirmed" };
+        confirmed = false;
       }
-      setAppUser(user);
+      if (signedInAs.current !== user.id) return;
+      // This runs again each time someone returns to the app. When it fails, what was
+      // last confirmed for the same person stands: their role, and any suspension.
+      setAppUser((last) => (!confirmed && last?.id === user.id ? last : user));
     } else {
       setAppUser(null);
     }
   }, []);
 
   useEffect(() => {
+    /** Someone is signed in on this device but it can't be confirmed yet: opens nothing, and isn't "signed out". */
+    const holdSavedSignIn = () => {
+      const saved = savedUser();
+      if (saved) setAppUser((last) => last ?? { ...deriveAppUser(saved), accountStatus: "unconfirmed" });
+      return !!saved;
+    };
+
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      // At start-up "no session" can also mean it couldn't be renewed. getSession below says which.
+      if (event === "INITIAL_SESSION" && !session) return;
       handleSession(session).then(() => setLoading(false));
     });
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      handleSession(session).then(() => setLoading(false));
-    });
+    // On a weak signal the checks can hang for minutes instead of failing.
+    const slow = setTimeout(() => { if (holdSavedSignIn()) setLoading(false); }, SLOW_START_MS);
 
-    return () => subscription.unsubscribe();
+    supabase.auth.getSession().then(async ({ data: { session }, error }) => {
+      if (isAuthRetryableFetchError(error)) holdSavedSignIn();
+      else await handleSession(session);
+    }).catch(holdSavedSignIn).finally(() => { clearTimeout(slow); setLoading(false); });
+
+    return () => { clearTimeout(slow); subscription.unsubscribe(); };
   }, [handleSession]);
 
   const logout = useCallback(async () => {
-    await supabase.auth.signOut();
-    setAppUser(null);
+    try {
+      // Without a confirmed session there is nothing to tell the server, only a wait for a renewal.
+      if (signedInAs.current) await supabase.auth.signOut();
+    } finally {
+      // With no signal supabase-js keeps the sign-in, and would bring the person back later.
+      forgetSavedSignIn();
+      signedInAs.current = null;
+      setAppUser(null);
+    }
   }, []);
 
+  const recheckAccount = useCallback(async () => {
+    const session = signedInAs.current ? (await supabase.auth.getSession()).data.session : null;
+    // supabase-js won't retry a failed renewal for a minute, and waits on one that hangs.
+    // Nothing is open yet, so start afresh at the same address.
+    if (session) await handleSession(session);
+    else window.location.reload();
+  }, [handleSession]);
+
   const value = useMemo(
-    () => buildContextValue(appUser, loading, logout),
-    [appUser, loading, logout],
+    () => buildContextValue(appUser, loading, logout, recheckAccount),
+    [appUser, loading, logout, recheckAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

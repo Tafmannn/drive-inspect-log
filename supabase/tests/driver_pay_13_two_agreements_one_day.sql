@@ -1,6 +1,6 @@
 -- Batch 13: jobs planned under two agreements on one day, or in one retainer period.
 -- Invoked only from the disposable, rolled-back earnings suite using the 09 helpers.
-\ir ../migrations/20261227120000_driver_pay_13_two_agreements_one_day.sql
+\ir ../migrations/20261227160000_driver_pay_13_two_agreements_one_day.sql
 RESET ROLE;
 -- The last closed week starts on Monday m13(). Each driver n has one case.
 CREATE FUNCTION pg_temp.m13() RETURNS date LANGUAGE sql STABLE AS $$SELECT date_trunc('week',current_date)::date-7$$;
@@ -29,8 +29,14 @@ CREATE FUNCTION pg_temp.work13(n integer,k integer,facts jsonb DEFAULT '{}') RET
  SELECT (pg_temp.approve(public.driver_pay_record_segment_work(pg_temp.o9(),(x->>'id')::uuid,public.driver_pay_review_segment_evidence(pg_temp.o9(),(x->>'id')::uuid)->>'fingerprint',facts,'Checked 13','Handover verified',gen_random_uuid()))->'earning'->>'gross_minor')::numeric
  FROM public.driver_pay_list_job_segments(pg_temp.o9(),pg_temp.job13(n,k)) x $$;
 CREATE FUNCTION pg_temp.see13(n integer,p_kind text,p_start date) RETURNS jsonb LANGUAGE sql AS $$SELECT public.driver_pay_review_aggregate(pg_temp.o9(),pg_temp.d13(n),p_kind,p_start)$$;
-CREATE FUNCTION pg_temp.pay13(n integer,p_kind text,p_start date) RETURNS numeric LANGUAGE sql AS $$
- SELECT (public.driver_pay_approve_aggregate(pg_temp.o9(),pg_temp.d13(n),p_kind,p_start,pg_temp.see13(n,p_kind,p_start)->>'fingerprint',CASE WHEN p_kind='day' THEN '1' END,'Checked 13','Period verified',gen_random_uuid())->>'gross_minor')::numeric $$;
+-- The amount shown before approval (the server's preview of the reviewed inputs) must be the amount posted.
+CREATE FUNCTION pg_temp.pay13(n integer,p_kind text,p_start date) RETURNS numeric LANGUAGE plpgsql AS $$
+DECLARE seen jsonb:=pg_temp.see13(n,p_kind,p_start); fraction text:=CASE WHEN p_kind='day' THEN '1' END; shown numeric; posted numeric; BEGIN
+ shown:=(public.driver_pay_preview_agreement(pg_temp.o9(),(seen->>'agreement_version_id')::uuid,seen->'context'||jsonb_strip_nulls(jsonb_build_object('day_fraction',fraction)))->>'gross_minor')::numeric;
+ posted:=(public.driver_pay_approve_aggregate(pg_temp.o9(),pg_temp.d13(n),p_kind,p_start,seen->>'fingerprint',fraction,'Checked 13','Period verified',gen_random_uuid())->>'gross_minor')::numeric;
+ ASSERT shown=posted,format('shown %s, posted %s',shown,posted);
+ RETURN posted;
+END $$;
 CREATE FUNCTION pg_temp.c13(VARIADIC p text[]) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
  SELECT jsonb_agg(jsonb_build_object('kind',split_part(x,' ',1),'unit',split_part(x,' ',2),'rate',split_part(x,' ',3))) FROM unnest(p) x $$;
 DO $$ DECLARE f record; BEGIN FOR f IN SELECT oid::regprocedure sig FROM pg_proc WHERE pronamespace=pg_my_temp_schema() AND proname ~ '13$' LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO PUBLIC',f.sig); END LOOP; END $$;

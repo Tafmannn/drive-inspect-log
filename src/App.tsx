@@ -39,7 +39,8 @@ import DriverDigitalIdV2 from "./features/onboarding/pages/DriverDigitalIdV2";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { BySize } from "@/features/control/desktop/BySize";
 import { AccountStatusGate } from "./components/AccountStatusGate";
-import { DriverGateScreen } from "./components/DriverGateScreen";
+import { accountBlocked } from "@/lib/roleModel";
+import { DriverGateScreen, type BlockedStatus } from "./components/DriverGateScreen";
 import { useDriverGate } from "@/hooks/useDriverGate";
 import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { installRetryTriggers, triggerRetry } from "@/lib/retryOrchestrator";
@@ -174,7 +175,7 @@ const queryClient = new QueryClient({
   },
 });
 
-function BackgroundUploader() {
+export function BackgroundUploader() {
   const { authLoading, user } = useAuth();
 
   // Retry on auth-ready (initial app boot + later sign-ins).
@@ -183,6 +184,8 @@ function BackgroundUploader() {
   useEffect(() => {
     // Portal (CLIENT) users never capture evidence — nothing to drain.
     if (authLoading || !user || user.roles.includes("CLIENT")) return;
+    // Sent without a valid sign-in, saved inspections would be refused and set aside as failed.
+    if (user.accountStatus === "unconfirmed") return;
     void drainSubmitQueue().finally(() => {
       void triggerRetry("auth_ready");
       // Evidence v2 uploads (capture-time queue) — independent of the legacy
@@ -229,8 +232,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) return <Navigate to="/login" replace />;
 
-  // Block suspended or pending_activation users
-  if (user.accountStatus === "suspended" || user.accountStatus === "pending_activation") {
+  // Block suspended, pending_activation and not-yet-confirmed users
+  if (accountBlocked(user)) {
     return <AccountStatusGate user={user} />;
   }
 
@@ -263,7 +266,7 @@ function DriverOnboardingGate({ children }: { children: React.ReactNode }) {
   }
 
   if (gate.isDriverOnly && gate.status !== "active") {
-    return <DriverGateScreen gateStatus={gate.status as Exclude<typeof gate.status, "loading" | "active" | "ungated">} />;
+    return <DriverGateScreen gateStatus={gate.status as BlockedStatus} onRetry={gate.recheck} checking={gate.checking} />;
   }
 
   return <>{children}</>;

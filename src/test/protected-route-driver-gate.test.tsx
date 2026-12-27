@@ -54,6 +54,8 @@ function gateResult(overrides: Partial<DriverGateResult>): DriverGateResult {
     driverProfileId: "dp-1",
     onboardingStatus: null,
     isDriverOnly: true,
+    recheck: () => {},
+    checking: false,
     ...overrides,
   };
 }

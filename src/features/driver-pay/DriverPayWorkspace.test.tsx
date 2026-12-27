@@ -22,7 +22,7 @@ const segment={id:"segment-1",segment_no:1,planned_miles:"100.25",pickup_address
 const job={id:"job-1",run_id:"run-1",reference:"AX-123",vehicle_reg:"XY01 ABC",job_date:"2026-12-10",status:"delivery_complete",driver_profile_id:driver.id,planned_miles:"100.25",planned_source:"locked_segments",odometer_miles:"500",segment_count:1,segments:[segment],direct_earnings:[{currency:"GBP",currency_exponent:2,gross_minor:"6015"}],logged_expenses:[{currency:"GBP",amount:"12.34"}]};
 const unplanned={...job,id:"job-2",reference:"AX-456",run_id:"run-2",status:"assigned",segment_count:0,segments:[],planned_source:"operational_route_only",odometer_miles:null,direct_earnings:[],logged_expenses:[]};
 const earning={id:"earning-1",driver_profile_id:driver.id,event_kind:"segment",period_start:"2026-12-10",period_end:"2026-12-10",eligibility:"payable",currency:"GBP",currency_exponent:2,gross_minor:"6015"};
-const work={id:"work-1",job_id:job.id,segment_id:segment.id,driver_profile_id:driver.id,work_date:"2026-12-10",evidence_fingerprint:"hash",review_state:"pending",source_state:"current"};
+const work={id:"work-1",job_id:job.id,segment_id:segment.id,driver_profile_id:driver.id,work_date:"2026-12-10",evidence_fingerprint:"hash",review_state:"pending",source_state:"current",agreement_version_id:"version",calculation_context:{event:"segment",planned_miles:"100.25"}};
 const expense={id:"expense-1",job_id:job.id,driver_profile_id:driver.id,date:"2026-12-10",category:"Fuel",currency:"GBP",amount:"12.34",funded_by:"driver_personal",receipt_count:1,segment_ids:[segment.id],state:"pending_review"};
 const snapshot={fingerprint:"draft-hash",cutoff:"2026-12-01",period:{starts_on:"2026-12-07",ends_before:"2026-12-14",cycle:"weekly"},items:[{...earning,kind:"earning",source_id:earning.id,source_date:earning.period_start,carried_forward:false}],exceptions:[{kind:"expense",source_id:"expense-2",exception:"expense_approval_required"}],totals:[earning]};
 const draft={id:"draft-1",revision:1,created_at:"2026-12-15",latest:true,period:{...snapshot.period,driver_profile_id:driver.id},snapshot};
@@ -59,11 +59,11 @@ const responses:Record<string,unknown>={
  driver_pay_issue_statement:statement,driver_pay_list_statements:[statement],driver_pay_verify_opening_balance:{id:"opening-1"},
  driver_pay_reconcile_finance:[{driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,obligations_minor:"6015",cash_minor:"1000",outstanding_minor:"5015",available_credit_minor:"0",difference_minor:"0"}],driver_pay_finance_export:{from:"2026-12-01",to:"2026-12-18",rows:financeRows},driver_pay_list_finance_closes:[{id:"close-1",ends_before:"2026-11-01",closed_at:"2026-11-04"}],driver_pay_review_finance_close:{fingerprint:"close-hash",ends_before:"2026-12-01",unpaid_count:0,held_count:0,imbalance_count:0,rows:financeRows},driver_pay_close_finance_period:{id:"close"},
 
- driver_pay_workspace_drivers:[driver,second],driver_pay_workspace_jobs:[job,unplanned],driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2026-12-01"}],
+ driver_pay_workspace_drivers:[driver,second],driver_pay_workspace_jobs:[job,unplanned],driver_pay_jobs_to_review:[job],driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2026-12-01"}],
  driver_pay_list_work_records:[work],driver_pay_list_earnings:[earning],
  driver_pay_preview_segment:{currency:"GBP",currency_exponent:2,gross_minor:"6145",lines:[{kind:"per_job",amount_minor:"2500"},{kind:"per_mile",amount_minor:"3645"}]},
  driver_pay_review_segment_evidence:{fingerprint:"hash",event:"segment",planned_miles:100.25,work_date:"2026-12-10",driver_profile_id:driver.id},
- driver_pay_record_segment_work:work,driver_pay_approve_segment_evidence:{ok:true},driver_pay_review_aggregate:{fingerprint:"aggregate-hash"},driver_pay_approve_aggregate:{ok:true},
+ driver_pay_record_segment_work:work,driver_pay_approve_segment_evidence:{ok:true},driver_pay_preview_agreement:{currency:"GBP",currency_exponent:2,gross_minor:"6015",lines:[{kind:"per_mile",amount_minor:"6015"}]},driver_pay_review_aggregate:{fingerprint:"aggregate-hash",agreement_version_id:"version",context:{event:"retainer",retainer_period:"week"}},driver_pay_approve_aggregate:{ok:true},
  driver_pay_approve_adjustment:{ok:true},driver_pay_plan_job_segments:[segment],driver_pay_rebind_segment:{ok:true},
  driver_pay_list_expense_reviews:[expense,{...expense,id:"expense-2",state:"not_reimbursable",funded_by:"company_card",segment_ids:[]}],driver_pay_review_expense:{...earning,fingerprint:"expense-hash",expense_date:"2026-12-10",category:"Fuel",receipts:[{id:"r1"}],gross_minor:"1234"},driver_pay_approve_expense:{ok:true},
  driver_pay_list_settlement_drafts:[draft],driver_pay_review_settlement_draft:snapshot,driver_pay_prepare_settlement_draft:draft,driver_pay_set_pilot_cutoff:{ok:true},
@@ -126,7 +126,7 @@ describe("driver pay workspace",()=>{
   fireEvent.change(reference,{target:{value:"Signed evidence"}});fireEvent.change(reasons[0],{target:{value:"Checked photographs"}});
   click("Record reviewed work");await called("driver_pay_record_segment_work");
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_record_segment_work",expect.objectContaining({p_evidence_fingerprint:"hash",p_approved_facts:{approved_hours:"4.5",bank_holiday:false}}));
-  change("Evidence approval reason","Evidence ratified");click("Approve earning");await called("driver_pay_approve_segment_evidence");
+  change("Evidence approval reason","Evidence ratified");await screen.findByText("Will post · £60.15");click("Approve earning · £60.15");await called("driver_pay_approve_segment_evidence");
   fireEvent.click(screen.getByText("Adjustment"));change("Signed adjustment","2.50");
   const allReferences=screen.getAllByLabelText("Evidence / agreement reference"),allReasons=screen.getAllByLabelText("Reason");
   fireEvent.change(allReferences[allReferences.length-1],{target:{value:"Bonus ref"}});
@@ -140,7 +140,7 @@ describe("driver pay workspace",()=>{
   fireEvent.change(within(section).getByLabelText("Period kind"),{target:{value:"week"}});
   change("Period start","2026-12-07");click("Review period");await screen.findByText("Source set reviewed.");
   fireEvent.change(within(section).getByLabelText("Evidence / agreement reference"),{target:{value:"Approved sources"}});fireEvent.change(within(section).getByLabelText("Reason"),{target:{value:"Weekly review"}});
-  click("Approve entitlement");await called("driver_pay_approve_aggregate");
+  await within(section).findByText("Will post · £60.15");click("Approve entitlement · £60.15");await called("driver_pay_approve_aggregate");
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_aggregate",expect.objectContaining({p_day_fraction:null,p_source_fingerprint:"aggregate-hash"}));
  });
  it("shows nonreimbursable expenses and requires explicit review before approving",async()=>{
