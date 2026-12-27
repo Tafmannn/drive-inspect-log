@@ -73,9 +73,11 @@ describe("Finance screen", () => {
     expect(loc()).toBe("/jobs/j1?from=%2Fcontrol%2Ffinance%3Freceipt%3Dwithout");
   });
 
-  it("tapping the card opens the expense", () => {
+  it("only the edit action opens the expense editor", () => {
     renderAt("/control/finance");
     fireEvent.click(screen.getByText("Shell"));
+    expect(loc()).toBe("/control/finance");
+    fireEvent.click(screen.getByRole("button", { name: "Edit expense" }));
     expect(loc()).toBe("/expenses/e1/edit?from=%2Fcontrol%2Ffinance");
   });
 });

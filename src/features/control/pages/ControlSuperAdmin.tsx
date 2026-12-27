@@ -44,10 +44,10 @@ function timeAgo(iso: string): string {
 export function ControlSuperAdmin() {
   const navigate = useNavigate();
   useEvidenceAckRealtime();
-  const { data: kpis, isLoading: kpisLoading } = useSuperAdminKpis();
-  const { data: orgs, isLoading: orgsLoading } = useOrganisations();
-  const { data: auditLogs, isLoading: auditLoading } = useRecentAuditLogs();
-  const { data: errorLogs, isLoading: errorsLoading } = useRecentErrors();
+  const { data: kpis, isLoading: kpisLoading, isError: totalsFailed, refetch: retryTotals } = useSuperAdminKpis();
+  const { data: orgs, isLoading: orgsLoading, isError: orgsFailed, refetch: retryOrgs } = useOrganisations();
+  const { data: auditLogs, isLoading: auditLoading, isError: auditFailed, refetch: retryAudit } = useRecentAuditLogs();
+  const { data: errorLogs, isLoading: errorsLoading, isError: errorsFailed, refetch: retryErrors } = useRecentErrors();
   const [filters] = useState<AttentionFiltersState>(DEFAULT_FILTERS);
   const { data: attentionData, isLoading: attentionLoading, isError, isFetching, refetch } = useAttentionData({ scope: "all", filters });
   const [showAcknowledged, setShowAcknowledged] = useState(false);
@@ -149,11 +149,12 @@ export function ControlSuperAdmin() {
     <ControlShell>
       <ControlHeader
         title="Super Admin"
-        subtitle="Platform-wide governance & operational oversight"
+        subtitle="Platform access · All organisations"
       />
 
       {/* A. KPI Strip */}
-      <KpiStrip items={kpiItems} className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" />
+      {totalsFailed ? <ListLoadError noun="platform totals" onRetry={() => retryTotals()} /> :
+        <KpiStrip items={kpiItems} className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" />}
 
       {/* B. Quick Actions */}
       <QuickActionsBar actions={quickActions} />
@@ -187,7 +188,7 @@ export function ControlSuperAdmin() {
             <Button
               variant="ghost"
               size="sm"
-              className="text-xs text-muted-foreground h-7"
+              className="text-xs text-muted-foreground min-h-11"
               onClick={() => setShowAcknowledged(!showAcknowledged)}
             >
               {showAcknowledged ? <ChevronUp className="w-3 h-3 mr-1" /> : <ChevronDown className="w-3 h-3 mr-1" />}
@@ -211,18 +212,18 @@ export function ControlSuperAdmin() {
       <div className="grid lg:grid-cols-2 gap-4">
         {/* Tenant Overview */}
         <ControlSection title="Organisations" description="All registered tenants" flush>
-          <CompactTable
+          {orgsFailed ? <ListLoadError noun="organisations" onRetry={() => retryOrgs()} /> : <CompactTable
             columns={orgColumns}
             data={orgs ?? []}
             loading={orgsLoading}
             emptyMessage="No organisations."
             onRowClick={(r) => navigate(`/super-admin/orgs/${r.id}`)}
-          />
+          />}
         </ControlSection>
 
         {/* Recent Audit */}
         <ControlSection title="Recent Audit Activity" description="Last 20 administrative actions" flush>
-          <CompactTable
+          {auditFailed ? <ListLoadError noun="audit activity" onRetry={() => retryAudit()} /> : <CompactTable
             columns={auditColumns}
             data={auditLogs ?? []}
             loading={auditLoading}
@@ -230,12 +231,12 @@ export function ControlSuperAdmin() {
             onRowClick={(r) =>
               navigate(r.target_org_id ? `/super-admin/orgs/${r.target_org_id}` : "/super-admin/audit")
             }
-          />
+          />}
         </ControlSection>
 
         {/* Error Feed */}
         <ControlSection title="Error & Warning Feed" description="Recent system errors" flush className="lg:col-span-2">
-          <CompactTable
+          {errorsFailed ? <ListLoadError noun="system errors" onRetry={() => retryErrors()} /> : <CompactTable
             columns={errorColumns}
             data={errorLogs ?? []}
             loading={errorsLoading}
@@ -243,7 +244,7 @@ export function ControlSuperAdmin() {
             onRowClick={(r) =>
               navigate(r.job_id ? `/jobs/${r.job_id}?from=/control/super-admin` : "/super-admin/errors")
             }
-          />
+          />}
         </ControlSection>
       </div>
     </ControlShell>

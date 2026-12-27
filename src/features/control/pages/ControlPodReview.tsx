@@ -127,7 +127,7 @@ function buildColumns(a: PodReviewActions): CompactColumn<ClosureReviewRow>[] {
       className: "w-[230px] text-right",
       render: (r) => (
         <div className="flex items-center justify-end gap-1">
-          {canConfirmReview(r) && (
+          {canConfirmReview(r) && r.evidence === "complete" && !r.missingPickupInspection && (
             <Button
               variant="ghost"
               size="sm"
@@ -172,7 +172,7 @@ export function ControlPodReview() {
   const setView = useCallback((v: ClosureStatusFilter) => setSearchParams(podViewQuery(v, typed())), [typed, setSearchParams]);
 
   const { data, isLoading, error, refetch } = useClosureReviewQueue();
-  const { data: kpis, isLoading: kpisLoading } = useClosureKpis();
+  const { data: kpis, isLoading: kpisLoading, isError: totalsFailed, refetch: retryTotals } = useClosureKpis();
   useRefetchOnFocus(REFETCH_KEYS);
 
   const from = encodeURIComponent(podViewUrl(view, search));
@@ -190,9 +190,11 @@ export function ControlPodReview() {
   const columns = useMemo(() => buildColumns(actions), [actions]);
   const renderCard = useCallback((r: ClosureReviewRow) => <PodReviewCard row={r} actions={actions} />, [actions]);
 
-  const rowsFor = useCallback((f: ClosureStatusFilter) => selectClosureRows(data, f, search), [data, search]);
+  const rowsFor = (f: ClosureStatusFilter) => selectClosureRows(data, f, search)
+    .filter(row => f !== "ready" || !row.missingPickupInspection);
+  const pickupOnly = rowsFor("all").filter(row => row.evidence === "complete" && row.missingPickupInspection);
   const missingSignatures = data?.queue.filter((r) => r.evidence === "missing_signatures").length;
-  const ready = data?.queue.filter((r) => r.evidence === "complete").length;
+  const ready = data?.queue.filter((r) => r.evidence === "complete" && !r.missingPickupInspection).length;
 
   const kpiItems = [
     { label: "Review queue", value: kpis?.reviewQueue, icon: ClipboardCheck, variant: "warning" as const, loading: kpisLoading, onClick: () => setView("all") },
@@ -209,6 +211,7 @@ export function ControlPodReview() {
     <ControlShell>
       <ControlHeader title="POD Review" subtitle="Check evidence, confirm deliveries and close jobs" />
 
+      {totalsFailed && <Button variant="outline" className="min-h-11" onClick={() => void retryTotals()}>Totals unavailable · Retry</Button>}
       <KpiStrip items={kpiItems} className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" />
 
       <div className="rounded-lg border bg-card px-3 py-2.5 space-y-2 lg:space-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-2">
@@ -238,10 +241,12 @@ export function ControlPodReview() {
         <>
           <Group title="Missing delivery inspection" icon={ClipboardList} iconClass="text-destructive"
             rows={rowsFor("missing_delivery_inspection")} loading={isLoading}
-            emptyText="All closure jobs have a delivery inspection." columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
+            emptyText={search ? "No matching jobs." : "All closure jobs have a delivery inspection."} columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
           <Group title="Missing signatures" icon={PenTool} iconClass="text-warning"
             rows={rowsFor("missing_signatures")} loading={isLoading}
-            emptyText="All inspected jobs have both signatures." columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
+            emptyText={search ? "No matching jobs." : "All inspected jobs have both signatures."} columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
+          {!!pickupOnly.length && <Group title="Missing collection inspection" icon={ClipboardList} iconClass="text-warning"
+            rows={pickupOnly} loading={isLoading} emptyText="No matching jobs." columns={columns} onRowClick={actions.onView} renderCard={renderCard} />}
           <Group title="Ready to confirm" icon={FileCheck} iconClass="text-primary"
             rows={rowsFor("ready")} loading={isLoading}
             emptyText="No jobs with complete evidence waiting." columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
