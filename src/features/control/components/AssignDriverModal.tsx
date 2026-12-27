@@ -197,6 +197,9 @@ export function AssignDriverModal({
     });
   }, [drivers, search, rankIndexByDriverId]);
 
+  const checksFailed = driversError || onboardingError;
+  const waitingForChecks = !checksFailed && (driversLoading || !onboardingReady);
+  const showDrivers = !checksFailed && !waitingForChecks;
   const isMutating = assignMutation.isPending || unassignMutation.isPending;
 
   return (
@@ -244,18 +247,20 @@ export function AssignDriverModal({
         )}
 
         <div className="flex-1 overflow-y-auto min-h-0 space-y-0.5 -mx-1 px-1">
-          {driversError || onboardingError ? (
+          {checksFailed && (
             <ListLoadError noun="driver checks" onRetry={refetch} />
-          ) : driversLoading || !onboardingReady ? (
+          )}
+          {waitingForChecks && (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
-          ) : filtered.length === 0 ? (
+          )}
+          {showDrivers && filtered.length === 0 && (
             <p className="text-xs text-muted-foreground text-center py-8">
               No active drivers found.
             </p>
-          ) : (
-            filtered.map((driver) => {
+          )}
+          {showDrivers && filtered.map((driver) => {
               const isCurrentDriver = driver.id === currentDriverId;
               const label = driver.display_name || driver.full_name;
               const eligibility = checkDriverEligibility(driver, onboardingMap);
@@ -318,8 +323,7 @@ export function AssignDriverModal({
                   </div>
                 </button>
               );
-            })
-          )}
+            })}
         </div>
       </DialogContent>
     </Dialog>

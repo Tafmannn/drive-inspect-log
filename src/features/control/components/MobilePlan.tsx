@@ -15,16 +15,16 @@ const stages = { unassigned: "Unassigned", planned: "Planned", collecting: "Coll
 const action = "flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-primary bg-primary/10 motion-safe:transition-colors active:bg-primary/20";
 const time = (stamp: number) => new Date(stamp).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
 
-type Inputs = {
+type Inputs = Readonly<{
   exceptions: AttentionException[];
   pods: PodRow[];
   podTotal: number;
   incomplete: boolean;
   refresh: () => void;
   assign: (job: PlacedJob) => void;
-};
+}>;
 
-function DecisionRow({ item, onAssign }: { item: Decision; onAssign?: Inputs["assign"] }) {
+function DecisionRow({ item, onAssign }: Readonly<{ item: Decision; onAssign?: Inputs["assign"] }>) {
   const job = item.job;
   return (
     <details className="border-b last:border-0">
@@ -44,7 +44,7 @@ function DecisionRow({ item, onAssign }: { item: Decision; onAssign?: Inputs["as
   );
 }
 
-export function PlanLanes({ plan }: { plan: DayPlan }) {
+export function PlanLanes({ plan }: Readonly<{ plan: DayPlan }>) {
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState("all");
   const needle = query.toLowerCase().replace(/\s/g, "");
@@ -64,7 +64,7 @@ export function PlanLanes({ plan }: { plan: DayPlan }) {
           {Object.entries(stages).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </div>
-      {!groups.length && <p role="status">{plan.jobs.length ? "No moves match these filters." : "No moves scheduled for today."}</p>}
+      {!groups.length && <output>{plan.jobs.length ? "No moves match these filters." : "No moves scheduled for today."}</output>}
       {groups.map(group => <section key={group.id} className="rounded-xl border">
         <h4 className="rounded-t-xl bg-muted px-3 py-2 text-sm font-semibold">{group.name} · {group.moves.length}</h4>
         {group.moves.map(job => <Link className="block border-t p-3 motion-safe:transition-colors active:bg-primary/10" key={job.id} to={jobHref(job.id)}>
@@ -93,8 +93,9 @@ export function MobilePlan({ exceptions, pods, podTotal, incomplete, refresh, as
   if (!plan) return day.isError || day.failing ? <ListLoadError noun="today’s plan" onRetry={retry} /> :
     <Skeleton className="h-28 rounded-2xl motion-reduce:animate-none" role="status" aria-label="Loading today’s plan" />;
   const stale = day.isError || now.getTime() - day.updatedAt > 120000;
-  const warning = stale ? "Plan may be out of date. Refresh before assigning." :
-    incomplete || day.driversFailed || !day.driversChecked ? "Some checks are pending or unavailable. Decisions may be incomplete." : "";
+  let warning = "";
+  if (stale) warning = "Plan may be out of date. Refresh before assigning.";
+  else if (incomplete || day.driversFailed || !day.driversChecked) warning = "Some checks are pending or unavailable. Decisions may be incomplete.";
   const summary = plan.counts.moves + " moves · " + plan.counts.road + " on road · " + plan.counts.unassigned + " unassigned";
   const updated = "Updated " + time(day.updatedAt) + " UK";
   const refreshButton = <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Refresh plan and decisions" disabled={day.isFetching} onClick={retry}>
@@ -108,7 +109,7 @@ export function MobilePlan({ exceptions, pods, podTotal, incomplete, refresh, as
           {refreshButton}
         </div>
         <p className="my-3 text-sm tabular-nums">{summary}</p>
-        {warning && <p role="status" className="mb-2 text-sm text-warning">{warning}</p>}
+        {warning && <output className="mb-2 block text-sm text-warning">{warning}</output>}
         {decisions[0] && <p className="mb-3 text-sm font-medium">{decisions[0].title}</p>}
         <DialogTrigger asChild><Button className="min-h-12 w-full gap-2"><Expand className="h-4 w-4" />Planning board · {decisions.length} decisions</Button></DialogTrigger>
       </section>
@@ -123,7 +124,7 @@ export function MobilePlan({ exceptions, pods, podTotal, incomplete, refresh, as
             <DialogDescription className="text-xs">{updated} · {plan.counts.moves} moves</DialogDescription></div>
           {refreshButton}
         </div>
-        {warning && <p className="text-sm text-warning" role="status">{warning}</p>}
+        {warning && <output className="text-sm text-warning">{warning}</output>}
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto break-words sm:grid-cols-2 sm:overflow-hidden">
           <section className="min-w-0 sm:order-last sm:overflow-y-auto">
             <div>

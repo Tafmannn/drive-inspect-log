@@ -215,6 +215,7 @@ function TouchOverview() {
   const [assignTarget, setAssignTarget] = useState<{ jobId: string; jobRef: string; driverId: string | null } | null>(null);
 
   const exceptions = attentionData?.exceptions ?? [];
+  const attentionDescription = `${exceptions.length} active exception${exceptions.length === 1 ? "" : "s"}`;
   const exceptionsKpi = exceptionsTile(exceptions.map((e) => e.severity));
 
   // Stable action callbacks shared by all dispatch tables
@@ -318,7 +319,7 @@ function TouchOverview() {
       <div id="attention-section" className="scroll-mt-20">
       <ControlSection
         title="Attention Required"
-        description={attentionError ? "Alerts unavailable" : `${exceptions.length} active exception${exceptions.length !== 1 ? "s" : ""}`}
+        description={attentionError ? "Alerts unavailable" : attentionDescription}
         actions={
           <Button
             variant="ghost" size="sm" className="h-7 text-xs gap-1"

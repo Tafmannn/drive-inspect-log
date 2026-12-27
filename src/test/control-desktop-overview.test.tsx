@@ -200,3 +200,42 @@ describe("desktop Command Center", () => {
     expect(panel().getByText("Decisions will show here once today's plan loads.")).toBeInTheDocument();
   });
 });
+
+it("opens the gated phone plan from the shared overview and hands the correct reference to assignment", async () => {
+  vi.stubEnv("VITE_MOBILE_PLANNING", "true");
+  try {
+    h.desktop = false;
+    open();
+    fireEvent.click(screen.getByRole("button", { name: /Planning board/ }));
+    const board = within(screen.getByRole("dialog"));
+    fireEvent.click(board.getByRole("button", { name: /Refresh plan/ }));
+    expect(h.attention.refetch).toHaveBeenCalled();
+    fireEvent.click(board.getByRole("button", { name: /Decisions/ }));
+    fireEvent.click(board.getByText("AB1 has no driver"));
+    fireEvent.click(board.getByRole("button", { name: "Review assignment" }));
+    expect(await screen.findByText("Choose for ab1")).toBeInTheDocument();
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it("exposes alerts beyond the first ten and keeps the original queue available", () => {
+  h.desktop = false;
+  const exceptions = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i), severity: "medium", category: "state", title: "Alert " + i, detail: "Review job",
+    createdAt: NOW.toISOString(), actionLabel: "Open", actionRoute: "/control/jobs",
+  }));
+  h.attention = { ...h.attention, data: { exceptions } };
+  open();
+  expect(screen.queryByText("Alert 10")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 11 exceptions" }));
+  expect(screen.getByText("Alert 10")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Show first 10" }));
+  expect(screen.queryByText("Alert 10")).toBeNull();
+});
+
+it("reports unavailable phone alerts without claiming a clear queue", () => {
+  h.desktop = false;
+  h.attention = { ...h.attention, data: undefined, isError: true };
+  open();
+  expect(screen.getByText("Unable to load exceptions")).toBeInTheDocument();
+  expect(screen.queryByText("All Clear")).toBeNull();
+});

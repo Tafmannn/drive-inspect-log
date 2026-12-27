@@ -57,6 +57,9 @@ export function CommandPalette({
   const { data: jobs, isLoading, isError } = useJobSearch(search);
 
   // Same items as the sidebar: role- and feature-switch-filtered.
+  let emptyMessage = "No results found.";
+  if (isLoading) emptyMessage = "Searching jobs…";
+  else if (isError) emptyMessage = "Job search unavailable.";
   const nav = useControlNavigation();
   const navItems = nav.flatMap((group) =>
     group.items.map((item) => ({
@@ -93,7 +96,7 @@ export function CommandPalette({
           "[&_[cmdk-item][data-selected=true]]:bg-primary-soft [&_[cmdk-item][data-selected=true]]:text-foreground",
         )}
       >
-        <CommandEmpty>{isLoading ? "Searching jobs…" : isError ? "Job search unavailable." : "No results found."}</CommandEmpty>
+        <CommandEmpty>{emptyMessage}</CommandEmpty>
 
         {renderAnswers?.(search, handleSelect)}
 
