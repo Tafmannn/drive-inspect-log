@@ -112,9 +112,9 @@ SET LOCAL ROLE authenticated;
 DO $$ DECLARE d jsonb; n integer; r jsonb; BEGIN
  FOR n IN 5..6 LOOP
   d:=pg_temp.draft15(n);
-  ASSERT jsonb_array_length(d->'exceptions')=1 AND d->'exceptions'->0->>'eligibility'='held:DRIVER_PAY_PAID_BEFORE_REOPEN',d::text;
+  ASSERT jsonb_array_length(d->'exceptions')=1 AND d->'exceptions'->0->>'eligibility'=CASE n WHEN 5 THEN 'held:DRIVER_PAY_PAID_BEFORE_REOPEN' ELSE 'held:DRIVER_PAY_SETTLED_BEFORE_REOPEN' END,d::text;
   ASSERT coalesce(d->'totals'->0->>'gross_minor','0')=CASE n WHEN 5 THEN '5000' ELSE '0' END,'the second payment is held: '||d::text;
-  ASSERT (SELECT count(*) FROM public.driver_pay_list_earnings(pg_temp.o9(),pg_temp.d15(n)) x WHERE x->>'eligibility'='held:DRIVER_PAY_PAID_BEFORE_REOPEN')=1;
+  ASSERT (SELECT count(*) FROM public.driver_pay_list_earnings(pg_temp.o9(),pg_temp.d15(n)) x WHERE x->>'eligibility' ~ '^held:DRIVER_PAY_(PAID|SETTLED)_BEFORE_REOPEN$')=1;
  END LOOP;
  ASSERT jsonb_array_length(pg_temp.listed15(5))=1 AND (pg_temp.listed15(5)->0->>'reopened')::boolean AND pg_temp.listed15(5)->0->'amount'->>'gross_minor'='3509','still listed, with what was paid: '||pg_temp.listed15(5)::text;
  -- The payment covered the job as it was driven again.
@@ -127,6 +127,8 @@ DO $$ DECLARE d jsonb; n integer; r jsonb; BEGIN
  -- Or it did not, and the new run is owed.
  PERFORM public.driver_pay_undo_paid_outside(pg_temp.o9(),(pg_temp.listed15(5)->0->>'id')::uuid,'Cash was returned',gen_random_uuid());
  d:=pg_temp.draft15(5); ASSERT d->'exceptions'='[]'::jsonb AND d->'totals'->0->>'gross_minor'='10000' AND pg_temp.listed15(5) IS NULL,d::text;
+ -- A settled job can't be cleared by calling it paid outside: that would report one payment twice and leave the old settlement on hold.
+ PERFORM pg_temp.denied($q$SELECT pg_temp.mark15(6,jsonb_build_object('segment',pg_temp.seg15(6,1)))$q$,'DRIVER_PAY_SETTLED_BEFORE_REOPEN');
  -- A settled job is released by reversing its old line. The driver is then owed it once.
  PERFORM public.driver_pay_approve_correction(pg_temp.o9(),(SELECT id FROM line15),public.driver_pay_review_correction(pg_temp.o9(),(SELECT id FROM line15))->>'fingerprint','Job was reopened','Reverse the first run',gen_random_uuid());
  d:=pg_temp.draft15(6); ASSERT d->'exceptions'='[]'::jsonb AND d->'totals'->0->>'gross_minor'='4000',d::text;

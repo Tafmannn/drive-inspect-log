@@ -209,6 +209,14 @@ describe("jobs already paid", () => {
     expect(screen.getByText("Payable earnings").closest("div")).not.toHaveTextContent("£64.12");
   });
 
+  it("doesn't offer Mark as already paid when the earlier pay went out in a settlement", async () => {
+    open({ driver_pay_list_earnings: [{ ...earning, eligibility: "held:DRIVER_PAY_SETTLED_BEFORE_REOPEN" }] });
+    const [, held] = await waitFor(() => { const rows = section(/Earnings ledger/).getAllByRole("row"); expect(rows).toHaveLength(2); return rows; });
+    expect(held).toHaveTextContent("held: settled before reopen");
+    expect(held).toHaveTextContent("Reverse its line in that settlement under Settlements, then settle this pay.");
+    expect(within(held).queryByRole("button", { name: "Mark as already paid", hidden: true })).toBeNull();
+  });
+
   it("says so when the list can't be loaded", async () => {
     open({ driver_pay_list_paid_outside: { __error: "Offline" } });
     expect(await screen.findByText(/Jobs marked as already paid couldn't be loaded/)).toBeInTheDocument();
