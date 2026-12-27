@@ -1,7 +1,7 @@
 # Contextual guidance: audit, reuse and baseline
 
 Step 1 of the requirements specification v1.0 (26 December 2026). The audit itself changed no app behaviour,
-database or setting. The owner then approved fixes for G-01, G-17 and G-18, on the development branch and not released.
+database or setting. The owner then approved fixes for G-01, G-03, G-17 and G-18, on the development branch and not released.
 Everything else still needs the owner's go-ahead.
 
 | Recorded | Value |
@@ -12,6 +12,7 @@ Everything else still needs the owner's go-ahead.
 | Staging database | 175 migration records, same latest. `driver_pay_07_statement_presentation` is recorded as `20261223090000` there and `20261224010000` in production |
 | Driver Pay switch | On in production: 3 agreements, 2 earnings, 1 first pay date |
 | Build and tests | Build passes; 348 test files, 4,152 tests pass |
+| Driver Pay repeated | 27 December 2026, on `main` at `4cbccc8` with the fixes below. The lists and speed figures are from this run |
 
 How each statement below was checked:
 
@@ -25,8 +26,8 @@ How each statement below was checked:
    (G-17). Two related sign-in faults were found while fixing them (G-18, G-19).
    All four are fixed on the development branch.
 2. **Seven kinds of screen report a failed load as "nothing here"**, including "All clear" (G-02).
-3. Driver Pay approves earnings without showing the amount (G-03). The figure is already available
-   from the database, so this needs no database change.
+3. Driver Pay approved earnings without showing the amount (G-03). Fixed on the development branch, with no
+   database change.
 4. The pay calculation matches the specification's worked example in the app and in the database.
 5. The agreement wizard already explains locked options, compares old and new terms and tests a rate
    on real jobs. The pilot should extend it, not replace it.
@@ -35,10 +36,9 @@ How each statement below was checked:
 ## Findings
 
 Severity: **High** stops work or could lead to a wrong money or safety decision. **Medium** causes a
-wrong turn or a support call. **Low** is unclear but harmless. Only G-01, G-17, G-18 and G-19 have been fixed and
-retested. Line numbers here are for the commit above.
-Driver Pay changed on `main` after that commit (pull requests 260 and 262). Its findings, counts and screenshots here
-have not been repeated on the new version, and need to be before the pilot starts.
+wrong turn or a support call. **Low** is unclear but harmless. Only G-01, G-03, G-17, G-18 and G-19 have been
+fixed and retested. Line numbers here are for the commit above. Driver Pay changed on `main` after that commit (pull
+requests 260 and 262), so its findings, G-03 to G-12, G-14 and G-15, were checked again on the new version.
 
 ### High
 
@@ -113,16 +113,19 @@ have not been repeated on the new version, and need to be before the pilot start
 - Remedy: use the existing `ListLoadError` ("This does not mean there are no records") and show a dash, not 0.
 - Evidence: `evidence/g02-clients-failed-read.png`
 
-**G-03. Approving an earning posts it without showing the amount**
+**G-03. Approving an earning posted it without showing the amount**
 - Who and where: admin, Driver Pay, Earnings. Missing safeguard; Seen.
-- Observed: the row shows driver, date and status, with no amount and no job. Typing any reason enables Approve
-  earning, and one click posts it. Only a correction can change it afterwards.
-- Remedy: show the job, amount and how it was worked out before approval. `driver_pay_list_work_records` already
-  returns the agreement version and calculation inputs, and `driver_pay_preview_agreement` runs the same
-  `calculate_v1` call that posting uses. Nothing in the app calls that preview today.
-- Evidence: `evidence/g03-approve-without-amount.png`
-- Since the audit: `main` now shows an estimate while evidence is being reviewed, and the job on each row. From reading the
-  code, the row with the Approve earning button still shows no amount. Not retested on screen.
+- Observed: the row showed driver, date and status, with no amount. Typing any reason enabled Approve earning, and one
+  click posted it. Only a correction can change it afterwards. Approve entitlement, for day and retainer pay, was the same.
+  `main` has since added the job to the row, and an estimate at the earlier evidence review step, but not here.
+- **Fixed, not released.** Both approvals now show the amount, how it is made up and any VAT, and the button carries the
+  amount. If it can't be worked out, approval waits, and the screen says what is missing and offers Try again.
+- How: `driver_pay_preview_agreement`, already in production, runs the calculation that posting uses, on the same saved
+  inputs. In production it gives the same figure, to the penny, as both earnings posted from evidence so far (read-only check).
+- Approving now also needs the "Preview driver pay calculations" permission. Every admin has it by default, and nobody
+  had a Driver Pay permission changed when this was checked.
+- Retest: desktop and phone with invented data. Tests: `src/features/driver-pay/EarningApprovalAmount.test.tsx`.
+- Evidence: `evidence/g03-approve-without-amount.png` (before), `evidence/g03-after-fix.png`
 
 **G-04. A failed settings read says Driver Pay is switched off**
 - Who and where: admin and super admin, Driver Pay, both designs. Defect; Seen.
@@ -135,12 +138,12 @@ have not been repeated on the new version, and need to be before the pilot start
 | ID | Where | Observed | Status | Remedy |
 |---|---|---|---|---|
 | G-05 | Earnings, Adjustment | "Signed adjustment" does not say that a minus reduces pay, shows no resulting total and asks for no confirmation | Seen | Choose add or deduct, then show before, after and difference |
-| G-06 | Settlements, first pay date | "It cannot be changed afterwards", yet there is no confirmation, and today's date is already filled in | Seen | Start blank, summarise the effect and require an acknowledgement |
+| G-06 | Settlements, first pay date | Today's date is already filled in and nothing confirms the first choice. `main` now lets it be changed, with a confirmation, but only until a balance, settlement or automation exists | Seen | Start blank, summarise the effect and require an acknowledgement |
 | G-07 | Payments, allocation | A settlement on hold is left out without a word (`PaymentHistoryPanel.tsx`, `!s.has_hold`) | Seen | List it as held, with the reason and a link |
 | G-08 | Earnings, job list | A job without a pay plan is missing from the list and nothing says why | Seen | Say how many are missing and link to Pay plans |
 | G-09 | Driver Pay buttons | 10 of 10 disabled buttons on the opening view of each section had no reason linked to them. Across the other screens, 39 of 39 on desktop and 39 of 39 on phone | Seen | One shared "what's missing" line, as the agreement wizard has |
 | G-10 | Driver Pay permissions | An admin with a pay permission removed still sees the control, then gets "permission denied: driver pay.earnings.approve". The server does enforce it | Message Seen with a made-up refusal; the rest Read | Hide or explain the control; put refusals in plain English |
-| G-11 | Driver Pay errors | 235 of 253 server codes have no written explanation. Bulk drafts show the raw code, such as `DRIVER_PAY_PERIOD_NOT_CLOSED` | Bulk drafts Seen; count Read | Explain the codes a user can cause, with a plain fallback |
+| G-11 | Driver Pay errors | 234 of 270 server codes have no written explanation (235 of 253 before). Bulk drafts now explain an unfinished period in plain English | Bulk drafts Seen; count Read | Explain the codes a user can cause, with a plain fallback |
 | G-12 | Expenses on a phone | "No matching expenses." both when there are none and when a filter hides them | Seen | Separate messages, with Clear filter |
 | G-13 | Labels for screen readers | 15 controls on 4 desktop screens and 38 on 15 phone screens have no accessible name; mostly filters and search boxes, plus the profile and invoice forms | Seen | Link the visible label or add one |
 
@@ -148,7 +151,7 @@ have not been repeated on the new version, and need to be before the pilot start
 
 | ID | Where | Observed | Status |
 |---|---|---|---|
-| G-14 | Driver Pay tables | Internal words such as "segment" and "current"; dates such as 2026-12-16 in the earnings ledger; "(exclusive)" end dates; 8-character codes used as references | Seen |
+| G-14 | Driver Pay tables | Internal words such as "segment" and "current"; "(exclusive)" end dates; 8-character codes used as references. `main` has fixed the dates in the earnings ledger | Seen |
 | G-15 | Phone Driver Pay | The one-line section descriptions on desktop are missing | Read |
 | G-16 | Installed app size | An 846 kB original plate image that no screen uses is saved on every phone | Read |
 
@@ -179,18 +182,20 @@ machine, so compare later runs with these figures and not with live timings. Ful
 
 | Measure | Phone (slow 4G, slowed processor) | Desktop |
 |---|---|---|
-| Driver Pay, first open | 8.2 s (8.2 to 8.8) | 0.83 s (0.83 to 0.84) |
-| Driver Pay, opened again from the installed copy | 1.6 s | 0.35 s |
-| Slowest change of section | 0.18 s | 0.02 s |
-| Files for first open | 901 kB | 919 kB |
+| Driver Pay, first open | 8.8 s (8.8 to 8.9) | 0.83 s (0.83 to 0.83) |
+| Driver Pay, opened again from the installed copy | 1.6 s | 0.34 s |
+| Slowest change of section | 0.16 s | 0.03 s |
+| Files for first open | 912 kB | 931 kB |
 
-The installed app takes 12.79 MB on the device and about 9.4 MB to download, against the 25 MB limit.
+On 26 December the phone's first open was 8.2 s (8.2 to 8.8) with 901 kB. Everything else was within 0.02 s.
+
+The installed app takes 12.83 MB on the device and about 9.4 MB to download, against the 25 MB limit.
 
 Every image and script in the build is saved on every phone and can be read by anyone who can load the app.
 Help screenshots, manuals and restricted text must therefore live outside the build.
 
-**The app today** (`inventory/`, from `scripts/guidance-inventory.mjs`): 72 addresses, 104 screens, 1,304 controls,
-269 empty states. Driver Pay has 331 of the controls. 596 controls have some text nearby, which does not mean
+**The app today** (`inventory/`, from `scripts/guidance-inventory.mjs`): 72 addresses, 104 screens, 1,340 controls,
+271 empty states. Driver Pay has 365 of the controls. 603 controls have some text nearby, which does not mean
 they are explained. Use the lists to find places to look, not as a score.
 
 **Worked example:** £25 covering 50 miles, then 30p or 35p a mile. The app and staging both give £25.00/£25.00 at
@@ -201,8 +206,9 @@ they are explained. Use the lists to find places to look, not as a score.
 | Order | Work | Findings | Database change |
 |---|---|---|---|
 | Done | Lock-outs, lost pages and sign-out on a weak signal (not released) | G-01, G-17, G-18, G-19 | No |
+| Done | Amount shown before an earning is approved (not released) | G-03 | No |
 | 1 | Honest failed loads | G-02, G-04 | No |
-| 2 | Pilot: Driver Pay guidance, desktop and phone | G-03, G-05 to G-12, G-14, G-15 | No |
+| 2 | Pilot: Driver Pay guidance, desktop and phone | G-05 to G-12, G-14, G-15 | No |
 | 3 | Missing labels | G-13 | No |
 | 4 | Guided, Standard and Compact saved per person | | New table |
 | 5 | Other screens, in the specification's order | | No |
@@ -215,7 +221,7 @@ switch that is off by default, so turning it off returns today's screens.
 
 1. Shared help control, option explanations, disabled reasons and a before-and-after summary.
 2. Text in one typed file with a fixed ID for each entry, ready to move into the database for publishing.
-3. Amount and calculation before approval; acknowledgements for G-05 and G-06. Server rules stay as they are.
+3. Acknowledgements for G-05 and G-06. Server rules stay as they are.
 4. Proposed limits: at most 30 kB more to download on Driver Pay, nothing more on driver screens, and first open
    within 5% of the baseline.
 
@@ -226,7 +232,7 @@ controls, a restricted user, the financial preview, empty states, keyboard, scre
 
 | Decision | Recommendation |
 |---|---|
-| Release the G-01, G-17, G-18 and G-19 fixes before the pilot? | Yes, together, after a check on staging |
+| Release the G-01, G-03, G-17, G-18 and G-19 fixes before the pilot? | Yes, together, after a check on staging |
 | Where does help text live? | Field help in the app, since it says no more than the screen does. Manuals, screenshots and restricted articles in the database, under the same access rules as the screens |
 | Which actions need an acknowledgement? | Start with first pay date, adjustments and approving an earning |
 | Save the guidance mode across devices during the pilot? | Wait until the pilot text is agreed, as it needs a new table |
@@ -236,7 +242,8 @@ controls, a restricted user, the financial preview, empty states, keyboard, scre
 - A signed-in run on staging, or the real refusal shown to an admin whose pay permission was removed.
 - Screens with a job, driver, client or invoice in the address, apart from the one inspection in G-01. Their code is in the inventory.
 - The all-screens browser check used empty data, so controls that appear only with records were not tested.
-- The G-01, G-17, G-18 and G-19 fixes on staging or a real phone.
+- The G-01, G-03, G-17, G-18 and G-19 fixes on staging or a real phone.
 - Photos taken just before the lock-out in G-01, and how often it has happened to real drivers.
 - Real phones, screen readers and colour contrast.
-- Every line of the final settlement, accounting package and statement delivery panels.
+- Every line of the final settlement, accounting package and statement delivery panels, and the standard job review and
+  past payments panels that `main` added on 26 December.

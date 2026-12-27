@@ -178,16 +178,17 @@ src/features/driver-pay/components/AccountingPackagesPanel.tsx,35,Empty,No appro
 src/features/driver-pay/components/AccountingPackagesPanel.tsx,51,Empty,No unissued closed months.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/agreements/AgreementReview.tsx,31,p,No upcoming jobs are assigned to this driver.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/agreements/AgreementSteps.tsx,56,span,Every mile after,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/agreements/AgreementSteps.tsx,160,p,Every claim is checked before it is paid,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/agreements/AgreementSteps.tsx,165,p,Every claim is checked before it is paid,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/agreements/RateCalculator.tsx,29,p,No jobs have a measured route yet. Use the slider instead.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/AutomationPanel.tsx,39,Empty,No automatic draft schedules configured.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/AutomationPanel.tsx,52,Empty,No review tasks returned.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/Batch05Controls.tsx,116,Empty,Nothing unusual in this period.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,80,Empty,No recorded work.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,81,Empty,No earnings.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,42,div,No receipt View job No matching expenses.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,42,span,No receipt,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,42,Empty,No matching expenses.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,118,div,No recorded work.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,118,Empty,No recorded work.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,119,Empty,No earnings.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,61,div,No receipt View job No matching expenses.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,61,span,No receipt,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,61,Empty,No matching expenses.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/FinalSettlementPanel.tsx,15,div,No additional eligible obligations. Existing balances are still shown below. Final approval is blocked. Resolve every exception and review again. Multiple currencies require separate finance review.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/FinalSettlementPanel.tsx,17,Empty,No additional eligible obligations. Existing balances are still shown below.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/FinalSettlementPanel.tsx,44,Empty,No final reconciliations.,/control/driver-pay [touch]; /control/driver-pay [desktop]
@@ -196,15 +197,16 @@ src/features/driver-pay/components/FinanceReportsPanel.tsx,59,Empty,No balances 
 src/features/driver-pay/components/FinanceReportsPanel.tsx,64,Empty,No closed periods.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/OverviewPanel.tsx,74,div,No matching jobs. No jobs in this date range.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/OverviewPanel.tsx,74,Empty,No matching jobs. No jobs in this date range.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,28,Empty,No eligible outstanding settlements for this driver and currency. An explicitly confirmed advance can still be recorded.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,108,Empty,No payments in this filter.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,115,Empty,No recorded credits.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ProfitabilityPanel.tsx,34,Empty,No matching job allocations.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,29,Empty,No eligible outstanding settlements for this driver and currency. An explicitly confirmed advance can still be recorded.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,109,Empty,No payments in this filter.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,116,Empty,No recorded credits.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ProfitabilityPanel.tsx,35,Empty,No matching job allocations.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/SettlementLedger.tsx,35,Empty,No verified balances.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/SettlementLedger.tsx,117,Empty,No approved settlements.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,17,Empty,No eligible monetary items; total is not inferred.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,69,Empty,No drafts prepared.,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,72,Empty,No driver cutoff configured.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,18,Empty,No eligible monetary items; total is not inferred.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,76,Empty,No drafts prepared.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,81,Empty,No driver cutoff configured.,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/StandardReviewPanel.tsx,26,p,No unrecorded jobs on this page.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/StatementDeliveryPanel.tsx,60,Empty,Issue a statement before archiving.,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/DriverPayWorkspace.tsx,35,Empty,Select an organisation to access its driver pay workspace.,/control/driver-pay [touch]
 src/features/driver/UpNextCard.tsx,41,ListLoadError,jobs,/
@@ -235,7 +237,7 @@ src/pages/AdminOnboarding.tsx,90,p,No onboarding records found,/admin/onboarding
 src/pages/CompletedJobs.tsx,28,div,No completed jobs in the last 14 days.,/jobs/completed
 src/pages/CompletedJobs.tsx,32,ListLoadError,completed jobs,/jobs/completed
 src/pages/CompletedJobs.tsx,37,p,No completed jobs in the last 14 days.,/jobs/completed
-src/pages/ExpenseForm.tsx,511,p,No jobs are available.,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,556,p,No jobs are available.,/expenses/new; /expenses/:expenseId/edit
 src/pages/Expenses.tsx,223,ListLoadError,expenses,/expenses
 src/pages/Expenses.tsx,229,p,No expenses logged for this job yet No expenses found,/expenses
 src/pages/Expenses.tsx,260,span,No receipt,/expenses

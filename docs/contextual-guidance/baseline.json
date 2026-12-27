@@ -1,34 +1,34 @@
 {
  "installed": {
-  "files": 346,
-  "onDeviceMB": 12.79,
-  "downloadMB": 9.36,
+  "files": 347,
+  "onDeviceMB": 12.83,
+  "downloadMB": 9.37,
   "limitMB": 25
  },
  "speed": {
   "phone": {
    "runs": 5,
-   "firstOpenMs": 8201,
+   "firstOpenMs": 8835,
    "firstOpenRangeMs": [
-    8179,
-    8839
+    8806,
+    8853
    ],
-   "firstOpenFilesKB": 901,
-   "repeatOpenMs": 1574,
+   "firstOpenFilesKB": 912,
+   "repeatOpenMs": 1594,
    "repeatUsesSavedCopy": true,
-   "slowestSectionChangeMs": 182
+   "slowestSectionChangeMs": 160
   },
   "desktop": {
    "runs": 5,
-   "firstOpenMs": 833,
+   "firstOpenMs": 828,
    "firstOpenRangeMs": [
-    829,
-    844
+    825,
+    831
    ],
-   "firstOpenFilesKB": 919,
-   "repeatOpenMs": 351,
+   "firstOpenFilesKB": 931,
+   "repeatOpenMs": 341,
    "repeatUsesSavedCopy": true,
-   "slowestSectionChangeMs": 23
+   "slowestSectionChangeMs": 26
   }
  },
  "unexpectedWrites": []

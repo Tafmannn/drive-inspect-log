@@ -11,8 +11,8 @@ src/components/AdminJobCard.tsx,199,button,Add expense,,,,,text beside it,anyone
 src/components/AppHeader.tsx,51,button,Go back,,,,,text beside it,signed in,/; /jobs; /jobs/master [touch]; /jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; and 38 more
 src/components/BottomNav.tsx,52,button,{label},,,,,,anyone,/; /jobs; /jobs/master [touch]; /jobs/completed; /jobs/pending; /jobs/:jobId; and 30 more
 src/components/BottomNav.tsx,91,button,{label},,,,,,anyone,/; /jobs; /jobs/master [touch]; /jobs/completed; /jobs/pending; /jobs/:jobId; and 30 more
-src/components/BrandHeader.tsx,78,button,Go to dashboard,,,,,,anyone,/dev/vehicle-badges; /; /jobs; /jobs/master [touch]; /jobs/new [touch]; /jobs/new [desktop]; and 39 more
-src/components/BrandHeader.tsx,85,button,Profile…,,,,,,anyone,/dev/vehicle-badges; /; /jobs; /jobs/master [touch]; /jobs/new [touch]; /jobs/new [desktop]; and 39 more
+src/components/BrandHeader.tsx,80,button,Go to dashboard,,,,,,anyone,/dev/vehicle-badges; /; /jobs; /jobs/master [touch]; /jobs/new [touch]; /jobs/new [desktop]; and 39 more
+src/components/BrandHeader.tsx,87,button,Profile…,,,,,,anyone,/dev/vehicle-badges; /; /jobs; /jobs/master [touch]; /jobs/new [touch]; /jobs/new [desktop]; and 39 more
 src/components/BusinessSearchInput.tsx,90,input,(placeholder only) Search business or enter manually,,,,,text beside it,admin,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]
 src/components/BusinessSearchInput.tsx,127,button,,,,,,text beside it,admin,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]
 src/components/BusinessSearchInput.tsx,142,button,Can't find it? Enter company manually.,,,,,text beside it,admin,/jobs/new [touch]; /jobs/new [desktop]; /jobs/:jobId/edit [touch]; /jobs/:jobId/edit [desktop]
@@ -20,7 +20,8 @@ src/components/DeviationPrompt.tsx,57,button,,,,,,,signed in,/jobs
 src/components/DeviationPrompt.tsx,73,text area,(placeholder only) Describe the reason…,,,,,,signed in,/jobs
 src/components/DeviationPrompt.tsx,83,button,Cancel,,,,,,signed in,/jobs
 src/components/DeviationPrompt.tsx,84,button,Continue with override,,,!selectedReason,,,signed in,/jobs
-src/components/DriverGateScreen.tsx,76,button,Sign Out,,,,,text beside it,signed in,/
+src/components/DriverGateScreen.tsx,91,button,Checking… Try again,,,checking,,text beside it,signed in,/
+src/components/DriverGateScreen.tsx,97,button,Sign Out,,,,,text beside it,signed in,/
 src/components/DriverJobCard.tsx,168,button,Contact,,,,,text beside it,anyone,/dev/vehicle-badges; /; /jobs
 src/components/DriverJobCard.tsx,174,button,No phone number,,,yes,,text beside it,anyone,/dev/vehicle-badges; /; /jobs
 src/components/DriverJobCard.tsx,178,button,Navigate,,,!summary.nav_address,,text beside it,anyone,/dev/vehicle-badges; /; /jobs
@@ -597,7 +598,8 @@ src/features/driver-pay/components/agreements/AgreementSteps.tsx,142,choice,The 
 src/features/driver-pay/components/agreements/AgreementSteps.tsx,151,input,"…, share repaid",,,,,described-by,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/agreements/AgreementSteps.tsx,152,switch,"…, must be agreed first",,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/agreements/AgreementSteps.tsx,157,tick box,{name},,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/agreements/AgreementSteps.tsx,159,switch,Receipt required,,,!form.expenses.length,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/agreements/AgreementSteps.tsx,158,button,Use 50% train fares and pre-agreed tolls,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/agreements/AgreementSteps.tsx,164,switch,Receipt required,,,!form.expenses.length,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/agreements/AgreementUi.tsx,18,button,,,,off,,described-by,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/agreements/AgreementUi.tsx,25,input,{label},,,,,described-by,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/agreements/AgreementUi.tsx,31,button,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
@@ -685,38 +687,46 @@ src/features/driver-pay/components/BulkDrafts.tsx,43,input,Bulk period start,,,b
 src/features/driver-pay/components/BulkDrafts.tsx,44,button,Review selected drivers,,,!selected.length||!start,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/BulkDrafts.tsx,46,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/BulkDrafts.tsx,47,button,Save reviewed drafts,,,"!reason.trim()||!rows.some(r=>r.snapshot&&r.result!==""Saved"")",may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,23,dropdown,Pickup document Delivery document,Select document | en-GB ·,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,24,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,25,button,Register handovers,,,!pickup||!delivery||!reason.trim()||!reference.trim(),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,33,button,Review current evidence,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,35,dropdown,Did the driver reach collection before the job was aborted?,"Choose an answer | Yes, pay the abort fee | No, nothing is paid",,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,37,input,{label},,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,37,dropdown,Bank holiday Urgent job,Not verified / not applicable | Yes – verified | No – verified,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,38,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,39,button,Record reviewed work,,,!reason.trim()||!reference.trim()||(review.abort_stage_required&&facts.abort_at_collection===undefined),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,45,dropdown,Job,Select planned job | ·,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,46,dropdown,Segment,Select leg | Leg · mi,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,53,input,Evidence approval reason,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,53,button,Approve earning,,,!reason.trim(),may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,60,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,60,dropdown,Period kind,Day | Week (Monday) | Calendar month,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,60,input,Period start,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,61,button,Review period,,,!driver||!date,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,62,input,Approved day fraction,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,62,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,62,button,Approve entitlement,,,!reason.trim()||!reference.trim(),may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,66,input,Signed adjustment,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,66,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,66,button,Approve adjustment,,,!amount||!reason.trim()||!reference.trim(),may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/EarningsPanel.tsx,80,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,21,dropdown,Verified financial segment,Select segment | Linked segment ·,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,22,button,Review eligibility,,,!segment,may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,25,input,"Who agreed this before the driver paid, and when?",,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,25,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,26,button,Approve reimbursement,,,!reason.trim()||!reference.trim()||(review.prior_approval_required&&!agreed.trim()),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,40,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,41,choice,,"[""All"",""To review"",""Other""]",,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ExpensesPanel.tsx,42,button,Review,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,26,dropdown,Pickup document Delivery document,Select document | en-GB ·,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,27,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,28,button,Register handovers,,,!pickup||!delivery||!reason.trim()||!reference.trim(),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,41,button,Review current evidence,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,49,dropdown,Did the driver reach collection before the job was aborted?,"Choose an answer | Yes, pay the abort fee | No, nothing is paid",,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,51,input,{label},,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,51,dropdown,{label},Not verified / not applicable | Yes – verified | No – verified,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,52,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,53,button,Record reviewed work,,,!reason.trim()||!reference.trim()||(review.abort_stage_required&&facts.abort_at_collection===undefined),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,59,dropdown,Job,Select planned job | ·,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,60,dropdown,Segment,Select leg | Leg · ? en-GB mi,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,73,button,Check additions,,,action.busy,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,77,input,Why does the additional evidence leave pay unchanged?,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,78,button,Confirm unchanged pay,,,reason.trim().length<5||review.isFetching,may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,85,input,Evidence approval reason,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,85,button,Approve earning,,,!reason.trim()||!amount.data,may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,94,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,94,dropdown,Period kind,Day | Week (Monday) | Calendar month,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,94,input,Period start,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,95,button,Review period,,,!driver||!date,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,96,input,Approved day fraction,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,96,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,96,button,Approve entitlement,,,!reason.trim()||!reference.trim()||!amount.data,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,100,input,Signed adjustment,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,100,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,100,button,Approve adjustment,,,!amount||!reason.trim()||!reference.trim(),may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/EarningsPanel.tsx,118,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,20,dropdown,Verified payer,Choose after checking the receipt | Driver personally | Company card | Company account | Customer | Third party,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,23,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,24,input,How did you verify the payer and job?,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,26,button,Confirm payer,,,"!expense.review_key||!payer||reason.trim().length<5||(payer===""driver_personal""&&!driver)",may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,27,button,Review eligibility,,,yes,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,39,dropdown,Verified financial segment,Select segment | Linked segment ·,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,40,button,Review eligibility,,,!segment,may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,43,input,"Who agreed this before the driver paid, and when?",,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,43,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,44,button,Approve reimbursement,,,!reason.trim()||!reference.trim()||(review.prior_approval_required&&!agreed.trim()),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,59,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,60,choice,,"[""All"",""To review"",""Other""]",,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ExpensesPanel.tsx,61,button,Review,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/FinalSettlementPanel.tsx,31,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/FinalSettlementPanel.tsx,32,input,Verified last service date,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/FinalSettlementPanel.tsx,33,button,Review final settlement,,,!driver||!last||last>=londonDate(),may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
@@ -738,6 +748,23 @@ src/features/driver-pay/components/FinanceReportsPanel.tsx,45,input,Service to,,
 src/features/driver-pay/components/FinanceReportsPanel.tsx,47,button,Export earnings ( ),,,!earnings.data||from>to,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/FinanceReportsPanel.tsx,48,button,Export expenses ( ),,,!expenses.data||from>to,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/FinanceReportsPanel.tsx,58,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,39,input,Bank statement CSV,,,busy,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,48,button,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,52,button,Previous rows,,,!page,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,53,button,Next rows,,,(page+1)*10>=rows.length,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,54,button,Clear statement,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,80,input,· · reference found,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,84,input,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,93,input,Historical review reason or evidence,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,96,button,Void historical match Save verified history,,,!valid||checked!==key||reason.trim().length<5||!!action.success,may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,117,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,118,dropdown,Historical payment method,(from data),,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,121,input,Date paid,,,!!entry.debit,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,122,input,Amount paid in GBP,,,!!entry.debit,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,123,input,Unique bank or cash receipt reference,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,136,dropdown,Filter verified history,All drivers | (from data),,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,156,button,Enter payment manually,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/HistoricalPayments.tsx,158,button,Back to statement and manual entry,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/OverviewPanel.tsx,24,button,Review … leg(s) Plan / review,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/OverviewPanel.tsx,31,button,Remove,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/OverviewPanel.tsx,32,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
@@ -753,42 +780,43 @@ src/features/driver-pay/components/OverviewPanel.tsx,54,input group,,,,,,reason,
 src/features/driver-pay/components/OverviewPanel.tsx,54,button,Create financial plan,,,!job.driver_profile_id||!reason.trim()||invalid,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/OverviewPanel.tsx,72,choice,,"[""All"",""Needs plan"",""Planned""]",,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/OverviewPanel.tsx,73,input,Find a job,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,29,input,Allocation ·,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,37,button,Apply available credit,,,invalid,may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,56,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,57,input group,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,58,input,Payment date,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,58,input,Bank transfer total (major units),,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,59,input,Unique bank transaction reference,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,64,tick box,Record the unallocated amount as an advance to offset later approved settlements.,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,65,tick box,"If a similar same-day transfer exists, I have verified this is a separate bank transaction. Exact references are still blocked.",,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,66,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,66,tick box,I verified the actual bank movement and allocation.,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,67,button,Record payment,,,invalid,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,77,button,Review advance reversal,,,!date,may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,81,tick box,I verified the actual bank reversal and the reopened balances shown above.,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,82,button,Approve reviewed advance reversal,,,preview.blocked||!confirmed||!reference.trim()||!reason.trim(),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,90,input,Reversal date,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,90,input,Unique reversal bank reference,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,91,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,91,tick box,I verified the actual bank reversal.,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,92,button,Record reversal,,,!date||!reference.trim()||!reason.trim()||!confirmed,may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,106,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,106,input,Payment date from,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,106,input,Payment date to,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,108,button,Export payment history CSV,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/PaymentHistoryPanel.tsx,108,button,Inspect transfer,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,30,input,Allocation ·,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,38,button,Apply available credit,,,invalid,may save or send,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,57,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,58,input group,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,59,input,Payment date,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,59,input,Bank transfer total (major units),,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,60,input,Unique bank transaction reference,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,65,tick box,Record the unallocated amount as an advance to offset later approved settlements.,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,66,tick box,"If a similar same-day transfer exists, I have verified this is a separate bank transaction. Exact references are still blocked.",,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,67,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,67,tick box,I verified the actual bank movement and allocation.,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,68,button,Record payment,,,invalid,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,78,button,Review advance reversal,,,!date,may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,82,tick box,I verified the actual bank reversal and the reopened balances shown above.,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,83,button,Approve reviewed advance reversal,,,preview.blocked||!confirmed||!reference.trim()||!reason.trim(),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,91,input,Reversal date,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,91,input,Unique reversal bank reference,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,92,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,92,tick box,I verified the actual bank reversal.,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,93,button,Record reversal,,,!date||!reference.trim()||!reason.trim()||!confirmed,may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,107,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,107,input,Payment date from,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,107,input,Payment date to,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,109,button,Export payment history CSV,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PaymentHistoryPanel.tsx,109,button,Inspect transfer,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/PayShared.tsx,15,dropdown,Driver,All drivers Select driver | (inactive),,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/PayShared.tsx,43,input,Evidence / agreement reference,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/PayShared.tsx,43,input,Reason,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/PayShared.tsx,49,button,,,,busy||disabled,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/PayShared.tsx,52,input,{label},,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/PayShared.tsx,56,input,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ProfitabilityPanel.tsx,33,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ProfitabilityPanel.tsx,35,button,Download job contribution CSV,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ProfitabilityPanel.tsx,46,input,Job contribution from,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ProfitabilityPanel.tsx,47,input,Job contribution to,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/ProfitabilityPanel.tsx,48,button,Review job contribution,,,!from||!to||from>to,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/PostingAmount.tsx,27,button,Try again,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ProfitabilityPanel.tsx,34,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ProfitabilityPanel.tsx,36,button,Download job contribution CSV,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ProfitabilityPanel.tsx,47,input,Job contribution from,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ProfitabilityPanel.tsx,48,input,Job contribution to,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/ProfitabilityPanel.tsx,49,button,Review job contribution,,,!from||!to||from>to,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/RecordTools.tsx,5,button,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/SettlementLedger.tsx,21,input,Currency code,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/SettlementLedger.tsx,21,dropdown,Decimal places,(from data),,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
@@ -818,18 +846,25 @@ src/features/driver-pay/components/SettlementLedger.tsx,93,button,Download state
 src/features/driver-pay/components/SettlementLedger.tsx,95,button,Download revision,,,download.busy,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/SettlementLedger.tsx,115,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/SettlementLedger.tsx,117,button,Inspect locked settlement,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,28,dropdown,,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,28,input,First eligible service date,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,29,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,30,button,Set cutoff,,,!driver||!date||!reason.trim()||!reference.trim(),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,37,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,37,dropdown,Cycle,Weekly | Monthly,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,37,input,Period start,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,38,button,Review draft,,,!driver||!start,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,39,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,39,button,Save draft revision,,,!reason.trim(),may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,68,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
-src/features/driver-pay/components/SettlementsPanel.tsx,69,button,Inspect snapshot,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,32,dropdown,,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,32,input,First eligible service date,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,33,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,35,input,I checked external payments for the work becoming eligible being excluded from up to but excluding . This changes settlement eligibility only.,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,36,button,Amend unused cutoff Set cutoff,,,!driver||!date||!reason.trim()||!reference.trim()||!!existing&&(!existing.request_id||existing.starts_on===date||confirmed!==decision||reference.trim().length<3||reason.trim().length<5),may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,43,dropdown,,,,,,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,43,dropdown,Cycle,Weekly | Monthly,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,43,input,Period start,,,,,section text only,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,44,button,Review draft,,,!driver||!start,may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,45,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,45,button,Save draft revision,,,!reason.trim(),may save or send,description on its container,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,75,dropdown,,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/SettlementsPanel.tsx,76,button,Inspect snapshot,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/StandardReviewPanel.tsx,24,dropdown,Standard review driver,Select a driver for review | (from data),,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/StandardReviewPanel.tsx,27,button,Previous,,,!page,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/StandardReviewPanel.tsx,28,button,Next,,,(page+1)*50>=segments.length,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/StandardReviewPanel.tsx,41,input,Verified …,,,!!r.issue||!r.amount||!r.fingerprint||action.busy,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/StandardReviewPanel.tsx,48,input,Evidence review and approval reason,,,,,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
+src/features/driver-pay/components/StandardReviewPanel.tsx,50,button,Approve ·,,,reason.trim().length<5||!!action.success,may save or send,text beside it,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/StatementDeliveryPanel.tsx,22,input,Independently verified mailbox,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/StatementDeliveryPanel.tsx,23,input group,,,,,,reason,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
 src/features/driver-pay/components/StatementDeliveryPanel.tsx,24,tick box,I independently confirmed the driver's mailbox and permission to send a financial statement.,,,,,,admin,/control/driver-pay [touch]; /control/driver-pay [desktop]
@@ -1095,29 +1130,30 @@ src/pages/AdminOnboarding.tsx,382,button,Submit for Review,,,saving,may save or 
 src/pages/AdminOnboarding.tsx,390,text area,Review Notes,,,,,,admin,/admin/onboarding [touch]
 src/pages/AdminOnboarding.tsx,393,button,Approve,,,saving,may save or send,,admin,/admin/onboarding [touch]
 src/pages/AdminOnboarding.tsx,396,button,Reject,,,saving,,,admin,/admin/onboarding [touch]
-src/pages/ExpenseForm.tsx,495,button,Try again,,,,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,500,input,Find a job,,,!!createdExpenseId || saving,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,502,dropdown,Job (required),Select job | ·,,jobsLoading || !!createdExpenseId || saving,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,510,button,Unable to load jobs — retry,,,,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,533,input,Amount (£),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,537,button,,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,547,dropdown,Category,(from data),,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,560,input,Date,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,570,button,Take a photo of a receipt,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,574,button,Add a receipt from your photos,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,581,input,,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,582,input,,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,597,button,Remove receipt,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,619,input,Time (optional),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,623,input,Label (optional),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,630,input,Supplier (optional),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,634,input,"VAT on receipt (£, optional)",,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,640,text area,Notes (optional),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,646,button,Cancel,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,647,button,Saving… Retry Update Save,,,saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError)),,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,666,button,Discard,,,draftBusy,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,667,button,Continue editing,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
-src/pages/ExpenseForm.tsx,667,button,Keep Draft,,,draftBusy,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,70,dropdown,Who paid?,Choose a payer | I paid personally | Company card | Company account | Customer | Third party | Driver or payer needs confirmation Other payer or unsure · send for review,,,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,540,button,Try again,,,,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,545,input,Find a job,,,!!createdExpenseId || saving,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,547,dropdown,Job (required),Select job | ·,,jobsLoading || !!createdExpenseId || saving,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,555,button,Unable to load jobs — retry,,,,,text beside it,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,578,input,Amount (£),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,582,button,,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,592,dropdown,Category,(from data),,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,605,input,Date,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,615,button,Take a photo of a receipt,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,619,button,Add a receipt from your photos,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,626,input,,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,627,input,,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,642,button,Remove receipt,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,665,input,Time (optional),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,669,input,Label (optional),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,676,input,Supplier (optional),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,680,input,"VAT on receipt (£, optional)",,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,686,text area,Notes (optional),,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,692,button,Cancel,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,693,button,Saving… Retry Update Save,,,saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError)),,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,712,button,Discard,,,draftBusy,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,713,button,Continue editing,,,,,,signed in,/expenses/new; /expenses/:expenseId/edit
+src/pages/ExpenseForm.tsx,713,button,Keep Draft,,,draftBusy,,,signed in,/expenses/new; /expenses/:expenseId/edit
 src/pages/Expenses.tsx,114,button,View all expenses,,,,,,signed in,/expenses
 src/pages/Expenses.tsx,123,button,Back to job,,,,,,signed in,/expenses
 src/pages/Expenses.tsx,145,button,Add expense,,,,,text beside it,signed in,/expenses
