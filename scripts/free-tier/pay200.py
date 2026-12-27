@@ -18,7 +18,7 @@ guard()
 print("Original connection limit",db("show max_connections"),flush=True)
 if int(db("show max_connections"))<225:
     # This container is thrown away after the test. Do not tune any hosted DB.
-    ids=sp.check_output(["docker","ps","--filter","publish=5432","--format","{{.Names}}"],text=True).split()
+    ids=sp.check_output(["docker","ps","--format","{{.Names}}"],text=True).split()
     names=[name for name in ids if name.startswith("supabase_db_") and "54322" in sp.check_output(["docker","port",name,"5432/tcp"],text=True)]
     if len(names)!=1: sys.exit("No unique local container: "+str(ids))
     db("alter system set max_connections='240';")
@@ -114,7 +114,7 @@ for c,r in zip(samples,results):
         if errors[r["error"].splitlines()[0]]==1: print("ERRORCASE",i,r["error"])
         continue
     e=c["expected"]
-    ok=r["parts"]==e and r["wages"]==sum(e[:3]) and all(r[k]==sum(e) for k in ("draft","locked","statement","paid")) and r["due"]==0 and r["state"]=="fully_paid" and r["payments"]==1
+    ok=r["preview"]==e[:2] and r["parts"]==e and r["wages"]==sum(e[:3]) and all(r[k]==sum(e) for k in ("draft","locked","statement","paid")) and r["due"]==0 and r["state"]=="fully_paid" and r["payments"]==1
     if not ok:bad+=1
     print("AXRESULT",i,json.dumps(r,separators=(",",":")))
 print("ERRORS",dict(errors),"MISMATCH",bad)
