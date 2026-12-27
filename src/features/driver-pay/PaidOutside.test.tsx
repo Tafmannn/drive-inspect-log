@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const server = vi.hoisted(() => ({ rpc: vi.fn(), answers: {} as Record<string, unknown> }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: server.rpc } }));
 import { EarningsPanel } from "./components/EarningsPanel";
+import { FinanceReportsPanel } from "./components/FinanceReportsPanel";
+import { PaymentHistoryPanel } from "./components/PaymentHistoryPanel";
 import { londonDate, type JobCost } from "./workspaceApi";
 
 const gbp = (gross_minor: string) => ({ currency: "GBP", currency_exponent: 2, gross_minor });
@@ -89,6 +91,25 @@ describe("finished jobs to check", () => {
     expect(sent("driver_pay_approve_standard")).toEqual([]);
     expect(await screen.findByRole("heading", { name: "Finished jobs to check (1)" })).toBeInTheDocument();
     expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("says what is still missing while a save button is grey", async () => {
+    open({ driver_pay_list_paid_outside: [mark] });
+    await tick("AX1");
+    fireEvent.click(screen.getByLabelText(/^Not paid yet/));
+    const panel = section(/Finished jobs/);
+    fill("What did you check?", "Pay");
+    expect(panel.getByText("Still needed: a note of at least 5 characters.")).toBeInTheDocument();
+    fill("What did you check?", "Checked handover");
+    expect(panel.queryByText(/^Still needed/)).toBeNull();
+    fireEvent.click(screen.getByLabelText(/^Already paid/));
+    expect(panel.getByText("Still needed: the date paid, how it was paid, a note of at least 5 characters.")).toBeInTheDocument();
+    fill("Date paid", "2999-01-01"); fill("How it was paid", "bank"); fill("Bank reference or note", "Pay");
+    expect(panel.getByText("Still needed: a date that isn't in the future, a note of at least 5 characters.")).toBeInTheDocument();
+    fill("Date paid", "2026-12-21"); fill("Bank reference or note", "Paid 21 Dec");
+    expect(panel.queryByText(/^Still needed/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark 1 job as already paid" })).toBeEnabled();
+    expect(section(/^Already paid/).getByText("Still needed: a reason of at least 5 characters.")).toBeInTheDocument();
   });
 
   it("drops a tick when the pay changes, so nobody approves an amount they haven't seen", async () => {
@@ -185,7 +206,7 @@ describe("jobs already paid", () => {
 
   it("doesn't count them as owed, and marks pay approved earlier from the ledger", async () => {
     open({ driver_pay_list_earnings: [earning, { ...earning, id: "e2", segment_id: "ax8-leg", paid_outside: true, gross_minor: "4702", job_reference: "AX8" }] });
-    expect(await screen.findByText(/1 payable · All ledger dates · 1 already paid, not counted/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 payable · not yet settled, any date · 1 already paid, not counted/)).toBeInTheDocument();
     expect(screen.getByText("Payable earnings").closest("div")).toHaveTextContent("£64.12");
     const ledger = section(/Earnings ledger/), [, owed, handed] = ledger.getAllByRole("row");
     expect(handed).toHaveTextContent("already paid");
@@ -201,12 +222,50 @@ describe("jobs already paid", () => {
     const form = within((await screen.findByText("AX9")).closest("tr")!);
     fill("Date paid", "2026-12-24", form); fill("How it was paid", "bank", form); fill("Bank reference or note", "FP 24 Dec", form);
     fireEvent.click(form.getByRole("button", { name: "Mark as already paid", hidden: true }));
-    expect(await screen.findByText("This job is already in an approved settlement. Record the payment under Payments instead.")).toBeInTheDocument();
+    expect(await screen.findByText(/already in an approved settlement.*reverse its line under Settlements first/)).toBeInTheDocument();
     expect(form.getByLabelText("Bank reference or note")).toHaveValue("FP 24 Dec");
+  });
+
+  it("keeps a reopened job on the list, says its new pay is held, and lets the new pay be marked as already paid", async () => {
+    open({ driver_pay_list_paid_outside: [{ ...mark, reopened: true }], driver_pay_list_earnings: [{ ...earning, eligibility: "held:DRIVER_PAY_PAID_BEFORE_REOPEN", job_reference: "AX8" }] });
+    expect(await screen.findByText(/Reopened since\. Any new pay for this job is held/)).toBeInTheDocument();
+    const [, held] = await waitFor(() => { const rows = section(/Earnings ledger/).getAllByRole("row"); expect(rows).toHaveLength(2); return rows; });
+    expect(held).toHaveTextContent("held: paid before reopen");
+    expect(within(held).getByRole("button", { name: "Mark as already paid", hidden: true })).toBeInTheDocument();
+    expect(within(held).queryByText("Adjustment")).toBeNull();
+    expect(screen.getByText("Payable earnings").closest("div")).not.toHaveTextContent("£64.12");
+  });
+
+  it("doesn't offer Mark as already paid when the earlier pay went out in a settlement", async () => {
+    open({ driver_pay_list_earnings: [{ ...earning, eligibility: "held:DRIVER_PAY_SETTLED_BEFORE_REOPEN" }] });
+    const [, held] = await waitFor(() => { const rows = section(/Earnings ledger/).getAllByRole("row"); expect(rows).toHaveLength(2); return rows; });
+    expect(held).toHaveTextContent("held: settled before reopen");
+    expect(held).toHaveTextContent("Reverse its line in that settlement under Settlements, then settle this pay.");
+    expect(within(held).queryByRole("button", { name: "Mark as already paid", hidden: true })).toBeNull();
   });
 
   it("says so when the list can't be loaded", async () => {
     open({ driver_pay_list_paid_outside: { __error: "Offline" } });
     expect(await screen.findByText(/Jobs marked as already paid couldn't be loaded/)).toBeInTheDocument();
+  });
+});
+
+describe("jobs already paid, in payment history and reports", () => {
+  const drivers = [{ id: "d1", name: "First Driver", active: true }];
+  const wrap = (screen_: React.ReactNode, answers: Record<string, unknown>) => {
+    server.answers = answers;
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{screen_}</QueryClientProvider></MemoryRouter>);
+  };
+  it("shows them in payment history", async () => {
+    wrap(<PaymentHistoryPanel org="o1" drivers={drivers} refresh={() => {}}/>, { driver_pay_list_paid_outside: [mark] });
+    expect(await screen.findByRole("heading", { name: "Already paid (1)" })).toBeInTheDocument();
+    expect(section(/Already paid/).getAllByRole("row")[1]).toHaveTextContent("AX8First Driver19/11/202628/11/2026 · Cash£47.02");
+  });
+  it("totals them by date paid in reports, and never counts an unknown amount as nothing", async () => {
+    wrap(<FinanceReportsPanel org="o1" drivers={drivers} isSuperAdmin={false} refresh={() => {}}/>, { driver_pay_list_paid_outside: [mark, { ...mark, id: "m2", method: "bank", amount: gbp("1000") }, { ...mark, id: "m3", amount: null }, { ...mark, id: "m4", paid_on: "2026-10-01" }] });
+    const report = section(/^Paid outside Axentra$/);
+    fill("Paid from", "2026-11-01", report); fill("Paid to", "2026-11-30", report);
+    await waitFor(() => expect(screen.getByText(/3 jobs/)).toHaveTextContent("3 jobs · £57.02 · 1 with no approved amount, not included in this total"));
+    expect(report.getByRole("button", { name: "Export paid outside (3)" })).toBeEnabled();
   });
 });

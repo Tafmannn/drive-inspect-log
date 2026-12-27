@@ -54,7 +54,7 @@ describe("Driver Pay on a desktop", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Job needs a pay plan, Ana Costa" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "Make the plan" }));
     expect(address()).toBe("/control/driver-pay?section=jobs&from=2026-12-03&to=2026-12-03&item=j2");
-    await waitFor(() => expect(calls("driver_pay_workspace_jobs")).toContainEqual({ p_org_id: "o1", p_from: "2026-12-03", p_to: "2026-12-03" }));
+    await waitFor(() => expect(calls("driver_pay_workspace_jobs")).toContainEqual({ p_org_id: "o1", p_from: "2026-12-03", p_to: "2026-12-03", p_limit: 1000 }));
     expect(await within(panel()).findByText("Job AX-j2")).toBeInTheDocument();
   });
 

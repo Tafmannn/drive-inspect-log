@@ -45,7 +45,7 @@ describe("jobs waiting for review in Earnings", () => {
   it("lists every waiting job whatever its date, and each job once", async () => {
     open([old, current, undated]);
     await screen.findByRole("group", { name: "Waiting for review, any date" });
-    expect(server.rpc).toHaveBeenCalledWith("driver_pay_jobs_to_review", { p_org_id: "org-1" });
+    expect(server.rpc).toHaveBeenCalledWith("driver_pay_jobs_to_review", { p_org_id: "org-1", p_limit: 1000 });
     expect(group(/Waiting for review/)).toEqual(["OLD · 04/08/2025", "CURRENT · 10/12/2026", "UNDATED · No date"]);
     expect(group(/Other jobs/)).toEqual(["RECORDED · 09/12/2026"]);
   });

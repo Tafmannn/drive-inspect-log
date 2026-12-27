@@ -12,12 +12,12 @@ export interface Money { currency: string; currency_exponent: number; gross_mino
 export interface JobCost { id: string; run_id: string; reference: string; vehicle_reg: string; job_date: string | null; status: string; driver_profile_id: string | null; planned_miles: string | null; planned_source: string; odometer_miles: string | null; segment_count: number; segments: Segment[]; direct_earnings: Money[]; logged_expenses: { currency: string; amount: string }[] }
 /** A leg to approve or mark as already paid, with the evidence and amount shown on screen when it has them. */
 export interface PaidItem { segment: string; fingerprint?: string; amount?: Money }
-export interface PaidOutside { id: string; job_id: string; reference: string; vehicle_reg: string; job_date: string | null; driver_profile_id: string; paid_on: string; method: string; reason: string; amount: Money | null }
-export interface Earning extends Money { job_reference?: string | null; segment_id?: string | null; paid_outside?: boolean; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
+export interface PaidOutside { id: string; job_id: string; reference: string; vehicle_reg: string; job_date: string | null; driver_profile_id: string; paid_on: string; method: string; reason: string; amount: Money | null; reopened?: boolean }
+export interface Earning extends Money { job_reference?: string | null; segment_id?: string | null; paid_outside?: boolean; settled?: boolean; /** A settlement still has to deal with it. */ to_settle?: boolean; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
 export interface Work { job_reference?: string | null; id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string; agreement_version_id: string; calculation_context: Record<string, Json> }
 /** What `calculate_v1` returns. */
 export interface Calculation extends Money { lines: { kind: string; amount_minor: string }[]; deferred_components?: string[]; vat_mode?: string; vat_minor?: string }
-export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null; abort_stage_required?: boolean; abort_from_status?: string | null; waiting_free_minutes?: string | null }
+export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null; abort_stage_required?: boolean; abort_from_status?: string | null; waiting_free_minutes?: string | null; collected_on?: string | null }
 export interface Expense { job_reference?: string | null; review_key?: string; id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string; approval?: (Money & { id: string; eligibility: string }) | null }
 export interface ExpenseReview extends Money { fingerprint: string; expense_id: string; expense_date: string; category: string; driver_profile_id: string; receipts: { id: string }[]; claimed_minor?: string; repaid_percent?: string; prior_approval_required?: boolean }
 export interface DraftItem extends Money { kind: string; source_id: string; source_date: string; event_kind: string; carried_forward: boolean }
@@ -91,7 +91,9 @@ export interface AutomationSetting {
  id:string; driver_profile_id:string; enabled:boolean; cycle:string; first_starts_on:string; overdue_days:number;
  health:{status:string;code:string|null;checked_at:string;period_start:string|null}|null
 }
-export interface ReviewTask {kind:string;source_id:string;driver_profile_id:string;service_date:string|null;code:string}
+/** One of the agreements a day's or period's jobs were planned under. Listed only when there are several. */
+export interface PeriodAgreement { version_no: number; starts_on: string; pays_period: boolean; jobs: number; currency: string; rates: { kind: string; unit: string; rate: string }[] | null }
+export interface ReviewTask {kind:string;source_id:string;driver_profile_id:string|null;service_date:string|null;code:string}
 export interface FinalReview {
  fingerprint:string;last_service_date:string;items:DraftItem[];exceptions:DraftSnapshot["exceptions"];totals:Money[];credit:CreditPreview|null;prior_balances:Reconciliation[];
 }
@@ -146,7 +148,7 @@ interface Contracts {
   driver_pay_approve_settlement: [Scope & Requested & { p_draft_id: string; p_fingerprint: string; p_acknowledge_expenses: boolean }, Json];
   driver_pay_review_urgent_reimbursement: [Scope & { p_approval_id: string }, UrgentReview];
   driver_pay_approve_urgent_reimbursement: [Scope & Requested & { p_approval_id: string; p_fingerprint: string }, Json];
-  driver_pay_list_locked_settlements: [Scope & { p_driver_profile_id: string | null }, LockedSettlement[]];
+  driver_pay_list_locked_settlements: [Scope & { p_driver_profile_id: string | null; p_from?: string }, LockedSettlement[]];
   driver_pay_review_correction: [Scope & { p_line_id: string }, CorrectionReview];
   driver_pay_approve_correction: [Scope & Requested & { p_line_id: string; p_fingerprint: string; p_review_reference: string }, Json];
   driver_pay_history_register:[Scope,HistoricalReceipt[]];
@@ -180,8 +182,8 @@ interface Contracts {
   driver_pay_preview_segment: [SegmentScope & {p_evidence_fingerprint:string;p_approved_facts:Json}, Calculation];
   driver_pay_preview_agreement: [Scope & { p_agreement_version_id: string; p_context: Json }, Calculation];
   driver_pay_workspace_cutoffs: [Scope, Cutoff[]];
-  driver_pay_list_earnings: [Scope & { p_driver_profile_id: string | null }, Earning[]];
-  driver_pay_list_work_records: [Scope & { p_driver_profile_id: string | null }, Work[]];
+  driver_pay_list_earnings: [Scope & { p_driver_profile_id: string | null; p_from?: string; p_to?: string }, Earning[]];
+  driver_pay_list_work_records: [Scope & { p_driver_profile_id: string | null; p_from?: string; p_to?: string }, Work[]];
   driver_pay_list_expense_reviews: [Scope & { p_driver_profile_id: string | null }, Expense[]];
   driver_pay_list_settlement_drafts: [Scope & { p_driver_profile_id: string | null }, Draft[]];
   driver_pay_review_segment_evidence: [SegmentScope, Evidence];
@@ -190,7 +192,7 @@ interface Contracts {
   driver_pay_register_split_evidence: [SegmentScope & Requested & { p_pickup_document_id: string; p_delivery_document_id: string; p_review_reference: string }, Json];
   driver_pay_plan_job_segments: [Scope & Requested & { p_job_id: string; p_expected_run_id: string; p_split: Json }, Json];
   driver_pay_rebind_segment: [SegmentScope & Requested & { p_driver_id: string }, Json];
-  driver_pay_review_aggregate: [DriverScope & { p_period_kind: string; p_period_start: string }, { fingerprint: string; agreement_version_id: string; context: Record<string, Json> }];
+  driver_pay_review_aggregate: [DriverScope & { p_period_kind: string; p_period_start: string }, { fingerprint: string; agreement_version_id: string; context: Record<string, Json>; overnight_only?: boolean; agreements?: PeriodAgreement[] }];
   driver_pay_approve_aggregate: [DriverScope & Requested & { p_period_kind: string; p_period_start: string; p_source_fingerprint: string; p_day_fraction: string | null; p_review_reference: string }, Json];
   driver_pay_approve_adjustment: [Scope & Requested & { p_earning_id: string; p_amount: string; p_review_reference: string }, Json];
   driver_pay_review_expense: [ExpenseScope, ExpenseReview];
@@ -209,10 +211,32 @@ interface Contracts {
   driver_pay_cancel_agreement_version: [Scope & Requested & { p_version_id: string }, Json];
 }
 
+// The API returns at most 1,000 rows and does not say when it stopped, so a long
+// list needs its next pages. Read-only lists only: a paged call runs again.
+const PAGE = 1000;
+// The longest lists work out one page at a time in the database.
+const PAGED = new Set<string>(["driver_pay_list_earnings", "driver_pay_list_work_records", "driver_pay_workspace_jobs", "driver_pay_jobs_to_review"]);
+const isList = (name: string) => name.startsWith("driver_pay_list_") || PAGED.has(name);
+async function restOfList<K extends keyof Contracts>(name: K, args: Contracts[K][0], first: { id?: string }[]) {
+  const key = (row: { id?: string }) => row.id ?? JSON.stringify(row);
+  const rows = new Map(first.map(row => [key(row), row]));
+  for (let from = first.length, last = first.length; last >= PAGE; from += last) {
+    const { data, error } = PAGED.has(name)
+      ? await supabase.rpc(name as never, { ...args, p_limit: PAGE, p_offset: from } as never)
+      : await supabase.rpc(name as never, args as never).range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    const page = data as unknown as { id?: string }[];
+    // A record added between pages moves the others down one: keep each id once.
+    for (const row of page) rows.set(key(row), row);
+    last = page.length;
+  }
+  return [...rows.values()];
+}
+
 // The checked-in generated types predate Batch 01. Keep the new isolated
 // contract explicit until a real release regenerates schema types.
 export async function payRpc<K extends keyof Contracts>(name: K, args: Contracts[K][0]): Promise<Contracts[K][1]> {
-  const { data, error } = await supabase.rpc(name as never, args as never);
+  const { data, error } = await supabase.rpc(name as never, (PAGED.has(name) ? { ...args, p_limit: PAGE } : args) as never);
   if (error) {
     const messages: Record<string,string> = {
       DRIVER_PAY_HISTORY_DUPLICATE:"This reference already exists in the register or payment ledger.",
@@ -232,6 +256,8 @@ export async function payRpc<K extends keyof Contracts>(name: K, args: Contracts
     };
     throw new Error(messages[error.message] ?? error.message);
   }
+  const list = data as unknown;
+  if (isList(name) && Array.isArray(list) && list.length >= PAGE) return await restOfList(name, args, list) as unknown as Contracts[K][1];
   return data as Contracts[K][1];
 }
 export function londonDate(date = new Date()): string {
@@ -267,7 +293,8 @@ const explainedStates: Record<string, string> = {
   DRIVER_PAY_PAID_OUTSIDE_SPLIT: "A split job can't be marked as already paid. Review each leg instead.",
   DRIVER_PAY_PAID_OUTSIDE_TERMS: "This job has no agreement, or the driver is paid by the day, week or month. It can't be marked as already paid on its own.",
   DRIVER_PAY_PAID_OUTSIDE_ALREADY: "One of these jobs is already marked as paid. Refresh and check the list.",
-  DRIVER_PAY_PAID_OUTSIDE_SETTLED: "This job is already in an approved settlement. Record the payment under Payments instead.",
+  DRIVER_PAY_PAID_OUTSIDE_SETTLED: "This job is already in an approved settlement. Record the payment under Payments. If the driver was already paid another way, reverse its line under Settlements first, then mark it here.",
+  DRIVER_PAY_SETTLED_BEFORE_REOPEN: "This job was paid in a settlement before it was reopened. Reverse its line in that settlement under Settlements, then settle this pay.",
   DRIVER_PAY_PAID_OUTSIDE_CHANGED: "This job's paid status has changed. Refresh and check the list.",
   DRIVER_PAY_BATCH_CHANGED: "A job or its pay changed, so nothing was saved. Check the list and try again.",
   ...Object.fromEntries(PAY_FACTS.map(([key, label]) => [`DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:${key}`, needed(label)])),
@@ -297,6 +324,9 @@ const explainedStates: Record<string, string> = {
   DRIVER_PAY_CUTOFF_TOO_OLD: "Choose a date within the last year.",
   DRIVER_PAY_DRIVER_NOT_FOUND_OR_INACTIVE: "This driver is not active, so their agreement cannot be changed.",
   DRIVER_PAY_UNUSED_CREDIT_AVAILABLE: "This driver has unused correction or negative-period credit that can pay this settlement. Apply available credit first, then record only the remaining cash.",
+  DRIVER_PAY_AGGREGATE_MIXED_MONEY: "Jobs on this day were planned under agreements with a different currency or VAT, so the daily guarantee cannot add them together. Check both agreements.",
+  DRIVER_PAY_AGGREGATE_RETAINER_ENDED: "This retainer ended before the period began. A job left over from the old agreement does not bring the retainer back.",
+  DRIVER_PAY_NARROW_PROFITABILITY_RANGE: "These dates have more than 10,000 jobs. Choose a shorter range.",
   DRIVER_PAY_ENTITLEMENT_REVERSED: "This line was corrected to zero after verified review. A zero entitlement is final and cannot be revised again.",
 };
 export function readableState(state: string): string {

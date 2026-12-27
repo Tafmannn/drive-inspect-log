@@ -1,6 +1,7 @@
 import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { PaySummary } from "./PaySummary";
+import { PaidOutsideReport } from "./PaidOutside";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -38,7 +39,7 @@ function ClosePeriod({org,refresh}:{org:string;refresh:()=>void}) {
 }
 function InternalExports({org,drivers}:{org:string;drivers:Driver[]}) {
  const [driver,setDriver]=useState(""),[from,setFrom]=useState(()=>monthStart(londonDate())),[to,setTo]=useState(londonDate);
- const earnings=useQuery({queryKey:["driver-pay",org,"finance-earnings",driver],queryFn:()=>payRpc("driver_pay_list_earnings",{p_org_id:org,p_driver_profile_id:driver||null})});
+ const earnings=useQuery({queryKey:["driver-pay",org,"finance-earnings",driver,from,to],enabled:!!from&&!!to&&from<=to,queryFn:()=>payRpc("driver_pay_list_earnings",{p_org_id:org,p_driver_profile_id:driver||null,p_from:from,p_to:to})});
  const expenses=useQuery({queryKey:["driver-pay",org,"finance-expenses",driver],queryFn:()=>payRpc("driver_pay_list_expense_reviews",{p_org_id:org,p_driver_profile_id:driver||null})});
  const e=(earnings.data??[]).filter(x=>x.period_end>=from&&x.period_end<=to),r=(expenses.data??[]).filter(x=>x.date>=from&&x.date<=to);
  return <ControlSection title="Internal driver reports" description="Operational dates, including pending/held items for staff review. These totals are not cash or approved accounting exports.">
@@ -61,5 +62,5 @@ function ReconciliationPanel({org,drivers}:{org:string;drivers:Driver[]}) {
 }
 export function FinanceReportsPanel({org,drivers,refresh,isSuperAdmin}:{org:string;drivers:Driver[];refresh:()=>void;isSuperAdmin:boolean}) {
  const history=useQuery({queryKey:["driver-pay",org,"finance-closes"],queryFn:()=>payRpc("driver_pay_list_finance_closes",{p_org_id:org})});
- return <div className="space-y-4"><ReconciliationPanel org={org} drivers={drivers}/><AccountingExport org={org}/><AccountingPackagesPanel org={org} refresh={refresh} isSuperAdmin={isSuperAdmin}/><InternalExports org={org} drivers={drivers}/>{isSuperAdmin&&<ClosePeriod org={org} refresh={refresh}/>}<ControlSection title="Closed accounting periods"><LoadState loading={history.isLoading} error={history.error}/>{history.data?.length?<Table headers={["End date (exclusive)","Closed date"]}>{history.data.map(c=><tr key={c.id}><Cell>{ukDate(c.ends_before)}</Cell><Cell>{ukDate(c.closed_at.slice(0,10))}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No closed periods.</Empty>}</ControlSection></div>;
+ return <div className="space-y-4"><ReconciliationPanel org={org} drivers={drivers}/><AccountingExport org={org}/><AccountingPackagesPanel org={org} refresh={refresh} isSuperAdmin={isSuperAdmin}/><PaidOutsideReport org={org} drivers={drivers}/><InternalExports org={org} drivers={drivers}/>{isSuperAdmin&&<ClosePeriod org={org} refresh={refresh}/>}<ControlSection title="Closed accounting periods"><LoadState loading={history.isLoading} error={history.error}/>{history.data?.length?<Table headers={["End date (exclusive)","Closed date"]}>{history.data.map(c=><tr key={c.id}><Cell>{ukDate(c.ends_before)}</Cell><Cell>{ukDate(c.closed_at.slice(0,10))}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No closed periods.</Empty>}</ControlSection></div>;
 }

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { useAction } from "../usePayAction";
-import { driverName, formatMinor, payRpc, readableState, type CorrectionReview, type Draft, type Driver, type LockReview, type LockedSettlement, type Money, type UrgentReview } from "../workspaceApi";
+import { driverName, formatMinor, londonDate, payRpc, readableState, type CorrectionReview, type Draft, type Driver, type LockReview, type LockedSettlement, type Money, type UrgentReview } from "../workspaceApi";
 import { moneyAmount, parseMoneyInput, settlementLabel } from "../financeFormat";
 import { ActionButton, ActionFeedback, Confirm, Cell, DriverSelect, Empty, Field, LoadState, Notice, ReasonFields, selectClass, Status, Table } from "./PayShared";
 
@@ -106,13 +106,18 @@ function LockedDetail({org,s,refresh,resolveDay}:{org:string;s:LockedSettlement;
 }
 export function LockedSettlements({org,drivers,refresh,resolveDay}:Props & {resolveDay?:(id:string)=>void}) {
  const [driver,setDriver]=useState(""),[selected,setSelected]=useState("");
- const query=useQuery({queryKey:["driver-pay",org,"locked",driver],queryFn:()=>payRpc("driver_pay_list_locked_settlements",{p_org_id:org,p_driver_profile_id:driver||null})});
+ const [from,setFrom]=useState(()=>londonDate(new Date(Date.now()-28*86400000)));
+ // One driver's list is short, so it is never cut by date.
+ const since=!driver&&from?{p_from:from}:{};
+ const query=useQuery({queryKey:["driver-pay",org,"locked",driver,since.p_from],queryFn:()=>payRpc("driver_pay_list_locked_settlements",{p_org_id:org,p_driver_profile_id:driver||null,...since})});
  const chosen=query.data?.find(s=>s.id===selected);
  return <ControlSection title="Approved and locked settlements" description="Original obligations remain immutable. Cash and credits are tracked separately.">
  {query.data&&<PaySummary kind="settlements" label="Remaining to pay" value={moneyTotals(query.data.map(s=>({...s,gross_minor:s.due_minor})))}>
    Locked settlements · Includes held balances
  </PaySummary>}
- <div className="mt-3"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/></div>
+ <div className="mt-3 grid gap-3 sm:grid-cols-2"><DriverSelect drivers={drivers} value={driver} onChange={v=>{setDriver(v);setSelected("");}} all/>
+ {!driver&&<Field label="Approved from"><Input type="date" value={from} onChange={e=>{setFrom(e.target.value);setSelected("");}}/></Field>}</div>
+ {!driver&&!!from&&<p className="mt-2 text-xs text-muted-foreground">Anything still owed is listed whatever its date. Choose a driver to see all of theirs.</p>}
  <LoadState loading={query.isLoading} error={query.error}/>
  {query.data?.length?<Table headers={["Driver","Period / type","Gross","Outstanding","Status","Review"]}>{query.data.map(s=><tr key={s.id}><Cell>{driverName(drivers,s.driver_profile_id)}</Cell><Cell>{settlementLabel(s)}</Cell><Cell>{formatMinor(s)}</Cell><Cell>{moneyAmount(s,s.due_minor)}</Cell><Cell><Status value={s.has_hold?"held:source_changed":s.payment_status}/></Cell><Cell><Button size="sm" variant="outline" onClick={()=>setSelected(s.id)}>Inspect locked settlement</Button></Cell></tr>)}</Table>:!query.isLoading&&!query.error&&<Empty>No approved settlements.</Empty>}
  <UrgentForm org={org} drivers={drivers} refresh={refresh}/>
