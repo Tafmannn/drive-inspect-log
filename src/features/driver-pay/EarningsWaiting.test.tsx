@@ -67,7 +67,7 @@ describe("jobs waiting for review in Earnings", () => {
 
   it("still offers the jobs on the chosen dates, and says so, when the rest can't be loaded", async () => {
     open(missing);
-    expect(await screen.findByText(/Jobs from other dates couldn't be loaded/)).toBeInTheDocument();
+    expect(await screen.findByText(/Finished jobs waiting for pay couldn't be loaded/)).toBeInTheDocument();
     expect(group(/^Jobs on the dates chosen$/)).toEqual(["CURRENT · 10/12/2026", "RECORDED · 09/12/2026"]);
     expect(screen.queryByText(/Nothing is waiting/)).toBeNull();
   });
