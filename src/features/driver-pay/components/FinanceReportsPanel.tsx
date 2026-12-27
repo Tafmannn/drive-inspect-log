@@ -1,6 +1,7 @@
 import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { PaySummary } from "./PaySummary";
+import { PaidOutsideReport } from "./PaidOutside";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
@@ -44,7 +45,7 @@ function InternalExports({org,drivers}:{org:string;drivers:Driver[]}) {
  return <ControlSection title="Internal driver reports" description="Operational dates, including pending/held items for staff review. These totals are not cash or approved accounting exports.">
  <div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><Field label="Service from"><Input type="date" value={from} onChange={x=>setFrom(x.target.value)}/></Field><Field label="Service to"><Input type="date" value={to} onChange={x=>setTo(x.target.value)}/></Field></div>
  <LoadState loading={earnings.isLoading||expenses.isLoading} error={earnings.error??expenses.error}/>
- <div className="flex flex-wrap gap-2 mt-3"><Button variant="outline" disabled={!earnings.data||from>to} onClick={()=>downloadFinanceCsv("driver-earnings.csv",[["Driver","Service start","Service end","Type","Currency","Exponent","Gross minor","Eligibility"],...e.map(x=>[driverName(drivers,x.driver_profile_id),x.period_start,x.period_end,x.event_kind,x.currency,x.currency_exponent,x.gross_minor,x.eligibility])])}>Export earnings ({e.length})</Button>
+ <div className="flex flex-wrap gap-2 mt-3"><Button variant="outline" disabled={!earnings.data||from>to} onClick={()=>downloadFinanceCsv("driver-earnings.csv",[["Driver","Service start","Service end","Type","Currency","Exponent","Gross minor","Eligibility"],...e.map(x=>[driverName(drivers,x.driver_profile_id),x.period_start,x.period_end,x.event_kind,x.currency,x.currency_exponent,x.gross_minor,x.paid_outside?"already_paid_outside_axentra":x.eligibility])])}>Export earnings ({e.length})</Button>
  <Button variant="outline" disabled={!expenses.data||from>to} onClick={()=>downloadFinanceCsv("driver-expenses.csv",[["Driver","Expense date","Category","Recorded amount","Currency","Funding","Status"],...r.map(x=>[driverName(drivers,x.driver_profile_id),x.date,x.category,x.amount,x.currency,x.funded_by,x.state])])}>Export expenses ({r.length})</Button></div>
  </ControlSection>;
 }
@@ -61,5 +62,5 @@ function ReconciliationPanel({org,drivers}:{org:string;drivers:Driver[]}) {
 }
 export function FinanceReportsPanel({org,drivers,refresh,isSuperAdmin}:{org:string;drivers:Driver[];refresh:()=>void;isSuperAdmin:boolean}) {
  const history=useQuery({queryKey:["driver-pay",org,"finance-closes"],queryFn:()=>payRpc("driver_pay_list_finance_closes",{p_org_id:org})});
- return <div className="space-y-4"><ReconciliationPanel org={org} drivers={drivers}/><AccountingExport org={org}/><AccountingPackagesPanel org={org} refresh={refresh} isSuperAdmin={isSuperAdmin}/><InternalExports org={org} drivers={drivers}/>{isSuperAdmin&&<ClosePeriod org={org} refresh={refresh}/>}<ControlSection title="Closed accounting periods"><LoadState loading={history.isLoading} error={history.error}/>{history.data?.length?<Table headers={["End date (exclusive)","Closed date"]}>{history.data.map(c=><tr key={c.id}><Cell>{ukDate(c.ends_before)}</Cell><Cell>{ukDate(c.closed_at.slice(0,10))}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No closed periods.</Empty>}</ControlSection></div>;
+ return <div className="space-y-4"><ReconciliationPanel org={org} drivers={drivers}/><AccountingExport org={org}/><AccountingPackagesPanel org={org} refresh={refresh} isSuperAdmin={isSuperAdmin}/><PaidOutsideReport org={org} drivers={drivers}/><InternalExports org={org} drivers={drivers}/>{isSuperAdmin&&<ClosePeriod org={org} refresh={refresh}/>}<ControlSection title="Closed accounting periods"><LoadState loading={history.isLoading} error={history.error}/>{history.data?.length?<Table headers={["End date (exclusive)","Closed date"]}>{history.data.map(c=><tr key={c.id}><Cell>{ukDate(c.ends_before)}</Cell><Cell>{ukDate(c.closed_at.slice(0,10))}</Cell></tr>)}</Table>:!history.isLoading&&!history.error&&<Empty>No closed periods.</Empty>}</ControlSection></div>;
 }

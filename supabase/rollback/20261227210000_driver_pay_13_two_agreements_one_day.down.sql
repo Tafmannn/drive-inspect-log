@@ -1,4 +1,4 @@
--- Rollback of 20261227160000_driver_pay_13_two_agreements_one_day.sql.
+-- Rollback of 20261227210000_driver_pay_13_two_agreements_one_day.sql.
 -- Refused once such a day or period has been approved: the old rule would put that pay,
 -- and any settlement holding it, on hold.
 DO $$ BEGIN

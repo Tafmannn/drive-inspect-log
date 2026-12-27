@@ -81,7 +81,6 @@ describe("jobs waiting for review in Earnings", () => {
     const many = Array.from({ length: 51 }, (_, i) => job(`j${i}`, "2025-08-04"));
     open(many);
     await screen.findByRole("group", { name: /Waiting for review/ });
-    fireEvent.change(screen.getByLabelText("Standard review driver"), { target: { value: "driver-1" } });
     const asked = () => server.rpc.mock.calls.filter(([name]) => name === "driver_pay_standard_review").map(([, args]) => (args as { p_segments: string[] }).p_segments);
     await waitFor(() => expect(asked().at(-1)).toHaveLength(50));
     fireEvent.click(await screen.findByText("Next"));

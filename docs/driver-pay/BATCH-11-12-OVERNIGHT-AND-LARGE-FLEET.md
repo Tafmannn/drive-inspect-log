@@ -1,8 +1,8 @@
 # Batches 11 and 12: overnight jobs and large fleets
 
 Owner request, 27 Dec 2026, after a simulated two weeks of pay for 200 drivers.
-Migrations `20261227140000_driver_pay_11_overnight_jobs.sql` and
-`20261227150000_driver_pay_12_large_fleet_reads.sql`. Not yet applied to staging or production.
+Migrations `20261227190000_driver_pay_11_overnight_jobs.sql` and
+`20261227200000_driver_pay_12_large_fleet_reads.sql`. Not yet applied to staging or production.
 
 **Release order:** database first, then the app. The new screens send dates and pages that the old functions refuse.
 The current app keeps working on the new database. Roll back in the opposite order.

@@ -1,6 +1,6 @@
 -- Batch 13: jobs planned under two agreements on one day, or in one retainer period.
 -- Invoked only from the disposable, rolled-back earnings suite using the 09 helpers.
-\ir ../migrations/20261227160000_driver_pay_13_two_agreements_one_day.sql
+\ir ../migrations/20261227210000_driver_pay_13_two_agreements_one_day.sql
 RESET ROLE;
 -- The last closed week starts on Monday m13(). Each driver n has one case.
 CREATE FUNCTION pg_temp.m13() RETURNS date LANGUAGE sql STABLE AS $$SELECT date_trunc('week',current_date)::date-7$$;

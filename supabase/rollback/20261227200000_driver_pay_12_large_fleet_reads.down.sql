@@ -1,4 +1,4 @@
--- Rollback of 20261227150000_driver_pay_12_large_fleet_reads.sql.
+-- Rollback of 20261227200000_driver_pay_12_large_fleet_reads.sql.
 -- Reads only: restores the earlier definitions. Release the earlier screens first,
 -- because the new ones send dates and pages.
 DROP FUNCTION IF EXISTS public.driver_pay_list_earnings(uuid,uuid,date,date,integer,integer);
@@ -13,7 +13,7 @@ CREATE OR REPLACE FUNCTION public.driver_pay_list_earnings(p_org_id uuid, p_driv
 AS $function$
 BEGIN
  PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
- RETURN QUERY SELECT driver_pay.earning_json(e)||jsonb_build_object('job_reference',(SELECT j.external_job_number FROM driver_pay.work_records w JOIN public.jobs j ON j.id=w.job_id AND j.org_id=w.org_id WHERE w.id=(e.source_manifest->>'work_record_id')::uuid AND w.org_id=p_org_id),'eligibility',driver_pay.earning_state(e)) FROM driver_pay.earning_events e
+ RETURN QUERY SELECT driver_pay.earning_json(e)||jsonb_build_object('job_reference',(SELECT j.external_job_number FROM driver_pay.work_records w JOIN public.jobs j ON j.id=w.job_id AND j.org_id=w.org_id WHERE w.id=(e.source_manifest->>'work_record_id')::uuid AND w.org_id=p_org_id),'eligibility',driver_pay.earning_state(e),'segment_id',driver_pay.earning_segment(e),'paid_outside',driver_pay.paid_outside(driver_pay.earning_segment(e),e.driver_profile_id)) FROM driver_pay.earning_events e
  WHERE e.org_id=p_org_id AND (p_driver_profile_id IS NULL OR e.driver_profile_id=p_driver_profile_id) ORDER BY e.created_at DESC,e.id;
 END $function$;
 
@@ -228,6 +228,7 @@ BEGIN
  JOIN driver_pay.effective_cutoffs c ON c.org_id=s.org_id AND c.driver_profile_id=a.driver_profile_id
  WHERE s.org_id=p_org_id AND NOT j.is_test AND NOT j.is_hidden AND (driver_pay.service_day(j)>=c.starts_on OR driver_pay.service_day(j) IS NULL)
  AND (s.segment_no=1 AND j.driver_id IS DISTINCT FROM a.driver_profile_id OR a.agreement_version_id IS NULL OR s.route_source='unavailable' OR j.status IN ('delivery_complete','pod_ready','completed','aborted') AND NOT EXISTS(SELECT 1 FROM driver_pay.evidence_approvals e JOIN driver_pay.work_records w ON w.id=e.work_record_id WHERE e.segment_id=s.id AND driver_pay.current_work_state(w)='current'))
+ AND NOT (driver_pay.paid_outside(s.id,a.driver_profile_id) AND j.driver_id IS NOT DISTINCT FROM a.driver_profile_id)
  UNION ALL
  SELECT 'expense',e.id,coalesce(e.claimant_driver_profile_id,ej.driver_id),e.date,'expense_approval_required'
  FROM public.expenses e JOIN public.jobs ej ON ej.id=e.job_id AND ej.org_id=e.org_id AND NOT ej.is_test AND NOT ej.is_hidden LEFT JOIN driver_pay.effective_cutoffs c ON c.org_id=e.org_id AND c.driver_profile_id=e.claimant_driver_profile_id

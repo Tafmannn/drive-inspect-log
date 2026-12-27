@@ -1,7 +1,9 @@
 -- Batches 11 and 12: jobs that run past midnight, and the dated company-wide lists.
 -- Invoked only from the disposable, rolled-back earnings suite using the 09 helpers.
-\ir ../migrations/20261227140000_driver_pay_11_overnight_jobs.sql
-\ir ../migrations/20261227150000_driver_pay_12_large_fleet_reads.sql
+-- An earlier test put back the scheduler from before the feature switch. Batch 11 checks it builds on the live one.
+\ir ../migrations/20261218101900_driver_pay_05_feature_switch.sql
+\ir ../migrations/20261227190000_driver_pay_11_overnight_jobs.sql
+\ir ../migrations/20261227200000_driver_pay_12_large_fleet_reads.sql
 CREATE FUNCTION pg_temp.d11() RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT 'd0110000-0000-0000-0000-00000000dd01'::uuid$$;
 CREATE FUNCTION pg_temp.job11(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$SELECT ('d0110000-0000-0000-0000-0000000010'||lpad(n::text,2,'0'))::uuid$$;
 INSERT INTO auth.users(id,email) VALUES('d0110000-0000-0000-0000-0000000000d1','11-driver@example.test');

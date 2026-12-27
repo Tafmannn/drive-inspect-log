@@ -10,7 +10,10 @@ export interface StandardReview {
 }
 export interface Money { currency: string; currency_exponent: number; gross_minor: string }
 export interface JobCost { id: string; run_id: string; reference: string; vehicle_reg: string; job_date: string | null; status: string; driver_profile_id: string | null; planned_miles: string | null; planned_source: string; odometer_miles: string | null; segment_count: number; segments: Segment[]; direct_earnings: Money[]; logged_expenses: { currency: string; amount: string }[] }
-export interface Earning extends Money { job_reference?: string | null; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
+/** A leg to approve or mark as already paid, with the evidence and amount shown on screen when it has them. */
+export interface PaidItem { segment: string; fingerprint?: string; amount?: Money }
+export interface PaidOutside { id: string; job_id: string; reference: string; vehicle_reg: string; job_date: string | null; driver_profile_id: string; paid_on: string; method: string; reason: string; amount: Money | null; reopened?: boolean }
+export interface Earning extends Money { job_reference?: string | null; segment_id?: string | null; paid_outside?: boolean; id: string; driver_profile_id: string; event_kind: string; period_start: string; period_end: string; eligibility: string }
 export interface Work { job_reference?: string | null; id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string; agreement_version_id: string; calculation_context: Record<string, Json> }
 /** What `calculate_v1` returns. */
 export interface Calculation extends Money { lines: { kind: string; amount_minor: string }[]; deferred_components?: string[]; vat_mode?: string; vat_minor?: string }
@@ -171,6 +174,9 @@ interface Contracts {
   driver_pay_amend_unused_cutoff: [DriverScope & Requested & {p_expected_request:string;p_starts_on:string;p_verified_reference:string}, Json];
   driver_pay_confirm_funding: [Scope & Requested & {p_expense_id:string;p_driver_profile_id:string|null;p_funded_by:string;p_expected:string},Json];
   driver_pay_review_additions: [Scope & {p_work_record_id:string;p_expected?:string;p_reason?:string;p_request_id?:string},{fingerprint:string;photos:number;damage:number;other:number}];
+  driver_pay_list_paid_outside: [Scope, PaidOutside[]];
+  driver_pay_mark_paid_outside: [DriverScope & Requested & {p_items:PaidItem[];p_paid_on:string;p_method:string}, Json];
+  driver_pay_undo_paid_outside: [Scope & Requested & {p_entry_id:string}, Json];
   driver_pay_standard_review: [DriverScope & {p_segments:string[]},StandardReview[]];
   driver_pay_approve_standard: [DriverScope & Requested & {p_items:{segment:string;fingerprint:string;amount:Money}[]},Json];
   driver_pay_preview_segment: [SegmentScope & {p_evidence_fingerprint:string;p_approved_facts:Json}, Calculation];
@@ -237,7 +243,6 @@ export async function payRpc<K extends keyof Contracts>(name: K, args: Contracts
       DRIVER_PAY_HISTORY_CHANGED:"The job, assignment or receipt changed. Refresh and check the match.",
       DRIVER_PAY_HISTORY_INVALID:"Check the payment date, amount and allocations.",
       DRIVER_PAY_HISTORY_SIMILAR:"A matching date and amount already exist. Check for a duplicate.",
-      DRIVER_PAY_BATCH_CHANGED: "The work or amount changed. Refresh and review the jobs again. No additional earnings were posted by this attempt.",
       DRIVER_PAY_CUTOFF_EXISTS: "First pay date already set. Refresh to see the saved date.",
       DRIVER_PAY_CUTOFF_IN_USE: "This date is in use. Reconcile balances, settlements and automation before changing it.",
       DRIVER_PAY_CUTOFF_CHANGED: "The first pay date changed. Refresh and review it again.",
@@ -284,6 +289,13 @@ const needed = (label: string) => `This agreement needs “${label}”. Review t
 const DAY_FRACTION = "Enter a day fraction above 0 and up to 1, such as 0.5. If the agreement only pays full days, enter 1.";
 
 const explainedStates: Record<string, string> = {
+  DRIVER_PAY_PAID_OUTSIDE_INVALID: "Enter the date paid, how it was paid and a note of at least 5 characters.",
+  DRIVER_PAY_PAID_OUTSIDE_SPLIT: "A split job can't be marked as already paid. Review each leg instead.",
+  DRIVER_PAY_PAID_OUTSIDE_TERMS: "This job has no agreement, or the driver is paid by the day, week or month. It can't be marked as already paid on its own.",
+  DRIVER_PAY_PAID_OUTSIDE_ALREADY: "One of these jobs is already marked as paid. Refresh and check the list.",
+  DRIVER_PAY_PAID_OUTSIDE_SETTLED: "This job is already in an approved settlement. Record the payment under Payments instead.",
+  DRIVER_PAY_PAID_OUTSIDE_CHANGED: "This job's paid status has changed. Refresh and check the list.",
+  DRIVER_PAY_BATCH_CHANGED: "A job or its pay changed, so nothing was saved. Check the list and try again.",
   ...Object.fromEntries(PAY_FACTS.map(([key, label]) => [`DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:${key}`, needed(label)])),
   ...Object.fromEntries(PAY_FLAGS.map(([key, label]) => [`DRIVER_PAY_CALC_MISSING_OR_INVALID_FLAG:${key}`, needed(label)])),
   "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:planned_miles": "Route miles are missing. Check the route on the job first.",

@@ -7,10 +7,11 @@ DO $$ BEGIN
 END $$;
 -- The rehearsals below replay earlier migrations. Take batches 14 to 11 off first,
 -- so an earlier list does not stand beside its dated version. Their own tests put them back.
-\ir ../rollback/20261227170000_driver_pay_14_long_history.down.sql
-\ir ../rollback/20261227160000_driver_pay_13_two_agreements_one_day.down.sql
-\ir ../rollback/20261227150000_driver_pay_12_large_fleet_reads.down.sql
-\ir ../rollback/20261227140000_driver_pay_11_overnight_jobs.down.sql
+\ir ../rollback/20261227230000_driver_pay_15_reopened_paid_jobs.down.sql
+\ir ../rollback/20261227220000_driver_pay_14_long_history.down.sql
+\ir ../rollback/20261227210000_driver_pay_13_two_agreements_one_day.down.sql
+\ir ../rollback/20261227200000_driver_pay_12_large_fleet_reads.down.sql
+\ir ../rollback/20261227190000_driver_pay_11_overnight_jobs.down.sql
 -- Batch 05a: the module is off unless switched on; switch on inside this rolled-back transaction.
 INSERT INTO public.app_settings(key,value) VALUES('DRIVER_PAY_ENABLED','true'::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value;
 CREATE FUNCTION pg_temp.denied(p_sql text,p_pattern text) RETURNS void LANGUAGE plpgsql AS $$
@@ -432,7 +433,12 @@ RESET ROLE;
 \ir driver_pay_09_backdated_agreements.sql
 \ir driver_pay_10_standard.sql
 \ir driver_pay_11_jobs_to_review.sql
+\ir driver_pay_12_paid_outside.sql
 \ir driver_pay_11_overnight_jobs.sql
 \ir driver_pay_13_two_agreements_one_day.sql
 \ir driver_pay_14_long_history.sql
+SET LOCAL pay_test.run='1';
+\ir driver_pay_12_paid_outside_checks.sql
+\echo PASS: DRIVER PAY 12 JOBS ALREADY PAID, WITH BATCHES 11 TO 14
+\ir driver_pay_15_paid_and_changed_terms.sql
 ROLLBACK;

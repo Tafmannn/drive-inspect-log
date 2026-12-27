@@ -16,7 +16,7 @@
 --
 -- Unchanged: a day whose jobs all share one agreement. Its amount and fingerprint are the same,
 -- so nothing already approved goes on hold.
--- Forward-only. Rollback: supabase/rollback/20261227160000_driver_pay_13_two_agreements_one_day.down.sql
+-- Forward-only. Rollback: supabase/rollback/20261227210000_driver_pay_13_two_agreements_one_day.down.sql
 
 CREATE OR REPLACE FUNCTION driver_pay.period_agreement(p_org uuid, p_versions uuid[], p_kind text, p_start date)
  RETURNS uuid
@@ -53,7 +53,7 @@ AS $function$
 DECLARE finish date; today date:=(now() AT TIME ZONE 'Europe/London')::date; source jsonb; w driver_pay.work_records%ROWTYPE; v driver_pay.agreement_versions%ROWTYPE;
  e driver_pay.earning_events%ROWTYPE; chosen_version uuid; chosen_client jsonb; chosen_vehicle jsonb; scoped boolean; base numeric:=0; count_rows int:=0;
  ctx jsonb; source_rows jsonb:='[]'::jsonb; target_kinds text[]; state text;
- versions uuid[]:='{}'; mismatch boolean:=false; any_scoped boolean:=false;
+ versions uuid[]:='{}'; mismatch boolean:=false; any_scoped boolean:=false; missing boolean; unpriced boolean;
 BEGIN
  IF p_start IS NULL OR NOT isfinite(p_start) OR p_kind IS NULL OR p_kind NOT IN ('day','week','month') THEN RAISE EXCEPTION 'DRIVER_PAY_INVALID_AGGREGATE_PERIOD' USING ERRCODE='22023'; END IF;
  finish:=CASE p_kind WHEN 'day' THEN p_start WHEN 'week' THEN p_start+6 ELSE (p_start+INTERVAL '1 month -1 day')::date END;
@@ -61,8 +61,11 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.driver_profiles x WHERE x.id=p_driver_id AND x.org_id=p_org_id) THEN RAISE EXCEPTION 'DRIVER_PAY_DRIVER_NOT_FOUND' USING ERRCODE='42501'; END IF;
  -- Include scheduled jobs, actual delivery and abort dates, and existing work
  -- records. Do not let missing segment planning silently remove an earning.
- IF EXISTS(
-  SELECT 1 FROM public.jobs j WHERE j.org_id=p_org_id
+ -- A job already paid outside Axentra may have been marked without an amount.
+ SELECT coalesce(bool_or(NOT q.outside),false),coalesce(bool_or(q.outside),false) INTO missing,unpriced FROM (
+  SELECT j.status IN ('delivery_complete','pod_ready','completed','aborted') AND EXISTS(SELECT 1 FROM driver_pay.job_segments z WHERE z.job_id=j.id AND z.run_id=j.current_run_id)
+   AND NOT EXISTS(SELECT 1 FROM driver_pay.job_segments z WHERE z.job_id=j.id AND z.run_id=j.current_run_id AND NOT driver_pay.paid_outside(z.id,p_driver_id)) outside
+  FROM public.jobs j WHERE j.org_id=p_org_id
    -- Only this driver's jobs can match below. Reading them by index first keeps
    -- one day's check from walking every job the organisation has ever had.
    AND j.id IN (SELECT mine.id FROM public.jobs mine WHERE mine.driver_id=p_driver_id
@@ -81,12 +84,14 @@ BEGIN
     OR EXISTS(SELECT 1 FROM driver_pay.job_segments z JOIN LATERAL (SELECT x.driver_profile_id FROM driver_pay.segment_assignments x WHERE x.segment_id=z.id ORDER BY x.assignment_no DESC LIMIT 1) la ON true
        WHERE z.job_id=j.id AND z.run_id=j.current_run_id AND la.driver_profile_id=p_driver_id
        AND NOT EXISTS(SELECT 1 FROM driver_pay.work_records x JOIN driver_pay.evidence_approvals a ON a.work_record_id=x.id JOIN driver_pay.earning_events y ON y.approval_id=a.id WHERE x.segment_id=z.id AND x.org_id=p_org_id AND x.driver_profile_id=p_driver_id AND driver_pay.current_work_state(x)='current')))
- ) THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_INCOMPLETE_WORK' USING ERRCODE='22023'; END IF;
+ ) q;
+ IF missing THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_INCOMPLETE_WORK' USING ERRCODE='22023'; END IF;
  target_kinds:=CASE WHEN p_kind='day' THEN ARRAY['per_day','daily_guarantee'] ELSE ARRAY['retainer'] END;
  FOR w IN SELECT x.* FROM driver_pay.work_records x WHERE x.org_id=p_org_id AND x.driver_profile_id=p_driver_id AND x.work_date BETWEEN p_start AND finish AND x.event='segment'
   AND NOT EXISTS(SELECT 1 FROM driver_pay.work_records y WHERE y.segment_id=x.segment_id AND y.record_no>x.record_no) ORDER BY x.id LOOP
   state:=driver_pay.current_work_state(w);
   IF state='superseded' THEN CONTINUE; END IF;
+  IF NOT EXISTS(SELECT 1 FROM driver_pay.evidence_approvals a WHERE a.work_record_id=w.id AND a.org_id=p_org_id) AND driver_pay.paid_outside(w.segment_id,p_driver_id) THEN unpriced:=true; CONTINUE; END IF;
   IF state<>'current' THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_SOURCE_HELD' USING ERRCODE='22023'; END IF;
   SELECT y.* INTO e FROM driver_pay.evidence_approvals a JOIN driver_pay.earning_events y ON y.approval_id=a.id WHERE a.work_record_id=w.id AND a.org_id=p_org_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_INCOMPLETE_WORK' USING ERRCODE='22023'; END IF;
@@ -107,6 +112,8 @@ BEGIN
  IF cardinality(versions)=1 THEN chosen_version:=versions[1]; ELSE chosen_version:=driver_pay.period_agreement(p_org_id,versions,p_kind,p_start); END IF;
  SELECT * INTO v FROM driver_pay.agreement_versions x WHERE x.id=chosen_version;
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v.rules->'components') c WHERE c->>'kind'=ANY(target_kinds)) THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_NOT_APPLICABLE' USING ERRCODE='22023'; END IF;
+ -- A daily guarantee tops up what the day's jobs earned, so it cannot be worked out while one of those amounts is unknown.
+ IF unpriced AND p_kind='day' AND EXISTS(SELECT 1 FROM jsonb_array_elements(v.rules->'components') c WHERE c->>'kind'='daily_guarantee') THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_INCOMPLETE_WORK' USING ERRCODE='22023'; END IF;
  ctx:=jsonb_build_object('event',CASE WHEN p_kind='day' THEN 'day' ELSE 'retainer' END,'client_id',chosen_client,'vehicle_type',chosen_vehicle,'scope_confirmed',true);
  IF p_kind='day' THEN ctx:=ctx||jsonb_build_object('day_other_base_minor',round(base,0)::text); ELSE ctx:=ctx||jsonb_build_object('retainer_period',p_kind); END IF;
  source:=jsonb_build_object('org_id',p_org_id,'driver_profile_id',p_driver_id,'agreement_version_id',chosen_version,'period_kind',p_kind,'period_start',p_start,'period_end',finish,'work_sources',source_rows,'context',ctx);

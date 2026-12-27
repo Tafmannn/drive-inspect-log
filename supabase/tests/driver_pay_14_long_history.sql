@@ -26,7 +26,7 @@ SET LOCAL ROLE authenticated;
 SELECT pg_temp.as_user('d0300000-0000-0000-0000-0000000000f1');
 INSERT INTO was14 VALUES('all',pg_temp.all14());
 RESET ROLE;
-\ir ../migrations/20261227170000_driver_pay_14_long_history.sql
+\ir ../migrations/20261227220000_driver_pay_14_long_history.sql
 DO $$ DECLARE was jsonb:=(SELECT v FROM was14 WHERE what='deep'); BEGIN
  ASSERT (SELECT count(*) FROM jsonb_object_keys(was->'drafts'))>5 AND jsonb_array_length(was->'lines')>5 AND (SELECT count(*) FROM jsonb_object_keys(was->'expenses'))>1,format('nothing to compare: %s drafts, %s lines, %s expenses',(SELECT count(*) FROM jsonb_object_keys(was->'drafts')),jsonb_array_length(was->'lines'),(SELECT count(*) FROM jsonb_object_keys(was->'expenses')));
  ASSERT pg_temp.deep14()=was,'drafts, profitability lines or expense checks changed';

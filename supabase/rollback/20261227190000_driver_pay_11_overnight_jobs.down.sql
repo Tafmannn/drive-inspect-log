@@ -1,28 +1,20 @@
--- Driver Pay 11: jobs that run past midnight (owner request, 27 Dec 2026).
---
--- A job collected before midnight and delivered after it could not be approved
--- when the agreement had a day rate, daily guarantee, retainer, or a weekend or
--- bank holiday extra. An unapproved finished job then blocked the driver's whole
--- pay period, and nothing in the app could clear it.
---
---  * Such a job now counts on the day it was delivered. That is already the rule
---    for every other agreement, for the jobs list and for pay periods. A job
---    still has one work date, so it is never counted on two days.
---  * The evidence review says when a job ran past midnight, and the daily review
---    says when a day's only work is a job collected the day before.
---
--- Unchanged: evidence fingerprints, amounts and dates of everything already
--- approved; every job and every day still needs its own approval.
--- Forward-only. Rollback: supabase/rollback/20261227140000_driver_pay_11_overnight_jobs.down.sql
-
--- Batches 12 and 14 replace functions that the "already paid outside Axentra" rule is written into. Applied
--- over it, they would drop the rule and a job already paid could be paid again. Stop before changing anything.
+-- Rollback of 20261227190000_driver_pay_11_overnight_jobs.sql.
+-- Refused once an overnight job has been approved under it on one of these
+-- agreements: the old rule would put that pay, and any settlement holding it, on hold.
 DO $$ BEGIN
- IF to_regprocedure('driver_pay.paid_outside(uuid,uuid)') IS NOT NULL THEN RAISE EXCEPTION 'DRIVER_PAY_PAID_OUTSIDE_RULE_WOULD_BE_LOST'; END IF;
+ IF EXISTS(SELECT 1 FROM driver_pay.evidence_approvals a JOIN driver_pay.work_records w ON w.id=a.work_record_id
+  JOIN driver_pay.agreement_versions v ON v.id=w.agreement_version_id
+  WHERE w.event='segment' AND driver_pay.collected_on(w.org_id,w.evidence_manifest)<>w.work_date
+  AND EXISTS(SELECT 1 FROM jsonb_array_elements(v.rules->'components') c WHERE c->>'kind' IN ('per_day','daily_guarantee','retainer','weekend_uplift','bank_holiday_uplift')))
+ THEN RAISE EXCEPTION 'DRIVER_PAY_OVERNIGHT_JOBS_ALREADY_APPROVED' USING ERRCODE='22023'; END IF;
 END $$;
-
-CREATE OR REPLACE FUNCTION driver_pay.evidence_candidate(p_org_id uuid,p_segment_id uuid) RETURNS jsonb
-LANGUAGE plpgsql STABLE SET search_path='' SET timezone='UTC' AS $$
+CREATE OR REPLACE FUNCTION driver_pay.evidence_candidate(p_org_id uuid, p_segment_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+ SET "TimeZone" TO 'UTC'
+AS $function$
 DECLARE s driver_pay.job_segments%ROWTYPE; j public.jobs%ROWTYPE; a driver_pay.segment_assignments%ROWTYPE;
  p public.inspections%ROWTYPE; d public.inspections%ROWTYPE; b public.job_aborts%ROWTYPE;
  manifest jsonb; event text; performed_date date; pickup_photos int; delivery_photos int; split_count int; first_leg driver_pay.job_segments%ROWTYPE; last_leg driver_pay.job_segments%ROWTYPE; proof driver_pay.split_work_proofs%ROWTYPE; split_manifest jsonb;
@@ -73,6 +65,8 @@ BEGIN
   IF NOT FOUND OR proof.assignment_id IS DISTINCT FROM a.id THEN RAISE EXCEPTION 'DRIVER_PAY_SPLIT_HANDOVER_EVIDENCE_REQUIRED' USING ERRCODE='22023'; END IF;
   split_manifest:=driver_pay.split_document_manifest(p_org_id,s.id,a.id,proof.pickup_document_id,proof.delivery_document_id);
   IF split_manifest->>'fingerprint' IS DISTINCT FROM proof.evidence_hash THEN RAISE EXCEPTION 'DRIVER_PAY_SPLIT_HANDOVER_EVIDENCE_CHANGED' USING ERRCODE='22023'; END IF;
+  IF ((split_manifest->>'pickup_at')::timestamptz AT TIME ZONE 'Europe/London')::date<>((split_manifest->>'delivery_at')::timestamptz AT TIME ZONE 'Europe/London')::date AND
+    EXISTS(SELECT 1 FROM driver_pay.agreement_versions v, LATERAL jsonb_array_elements(v.rules->'components') c WHERE v.id=a.agreement_version_id AND c->>'kind' IN ('per_day','daily_guarantee','retainer','weekend_uplift','bank_holiday_uplift')) THEN RAISE EXCEPTION 'DRIVER_PAY_CROSS_DAY_REVIEW_REQUIRED' USING ERRCODE='22023'; END IF;
   performed_date:=((split_manifest->>'delivery_at')::timestamptz AT TIME ZONE 'Europe/London')::date;
  ELSE
   event:='segment';
@@ -93,8 +87,12 @@ BEGIN
          count(*) FILTER(WHERE x.inspection_id=d.id AND (x.type LIKE 'delivery%' OR x.type IN ('odometer_delivery','fuel_delivery')))
   INTO pickup_photos,delivery_photos FROM public.photos x WHERE x.job_id=j.id AND x.org_id=p_org_id AND x.run_id=s.run_id AND x.archived_at IS NULL AND nullif(btrim(x.url),'') IS NOT NULL;
   IF pickup_photos=0 OR delivery_photos=0 THEN RAISE EXCEPTION 'DRIVER_PAY_INSPECTION_PHOTOS_REQUIRED' USING ERRCODE='22023'; END IF;
-  -- Work that runs past midnight belongs to the day it was delivered, on every
-  -- kind of agreement: one job, one work date, in one pay period.
+  -- A day entitlement across midnight must be explicitly reconciled; no
+  -- speculative service day or double daily payment.
+  IF (p.inspected_at AT TIME ZONE 'Europe/London')::date<>(d.inspected_at AT TIME ZONE 'Europe/London')::date AND
+    EXISTS(SELECT 1 FROM driver_pay.agreement_versions v, LATERAL jsonb_array_elements(v.rules->'components') c WHERE v.id=a.agreement_version_id AND c->>'kind' IN ('per_day','daily_guarantee','retainer','weekend_uplift','bank_holiday_uplift')) THEN
+   RAISE EXCEPTION 'DRIVER_PAY_CROSS_DAY_REVIEW_REQUIRED' USING ERRCODE='22023';
+  END IF;
   performed_date:=(d.inspected_at AT TIME ZONE 'Europe/London')::date;
  END IF;
  manifest:=jsonb_build_object('org_id',p_org_id,'segment_id',s.id,'job_id',j.id,'run_id',s.run_id,'assignment_id',a.id,
@@ -107,44 +105,31 @@ BEGIN
   'damage_hashes',coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'hash',driver_pay.pay_hash(to_jsonb(x))) ORDER BY x.id) FROM public.damage_items x JOIN public.inspections i ON i.id=x.inspection_id WHERE i.job_id=j.id AND x.org_id=p_org_id AND x.run_id=s.run_id AND x.archived_at IS NULL),'[]'::jsonb),
   'abort_hash',CASE WHEN b.id IS NULL THEN NULL ELSE driver_pay.pay_hash(to_jsonb(b)) END);
  RETURN manifest||jsonb_build_object('fingerprint',driver_pay.pay_hash(manifest));
-END $$;
-
--- UK date the vehicle was collected, from the evidence behind a review.
-CREATE OR REPLACE FUNCTION driver_pay.collected_on(p_org_id uuid,p_manifest jsonb) RETURNS date
-LANGUAGE sql STABLE SET search_path='' AS $$
- SELECT coalesce(
-  (SELECT (i.inspected_at AT TIME ZONE 'Europe/London')::date FROM public.inspections i
-   WHERE i.id=(p_manifest->>'pickup_inspection_id')::uuid AND i.org_id=p_org_id),
-  (SELECT (e.captured_at AT TIME ZONE 'Europe/London')::date FROM driver_pay.split_work_proofs s
-   JOIN public.evidence_items e ON e.id=s.pickup_document_id AND e.org_id=s.org_id
-   WHERE s.id=(p_manifest->>'split_proof_id')::uuid AND s.org_id=p_org_id))
-$$;
-REVOKE ALL ON FUNCTION driver_pay.collected_on(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-
-CREATE OR REPLACE FUNCTION public.driver_pay_review_segment_evidence(p_org_id uuid,p_segment_id uuid) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+END $function$;
+CREATE OR REPLACE FUNCTION public.driver_pay_review_segment_evidence(p_org_id uuid, p_segment_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 DECLARE m jsonb; v driver_pay.agreement_versions%ROWTYPE;
 BEGIN
  PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
  m:=driver_pay.evidence_candidate(p_org_id,p_segment_id);
  SELECT * INTO v FROM driver_pay.agreement_versions x WHERE x.id=(m->>'agreement_version_id')::uuid AND x.org_id=p_org_id;
  -- Guidance for the reviewer, outside the fingerprinted evidence.
- -- collected_on is set only when the job ran past midnight.
- RETURN m||jsonb_build_object('collected_on',nullif(driver_pay.collected_on(p_org_id,m),(m->>'work_date')::date),
-  'abort_stage_required',m->>'event'='abort' AND v.rules->'abort' ? 'stage',
+ RETURN m||jsonb_build_object('abort_stage_required',m->>'event'='abort' AND v.rules->'abort' ? 'stage',
   'abort_from_status',(SELECT b.from_status FROM public.job_aborts b WHERE b.id=(m->>'abort_id')::uuid),
   'waiting_free_minutes',driver_pay.calc_v1_component(v.rules,'waiting',m)->>'free_minutes');
-END $$;
-
-CREATE OR REPLACE FUNCTION public.driver_pay_review_aggregate(p_org_id uuid,p_driver_profile_id uuid,p_period_kind text,p_period_start date) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
-DECLARE m jsonb;
+END $function$;
+CREATE OR REPLACE FUNCTION public.driver_pay_review_aggregate(p_org_id uuid, p_driver_profile_id uuid, p_period_kind text, p_period_start date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 BEGIN
  PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
- m:=driver_pay.aggregate_candidate(p_org_id,p_driver_profile_id,p_period_kind,p_period_start);
- -- Guidance for the reviewer, outside the fingerprinted sources: a day whose
- -- only work is a job collected the day before still earns its own daily pay.
- RETURN m||jsonb_build_object('overnight_only',p_period_kind='day' AND NOT EXISTS(
-  SELECT 1 FROM jsonb_array_elements(m->'work_sources') s JOIN driver_pay.work_records w ON w.id=(s->>'work_record_id')::uuid AND w.org_id=p_org_id
-  WHERE coalesce(driver_pay.collected_on(p_org_id,w.evidence_manifest),w.work_date)>=p_period_start));
-END $$;
+ RETURN driver_pay.aggregate_candidate(p_org_id,p_driver_profile_id,p_period_kind,p_period_start);
+END $function$;
+DROP FUNCTION IF EXISTS driver_pay.collected_on(uuid,jsonb);

@@ -1,8 +1,8 @@
 # Batches 13 and 14: changed day rates and long history
 
 Owner request, 27 Dec 2026: fix the four known limits left by batches 11 and 12.
-Migrations `20261227160000_driver_pay_13_two_agreements_one_day.sql` and
-`20261227170000_driver_pay_14_long_history.sql`. Not yet applied to staging or production.
+Migrations `20261227210000_driver_pay_13_two_agreements_one_day.sql` and
+`20261227220000_driver_pay_14_long_history.sql`. Not yet applied to staging or production.
 
 **Release order:** batches 11 to 14 in number order, then the app. The current app keeps working on the new database.
 Roll back in the opposite order. All four were renumbered to run after `20261227110000_driver_pay_jobs_to_review.sql`,

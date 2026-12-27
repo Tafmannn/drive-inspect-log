@@ -14,7 +14,7 @@
 --  * These reads may run for up to 30 seconds through the API.
 --
 -- Unchanged: every rule, amount, hold and fingerprint. Existing calls give the same rows.
--- Forward-only. Rollback: supabase/rollback/20261227150000_driver_pay_12_large_fleet_reads.down.sql
+-- Forward-only. Rollback: supabase/rollback/20261227200000_driver_pay_12_large_fleet_reads.down.sql
 
 CREATE OR REPLACE FUNCTION driver_pay.aggregate_candidate(p_org_id uuid, p_driver_id uuid, p_kind text, p_start date)
  RETURNS jsonb
@@ -190,6 +190,7 @@ BEGIN
  JOIN driver_pay.effective_cutoffs c ON c.org_id=s.org_id AND c.driver_profile_id=a.driver_profile_id
  WHERE s.org_id=p_org_id AND NOT j.is_test AND NOT j.is_hidden AND (driver_pay.service_day(j)>=c.starts_on OR driver_pay.service_day(j) IS NULL)
  AND (s.segment_no=1 AND j.driver_id IS DISTINCT FROM a.driver_profile_id OR a.agreement_version_id IS NULL OR s.route_source='unavailable' OR j.status IN ('delivery_complete','pod_ready','completed','aborted') AND NOT EXISTS(SELECT 1 FROM driver_pay.evidence_approvals e JOIN driver_pay.work_records w ON w.id=e.work_record_id WHERE e.segment_id=s.id AND driver_pay.current_work_state(w)='current'))
+ AND NOT (driver_pay.paid_outside(s.id,a.driver_profile_id) AND j.driver_id IS NOT DISTINCT FROM a.driver_profile_id)
  UNION ALL
  SELECT 'expense',e.id,coalesce(e.claimant_driver_profile_id,ej.driver_id),e.date,'expense_approval_required'
  FROM public.expenses e JOIN public.jobs ej ON ej.id=e.job_id AND ej.org_id=e.org_id AND NOT ej.is_test AND NOT ej.is_hidden LEFT JOIN driver_pay.effective_cutoffs c ON c.org_id=e.org_id AND c.driver_profile_id=e.claimant_driver_profile_id
@@ -384,7 +385,7 @@ CREATE OR REPLACE FUNCTION public.driver_pay_list_earnings(p_org_id uuid, p_driv
 AS $function$
 BEGIN
  PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
- RETURN QUERY SELECT driver_pay.earning_json(e)||jsonb_build_object('job_reference',(SELECT j.external_job_number FROM driver_pay.work_records w JOIN public.jobs j ON j.id=w.job_id AND j.org_id=w.org_id WHERE w.id=(e.source_manifest->>'work_record_id')::uuid AND w.org_id=p_org_id),'eligibility',driver_pay.earning_state(e)) FROM (SELECT x.id FROM driver_pay.earning_events x
+ RETURN QUERY SELECT driver_pay.earning_json(e)||jsonb_build_object('job_reference',(SELECT j.external_job_number FROM driver_pay.work_records w JOIN public.jobs j ON j.id=w.job_id AND j.org_id=w.org_id WHERE w.id=(e.source_manifest->>'work_record_id')::uuid AND w.org_id=p_org_id),'eligibility',driver_pay.earning_state(e),'segment_id',driver_pay.earning_segment(e),'paid_outside',driver_pay.paid_outside(driver_pay.earning_segment(e),e.driver_profile_id)) FROM (SELECT x.id FROM driver_pay.earning_events x
  WHERE x.org_id=p_org_id AND (p_driver_profile_id IS NULL OR x.driver_profile_id=p_driver_profile_id)
  AND (p_from IS NULL OR x.period_end>=p_from) AND (p_to IS NULL OR x.period_end<=p_to) ORDER BY x.created_at DESC,x.id LIMIT p_limit OFFSET p_offset) page
  JOIN driver_pay.earning_events e ON e.id=page.id ORDER BY e.created_at DESC,e.id;
@@ -459,3 +460,16 @@ ALTER FUNCTION public.driver_pay_reconcile_finance(uuid,uuid) SET statement_time
 ALTER FUNCTION public.driver_pay_profitability(uuid,date,date) SET statement_timeout='30s';
 ALTER FUNCTION public.driver_pay_finance_export(uuid,date,date) SET statement_timeout='30s';
 ALTER FUNCTION public.driver_pay_review_finance_close(uuid,date) SET statement_timeout='30s';
+
+-- The "already paid outside Axentra" rule must still be in every function that decides what is owed or still to do.
+DO $$ DECLARE lost text; BEGIN
+ SELECT string_agg(fn,', ' ORDER BY fn) INTO lost FROM (VALUES
+  ('driver_pay.draft_sources(uuid,uuid,date)',1),
+  ('driver_pay.draft_candidate(uuid,uuid,text,date)',2),
+  ('driver_pay.final_candidate(uuid,uuid,date)',1),
+  ('public.driver_pay_review_inbox(uuid)',1),
+  ('public.driver_pay_jobs_to_review(uuid)',1),
+  ('public.driver_pay_list_earnings(uuid,uuid,date,date,integer,integer)',1)
+ ) v(fn,times) WHERE (SELECT (length(p.prosrc)-length(replace(p.prosrc,'driver_pay.paid_outside(','')))/length('driver_pay.paid_outside(') FROM pg_proc p WHERE p.oid=to_regprocedure(v.fn)) IS DISTINCT FROM v.times;
+ IF lost IS NOT NULL THEN RAISE EXCEPTION 'DRIVER_PAY_PAID_OUTSIDE_RULE_LOST: %',lost; END IF;
+END $$;

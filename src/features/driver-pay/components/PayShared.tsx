@@ -26,7 +26,7 @@ export function LoadState({ loading, error }: { loading: boolean; error: unknown
 }
 export function Status({ value }: { value: string }) {
   const blocked=/^(held|superseded|not_reimbursable|blocked|failed|rejected)/.test(value);
-  const positive=["payable","approved","fully_paid","active","reconciled"].includes(value);
+  const positive=["payable","approved","already_paid","fully_paid","active","reconciled"].includes(value);
   const pending=/pending|review_required/.test(value);
   const tone=blocked?"blocked":positive?"positive":pending?"pending":value==="partially_paid"?"partial":"quiet";
   const Icon=blocked?AlertCircle:positive?CheckCircle2:pending?Clock3:value==="locked"?LockKeyhole:value==="draft"?FileText:null;
