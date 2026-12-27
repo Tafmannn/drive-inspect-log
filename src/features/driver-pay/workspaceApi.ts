@@ -293,7 +293,7 @@ const explainedStates: Record<string, string> = {
   DRIVER_PAY_PAID_OUTSIDE_SPLIT: "A split job can't be marked as already paid. Review each leg instead.",
   DRIVER_PAY_PAID_OUTSIDE_TERMS: "This job has no agreement, or the driver is paid by the day, week or month. It can't be marked as already paid on its own.",
   DRIVER_PAY_PAID_OUTSIDE_ALREADY: "One of these jobs is already marked as paid. Refresh and check the list.",
-  DRIVER_PAY_PAID_OUTSIDE_SETTLED: "This job is already in an approved settlement. Record the payment under Payments instead.",
+  DRIVER_PAY_PAID_OUTSIDE_SETTLED: "This job is already in an approved settlement. Record the payment under Payments. If the driver was already paid another way, reverse its line under Settlements first, then mark it here.",
   DRIVER_PAY_SETTLED_BEFORE_REOPEN: "This job was paid in a settlement before it was reopened. Reverse its line in that settlement under Settlements, then settle this pay.",
   DRIVER_PAY_PAID_OUTSIDE_CHANGED: "This job's paid status has changed. Refresh and check the list.",
   DRIVER_PAY_BATCH_CHANGED: "A job or its pay changed, so nothing was saved. Check the list and try again.",

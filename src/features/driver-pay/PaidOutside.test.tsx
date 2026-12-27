@@ -203,7 +203,7 @@ describe("jobs already paid", () => {
     const form = within((await screen.findByText("AX9")).closest("tr")!);
     fill("Date paid", "2026-12-24", form); fill("How it was paid", "bank", form); fill("Bank reference or note", "FP 24 Dec", form);
     fireEvent.click(form.getByRole("button", { name: "Mark as already paid", hidden: true }));
-    expect(await screen.findByText("This job is already in an approved settlement. Record the payment under Payments instead.")).toBeInTheDocument();
+    expect(await screen.findByText(/already in an approved settlement.*reverse its line under Settlements first/)).toBeInTheDocument();
     expect(form.getByLabelText("Bank reference or note")).toHaveValue("FP 24 Dec");
   });
 

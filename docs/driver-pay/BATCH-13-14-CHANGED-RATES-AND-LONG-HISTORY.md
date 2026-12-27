@@ -4,14 +4,13 @@ Owner request, 27 Dec 2026: fix the four known limits left by batches 11 and 12.
 Migrations `20261227210000_driver_pay_13_two_agreements_one_day.sql` and
 `20261227220000_driver_pay_14_long_history.sql`. Not yet applied to staging or production.
 
-**Release order:** batches 11 to 14 in number order, then the app. The current app keeps working on the new database.
-Roll back in the opposite order. All four were renumbered to run after `20261227110000_driver_pay_jobs_to_review.sql`,
+**Release order:** batches 11 to 15 in number order, then the app. The current app keeps working on the new database.
+Roll back in the opposite order. They were renumbered to run after `20261227110000_driver_pay_jobs_to_review.sql`,
 which production and staging already have: batch 12 first had that same number and would have been skipped.
 
-**Not yet combined with "already paid outside Axentra"** (`20261227183000_driver_pay_paid_outside.sql`, branch
-`claude/great-wozniak-73tc69`). Both change the same functions. Batch 11 refuses to start if that rule is present
-(`DRIVER_PAY_PAID_OUTSIDE_RULE_WOULD_BE_LOST`), and that update refuses to run on top of these. Whichever is released
-second has to be adapted first.
+**Combined with "already paid outside Axentra"** (`20261227183000_driver_pay_paid_outside.sql`). Both changed the same
+functions, so batches 11 to 14 now run after it and keep its rule. See
+`BATCH-15-ALREADY-PAID-AND-REOPENED-JOBS.md` for the guards and the test that pays both kinds of job together.
 
 ## 13: one day with jobs under two agreements
 
