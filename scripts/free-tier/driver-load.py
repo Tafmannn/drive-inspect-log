@@ -108,6 +108,7 @@ def run():
     for table in ['jobs','inspections','photos','damage_items','expenses','expense_receipts']:
         condition="expense_id in (select id from public.expenses where org_id='"+org+"')" if table=='expense_receipts' else "org_id='"+org+"'"
         print('HTTP COUNT',table,db('select count(*) from public.'+table+' where '+condition))
+        assert int(db('select count(*) from public.'+table+' where '+condition))==dict(jobs=200,inspections=400,photos=400,damage_items=50,expenses=200,expense_receipts=200)[table]
     if errors:raise SystemExit("Incomplete journeys")
 name="axentra-loopback-rest"
 env=dict(os.environ,PGRST_JWT_SECRET=secret,PGRST_DB_URI='postgres://authenticator:postgres@127.0.0.1:54322/postgres',

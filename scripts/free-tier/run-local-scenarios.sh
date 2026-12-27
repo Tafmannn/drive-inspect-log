@@ -56,3 +56,4 @@ else
   echo "NOT_APPLICABLE: Digital ID migration not in this branch"
 fi
 python3 scripts/free-tier/driver-load.py
+python3 scripts/free-tier/pay200.py
