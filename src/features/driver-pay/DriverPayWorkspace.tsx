@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { ControlShell,ControlHeader } from "@/features/control/components/shared/ControlShell";
-import { PayNavigation,type Tab } from "./PayNavigation";
+import { PayNavigation } from "./PayNavigation";
 import { PaySection } from "./PaySection";
 import { isDated,usePayOrganisations,usePayWorkspace } from "./usePayWorkspace";
-import { londonDate,monthStart } from "./workspaceApi";
+import { usePayPlace } from "./usePayPlace";
 import { Field,LoadState,Notice,selectClass,Empty } from "./components/PayShared";
 
 function Workspace({org,orgName,isSuperAdmin,focus,setFocus}:{org:string;orgName:string;isSuperAdmin:boolean;focus:boolean;setFocus:(focus:boolean)=>void}) {
- const [tab,setTab]=useState<Tab>("Overview"),[from,setFrom]=useState(()=>monthStart(londonDate())),[to,setTo]=useState(londonDate);
+ const {tab,from,to,setTab,setFrom,setTo}=usePayPlace();
  const {refresh,drivers,jobs,inbox}=usePayWorkspace(org,tab,from,to);
  return <div className="space-y-4">
  {!focus&&<PayNavigation tab={tab} select={setTab} refresh={refresh} count={inbox.data?.length}
@@ -20,7 +20,7 @@ function Workspace({org,orgName,isSuperAdmin,focus,setFocus}:{org:string;orgName
 }
 export function DriverPayWorkspace() {
  const { user,isAdmin,isSuperAdmin }=useAuth();
- const [org,setOrg]=useState("");
+ const {org,setOrg}=usePayPlace();
  // The agreement steps take over the page: header, organisation and tabs step aside.
  const [focus,setFocus]=useState(false);
  const organisations=usePayOrganisations();

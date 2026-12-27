@@ -1,0 +1,39 @@
+/**
+ * Where someone is in Driver Pay on a phone: organisation, section and job dates.
+ * Kept in the page address, in the same words as the desktop page, because a phone
+ * closes the app in the background and only the address survives.
+ */
+import { useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
+import { SECTIONS } from "@/features/control/desktop/pay/pay";
+import type { Tab } from "./PayNavigation";
+import { londonDate, monthStart } from "./workspaceApi";
+
+/** On a phone no section means Overview, so the review inbox needs a word of its own. */
+const wordFor = (section: { key: string }) => section.key || "inbox";
+
+/** Someone can edit an address, so only a real day is used. */
+const isDay = (value: string | null): value is string =>
+  !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+
+export function usePayPlace() {
+  const [params, setParams] = useSearchParams();
+  const put = useCallback((changed: Record<string, string>) => setParams((now) => {
+    const next = new URLSearchParams(now);
+    for (const [key, value] of Object.entries(changed)) if (value) next.set(key, value); else next.delete(key);
+    return next;
+  }, { replace: true }), [setParams]);
+
+  const from = params.get("from"), to = params.get("to"), section = params.get("section");
+  return {
+    org: params.get("org") ?? "",
+    tab: SECTIONS.find((s) => wordFor(s) === section)?.tab ?? "Overview" as Tab,
+    from: isDay(from) ? from : monthStart(londonDate()),
+    to: isDay(to) ? to : londonDate(),
+    /** Another organisation starts at its own overview, on the usual dates. */
+    setOrg: (org: string) => put({ org, section: "", from: "", to: "" }),
+    setTab: (tab: Tab) => put({ section: tab === "Overview" ? "" : wordFor(SECTIONS.find((s) => s.tab === tab)!) }),
+    setFrom: (day: string) => put({ from: day }),
+    setTo: (day: string) => put({ to: day }),
+  };
+}
