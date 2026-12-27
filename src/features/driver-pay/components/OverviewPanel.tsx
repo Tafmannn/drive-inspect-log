@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { refreshPlan } from "../refreshPlan";
 import { ukDate } from "@/lib/formatDisplay";
 import { RecordFilter, RecordToggle } from "./RecordTools";
 import { PaySummary } from "./PaySummary";
@@ -44,11 +46,13 @@ function Rebind({org,segment,drivers,refresh}:{org:string;segment:Segment;driver
 }
 export function PlanReview({org,job,drivers,refresh}:{org:string;job:JobCost;drivers:Driver[];refresh:()=>void}) {
  const [mode,setMode]=useState("single"),[reason,setReason]=useState(""),[legs,setLegs]=useState<Leg[]>(()=>[newLeg(job.driver_profile_id??""),newLeg()]);
- const action=useAction(refresh);
+ const client=useQueryClient();
+ const refreshJob=()=>{void refreshPlan(client,org,job,refresh);};
+ const action=useAction(refreshJob);
  const split=mode==="split"?legs.map((l,i)=>({driver_profile_id:i===0?job.driver_profile_id:l.driver,planned_road_miles:l.miles,route_reference:l.reference,...(i<legs.length-1?{handover_address:l.handover}:{})})):null;
  const invalid=mode==="split"&&legs.some((l,i)=>!l.miles.trim()||!l.reference.trim()||(i>0&&!l.driver)||(i<legs.length-1&&!l.handover.trim()));
  return <ControlSection title={`Financial plan – ${job.reference}`} description="Plan a job before work starts, or once it is finished. A finished job takes the agreement in force when it was collected. The operational job assignment is not changed here.">
- {job.segments.length? <div className="grid gap-3">{job.segments.map(segment=><Rebind key={segment.id} org={org} segment={segment} drivers={drivers} refresh={refresh}/>)}</div>:
+ {job.segments.length? <div className="grid gap-3">{job.segments.map(segment=><Rebind key={segment.id} org={org} segment={segment} drivers={drivers} refresh={refreshJob}/>)}</div>:
  <div className="space-y-3"><Field label="Plan type"><select className={selectClass} value={mode} onChange={e=>setMode(e.target.value)}><option value="single">Single driver / route</option><option value="split">Split journey</option></select></Field>
  {mode==="split"&&<SplitPlan first={job.driver_profile_id??""} drivers={drivers} legs={legs} setLegs={setLegs}/>}
  <ReasonFields reason={reason} setReason={setReason}/><ActionButton busy={action.busy} disabled={!job.driver_profile_id||!reason.trim()||invalid} onClick={()=>void action.run(JSON.stringify([job.id,split,reason]),id=>payRpc("driver_pay_plan_job_segments",{p_org_id:org,p_job_id:job.id,p_expected_run_id:job.run_id,p_reason:reason,p_request_id:id,p_split:split}),"Run plan saved.")}>Create financial plan</ActionButton><ActionFeedback action={action}/></div>}
