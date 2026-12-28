@@ -67,3 +67,22 @@ END $$;
 \ir ../migrations/20261227110000_driver_pay_jobs_to_review.sql
 DO $$ BEGIN ASSERT (SELECT saved=pg_temp.rows11() FROM dated11) AND pg_temp.waiting11(11) IS NOT NULL,'applied again'; END $$;
 \echo PASS: DRIVER PAY 11 JOBS WAITING FOR REVIEW WHATEVER THEIR DATE
+
+\ir ../migrations/20261227160000_driver_pay_job_refresh.sql
+do $$ begin
+ assert not has_function_privilege('anon','public.driver_pay_workspace_job(uuid,uuid,uuid)','execute');
+end $$;
+set local role authenticated;
+select pg_temp.as_user('d0900000-0000-0000-0000-0000000000d1');
+select pg_temp.denied('select public.driver_pay_workspace_job(pg_temp.o9(),pg_temp.job9(3),gen_random_uuid())','DRIVER_PAY_ADMIN_ONLY');
+select pg_temp.as_user('d0300000-0000-0000-0000-0000000000a1');
+do $$ declare j jsonb; run uuid; begin
+ select x into strict j from jsonb_array_elements(pg_temp.rows11()) x where x->>'id'=pg_temp.job9(3)::text;
+ run:=(j->>'run_id')::uuid;
+ assert public.driver_pay_workspace_job(pg_temp.o9(),pg_temp.job9(3),run)=j,'same projection';
+ assert public.driver_pay_workspace_job(pg_temp.o9(),pg_temp.job9(3),gen_random_uuid()) is null,'stale run';
+end $$;
+reset role;
+\ir ../rollback/20261227160000_driver_pay_job_refresh.down.sql
+\ir ../migrations/20261227160000_driver_pay_job_refresh.sql
+\echo PASS: SINGLE JOB REFRESH

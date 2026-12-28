@@ -172,6 +172,7 @@ interface Contracts {
   driver_pay_close_finance_period: [Scope & Requested & { p_ends_before: string; p_fingerprint: string }, Json];
   driver_pay_list_finance_closes: [Scope, FinanceClose[]];
   driver_pay_workspace_drivers: [Scope, Driver[]];
+  driver_pay_workspace_job: [Scope & { p_job_id: string; p_run_id: string }, JobCost | null];
   driver_pay_workspace_jobs: [Scope & { p_from: string; p_to: string }, JobCost[]];
   driver_pay_jobs_to_review: [Scope, JobCost[]];
   driver_pay_workspace_leg_documents: [SegmentScope, LegDocument[]];
