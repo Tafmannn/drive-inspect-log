@@ -48,7 +48,14 @@ export async function listJobs(filter?: { statuses?: string[]; driverProfileId?:
     query = query.eq('driver_id', filter.driverProfileId).retry(false);
   }
   const { data, error, status } = await query;
-  if (error) throw Object.assign(error, { status });
+  if (error) {
+    if (filter?.driverProfileId) {
+      void logClientEvent('active_jobs_read_failed', 'warn', {
+        source: 'api', type: 'jobs', message: 'Driver job list request failed', context: { status },
+      });
+    }
+    throw Object.assign(error, { status });
+  }
   const jobs = (data ?? []) as Job[];
   // Driver summaries have no access to pricing. Preserve the normal null field shape.
   return filter?.driverProfileId ? mergePricing(jobs, new Map()) : withPricing(jobs);

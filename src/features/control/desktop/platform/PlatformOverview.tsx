@@ -1,3 +1,4 @@
+import { SystemHealth } from "@/features/health/SystemHealth";
 /**
  * Super Admin on a desktop (1024px and up). It answers three things in order:
  * which organisation needs something, what has gone wrong today, and what has
@@ -48,6 +49,7 @@ export function PlatformOverview() {
       title={head.title} detail={head.detail} missing={missing} panelLabel="Selected"
       panel={problem ? <ProblemPanel key={problem.key} problem={problem} today={today} nowMs={nowMs} /> : change ? <ChangePanel change={change} today={today} nowMs={nowMs} /> : org && !orgs.loading ? <OrgPanel line={org} /> : orgs.loading ? <PanelLoading /> : null}
     >
+      <SystemHealth />
       {orgs.failed ? <Failed noun="organisations" retry={orgs.retry} /> : orgs.loading || !orgs.lines ? <Loading rows={3} row="h-12" /> : (
         <OrgTable
           lines={lines.slice(0, ORGS)} today={today} selected={org?.id ?? null} onSelect={(id) => setPicked({ kind: "org", id })}

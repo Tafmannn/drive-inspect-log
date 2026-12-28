@@ -179,6 +179,33 @@ const queryClient = new QueryClient({
 export function BackgroundUploader() {
   const { authLoading, user } = useAuth();
 
+  useEffect(() => {
+    if (authLoading || !user || user.accountStatus !== "active" || user.roles.includes("CLIENT")) return;
+    let stopped = false;
+    let running = false;
+    const report = async () => {
+      if (running || stopped || document.hidden || !navigator.onLine) return;
+      running = true;
+      try {
+        const { reportQueues } = await import("@/features/health/report");
+        if (!stopped) await reportQueues(user.id);
+      } catch {
+        // A missing report expires. Never show an unavailable queue as empty.
+      } finally {
+        running = false;
+      }
+    };
+    const first = window.setTimeout(report, 15_000 + Math.random() * 30_000);
+    const interval = window.setInterval(report, 300_000);
+    window.addEventListener("online", report);
+    return () => {
+      stopped = true;
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+      window.removeEventListener("online", report);
+    };
+  }, [authLoading, user]);
+
   // Retry on auth-ready (initial app boot + later sign-ins).
   // Drain queued offline submissions FIRST so their photos get
   // promoted before the photo-upload worker picks anything up.

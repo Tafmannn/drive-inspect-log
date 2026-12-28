@@ -88,7 +88,32 @@ DO $$ DECLARE a jsonb; codes text[]; BEGIN
  ASSERT NOT EXISTS(SELECT 1 FROM pg_temp.alerts(current_date-60,current_date-31));
  ASSERT NOT EXISTS(SELECT 1 FROM pg_temp.alerts() x WHERE x::text ILIKE '%Driver 05d%' OR x::text ILIKE '%BANK-05D%'),'no names or bank references';
 END $$;
+-- Operational monitoring reuses the same approved ledger fixtures.
+SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000d1');
+SELECT public.report_queue_health(auth.uid(),3,2,1,1);
+SELECT pg_temp.expect_error('SELECT public.read_operational_health()','insufficient_privilege|insufficient privilege');
+SELECT pg_temp.expect_error('SELECT public.report_queue_health(gen_random_uuid(),0,0,0,0)','insufficient_privilege|insufficient privilege');
+SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000a1');
+SELECT pg_temp.expect_error('SELECT public.read_operational_health()','insufficient_privilege|insufficient privilege');
+SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000f1');
+DO $$ DECLARE result jsonb:=public.read_operational_health(); BEGIN
+ ASSERT (result->>'reports')::int=1 AND (result->>'pending')::int=3;
+ ASSERT (result->>'failedUploads')::int=2 AND (result->>'failedSyncs')::int=1;
+ ASSERT (result->'finance'->>'repeatPayments')::int=1;
+ ASSERT (result->'finance'->>'highFinance')::int>0;
+ ASSERT (result->'finance'->>'unbalanced')::int>0;
+ ASSERT (result->>'capacity')::int>0 AND (result->>'connections')::int>0;
+ ASSERT result::text NOT LIKE '%d0d50000%' AND result::text NOT LIKE '%BANK%';
+ ASSERT NOT has_function_privilege('anon','public.read_operational_health()','EXECUTE');
+END $$;
 RESET ROLE;
+UPDATE operational_health.last_report SET observed_at=now()-interval '16 minutes';
+SET LOCAL ROLE authenticated;
+DO $$ BEGIN ASSERT public.read_operational_health()->'pending'='null'::jsonb; END $$;
+RESET ROLE;
+\ir ../rollback/20261228160000_operational_health.down.sql
+\ir ../migrations/20261228160000_operational_health.sql
+\echo PASS: OPERATIONAL HEALTH
 DO $$ BEGIN ASSERT NOT has_function_privilege('authenticated','driver_pay.finance_alerts(uuid,date,date)','EXECUTE'); END $$;
 \echo PASS: DRIVER PAY 05 FINANCE ACTIVITY ALERTS
 ROLLBACK;
