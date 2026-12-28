@@ -13,7 +13,7 @@ async function loadHealth(): Promise<Snapshot> {
 }
 
 const tone = {
-  critical: "text-destructive", review: "text-amber-700 dark:text-amber-400",
+  critical: "text-destructive", review: "text-warning",
   normal: "text-foreground", unknown: "text-muted-foreground",
 };
 
