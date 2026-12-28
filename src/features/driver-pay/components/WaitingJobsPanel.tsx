@@ -32,7 +32,7 @@ function toRow(job: JobCost, review?: StandardReview[]): Row {
 
 /** Every finished job still waiting, with one question for the ones ticked: has the driver been paid? */
 export function WaitingJobsPanel({ org, drivers, jobs, refresh }: Readonly<{ org: string; drivers: Driver[]; jobs: JobCost[]; refresh: () => void }>) {
-  const [picked, setPicked] = useState(""), [turned, setPage] = useState(0), [ticked, setTicked] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState(""), [turned, setTurned] = useState(0), [ticked, setTicked] = useState<Record<string, string>>({});
   const [paid, setPaid] = useState<boolean>(), [message, setMessage] = useState(""), question = useRef<HTMLFieldSetElement>(null);
   const payees = [...new Set(jobs.map(payee))], driver = payees.includes(picked) ? picked : payees[0] ?? "";
   const own = jobs.filter(j => payee(j) === driver);
@@ -51,17 +51,17 @@ export function WaitingJobsPanel({ org, drivers, jobs, refresh }: Readonly<{ org
   const who = driverName(drivers, driver);
   return <ControlSection title={`Finished jobs to check (${jobs.length})`} description="Open each job and check the handover, tick it, then say whether the driver has been paid.">
     <div className="space-y-3">
-      {payees.length > 1 && <Field label="Whose jobs"><select className={selectClass} value={driver} onChange={e => { setPicked(e.target.value); setPage(0); reset(); }}>{payees.map(id => <option key={id} value={id}>{driverName(drivers, id)} ({jobs.filter(j => payee(j) === id).length})</option>)}</select></Field>}
+      {payees.length > 1 && <Field label="Whose jobs"><select className={selectClass} value={driver} onChange={e => { setPicked(e.target.value); setTurned(0); reset(); }}>{payees.map(id => <option key={id} value={id}>{driverName(drivers, id)} ({jobs.filter(j => payee(j) === id).length})</option>)}</select></Field>}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{who} · {plural(own.length)}</span>
         {open.length > 1 && <Button type="button" variant="outline" className="min-h-11" onClick={() => tick(open, chosen.length < open.length)}>{chosen.length < open.length ? `Tick all ${open.length}` : "Clear ticks"}</Button>}</div>
       <LoadState loading={review.isLoading} error={review.error}/>
       <ul className="divide-y rounded-md border">{rows.map(r => <WaitingRow key={r.job.id} row={r} checked={chosen.includes(r)} onTick={on => tick([r], on)}/>)}</ul>
       {/* The question sits under a long list, so a tick near the top says where to go next. */}
       {!!chosen.length && paid === undefined && <Button type="button" className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 min-h-11 w-full shadow-lg" onClick={() => { question.current?.scrollIntoView({ block: "center" }); question.current?.focus({ preventScroll: true }); }}>{plural(chosen.length)} ticked · Paid or not paid?</Button>}
-      {last > 0 && <div className="flex items-center gap-3 text-sm"><Button type="button" variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page + 1} of {last + 1}</span><Button type="button" variant="outline" disabled={page === last} onClick={() => setPage(page + 1)}>Next</Button></div>}
+      {last > 0 && <div className="flex items-center gap-3 text-sm"><Button type="button" variant="outline" disabled={!page} onClick={() => setTurned(page - 1)}>Previous</Button><span>Page {page + 1} of {last + 1}</span><Button type="button" variant="outline" disabled={page === last} onClick={() => setTurned(page + 1)}>Next</Button></div>}
       {!!chosen.length && <fieldset ref={question} tabIndex={-1} className="scroll-mt-32 space-y-3 rounded-md border p-3"><legend className="float-left mb-3 w-full text-sm font-medium">Has {who} already been paid for {chosen.length === 1 ? "this job" : `these ${chosen.length} jobs`}?</legend>
         <div className="clear-both grid gap-2 sm:grid-cols-2">{([[false, "Not paid yet", "Approve the pay so it goes into the next settlement"], [true, "Already paid", "Keep it out of settlements so it isn't paid twice"]] as const).map(([value, title, text]) =>
-          <label key={title} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5"><input type="radio" name="already-paid" className="mt-0.5 h-5 w-5 shrink-0 accent-primary" checked={paid === value} onChange={() => setPaid(value)}/><span><strong className="block font-medium">{title}</strong><span className="text-muted-foreground">{text}</span></span></label>)}</div>
+          <label key={title} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5"><input type="radio" name="already-paid" className="mt-0.5 h-5 w-5 shrink-0 accent-primary" checked={paid === value} onChange={() => setPaid(value)}/><span className="font-medium">{title}<span className="block font-normal text-muted-foreground">{text}</span></span></label>)}</div>
         {paid === false && <Approve org={org} driver={driver} rows={chosen} onDone={done} onRefused={() => void review.refetch()}/>}
         {paid && <AlreadyPaid org={org} driver={driver} rows={chosen} onDone={done} onRefused={() => void review.refetch()}/>}</fieldset>}
       {message && <Notice>{message}</Notice>}
