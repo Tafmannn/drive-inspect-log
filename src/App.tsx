@@ -23,6 +23,7 @@ import { CompletedJobs } from "./pages/CompletedJobs";
 import { PendingJobs } from "./pages/PendingJobs";
 import { InspectionFlow } from "./pages/InspectionFlow";
 import { ResumeInterruptedInspection } from "./components/ResumeInterruptedInspection";
+import { ResumeStaffPage } from "./components/ResumeStaffPage";
 import { PendingUploads } from "./pages/PendingUploads";
 import { Expenses } from "./pages/Expenses";
 import { ExpenseForm } from "./pages/ExpenseForm";
@@ -339,6 +340,7 @@ const App = () => {
             <BrowserRouter>
               <ScrollToTop />
               <ResumeInterruptedInspection />
+              <ResumeStaffPage />
               <OfflineBanner />
               <UpdatePrompt />
               <Suspense fallback={<PageLoader />}>

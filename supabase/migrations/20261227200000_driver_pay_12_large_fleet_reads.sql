@@ -1,0 +1,475 @@
+-- Driver Pay 12: company-wide pay screens for a large fleet (owner request, 27 Dec 2026).
+--
+-- With 200 drivers and two weeks of work, the to-do list, earnings, settlements,
+-- reconciliation, profitability and finance export ran past the 8 second limit.
+--
+--  * A day's completeness check read every job in the organisation. It now reads
+--    only that driver's jobs.
+--  * Balances no longer re-check evidence that they do not use.
+--  * The to-do list, settlement list and profitability check each source once
+--    instead of two or three times.
+--  * Earnings, work and job lists can return one page, and only that page is worked out.
+--  * Earnings, work and settlement lists accept dates. Work still to approve and
+--    settlements still owed are always listed. No dates means everything, as before.
+--  * These reads may run for up to 30 seconds through the API.
+--
+-- Unchanged: every rule, amount, hold and fingerprint. Existing calls give the same rows.
+-- Forward-only. Rollback: supabase/rollback/20261227200000_driver_pay_12_large_fleet_reads.down.sql
+
+CREATE OR REPLACE FUNCTION driver_pay.aggregate_candidate(p_org_id uuid, p_driver_id uuid, p_kind text, p_start date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+DECLARE finish date; today date:=(now() AT TIME ZONE 'Europe/London')::date; source jsonb; w driver_pay.work_records%ROWTYPE; v driver_pay.agreement_versions%ROWTYPE;
+ e driver_pay.earning_events%ROWTYPE; chosen_version uuid; chosen_client jsonb; chosen_vehicle jsonb; scoped boolean; base numeric:=0; count_rows int:=0;
+ ctx jsonb; source_rows jsonb:='[]'::jsonb; target_kinds text[]; state text;
+BEGIN
+ IF p_start IS NULL OR NOT isfinite(p_start) OR p_kind IS NULL OR p_kind NOT IN ('day','week','month') THEN RAISE EXCEPTION 'DRIVER_PAY_INVALID_AGGREGATE_PERIOD' USING ERRCODE='22023'; END IF;
+ finish:=CASE p_kind WHEN 'day' THEN p_start WHEN 'week' THEN p_start+6 ELSE (p_start+INTERVAL '1 month -1 day')::date END;
+ IF (p_kind='week' AND extract(isodow FROM p_start)<>1) OR (p_kind='month' AND extract(day FROM p_start)<>1) OR finish>=today THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_PERIOD_NOT_CLOSED' USING ERRCODE='22023'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.driver_profiles x WHERE x.id=p_driver_id AND x.org_id=p_org_id) THEN RAISE EXCEPTION 'DRIVER_PAY_DRIVER_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ -- Include scheduled jobs, actual delivery and abort dates, and existing work
+ -- records. Do not let missing segment planning silently remove an earning.
+ IF EXISTS(
+  SELECT 1 FROM public.jobs j WHERE j.org_id=p_org_id
+   -- Only this driver's jobs can match below. Reading them by index first keeps
+   -- one day's check from walking every job the organisation has ever had.
+   AND j.id IN (SELECT mine.id FROM public.jobs mine WHERE mine.driver_id=p_driver_id
+    UNION SELECT z.job_id FROM driver_pay.segment_assignments x JOIN driver_pay.job_segments z ON z.id=x.segment_id WHERE x.org_id=p_org_id AND x.driver_profile_id=p_driver_id)
+   AND (j.driver_id=p_driver_id OR EXISTS(
+   SELECT 1 FROM driver_pay.job_segments z JOIN LATERAL (SELECT x.driver_profile_id FROM driver_pay.segment_assignments x WHERE x.segment_id=z.id ORDER BY x.assignment_no DESC LIMIT 1) la ON true
+   WHERE z.job_id=j.id AND z.run_id=j.current_run_id AND la.driver_profile_id=p_driver_id))
+   AND j.status NOT IN ('draft','incomplete','cancelled','failed')
+   AND (j.job_date BETWEEN p_start AND finish OR
+    EXISTS(SELECT 1 FROM public.inspections i WHERE i.job_id=j.id AND i.org_id=p_org_id AND i.run_id=j.current_run_id AND i.archived_at IS NULL AND (i.inspected_at AT TIME ZONE 'Europe/London')::date BETWEEN p_start AND finish) OR
+    EXISTS(SELECT 1 FROM public.job_aborts b WHERE b.job_id=j.id AND b.org_id=p_org_id AND b.run_id=j.current_run_id AND b.reopened_at IS NULL AND (b.confirmed_at AT TIME ZONE 'Europe/London')::date BETWEEN p_start AND finish) OR
+    EXISTS(SELECT 1 FROM public.evidence_items i JOIN public.driver_profiles dp ON dp.user_id=i.captured_by AND dp.org_id=p_org_id
+      WHERE i.job_id=j.id AND i.org_id=p_org_id AND i.run_id=j.current_run_id AND i.archived_at IS NULL AND i.category='document'
+        AND dp.id=p_driver_id AND (i.captured_at AT TIME ZONE 'Europe/London')::date BETWEEN p_start AND finish))
+   AND (NOT EXISTS(SELECT 1 FROM driver_pay.job_segments z WHERE z.job_id=j.id AND z.run_id=j.current_run_id)
+    OR EXISTS(SELECT 1 FROM driver_pay.job_segments z JOIN LATERAL (SELECT x.driver_profile_id FROM driver_pay.segment_assignments x WHERE x.segment_id=z.id ORDER BY x.assignment_no DESC LIMIT 1) la ON true
+       WHERE z.job_id=j.id AND z.run_id=j.current_run_id AND la.driver_profile_id=p_driver_id
+       AND NOT EXISTS(SELECT 1 FROM driver_pay.work_records x JOIN driver_pay.evidence_approvals a ON a.work_record_id=x.id JOIN driver_pay.earning_events y ON y.approval_id=a.id WHERE x.segment_id=z.id AND x.org_id=p_org_id AND x.driver_profile_id=p_driver_id AND driver_pay.current_work_state(x)='current')))
+ ) THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_INCOMPLETE_WORK' USING ERRCODE='22023'; END IF;
+ target_kinds:=CASE WHEN p_kind='day' THEN ARRAY['per_day','daily_guarantee'] ELSE ARRAY['retainer'] END;
+ FOR w IN SELECT x.* FROM driver_pay.work_records x WHERE x.org_id=p_org_id AND x.driver_profile_id=p_driver_id AND x.work_date BETWEEN p_start AND finish AND x.event='segment'
+  AND NOT EXISTS(SELECT 1 FROM driver_pay.work_records y WHERE y.segment_id=x.segment_id AND y.record_no>x.record_no) ORDER BY x.id LOOP
+  state:=driver_pay.current_work_state(w);
+  IF state='superseded' THEN CONTINUE; END IF;
+  IF state<>'current' THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_SOURCE_HELD' USING ERRCODE='22023'; END IF;
+  SELECT y.* INTO e FROM driver_pay.evidence_approvals a JOIN driver_pay.earning_events y ON y.approval_id=a.id WHERE a.work_record_id=w.id AND a.org_id=p_org_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_INCOMPLETE_WORK' USING ERRCODE='22023'; END IF;
+  SELECT * INTO v FROM driver_pay.agreement_versions x WHERE x.id=w.agreement_version_id;
+  -- Fail closed on a mixed agreement/day or period, even if another version
+  -- has an equal nominal rate. A deliberate correction must reconcile it.
+  IF chosen_version IS NULL THEN chosen_version:=v.id;chosen_client:=w.calculation_context->'client_id';chosen_vehicle:=w.calculation_context->'vehicle_type';
+  ELSIF chosen_version<>v.id THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_MIXED_AGREEMENTS' USING ERRCODE='22023'; END IF;
+  scoped:=EXISTS(SELECT 1 FROM jsonb_array_elements(v.rules->'components') c WHERE c->>'kind'=ANY(target_kinds) AND (c ? 'client_id' OR c ? 'vehicle_type'));
+  IF scoped AND (chosen_client IS DISTINCT FROM w.calculation_context->'client_id' OR chosen_vehicle IS DISTINCT FROM w.calculation_context->'vehicle_type') THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_MIXED_SCOPE' USING ERRCODE='22023'; END IF;
+  SELECT base+coalesce(sum((c->>'amount_minor')::numeric),0) INTO base FROM jsonb_array_elements(e.calculation_result->'lines') c WHERE c->>'kind' IN ('per_mile','per_job','hourly','minimum_job');
+  source_rows:=source_rows||jsonb_build_object('work_record_id',w.id,'earning_id',e.id,'evidence_fingerprint',w.evidence_fingerprint);
+  count_rows:=count_rows+1;
+ END LOOP;
+ IF count_rows=0 THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_NO_APPROVED_SERVICE' USING ERRCODE='22023'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v.rules->'components') c WHERE c->>'kind'=ANY(target_kinds)) THEN RAISE EXCEPTION 'DRIVER_PAY_AGGREGATE_NOT_APPLICABLE' USING ERRCODE='22023'; END IF;
+ ctx:=jsonb_build_object('event',CASE WHEN p_kind='day' THEN 'day' ELSE 'retainer' END,'client_id',chosen_client,'vehicle_type',chosen_vehicle,'scope_confirmed',true);
+ IF p_kind='day' THEN ctx:=ctx||jsonb_build_object('day_other_base_minor',round(base,0)::text); ELSE ctx:=ctx||jsonb_build_object('retainer_period',p_kind); END IF;
+ source:=jsonb_build_object('org_id',p_org_id,'driver_profile_id',p_driver_id,'agreement_version_id',chosen_version,'period_kind',p_kind,'period_start',p_start,'period_end',finish,'work_sources',source_rows,'context',ctx);
+ RETURN source||jsonb_build_object('fingerprint',driver_pay.pay_hash(source));
+END $function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.settlement_balance(p_id uuid,OUT cash numeric,OUT credits numeric,OUT reductions numeric,OUT due numeric)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ WITH sums AS (SELECT s.gross_minor,
+  coalesce((SELECT sum(a.amount_minor) FROM driver_pay.payment_allocations a WHERE a.settlement_id=s.id AND NOT EXISTS(SELECT 1 FROM driver_pay.payment_reversals r WHERE r.payment_id=a.payment_id)),0) AS cash,
+  coalesce((SELECT sum(a.amount_minor) FROM driver_pay.credit_allocations a
+   JOIN driver_pay.driver_credits c ON c.id=a.credit_id AND c.org_id=a.org_id
+   WHERE a.settlement_id=s.id AND NOT(c.source_kind='payment' AND EXISTS(SELECT 1 FROM driver_pay.payment_reversals r WHERE r.payment_id=c.source_id))),0) AS credits,
+  coalesce((SELECT sum(c.reduction_minor) FROM driver_pay.settlement_corrections c WHERE c.settlement_id=s.id),0) AS reductions
+ FROM driver_pay.locked_settlements s WHERE s.id=p_id),
+ balances AS (SELECT *, greatest(gross_minor,0)-cash-credits-reductions AS due FROM sums)
+ SELECT cash,credits,reductions,due FROM balances
+$function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.settlement_summary(p_id uuid,p_hold boolean)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ SELECT jsonb_build_object('cash_minor',cash::text,'credit_minor',credits::text,'reduction_minor',reductions::text,'due_minor',due::text,
+ 'payment_status',CASE WHEN due=0 THEN 'fully_paid' WHEN cash+credits>0 THEN 'partially_paid' ELSE 'unpaid' END,'has_hold',p_hold) FROM driver_pay.settlement_balance(p_id)
+$function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.settlement_amounts(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ SELECT driver_pay.settlement_summary(p_id,driver_pay.unreversed_hold(p_id))
+$function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.reconcile_finance(p_org uuid, p_driver uuid DEFAULT NULL::uuid)
+ RETURNS SETOF jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ WITH entries AS (
+ SELECT s.driver_profile_id,s.currency,s.currency_exponent,CASE WHEN s.kind='correction' THEN 0 ELSE s.gross_minor END AS obligations,
+  0::numeric AS cash,(driver_pay.settlement_balance(s.id)).due AS due,0::numeric AS credit
+ FROM driver_pay.locked_settlements s WHERE s.org_id=p_org AND (p_driver IS NULL OR s.driver_profile_id=p_driver)
+ UNION ALL SELECT s.driver_profile_id,s.currency,s.currency_exponent,c.gross_delta,0,0,0 FROM driver_pay.settlement_corrections c
+ JOIN driver_pay.locked_settlements s ON s.id=c.settlement_id WHERE c.org_id=p_org AND (p_driver IS NULL OR s.driver_profile_id=p_driver)
+ UNION ALL SELECT b.driver_profile_id,b.currency,b.currency_exponent,b.signed_minor,0,0,0 FROM driver_pay.opening_balances b WHERE b.org_id=p_org AND b.signed_minor<=0 AND (p_driver IS NULL OR b.driver_profile_id=p_driver)
+ UNION ALL SELECT p.driver_profile_id,p.currency,p.currency_exponent,0,p.amount_minor,0,0 FROM driver_pay.external_payments p
+ WHERE p.org_id=p_org AND (p_driver IS NULL OR p.driver_profile_id=p_driver) AND NOT EXISTS(SELECT 1 FROM driver_pay.payment_reversals r WHERE r.payment_id=p.id)
+ UNION ALL SELECT c.driver_profile_id,c.currency,c.currency_exponent,0,0,0,
+ c.amount_minor-coalesce((SELECT sum(a.amount_minor) FROM driver_pay.credit_allocations a WHERE a.credit_id=c.id),0)
+ FROM driver_pay.driver_credits c WHERE c.org_id=p_org AND (p_driver IS NULL OR c.driver_profile_id=p_driver)
+ AND NOT(c.source_kind='payment' AND EXISTS(SELECT 1 FROM driver_pay.payment_reversals r WHERE r.payment_id=c.source_id))
+ ), totals AS (
+ SELECT driver_profile_id,currency,currency_exponent,sum(obligations) AS obligations,sum(cash) AS cash,sum(due) AS due,sum(credit) AS credit FROM entries GROUP BY 1,2,3
+ )
+ SELECT jsonb_build_object('driver_profile_id',driver_profile_id,'currency',currency,'currency_exponent',currency_exponent,
+ 'obligations_minor',obligations::text,'cash_minor',cash::text,'outstanding_minor',due::text,'available_credit_minor',credit::text,
+ 'difference_minor',(obligations-cash-due+credit)::text) FROM totals ORDER BY driver_profile_id,currency,currency_exponent
+$function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.close_candidate(p_org uuid, p_end date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+DECLARE prior date; m jsonb; held_count bigint; unpaid_count bigint; imbalance_count bigint;
+BEGIN
+ IF p_end IS NULL OR NOT isfinite(p_end) OR extract(day FROM p_end)<>1 OR p_end>date_trunc('month',now() AT TIME ZONE 'Europe/London')::date THEN RAISE EXCEPTION 'DRIVER_PAY_INVALID_CLOSE_DATE' USING ERRCODE='22023'; END IF;
+ SELECT max(ends_before) INTO prior FROM driver_pay.finance_closes WHERE org_id=p_org;
+ IF prior IS NOT NULL AND p_end<>(prior+interval '1 month')::date THEN RAISE EXCEPTION 'DRIVER_PAY_CLOSE_SEQUENCE_REQUIRED' USING ERRCODE='22023'; END IF;
+ SELECT count(*) FILTER (WHERE (driver_pay.settlement_balance(s.id)).due>0),
+ count(*) FILTER (WHERE driver_pay.unreversed_hold(s.id)) INTO unpaid_count,held_count
+ FROM driver_pay.locked_settlements s LEFT JOIN driver_pay.settlement_periods p ON p.id=s.period_id
+ WHERE s.org_id=p_org AND ((s.approved_at AT TIME ZONE 'Europe/London')::date<p_end OR p.ends_before<=p_end);
+ SELECT count(*) INTO imbalance_count FROM driver_pay.reconcile_finance(p_org,NULL) x WHERE (x->>'difference_minor')::numeric<>0;
+ m:=jsonb_build_object('ends_before',p_end,'unpaid_count',unpaid_count,'held_count',held_count,'imbalance_count',imbalance_count,'rows',driver_pay.finance_account_totals(p_org,(p_end-interval '1 month')::date,p_end-1));
+ RETURN m||jsonb_build_object('fingerprint',driver_pay.pay_hash(m));
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.driver_pay_review_inbox(p_org_id uuid)
+ RETURNS SETOF jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.automation.view');
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.segments.view');
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.expenses.view');
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.settlements.view');
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.payments.view');
+ RETURN QUERY WITH tasks AS (
+ SELECT 'job' kind,j.id source_id,j.driver_id driver_profile_id,driver_pay.service_day(j) service_date,
+ CASE WHEN j.status IN ('new','assigned','ready_for_pickup') THEN 'financial_plan_required' ELSE 'job_evidence_or_plan_required' END code
+ FROM public.jobs j JOIN driver_pay.effective_cutoffs c ON c.org_id=j.org_id AND c.driver_profile_id=j.driver_id
+ WHERE j.org_id=p_org_id AND NOT j.is_test AND NOT j.is_hidden AND (driver_pay.service_day(j)>=c.starts_on OR driver_pay.service_day(j) IS NULL) AND j.current_run_id IS NOT NULL
+ AND j.status IN ('new','ready_for_pickup','assigned','pickup_in_progress','pickup_complete','in_transit','delivery_in_progress','delivery_complete','pod_ready','completed','aborted')
+ AND NOT EXISTS(SELECT 1 FROM driver_pay.job_segments s WHERE s.org_id=j.org_id AND s.job_id=j.id AND s.run_id=j.current_run_id)
+ UNION ALL
+ SELECT 'segment',s.id,a.driver_profile_id,driver_pay.service_day(j),
+ CASE WHEN s.segment_no=1 AND j.driver_id IS DISTINCT FROM a.driver_profile_id THEN 'assignment_review_required' WHEN a.agreement_version_id IS NULL THEN 'missing_agreement' WHEN s.route_source='unavailable' THEN 'route_review_required' ELSE 'evidence_review_required' END
+ FROM driver_pay.job_segments s JOIN public.jobs j ON j.id=s.job_id AND j.org_id=s.org_id AND j.current_run_id=s.run_id
+ JOIN LATERAL (SELECT x.* FROM driver_pay.segment_assignments x WHERE x.segment_id=s.id ORDER BY x.assignment_no DESC LIMIT 1) a ON true
+ JOIN driver_pay.effective_cutoffs c ON c.org_id=s.org_id AND c.driver_profile_id=a.driver_profile_id
+ WHERE s.org_id=p_org_id AND NOT j.is_test AND NOT j.is_hidden AND (driver_pay.service_day(j)>=c.starts_on OR driver_pay.service_day(j) IS NULL)
+ AND (s.segment_no=1 AND j.driver_id IS DISTINCT FROM a.driver_profile_id OR a.agreement_version_id IS NULL OR s.route_source='unavailable' OR j.status IN ('delivery_complete','pod_ready','completed','aborted') AND NOT EXISTS(SELECT 1 FROM driver_pay.evidence_approvals e JOIN driver_pay.work_records w ON w.id=e.work_record_id WHERE e.segment_id=s.id AND driver_pay.current_work_state(w)='current'))
+ AND NOT (driver_pay.paid_outside(s.id,a.driver_profile_id) AND j.driver_id IS NOT DISTINCT FROM a.driver_profile_id)
+ UNION ALL
+ SELECT 'expense',e.id,coalesce(e.claimant_driver_profile_id,ej.driver_id),e.date,'expense_approval_required'
+ FROM public.expenses e JOIN public.jobs ej ON ej.id=e.job_id AND ej.org_id=e.org_id AND NOT ej.is_test AND NOT ej.is_hidden LEFT JOIN driver_pay.effective_cutoffs c ON c.org_id=e.org_id AND c.driver_profile_id=e.claimant_driver_profile_id
+ WHERE e.org_id=p_org_id AND NOT e.is_hidden AND NOT e.is_test AND (e.funded_by='unknown' OR e.date>=c.starts_on) AND e.funded_by IN ('driver_personal','unknown') AND NOT EXISTS(SELECT 1 FROM driver_pay.expense_approvals a WHERE a.expense_id=e.id)
+ UNION ALL
+ SELECT 'draft',d.id,p.driver_profile_id,p.starts_on,CASE WHEN jsonb_array_length(d.snapshot->'exceptions')>0 THEN 'draft_exceptions' ELSE 'draft_ready_for_review' END
+ FROM driver_pay.settlement_periods p JOIN LATERAL(SELECT x.* FROM driver_pay.settlement_drafts x WHERE x.period_id=p.id ORDER BY x.revision DESC LIMIT 1) d ON true
+ WHERE p.org_id=p_org_id AND NOT EXISTS(SELECT 1 FROM driver_pay.locked_settlements s WHERE s.period_id=p.id) AND (jsonb_array_length(d.snapshot->'items')>0 OR jsonb_array_length(d.snapshot->'exceptions')>0)
+ UNION ALL
+ SELECT 'settlement',s.id,s.driver_profile_id,(s.approved_at AT TIME ZONE 'Europe/London')::date,
+ CASE WHEN h.held THEN 'locked_source_hold'
+ WHEN cfg.enabled AND (s.approved_at AT TIME ZONE 'Europe/London')::date+cfg.overdue_days<(now() AT TIME ZONE 'Europe/London')::date THEN 'payment_overdue' ELSE 'payment_outstanding' END
+ FROM driver_pay.locked_settlements s LEFT JOIN LATERAL(SELECT x.* FROM driver_pay.automation_settings x WHERE x.org_id=s.org_id AND x.driver_profile_id=s.driver_profile_id ORDER BY revision DESC LIMIT 1) cfg ON true
+ -- OFFSET 0 keeps this to one evidence check for each settlement.
+ CROSS JOIN LATERAL(SELECT driver_pay.unreversed_hold(s.id) held OFFSET 0) h
+ WHERE s.org_id=p_org_id AND (h.held OR (driver_pay.settlement_balance(s.id)).due>0)
+ )
+ SELECT to_jsonb(t) FROM tasks t ORDER BY service_date NULLS LAST,kind,source_id LIMIT 500;
+END $function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.credit_hold(p_settlement uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ SELECT EXISTS(SELECT 1 FROM driver_pay.credit_allocations a
+ JOIN driver_pay.driver_credits c ON c.id=a.credit_id AND c.org_id=a.org_id
+ WHERE a.settlement_id=p_settlement AND c.source_kind='correction'
+ AND driver_pay.source_current(c.org_id,'correction',c.source_id)<>'payable')
+$function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.unreversed_hold(p_settlement uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ SELECT EXISTS(SELECT 1 FROM driver_pay.locked_settlement_lines l WHERE l.settlement_id=p_settlement
+  AND NOT EXISTS(SELECT 1 FROM driver_pay.settlement_corrections c WHERE c.line_id=l.id
+   AND NOT EXISTS(SELECT 1 FROM driver_pay.correction_details d WHERE d.correction_id=c.id))
+  AND driver_pay.source_current(l.org_id,l.source_kind,l.source_id)<>'payable')
+ OR driver_pay.credit_hold(p_settlement)
+$function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.locked_json(s driver_pay.locked_settlements)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ WITH lines AS MATERIALIZED (
+  -- One evidence check for each line. It gives the line its state and, together, the settlement its hold.
+  SELECT l.*,driver_pay.source_current(l.org_id,l.source_kind,l.source_id) source_state,
+   EXISTS(SELECT 1 FROM driver_pay.settlement_corrections c WHERE c.line_id=l.id) corrected,
+   EXISTS(SELECT 1 FROM driver_pay.settlement_corrections c WHERE c.line_id=l.id
+    AND NOT EXISTS(SELECT 1 FROM driver_pay.correction_details d WHERE d.correction_id=c.id)) reversed
+  FROM driver_pay.locked_settlement_lines l WHERE l.settlement_id=s.id
+ )
+ SELECT to_jsonb(s)||driver_pay.settlement_summary(s.id,EXISTS(SELECT 1 FROM lines l WHERE NOT l.reversed AND l.source_state<>'payable') OR driver_pay.credit_hold(s.id))||jsonb_build_object('gross_minor',s.gross_minor::text,'net_minor',s.net_minor::text,'vat_minor',s.vat_minor::text,
+ 'period',(SELECT to_jsonb(p) FROM driver_pay.settlement_periods p WHERE p.id=s.period_id),
+ 'lines',coalesce((SELECT jsonb_agg(jsonb_build_object('id',l.id,'source_kind',l.source_kind,'source_id',l.source_id,'source_date',l.snapshot->>'source_date',
+ 'can_revise',CASE WHEN l.source_kind='earning' THEN (driver_pay.prior_earning_proposal(l.org_id,l.id)).id IS NOT NULL ELSE false END,
+ 'current_gross_minor',driver_pay.corrected_gross(l.org_id,l.source_kind,l.source_id,l.gross_minor)::text,
+ 'event_kind',l.snapshot->>'event_kind','gross_minor',l.gross_minor::text,'net_minor',l.net_minor::text,'vat_minor',l.vat_minor::text,
+ 'state',CASE WHEN l.corrected THEN 'corrected' ELSE l.source_state END) ORDER BY l.id)
+ FROM lines l),'[]'::jsonb),
+ 'corrections',coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'gross_delta',c.gross_delta::text,'reduction_minor',c.reduction_minor::text,'created_at',c.created_at,'reason',c.reason) ORDER BY c.created_at,c.id) FROM driver_pay.settlement_corrections c WHERE c.settlement_id=s.id),'[]'::jsonb))
+$function$;
+
+CREATE OR REPLACE FUNCTION driver_pay.scoped_lines(p_org uuid, p_from date, p_to date, p_jobs uuid[])
+ RETURNS SETOF jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+WITH jobs AS MATERIALIZED (
+ SELECT j.id,j.current_run_id,j.driver_id,j.job_date,
+ CASE WHEN j.status='aborted' THEN (SELECT b.approved_amount FROM public.job_aborts b WHERE b.org_id=j.org_id AND b.job_id=j.id AND b.run_id=j.current_run_id AND b.reopened_at IS NULL AND b.finance_status='approved')
+ ELSE p.total_price + coalesce((SELECT sum(r.amount_charged) FROM public.invoice_expenses r WHERE r.job_id=j.id AND NOT r.voided),0) END price
+ FROM public.jobs j LEFT JOIN public.job_pricing p ON p.job_id=j.id AND p.org_id=j.org_id
+ WHERE j.org_id=p_org AND NOT j.is_hidden AND NOT j.is_test AND j.status IN ('delivery_complete','pod_ready','completed','aborted')
+ AND ((p_jobs IS NOT NULL AND j.id=ANY(p_jobs)) OR (p_jobs IS NULL AND driver_pay.service_day(j) BETWEEN p_from AND p_to))
+), legs AS (
+ SELECT j.id job_id,j.driver_id primary_driver,s.segment_no,a.driver_profile_id,s.planned_road_miles,
+ count(*) OVER(PARTITION BY j.id) n,count(a.driver_profile_id) OVER(PARTITION BY j.id) known_drivers,
+ count(s.planned_road_miles) OVER(PARTITION BY j.id) known_miles,sum(s.planned_road_miles) OVER(PARTITION BY j.id) total_miles,
+ first_value(a.driver_profile_id) OVER(PARTITION BY j.id ORDER BY s.segment_no) first_driver
+ FROM jobs j JOIN driver_pay.job_segments s ON s.org_id=p_org AND s.job_id=j.id AND s.run_id=j.current_run_id
+ LEFT JOIN LATERAL(SELECT x.driver_profile_id FROM driver_pay.segment_assignments x JOIN public.driver_profiles d ON d.id=x.driver_profile_id AND d.org_id=x.org_id WHERE x.segment_id=s.id AND x.org_id=p_org ORDER BY x.assignment_no DESC LIMIT 1) a ON true
+), weighted AS (
+ SELECT l.*,CASE WHEN n=1 THEN 1::numeric ELSE planned_road_miles END weight,CASE WHEN n=1 THEN 1::numeric ELSE total_miles END denominator
+ FROM legs l WHERE known_drivers=n AND first_driver=primary_driver AND (n=1 OR known_miles=n AND total_miles>0)
+), cumulative AS (
+ SELECT w.*,sum(weight) OVER(PARTITION BY job_id ORDER BY segment_no ROWS UNBOUNDED PRECEDING) cum FROM weighted w
+), revenue AS (
+ SELECT j.id job_id,w.driver_profile_id,
+ CASE WHEN j.price>=0 AND j.price*100=trunc(j.price*100) THEN div(j.price*100*w.cum,w.denominator)-div(j.price*100*(w.cum-w.weight),w.denominator) ELSE NULL END amount,
+ CASE WHEN j.price>=0 AND j.price*100=trunc(j.price*100) THEN NULL ELSE 'unknown_revenue' END issue
+ FROM jobs j JOIN cumulative w ON w.job_id=j.id
+ UNION ALL
+ SELECT j.id,NULL,CASE WHEN j.price>=0 AND j.price*100=trunc(j.price*100) THEN trunc(j.price*100) ELSE NULL END,
+ CASE WHEN j.price>=0 AND j.price*100=trunc(j.price*100) THEN 'unallocated_revenue' ELSE 'unknown_revenue' END
+ FROM jobs j WHERE NOT EXISTS(SELECT 1 FROM weighted w WHERE w.job_id=j.id)
+), roots AS (
+ SELECT e.*,coalesce(r.approval_id,e.approval_id) root_approval,coalesce(r.source_manifest,e.source_manifest) root_manifest,coalesce(r.event_kind,e.event_kind) root_kind
+ FROM driver_pay.earning_events e LEFT JOIN driver_pay.earning_events r ON r.id=e.related_earning_id AND r.org_id=e.org_id
+ WHERE e.org_id=p_org
+ AND NOT EXISTS(SELECT 1 FROM driver_pay.locked_settlement_lines l JOIN driver_pay.settlement_corrections c ON c.line_id=l.id WHERE l.org_id=e.org_id AND l.source_kind='earning' AND l.source_id=e.id AND NOT EXISTS(SELECT 1 FROM driver_pay.correction_details d WHERE d.correction_id=c.id))
+), targets AS (
+ SELECT e.id earning_id,e.driver_profile_id,w.job_id,w.run_id,w.id work_id,driver_pay.corrected_gross(p_org,'earning',e.id,e.gross_minor) gross_minor,e.currency,e.currency_exponent
+ FROM roots e JOIN driver_pay.evidence_approvals a ON a.id=e.root_approval AND a.org_id=p_org
+ JOIN driver_pay.work_records w ON w.id=a.work_record_id AND w.org_id=p_org
+ UNION ALL
+ SELECT e.id,e.driver_profile_id,w.job_id,w.run_id,w.id,driver_pay.corrected_gross(p_org,'earning',e.id,e.gross_minor) gross_minor,e.currency,e.currency_exponent
+ FROM roots e CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN e.root_kind IN ('day','retainer') THEN coalesce(e.root_manifest->'work_sources','[]') ELSE '[]' END) src
+ JOIN driver_pay.work_records w ON w.id=(src->>'work_record_id')::uuid AND w.org_id=p_org
+), share AS (
+ SELECT t.*,row_number() OVER(PARTITION BY earning_id ORDER BY work_id) rn,count(*) OVER(PARTITION BY earning_id) n FROM targets t
+), states AS MATERIALIZED (
+ -- One evidence check for each earning, however many jobs share it.
+ SELECT e.id,driver_pay.source_current(p_org,'earning',e.id) state FROM driver_pay.earning_events e
+ WHERE e.org_id=p_org AND e.id IN (SELECT t.earning_id FROM share t JOIN jobs j ON j.id=t.job_id AND j.current_run_id=t.run_id)
+), works AS MATERIALIZED (
+ SELECT w.*,driver_pay.current_work_state(w) state FROM driver_pay.work_records w JOIN jobs j ON j.id=w.job_id AND j.current_run_id=w.run_id WHERE w.org_id=p_org
+), periods AS MATERIALIZED (
+ SELECT e.*,driver_pay.earning_state(e) state FROM driver_pay.earning_events e WHERE e.org_id=p_org AND e.event_kind IN ('day','retainer')
+ AND EXISTS(SELECT 1 FROM jsonb_array_elements(e.source_manifest->'work_sources') src JOIN works w ON w.id=(src->>'work_record_id')::uuid)
+), covered AS MATERIALIZED (
+ SELECT p.driver_profile_id,p.event_kind,(src->>'work_record_id')::uuid work_id FROM periods p CROSS JOIN LATERAL jsonb_array_elements(p.source_manifest->'work_sources') src WHERE p.state='payable'
+), remuneration AS (
+ SELECT t.job_id,t.driver_profile_id,CASE WHEN t.currency='GBP' AND t.currency_exponent=2 AND st.state='payable' THEN div(t.gross_minor*t.rn,t.n)-div(t.gross_minor*(t.rn-1),t.n)
+ WHEN t.currency='GBP' AND t.currency_exponent=2 AND st.state='approved_aggregate_source' THEN 0 ELSE NULL END amount,
+ CASE WHEN t.currency<>'GBP' OR t.currency_exponent<>2 THEN 'non_gbp_earning_excluded'
+ WHEN st.state NOT IN ('payable','approved_aggregate_source') THEN 'held_earning_excluded' ELSE NULL END issue
+ FROM share t JOIN jobs j ON j.id=t.job_id AND j.current_run_id=t.run_id JOIN states st ON st.id=t.earning_id
+), expense AS (
+ SELECT j.id job_id,
+ CASE WHEN e.funded_by='driver_personal' THEN a.driver_profile_id
+ WHEN EXISTS(SELECT 1 FROM legs l WHERE l.job_id=j.id AND l.driver_profile_id=e.incurred_by_driver_profile_id) THEN e.incurred_by_driver_profile_id ELSE NULL END driver_profile_id,
+ CASE WHEN e.currency<>'GBP' THEN NULL
+ WHEN e.funded_by IN ('company_card','company_account') THEN trunc(e.amount*100)
+ WHEN e.funded_by='driver_personal' AND a.currency='GBP' AND a.currency_exponent=2 AND ex.state='payable' AND NOT EXISTS(SELECT 1 FROM driver_pay.locked_settlement_lines l JOIN driver_pay.settlement_corrections c ON c.line_id=l.id WHERE l.org_id=p_org AND l.source_kind='expense' AND l.source_id=a.id AND NOT EXISTS(SELECT 1 FROM driver_pay.correction_details d WHERE d.correction_id=c.id)) THEN driver_pay.corrected_gross(p_org,'expense',a.id,a.gross_minor) ELSE NULL END amount,
+ CASE WHEN e.currency<>'GBP' THEN 'non_gbp_expense_excluded'
+ WHEN e.funded_by IN ('company_card','company_account') THEN CASE WHEN EXISTS(SELECT 1 FROM legs l WHERE l.job_id=j.id AND l.driver_profile_id=e.incurred_by_driver_profile_id) THEN NULL ELSE 'unallocated_company_expense' END
+ WHEN e.funded_by='driver_personal' AND a.currency='GBP' AND a.currency_exponent=2 AND ex.state='payable' AND NOT EXISTS(SELECT 1 FROM driver_pay.locked_settlement_lines l JOIN driver_pay.settlement_corrections c ON c.line_id=l.id WHERE l.org_id=p_org AND l.source_kind='expense' AND l.source_id=a.id AND NOT EXISTS(SELECT 1 FROM driver_pay.correction_details d WHERE d.correction_id=c.id)) THEN NULL
+ ELSE 'expense_review_required' END issue
+ FROM jobs j JOIN public.expenses e ON e.job_id=j.id AND e.org_id=p_org AND NOT e.is_test AND NOT e.is_hidden
+ LEFT JOIN driver_pay.expense_approvals a ON a.expense_id=e.id AND a.org_id=p_org
+ LEFT JOIN LATERAL(SELECT driver_pay.source_current(p_org,'expense',a.id) state WHERE a.id IS NOT NULL OFFSET 0) ex ON true
+ WHERE e.funded_by IN ('company_card','company_account','driver_personal','unknown')
+), pending AS (
+ SELECT j.id job_id,l.driver_profile_id,'work_review_required' issue
+ FROM jobs j JOIN legs l ON l.job_id=j.id
+ WHERE NOT EXISTS(SELECT 1 FROM works w JOIN driver_pay.evidence_approvals a ON a.work_record_id=w.id
+ JOIN driver_pay.job_segments s ON s.id=w.segment_id AND s.segment_no=l.segment_no
+ WHERE w.job_id=j.id AND w.driver_profile_id=l.driver_profile_id AND w.state='current')
+ UNION ALL
+ SELECT j.id,w.driver_profile_id,'aggregate_review_required'
+ FROM jobs j JOIN works w ON w.job_id=j.id
+ JOIN driver_pay.evidence_approvals a ON a.work_record_id=w.id JOIN driver_pay.agreement_versions av ON av.id=w.agreement_version_id
+ CROSS JOIN LATERAL(SELECT DISTINCT CASE WHEN r->>'kind'='retainer' THEN 'retainer' ELSE 'day' END kind FROM jsonb_array_elements(av.rules->'components') r WHERE r->>'kind' IN ('per_day','daily_guarantee','retainer')) k
+ WHERE w.event='segment' AND w.state='current'
+ AND NOT EXISTS(SELECT 1 FROM covered c WHERE c.driver_profile_id=w.driver_profile_id AND c.event_kind=k.kind AND c.work_id=w.id)
+), facts AS (
+ SELECT job_id,driver_profile_id,amount revenue,0::numeric remuneration,0::numeric expenses,issue FROM revenue
+ UNION ALL SELECT job_id,driver_profile_id,0,amount,0,issue FROM remuneration
+ UNION ALL SELECT job_id,driver_profile_id,0,0,amount,issue FROM expense
+ UNION ALL SELECT job_id,driver_profile_id,0,0,0,issue FROM pending
+), grouped AS (
+ SELECT job_id,driver_profile_id,trunc(coalesce(sum(revenue),0)) revenue,trunc(coalesce(sum(remuneration),0)) remuneration,trunc(coalesce(sum(expenses),0)) expenses,
+ coalesce(jsonb_agg(DISTINCT issue ORDER BY issue) FILTER(WHERE issue IS NOT NULL),'[]') issues
+ FROM facts GROUP BY job_id,driver_profile_id
+)
+SELECT jsonb_build_object('job_id',g.job_id,'job_reference',(SELECT j.external_job_number FROM public.jobs j WHERE j.id=g.job_id AND j.org_id=p_org),'driver_profile_id',g.driver_profile_id,
+ 'revenue_minor',g.revenue::text,'remuneration_minor',g.remuneration::text,'expenses_minor',g.expenses::text,'contribution_minor',(g.revenue-g.remuneration-g.expenses)::text,'issues',g.issues)
+FROM grouped g ORDER BY g.job_id,g.driver_profile_id NULLS LAST
+$function$;
+
+REVOKE ALL ON FUNCTION driver_pay.settlement_balance(uuid),driver_pay.settlement_summary(uuid,boolean),driver_pay.credit_hold(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Replaced, not overloaded: two versions would make a call without dates ambiguous.
+DROP FUNCTION IF EXISTS public.driver_pay_list_earnings(uuid,uuid);
+DROP FUNCTION IF EXISTS public.driver_pay_list_work_records(uuid,uuid);
+DROP FUNCTION IF EXISTS public.driver_pay_list_locked_settlements(uuid,uuid);
+DROP FUNCTION IF EXISTS public.driver_pay_workspace_jobs(uuid,date,date);
+CREATE OR REPLACE FUNCTION public.driver_pay_list_earnings(p_org_id uuid, p_driver_profile_id uuid DEFAULT NULL::uuid, p_from date DEFAULT NULL::date, p_to date DEFAULT NULL::date, p_limit integer DEFAULT NULL::integer, p_offset integer DEFAULT 0)
+ RETURNS SETOF jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
+ RETURN QUERY SELECT driver_pay.earning_json(e)||jsonb_build_object('job_reference',(SELECT j.external_job_number FROM driver_pay.work_records w JOIN public.jobs j ON j.id=w.job_id AND j.org_id=w.org_id WHERE w.id=(e.source_manifest->>'work_record_id')::uuid AND w.org_id=p_org_id),'eligibility',driver_pay.earning_state(e),'segment_id',driver_pay.earning_segment(e),'paid_outside',driver_pay.paid_outside(driver_pay.earning_segment(e),e.driver_profile_id)) FROM (SELECT x.id FROM driver_pay.earning_events x
+ WHERE x.org_id=p_org_id AND (p_driver_profile_id IS NULL OR x.driver_profile_id=p_driver_profile_id)
+ AND (p_from IS NULL OR x.period_end>=p_from) AND (p_to IS NULL OR x.period_end<=p_to) ORDER BY x.created_at DESC,x.id LIMIT p_limit OFFSET p_offset) page
+ JOIN driver_pay.earning_events e ON e.id=page.id ORDER BY e.created_at DESC,e.id;
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.driver_pay_list_work_records(p_org_id uuid, p_driver_profile_id uuid DEFAULT NULL::uuid, p_from date DEFAULT NULL::date, p_to date DEFAULT NULL::date, p_limit integer DEFAULT NULL::integer, p_offset integer DEFAULT 0)
+ RETURNS SETOF jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
+ RETURN QUERY SELECT to_jsonb(w)||jsonb_build_object('job_reference',(SELECT j.external_job_number FROM public.jobs j WHERE j.id=w.job_id AND j.org_id=p_org_id),'source_state',driver_pay.current_work_state(w),'review_state',CASE WHEN EXISTS(SELECT 1 FROM driver_pay.evidence_approvals a WHERE a.work_record_id=w.id) THEN 'approved' ELSE 'pending' END)
+ FROM (SELECT x.id FROM driver_pay.work_records x WHERE x.org_id=p_org_id AND (p_driver_profile_id IS NULL OR x.driver_profile_id=p_driver_profile_id)
+ -- Work still waiting for approval is listed whatever its date.
+ AND ((p_from IS NULL OR x.work_date>=p_from) AND (p_to IS NULL OR x.work_date<=p_to) OR NOT EXISTS(SELECT 1 FROM driver_pay.evidence_approvals a WHERE a.work_record_id=x.id)) ORDER BY x.recorded_at DESC,x.id LIMIT p_limit OFFSET p_offset) page
+ JOIN driver_pay.work_records w ON w.id=page.id ORDER BY w.recorded_at DESC,w.id;
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.driver_pay_list_locked_settlements(p_org_id uuid, p_driver_profile_id uuid DEFAULT NULL::uuid, p_from date DEFAULT NULL::date)
+ RETURNS SETOF jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.settlements.view');
+ RETURN QUERY SELECT driver_pay.locked_json(s) FROM driver_pay.locked_settlements s WHERE s.org_id=p_org_id AND (p_driver_profile_id IS NULL OR s.driver_profile_id=p_driver_profile_id)
+ -- Anything still owed is listed whatever its date.
+ AND (p_from IS NULL OR (s.approved_at AT TIME ZONE 'Europe/London')::date>=p_from OR (driver_pay.settlement_balance(s.id)).due>0) ORDER BY s.approved_at DESC,s.id;
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.driver_pay_workspace_jobs(p_org_id uuid, p_from date, p_to date, p_limit integer DEFAULT NULL::integer, p_offset integer DEFAULT 0)
+ RETURNS SETOF jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+ SET "TimeZone" TO 'UTC'
+AS $function$
+BEGIN
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.workspace.view');
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.segments.view');
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.earnings.view');
+ PERFORM driver_pay.require_agreement_org(p_org_id,'driver_pay.expenses.view');
+ IF p_from IS NULL OR p_to IS NULL OR NOT isfinite(p_from) OR NOT isfinite(p_to) OR p_from>p_to OR p_to-p_from>366 THEN
+  RAISE EXCEPTION 'DRIVER_PAY_INVALID_DATE_FILTER' USING ERRCODE='22023';
+ END IF;
+ RETURN QUERY
+ SELECT driver_pay.workspace_job(j)
+ FROM (SELECT x.id FROM public.jobs x WHERE x.org_id=p_org_id AND NOT x.is_test AND NOT x.is_hidden AND driver_pay.service_day(x) BETWEEN p_from AND p_to
+  ORDER BY driver_pay.service_day(x) DESC NULLS LAST,x.id LIMIT p_limit OFFSET p_offset) page
+ JOIN public.jobs j ON j.id=page.id
+ ORDER BY driver_pay.service_day(j) DESC NULLS LAST,j.id;
+END $function$;
+
+REVOKE ALL ON FUNCTION public.driver_pay_list_earnings(uuid,uuid,date,date,integer,integer) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.driver_pay_list_earnings(uuid,uuid,date,date,integer,integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.driver_pay_list_work_records(uuid,uuid,date,date,integer,integer) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.driver_pay_list_work_records(uuid,uuid,date,date,integer,integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.driver_pay_list_locked_settlements(uuid,uuid,date) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.driver_pay_list_locked_settlements(uuid,uuid,date) TO authenticated;
+REVOKE ALL ON FUNCTION public.driver_pay_workspace_jobs(uuid,date,date,integer,integer) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.driver_pay_workspace_jobs(uuid,date,date,integer,integer) TO authenticated;
+
+ALTER FUNCTION public.driver_pay_list_earnings(uuid,uuid,date,date,integer,integer) SET statement_timeout='30s';
+ALTER FUNCTION public.driver_pay_list_work_records(uuid,uuid,date,date,integer,integer) SET statement_timeout='30s';
+ALTER FUNCTION public.driver_pay_list_locked_settlements(uuid,uuid,date) SET statement_timeout='30s';
+ALTER FUNCTION public.driver_pay_workspace_jobs(uuid,date,date,integer,integer) SET statement_timeout='30s';
+ALTER FUNCTION public.driver_pay_review_inbox(uuid) SET statement_timeout='30s';
+ALTER FUNCTION public.driver_pay_reconcile_finance(uuid,uuid) SET statement_timeout='30s';
+ALTER FUNCTION public.driver_pay_profitability(uuid,date,date) SET statement_timeout='30s';
+ALTER FUNCTION public.driver_pay_finance_export(uuid,date,date) SET statement_timeout='30s';
+ALTER FUNCTION public.driver_pay_review_finance_close(uuid,date) SET statement_timeout='30s';
+
+-- The "already paid outside Axentra" rule must still be in every function that decides what is owed or still to do.
+DO $$ DECLARE lost text; BEGIN
+ SELECT string_agg(fn,', ' ORDER BY fn) INTO lost FROM (VALUES
+  ('driver_pay.draft_sources(uuid,uuid,date)',1),
+  ('driver_pay.draft_candidate(uuid,uuid,text,date)',2),
+  ('driver_pay.final_candidate(uuid,uuid,date)',1),
+  ('public.driver_pay_review_inbox(uuid)',1),
+  ('public.driver_pay_jobs_to_review(uuid)',1),
+  ('public.driver_pay_list_earnings(uuid,uuid,date,date,integer,integer)',1)
+ ) v(fn,times) WHERE (SELECT (length(p.prosrc)-length(replace(p.prosrc,'driver_pay.paid_outside(','')))/length('driver_pay.paid_outside(') FROM pg_proc p WHERE p.oid=to_regprocedure(v.fn)) IS DISTINCT FROM v.times;
+ IF lost IS NOT NULL THEN RAISE EXCEPTION 'DRIVER_PAY_PAID_OUTSIDE_RULE_LOST: %',lost; END IF;
+END $$;

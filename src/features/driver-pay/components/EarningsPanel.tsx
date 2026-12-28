@@ -1,4 +1,5 @@
-import { StandardReviewPanel } from "./StandardReviewPanel";
+import { WaitingJobsPanel } from "./WaitingJobsPanel";
+import { PaidOutsideForm, PaidOutsideList } from "./PaidOutside";
 import { Notice } from "./PayShared";
 import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
@@ -10,13 +11,13 @@ import { Link } from "react-router-dom";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Input } from "@/components/ui/input";
 import type { Json } from "@/integrations/supabase/types";
-import { formatMinor, payRpc, PAY_FACTS, PAY_FLAGS, type Driver, type JobCost, type Evidence, type Work, type Earning } from "../workspaceApi";
+import { formatMinor, payRpc, PAY_FACTS, PAY_FLAGS, type Driver, type JobCost, type Evidence, type Work, type Earning, type PeriodAgreement } from "../workspaceApi";
 import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, ReasonFields, selectClass, Status, Table, TextInput } from "./PayShared";
 import { SplitLegCheck } from "./Batch05Controls";
 import { PayLines, PostingAmount } from "./PostingAmount";
 import { usePostingAmount, withAmount, type PostingInputs } from "../usePostingAmount";
 import { factText } from "../financeFormat";
-import { driverName } from "../workspaceApi";
+import { readableState, driverName } from "../workspaceApi";
 
 function LegEvidence({org,segment,refresh}:{org:string;segment:string;refresh:()=>void}) {
  const docs=useQuery({queryKey:["driver-pay",org,"leg-docs",segment],queryFn:()=>payRpc("driver_pay_workspace_leg_documents",{p_org_id:org,p_segment_id:segment})});
@@ -41,6 +42,7 @@ function RecordReview({org,segment,refresh,jobRef}:Readonly<{jobRef:string;org:s
  async function read(){setReference(v=>v||jobRef);setReview(null);setFacts(({abort_at_collection:_,...rest})=>rest);await reading.run("review",async()=>setReview(await payRpc("driver_pay_review_segment_evidence",{p_org_id:org,p_segment_id:segment})),"Current evidence retrieved.");}
  return <div className="space-y-3"><ActionButton busy={reading.busy} onClick={()=>void read()}>Review current evidence</ActionButton><ActionFeedback action={reading}/>
  {review&&<div className="rounded-md bg-muted/40 p-3 space-y-3"><div className="grid grid-cols-2 sm:grid-cols-3 text-sm gap-3"><div>Work date<br/><strong>{ukDate(review.work_date)}</strong></div><div>Planned miles<br/><strong>{review.planned_miles??"Unknown"}</strong></div><div>Event<br/><strong>{review.event}</strong></div></div>
+ {review.collected_on&&<p className="text-sm">Collected {ukDate(review.collected_on)}, delivered {ukDate(review.work_date)}. Pay counts on the delivery day.</p>}
  {preview.isFetching&&<p>Calculating expected earnings…</p>}
  {!preview.isFetching&&preview.isError&&<p role="alert">Estimate unavailable. Check the agreed pay facts before approving.</p>}
  {!preview.isFetching&&!preview.isError&&preview.data?.lines&&<div className="space-y-1 rounded-md border p-3 text-sm">
@@ -94,42 +96,70 @@ function ApproveWork({org,work,refresh}:{org:string;work:Work;refresh:()=>void})
  const amount=usePostingAmount(org,{agreement_version_id:work.agreement_version_id,context:work.calculation_context});
  return <div className="min-w-[190px] space-y-2"><PostingAmount amount={amount}/><Input aria-label="Evidence approval reason" value={reason} onChange={e=>setReason(e.target.value)} placeholder="Approval reason"/><ActionButton busy={action.busy} disabled={!reason.trim()||!amount.data} onClick={()=>void action.run(JSON.stringify([work.id,reason]),id=>payRpc("driver_pay_approve_segment_evidence",{p_org_id:org,p_work_record_id:work.id,p_evidence_fingerprint:work.evidence_fingerprint,p_reason:reason,p_request_id:id}),"Evidence approved; earning posted.")}>{withAmount("Approve earning",amount)}</ActionButton><ActionFeedback action={action}/></div>;
 }
+const PERIOD_RATE: Record<string,string>={per_day:"a day",daily_guarantee:"daily guarantee"};
+function PeriodAgreements({list,day}:Readonly<{list:PeriodAgreement[];day:boolean}>) {
+ const period=day?"day":"period";
+ const money=(a:PeriodAgreement,rate:string)=>Number(rate).toLocaleString("en-GB",{style:"currency",currency:a.currency});
+ return <div role="status" className="text-sm space-y-1">
+   <p>Jobs in this {period} were planned under {list.length} agreements. The {period} is paid once, on the agreement marked below. Each job keeps its own mileage, job or hourly pay.</p>
+   <ul className="list-disc pl-5">{list.map(a=><li key={a.version_no} className={a.pays_period?"font-semibold":undefined}>
+     From {ukDate(a.starts_on)} · {a.rates?.map(r=>`${money(a,r.rate)} ${PERIOD_RATE[r.kind]??`a ${r.unit}`}`).join(" + ")??`no ${day?"daily rate":"retainer"}`} · {a.jobs} {a.jobs===1?"job":"jobs"}{a.pays_period&&` · Pays this ${period}`}
+   </li>)}</ul>
+ </div>;
+}
+type AggregateReview=PostingInputs&{fingerprint:string;overnight_only?:boolean;agreements?:PeriodAgreement[]};
 function AggregateApproval({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
- const [driver,setDriver]=useState(""),[kind,setKind]=useState("day"),[date,setDate]=useState(""),[fraction,setFraction]=useState("1"),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[proof,setProof]=useState<(PostingInputs&{fingerprint:string})|null>(null);
+ const [driver,setDriver]=useState(""),[kind,setKind]=useState("day"),[date,setDate]=useState(""),[fraction,setFraction]=useState("1"),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[proof,setProof]=useState<AggregateReview|null>(null);
  const review=useAction(),action=useAction(refresh);
  const args={p_org_id:org,p_driver_profile_id:driver,p_period_kind:kind,p_period_start:date};
  const reset=(setter:(v:string)=>void)=>(v:string)=>{setter(v);setProof(null);};
  // The server adds the day fraction to the reviewed inputs in the same way when it posts.
  const amount=usePostingAmount(org,proof&&{agreement_version_id:proof.agreement_version_id,context:kind==="day"?{...proof.context,day_fraction:fraction}:proof.context});
- return <ControlSection title="Daily / retainer entitlement" description="Review all approved work in the closed period. The server blocks missing or mixed-source work."><div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={reset(setDriver)}/><Field label="Period kind"><select className={selectClass} value={kind} onChange={e=>reset(setKind)(e.target.value)}><option value="day">Day</option><option value="week">Week (Monday)</option><option value="month">Calendar month</option></select></Field><Field label="Period start"><Input type="date" value={date} onChange={e=>reset(setDate)(e.target.value)}/></Field></div>
+ return <ControlSection title="Daily / retainer entitlement" description="Review all approved work in the closed period. The server blocks missing or changed work."><div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={reset(setDriver)}/><Field label="Period kind"><select className={selectClass} value={kind} onChange={e=>reset(setKind)(e.target.value)}><option value="day">Day</option><option value="week">Week (Monday)</option><option value="month">Calendar month</option></select></Field><Field label="Period start"><Input type="date" value={date} onChange={e=>reset(setDate)(e.target.value)}/></Field></div>
  <div className="mt-3 space-y-3"><ActionButton busy={review.busy} disabled={!driver||!date} onClick={()=>void review.run(JSON.stringify(args),async()=>{setProof(null);setProof(await payRpc("driver_pay_review_aggregate",args));},"Source set reviewed.")}>Review period</ActionButton><ActionFeedback action={review}/>
- {proof&&<>{kind==="day"&&<TextInput label="Approved day fraction" inputMode="decimal" value={fraction} onChange={setFraction}/>}<PostingAmount amount={amount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()||!amount.data} onClick={()=>void action.run(JSON.stringify([args,proof.fingerprint,fraction,reference,reason]),id=>payRpc("driver_pay_approve_aggregate",{...args,p_source_fingerprint:proof.fingerprint,p_day_fraction:kind==="day"?fraction:null,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Aggregate earning posted.")}>{withAmount("Approve entitlement",amount)}</ActionButton><ActionFeedback action={action}/></>}</div></ControlSection>;
+ {proof&&<>{proof.overnight_only&&<p role="status" className="text-sm">The only work on this day was collected the day before and delivered after midnight. Approving adds a separate daily entitlement for this date.</p>}{(proof.agreements?.length??0)>1&&<PeriodAgreements list={proof.agreements!} day={kind==="day"}/>}{kind==="day"&&<TextInput label="Approved day fraction" inputMode="decimal" value={fraction} onChange={setFraction}/>}<PostingAmount amount={amount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()||!amount.data} onClick={()=>void action.run(JSON.stringify([args,proof.fingerprint,fraction,reference,reason]),id=>payRpc("driver_pay_approve_aggregate",{...args,p_source_fingerprint:proof.fingerprint,p_day_fraction:kind==="day"?fraction:null,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Aggregate earning posted.")}>{withAmount("Approve entitlement",amount)}</ActionButton><ActionFeedback action={action}/></>}</div></ControlSection>;
+}
+/** Pay approved here before anyone said it had already been handed over. */
+function MarkPaid({org,earning,segment,refresh}:Readonly<{org:string;earning:Earning;segment:string;refresh:()=>void}>) {
+ return <details className="space-y-2"><summary className="cursor-pointer text-primary text-sm">Already paid</summary><p className="text-left text-sm">Use this only if the driver has had this pay in full. It keeps the job out of settlements.</p>
+ <PaidOutsideForm org={org} driver={earning.driver_profile_id} items={[{segment}]} label="Mark as already paid" onDone={refresh}/></details>;
 }
 function Adjustment({org,earning,refresh}:{org:string;earning:Earning;refresh:()=>void}) {
  const [amount,setAmount]=useState(""),[reference,setReference]=useState(""),[reason,setReason]=useState(""),action=useAction(refresh);
- return <details className="space-y-2"><summary className="cursor-pointer text-primary text-sm">Adjustment</summary><TextInput label="Signed adjustment" inputMode="decimal" value={amount} onChange={setAmount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!amount||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([earning.id,amount,reference,reason]),id=>payRpc("driver_pay_approve_adjustment",{p_org_id:org,p_earning_id:earning.id,p_amount:amount,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Linked adjustment posted.")}>Approve adjustment</ActionButton><ActionFeedback action={action}/></details>;
+ return <details className="space-y-2"><summary className="cursor-pointer text-primary text-sm">Adjustment</summary>{earning.paid_outside&&<p className="text-left text-sm">This job is already paid, so an adjustment changes its recorded cost only. It won't go into a settlement.</p>}<TextInput label="Signed adjustment" inputMode="decimal" value={amount} onChange={setAmount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!amount||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([earning.id,amount,reference,reason]),id=>payRpc("driver_pay_approve_adjustment",{p_org_id:org,p_earning_id:earning.id,p_amount:amount,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Linked adjustment posted.")}>Approve adjustment</ActionButton><ActionFeedback action={action}/></details>;
 }
-export function EarningsPanel({org,drivers,jobs,refresh}:{org:string;drivers:Driver[];jobs:JobCost[];refresh:()=>void}) {
+/** An earning stays payable in itself once settled, so say where it has got to. */
+function ledgerState(e:Earning) {
+ if(e.paid_outside)return "already_paid";
+ if(e.eligibility!=="payable"||e.to_settle!==false)return e.eligibility;
+ return e.settled?"settled":"before_first_pay_date";
+}
+export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drivers:Driver[];jobs:JobCost[];range?:{from:string;to:string};refresh:()=>void}) {
  const [driver,setDriver]=useState("");
- const args={p_org_id:org,p_driver_profile_id:driver||null};
- const work=useQuery({queryKey:["driver-pay",org,"work",driver],queryFn:()=>payRpc("driver_pay_list_work_records",args)});
- const earnings=useQuery({queryKey:["driver-pay",org,"earnings",driver],queryFn:()=>payRpc("driver_pay_list_earnings",args)});
+ const args={p_org_id:org,p_driver_profile_id:driver||null,...(range&&{p_from:range.from,p_to:range.to})};
+ const work=useQuery({queryKey:["driver-pay",org,"work",driver,range?.from,range?.to],queryFn:()=>payRpc("driver_pay_list_work_records",args)});
+ const earnings=useQuery({queryKey:["driver-pay",org,"earnings",driver,range?.from,range?.to],queryFn:()=>payRpc("driver_pay_list_earnings",args)});
  const toReview=useQuery({queryKey:["driver-pay",org,"to-review"],queryFn:()=>payRpc("driver_pay_jobs_to_review",{p_org_id:org})});
  const waiting=toReview.data;
  const dated=jobs.filter(j=>j.segments.length>0&&!waiting?.some(w=>w.id===j.id));
  function workAction(w:Work) {
    return w.review_state==="pending"&&w.source_state==="current"?<ApproveWork org={org} work={w} refresh={refresh}/>:"—";
  }
- const payable=earnings.data?.filter(e=>e.eligibility==="payable");
+ // The list is the selected dates plus all pay still to settle, so only the latter can be counted as payable.
+ const payable=earnings.data?.filter(e=>e.eligibility==="payable"&&!e.paid_outside&&e.to_settle!==false);
+ const settledOutside=earnings.data?.filter(e=>e.paid_outside).length;
  return <div className="space-y-4">
  {payable&&<PaySummary kind="earnings" label="Payable earnings" value={moneyTotals(payable)}>
-   {payable.length} payable · All ledger dates
+   {payable.length} payable · not yet settled, any date{!!settledOutside&&` · ${settledOutside} already paid, not counted`}
  </PaySummary>}
- {toReview.isError&&!waiting&&<Notice error>Jobs from other dates couldn't be loaded. To review one, choose its date at the top of this page.</Notice>}
- <StandardReviewPanel org={org} drivers={drivers} jobs={waiting??dated} refresh={refresh}/>
+ {toReview.isError&&!waiting&&<Notice error>Finished jobs waiting for pay couldn't be loaded. Refresh to try again, or choose a job's date at the top of this page and use Evidence review.</Notice>}
+ {/* Only the server knows which jobs are finished and unpaid, so nothing stands in for its list. */}
+ <LoadState loading={toReview.isLoading} error={null}/>
+ {waiting&&<WaitingJobsPanel key={org} org={org} drivers={drivers} jobs={waiting} refresh={refresh}/>}
+ <PaidOutsideList org={org} drivers={drivers} refresh={refresh}/>
  <WorkReview org={org} waiting={waiting} dated={dated} refresh={refresh}/>
  <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
- <ControlSection title="Pending and approved work"><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Job","Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell><Link to={`/jobs/${w.job_id}?from=/control/driver-pay`}>{w.job_reference||jobs.find(j=>j.id===w.job_id)?.reference||"Open job"}</Link></Cell><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="approved"&&w.source_state==="held:DRIVER_PAY_EVIDENCE_CHANGED"?<AdditionalEvidence org={org} work={w} refresh={refresh}/>:workAction(w)}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
- <ControlSection title="Earnings ledger"><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={e.eligibility}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<Adjustment org={org} earning={e} refresh={refresh}/>:"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
+ <ControlSection title="Pending and approved work" description={range&&"Approved work in the selected dates. Work waiting for approval is always listed."}><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Job","Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell><Link to={`/jobs/${w.job_id}?from=/control/driver-pay`}>{w.job_reference||jobs.find(j=>j.id===w.job_id)?.reference||"Open job"}</Link></Cell><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="approved"&&w.source_state==="held:DRIVER_PAY_EVIDENCE_CHANGED"?<AdditionalEvidence org={org} work={w} refresh={refresh}/>:workAction(w)}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
+ <ControlSection title="Earnings ledger" description={range&&"Earnings in the selected dates. Pay not yet settled is always listed."}><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={ledgerState(e)}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<>{e.segment_id&&!e.paid_outside&&<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>}<Adjustment org={org} earning={e} refresh={refresh}/></>:e.segment_id&&e.eligibility==="held:DRIVER_PAY_PAID_BEFORE_REOPEN"?<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>:e.eligibility==="held:DRIVER_PAY_SETTLED_BEFORE_REOPEN"?readableState("DRIVER_PAY_SETTLED_BEFORE_REOPEN"):"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
  </div>;
 }

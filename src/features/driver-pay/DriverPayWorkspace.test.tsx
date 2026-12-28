@@ -1,7 +1,7 @@
 import { beforeEach,describe,it,expect,vi } from "vitest";
 import { render,screen,fireEvent,waitFor,within } from "@testing-library/react";
 import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter,useLocation } from "react-router-dom";
 
 const mock=vi.hoisted(()=>({
  rpc:vi.fn(),user:{id:"admin",roles:["ADMIN"]},isAdmin:true,isSuperAdmin:false,
@@ -60,7 +60,7 @@ const responses:Record<string,unknown>={
  driver_pay_reconcile_finance:[{driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,obligations_minor:"6015",cash_minor:"1000",outstanding_minor:"5015",available_credit_minor:"0",difference_minor:"0"}],driver_pay_finance_export:{from:"2026-12-01",to:"2026-12-18",rows:financeRows},driver_pay_list_finance_closes:[{id:"close-1",ends_before:"2026-11-01",closed_at:"2026-11-04"}],driver_pay_review_finance_close:{fingerprint:"close-hash",ends_before:"2026-12-01",unpaid_count:0,held_count:0,imbalance_count:0,rows:financeRows},driver_pay_close_finance_period:{id:"close"},
 
  driver_pay_workspace_drivers:[driver,second],driver_pay_workspace_jobs:[job,unplanned],driver_pay_jobs_to_review:[job],driver_pay_workspace_cutoffs:[{driver_profile_id:driver.id,starts_on:"2026-12-01"}],
- driver_pay_list_work_records:[work],driver_pay_list_earnings:[earning],
+ driver_pay_list_work_records:[work],driver_pay_list_earnings:[earning],driver_pay_standard_review:[],driver_pay_list_paid_outside:[],
  driver_pay_preview_segment:{currency:"GBP",currency_exponent:2,gross_minor:"6145",lines:[{kind:"per_job",amount_minor:"2500"},{kind:"per_mile",amount_minor:"3645"}]},
  driver_pay_review_segment_evidence:{fingerprint:"hash",event:"segment",planned_miles:100.25,work_date:"2026-12-10",driver_profile_id:driver.id},
  driver_pay_record_segment_work:work,driver_pay_approve_segment_evidence:{ok:true},driver_pay_preview_agreement:{currency:"GBP",currency_exponent:2,gross_minor:"6015",lines:[{kind:"per_mile",amount_minor:"6015"}]},driver_pay_review_aggregate:{fingerprint:"aggregate-hash",agreement_version_id:"version",context:{event:"retainer",retainer_period:"week"}},driver_pay_approve_aggregate:{ok:true},
@@ -79,9 +79,11 @@ function setupClient(){
  });
  mock.rpc.mockImplementation(async(name:string)=>({data:responses[name]??{},error:null}));
 }
-function renderWorkspace(){
+function Address(){const {pathname,search}=useLocation();return <output data-testid="address">{pathname+search}</output>;}
+const address=()=>screen.getByTestId("address").textContent!;
+function renderWorkspace(start="/control/driver-pay"){
  const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:1000}}});
- return render(<MemoryRouter><QueryClientProvider client={client}><DriverPayWorkspace/></QueryClientProvider></MemoryRouter>);
+ return render(<MemoryRouter initialEntries={[start]}><QueryClientProvider client={client}><DriverPayWorkspace/><Address/></QueryClientProvider></MemoryRouter>);
 }
 async function openTab(name:string){await screen.findByText("AX-123");fireEvent.click(screen.getByRole("button",{name}));}
 function change(label:string,value:string){fireEvent.change(screen.getByLabelText(label,{exact:true}),{target:{value}});}
@@ -90,6 +92,37 @@ async function called(name:string){await waitFor(()=>expect(mock.rpc).toHaveBeen
 beforeEach(()=>{vi.clearAllMocks();mock.isAdmin=true;mock.isSuperAdmin=false;mock.user={id:"admin",roles:["ADMIN"]};setupClient();mock.invoke.mockResolvedValue({data:{status:"accepted"},error:null});});
 
 describe("driver pay workspace",()=>{
+ it("opens the same organisation, section and dates again when the phone has closed the app",async()=>{
+  mock.isSuperAdmin=true;const first=renderWorkspace();
+  await screen.findByRole("option",{name:"Second Organisation"});change("Organisation","org-2");
+  await openTab("Earnings");change("Jobs from","2026-12-05");change("Jobs to","2026-12-20");
+  expect(address()).toBe("/control/driver-pay?org=org-2&section=earnings&from=2026-12-05&to=2026-12-20");
+  const start=address();first.unmount();mock.rpc.mockClear();
+  renderWorkspace(start);
+  expect(await screen.findByRole("heading",{name:"Earnings"})).toBeInTheDocument();
+  expect(screen.getByLabelText("Organisation")).toHaveValue("org-2");
+  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_workspace_jobs",expect.objectContaining({p_org_id:"org-2",p_from:"2026-12-05",p_to:"2026-12-20"})));
+  // Another organisation starts at its own overview.
+  change("Organisation","org-1");expect(address()).toBe("/control/driver-pay?org=org-1");
+  expect(await screen.findByRole("heading",{name:"Overview"})).toBeInTheDocument();
+ });
+ it("opens nothing from an address naming an organisation the person can't open, and ignores days that don't exist",async()=>{
+  mock.isSuperAdmin=true;const first=renderWorkspace("/control/driver-pay?org=org-9&section=earnings");
+  expect(await screen.findByText("Select an organisation to access its driver pay workspace.")).toBeInTheDocument();
+  expect(mock.rpc).not.toHaveBeenCalled();first.unmount();
+  mock.isSuperAdmin=false;renderWorkspace("/control/driver-pay?org=org-2&section=nonsense&from=2026-13-45&to=soon");
+  await screen.findByText("AX-123");expect(screen.getByRole("heading",{name:"Overview"})).toBeInTheDocument();
+  const [,asked]=mock.rpc.mock.calls.find(([name])=>name==="driver_pay_workspace_jobs")!;
+  expect(asked).toMatchObject({p_org_id:"org-1",p_from:expect.stringMatching(/^\d{4}-\d\d-01$/),p_to:expect.stringMatching(/^\d{4}-\d\d-\d\d$/)});
+ });
+ it("keeps every section in the address, in the words the desktop page uses",async()=>{
+  renderWorkspace();await screen.findByText("AX-123");
+  for(const [name,word] of [["Expenses","expenses"],["Settlements","settlements"],["Payment History","payments"],["Reports","reports"],["Review inbox","inbox"]]){
+   click(name);expect(address()).toBe("/control/driver-pay?section="+word);
+   expect(screen.getByRole("heading",{name})).toBeInTheDocument();
+  }
+  click("Overview");expect(address()).toBe("/control/driver-pay");
+ });
  it("separates monitoring mileage, hides unknowns and supports filtering and pre-work plan",async()=>{
   renderWorkspace();
   await screen.findByText("AX-123");
@@ -525,17 +558,16 @@ function withPayData(data: Record<string,unknown>) {
 it("approves only checked, priced jobs with the reviewed evidence and amount",async()=>{
  const amount={currency:"GBP",currency_exponent:2,gross_minor:"6145"};
  withPayData({driver_pay_standard_review:[
-  {segment:segment.id,job:job.id,ref:job.reference,work_date:job.job_date,miles:171.5,amount,fingerprint:"hash"},
-  {segment:"blocked",job:"other",ref:"AX-789",issue:"Missing evidence"}
+  {segment:segment.id,job:job.id,ref:job.reference,work_date:job.job_date,miles:171.5,amount,fingerprint:"hash"}
  ]});
  await openTab("Earnings");
- fireEvent.click(await screen.findByText("Review standard jobs together"));
- change("Standard review driver",driver.id);
- fireEvent.click(await screen.findByLabelText("Verified AX-123"));
- expect(screen.getByLabelText("Verified AX-789")).toBeDisabled();
- const approve=screen.getByRole("button",{name:/Approve 1 ·/});
+ const tick=await screen.findByLabelText("Tick AX-123");
+ await waitFor(()=>expect(tick).toBeEnabled());
+ fireEvent.click(tick);
+ fireEvent.click(await screen.findByLabelText(/^Not paid yet/));
+ const approve=screen.getByRole("button",{name:/Approve 1 job ·/});
  expect(approve).toBeDisabled();
- change("Evidence review and approval reason","Checked handover and agreed mileage");
+ change("What did you check?","Checked handover and agreed mileage");
  fireEvent.click(approve);
  await called("driver_pay_approve_standard");
  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_standard",expect.objectContaining({p_items:[{segment:segment.id,amount,fingerprint:"hash"}]}));
@@ -626,4 +658,84 @@ it("suggests the driver but waits for a verified statement match",async()=>{
  expect(screen.getByLabelText("Unique bank or cash receipt reference")).toHaveValue("ABC");
  expect(screen.getByRole("button",{name:"Save verified history"})).toBeDisabled();
  expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_history_review",expect.anything());
+});
+describe("large fleets",()=>{
+ const rows=(from:number,count:number)=>Array.from({length:count},(_,i)=>({...earning,id:"earning-"+(from+i)}));
+ it("reads every page of a long list, once each, and stops at the short page",async()=>{
+  const page=(from=0)=>from===0?rows(0,1000):from===1000?[...rows(999,1),...rows(1000,999)]:rows(1999,5);
+  mock.rpc.mockImplementation(async(_:string,args:{p_offset?:number})=>({data:page(args.p_offset),error:null}));
+  const all=await payRpc("driver_pay_list_earnings",{p_org_id:"org-1",p_driver_profile_id:null});
+  expect(all).toHaveLength(2004);
+  expect(new Set(all.map(e=>e.id)).size).toBe(2004);
+  expect(mock.rpc.mock.calls.map(c=>[c[1].p_limit,c[1].p_offset])).toEqual([[1000,undefined],[1000,1000],[1000,2000]]);
+ });
+ it("reads the rest of any other long list from the API",async()=>{
+  const range=vi.fn((from:number)=>Promise.resolve({data:rows(from,3),error:null}));
+  mock.rpc.mockImplementation(()=>Object.assign(Promise.resolve({data:rows(0,1000),error:null}),{range}));
+  expect(await payRpc("driver_pay_list_payments",{p_org_id:"org-1",p_driver_profile_id:null})).toHaveLength(1003);
+  expect(range.mock.calls).toEqual([[1000,1999]]);
+ });
+ it("fails rather than show part of a list",async()=>{
+  mock.rpc.mockImplementation(()=>Object.assign(Promise.resolve({data:rows(0,1000),error:null}),{range:()=>Promise.resolve({data:null,error:{message:"timed out"}})}));
+  await expect(payRpc("driver_pay_list_payments",{p_org_id:"org-1",p_driver_profile_id:null})).rejects.toThrow("timed out");
+ });
+ it("never repeats a call that is not a list",async()=>{
+  const range=vi.fn();
+  mock.rpc.mockImplementation(()=>Object.assign(Promise.resolve({data:rows(0,1000),error:null}),{range}));
+  await payRpc("driver_pay_reconcile_finance",{p_org_id:"org-1",p_driver_profile_id:null});
+  expect(range).not.toHaveBeenCalled();expect(mock.rpc).toHaveBeenCalledTimes(1);
+ });
+ it("asks for earnings in the chosen dates only",async()=>{
+  renderWorkspace();await openTab("Earnings");await screen.findByText(/1 payable · /);
+  const dates={p_from:londonDate().slice(0,7)+"-01",p_to:londonDate()};
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_earnings",expect.objectContaining(dates));
+  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_work_records",expect.objectContaining(dates));
+ });
+ it("counts only pay still to settle, from any date, and says where the rest has got to",async()=>{
+  const row=(id:string,gross:string,date:string,extra:object)=>({...earning,id,job_reference:id,gross_minor:gross,period_start:date,period_end:date,eligibility:"payable",...extra});
+  const list=[
+   row("OLD","1000","2020-01-31",{settled:false,to_settle:true}),row("DONE","20000",londonDate(),{settled:true,to_settle:false}),
+   row("BEFORE","300000",londonDate(),{settled:false,to_settle:false}),row("HELD","4000000","2020-01-30",{settled:false,to_settle:true,eligibility:"superseded"})];
+  mock.rpc.mockImplementation(async(name:string)=>({data:name==="driver_pay_list_earnings"?list:responses[name]??{},error:null}));
+  renderWorkspace();await openTab("Earnings");
+  expect(await screen.findByText(/^1 payable · not yet settled, any date$/)).toBeInTheDocument();
+  expect(screen.getByText("Payable earnings").closest("div")).toHaveTextContent("£10.00");
+  expect(screen.getByText("Earnings in the selected dates. Pay not yet settled is always listed.")).toBeInTheDocument();
+  const line=(ref:string)=>within(screen.getByRole("heading",{name:"Earnings ledger"}).closest("section")!).getByText(ref).closest("tr")!;
+  expect(line("OLD")).toHaveTextContent("payable");expect(line("DONE")).toHaveTextContent(/settled/);expect(line("DONE")).not.toHaveTextContent("payable");
+  expect(line("BEFORE")).toHaveTextContent("before first pay date");expect(line("HELD")).toHaveTextContent("superseded");
+ });
+ it("limits all-driver settlements by date but shows one driver's in full",async()=>{
+  renderWorkspace();await openTab("Settlements");
+  const picker=await screen.findByLabelText("Approved from");
+  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_locked_settlements",{p_org_id:"org-1",p_driver_profile_id:null,p_from:londonDate(new Date(Date.now()-28*86400000))}));
+  fireEvent.change(within(picker.closest("section")!).getAllByLabelText("Driver")[0],{target:{value:driver.id}});
+  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_list_locked_settlements",{p_org_id:"org-1",p_driver_profile_id:driver.id}));
+  expect(screen.queryByLabelText("Approved from")).not.toBeInTheDocument();
+ });
+});
+describe("jobs that run past midnight",()=>{
+ it("shows the collection day beside the delivery day that is paid",async()=>{
+  withPayData({driver_pay_list_work_records:[],driver_pay_review_segment_evidence:{...responses.driver_pay_review_segment_evidence as object,collected_on:"2026-12-09"}});
+  await openTab("Earnings");change("Job","job-1");change("Segment","segment-1");click("Review current evidence");
+  expect(await screen.findByText("Collected 09/12/2026, delivered 10/12/2026. Pay counts on the delivery day.")).toBeInTheDocument();
+ });
+ it("tells the reviewer when a day's only work was collected the day before",async()=>{
+  withPayData({driver_pay_review_aggregate:{fingerprint:"aggregate-hash",overnight_only:true}});
+  await openTab("Earnings");await screen.findByText("Daily / retainer entitlement");
+  const section=screen.getByText("Daily / retainer entitlement").closest("section")!;
+  fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});change("Period start","2026-12-10");click("Review period");
+  expect(await screen.findByText(/only work on this day was collected the day before/)).toBeInTheDocument();
+ });
+ it("shows which agreement pays a day whose jobs were planned under two",async()=>{
+  const agreement={currency:"GBP",currency_exponent:2,jobs:1};
+  withPayData({driver_pay_review_aggregate:{fingerprint:"aggregate-hash",agreements:[
+   {...agreement,version_no:1,starts_on:"2026-11-02",pays_period:false,rates:[{kind:"per_day",unit:"day",rate:"150"}]},
+   {...agreement,version_no:2,starts_on:"2026-12-10",pays_period:true,rates:[{kind:"per_day",unit:"day",rate:"160.5"}]}]}});
+  await openTab("Earnings");await screen.findByText("Daily / retainer entitlement");
+  const section=screen.getByText("Daily / retainer entitlement").closest("section")!;
+  fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});change("Period start","2026-12-10");click("Review period");
+  expect(await screen.findByText(/planned under 2 agreements\. The day is paid once/)).toBeInTheDocument();
+  expect(screen.getAllByRole("listitem").map(x=>x.textContent)).toEqual(expect.arrayContaining(["From 02/11/2026 · £150.00 a day · 1 job","From 10/12/2026 · £160.50 a day · 1 job · Pays this day"]));
+ });
 });

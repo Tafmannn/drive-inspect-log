@@ -41,14 +41,14 @@ const Form = ({ children }: { children: ReactNode }) => <div className="pay-shel
 
 function TodoPanel({ task, desk }: { task: ReviewTask; desk: Desk }) {
   const t = todo(task);
-  const claim = task.kind === "job" || task.kind === "expense" ? "" : "It opens the section. Find it there by driver and date.";
+  const claim = ["job", "expense", "check"].includes(task.kind) ? "" : "It opens the section. Find it there by driver and date.";
   return (
     <>
       <PanelSection>
         <h3 className="text-[17px] font-semibold leading-6 tracking-[-0.01em]">{t.what}</h3>
         <dl className="space-y-2">
-          <Pair label="Driver">{driverName(desk.drivers, task.driver_profile_id)}</Pair>
-          <Pair label={task.kind === "settlement" ? "Approved" : task.kind === "draft" ? "Period starts" : "Date"}>{task.service_date ? dayText(task.service_date, desk.today) : "Not recorded"}</Pair>
+          {task.kind !== "check" && <Pair label="Driver">{driverName(desk.drivers, task.driver_profile_id)}</Pair>}
+          <Pair label={task.kind === "settlement" ? "Approved" : task.kind === "draft" ? "Period starts" : task.kind === "check" ? "Last checked" : "Date"}>{task.service_date ? dayText(task.service_date, desk.today) : "Not recorded"}</Pair>
         </dl>
         <Suggestion title={t.button} reason={[t.why, claim].filter(Boolean).join(" ")}><Act main onClick={() => desk.address.put({ show: "", search: "", ...todoAddress(task) }, true)}>{t.button}</Act></Suggestion>
       </PanelSection>
@@ -240,7 +240,7 @@ function Workspace({ org, orgName, isSuperAdmin, address, orgPick }: { org: stri
           : failed ? <Failed noun={failed === drivers ? "drivers" : failed === inbox ? "what is waiting" : failed === claims ? "expense claims" : "jobs"} retry={() => Promise.all(need.filter((q) => q.isError).map((q) => q.refetch()))} />
           : loading ? <Loading rows={5} row="h-12" />
           : view ? view.table
-          : <div className={cn("pay-shell pay-desk", focus && "pay-focus")} data-section={section.key}><PaySection key={section.key} tab={section.tab} org={org} orgName={orgName} isSuperAdmin={isSuperAdmin} drivers={drivers.data!} jobs={jobs.data} refresh={refresh} setFocus={setFocus} /></div>}
+          : <div className={cn("pay-shell pay-desk", focus && "pay-focus")} data-section={section.key}><PaySection key={section.key} tab={section.tab} org={org} orgName={orgName} isSuperAdmin={isSuperAdmin} drivers={drivers.data!} jobs={jobs.data} range={{ from, to }} refresh={refresh} setFocus={setFocus} /></div>}
         {!section.key && drivers.data && <div className="pay-shell pay-desk space-y-4">
           <DraftAutomation org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin} />
           {isSuperAdmin && <FinanceAlertsPanel org={org} drivers={drivers.data} />}
