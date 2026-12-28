@@ -1,3 +1,4 @@
+import { scheduleReports } from "@/features/health/schedule";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -178,6 +179,14 @@ const queryClient = new QueryClient({
 
 export function BackgroundUploader() {
   const { authLoading, user } = useAuth();
+
+  useEffect(() => {
+    if (authLoading || user?.accountStatus !== "active" || user.roles.includes("CLIENT")) return;
+    return scheduleReports(user.id, async account => {
+      const { reportQueues } = await import("@/features/health/report");
+      await reportQueues(account);
+    });
+  }, [authLoading, user]);
 
   // Retry on auth-ready (initial app boot + later sign-ins).
   // Drain queued offline submissions FIRST so their photos get

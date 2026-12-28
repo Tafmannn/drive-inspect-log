@@ -1,3 +1,4 @@
+import { SystemHealth } from "@/features/health/SystemHealth";
 /**
  * Super Admin Dashboard — Platform Control Layer
  * Actionable KPI band → Recent Audit → Platform Management → Control Actions
@@ -157,7 +158,7 @@ function RecentAuditFeed() {
         <p className="text-xs text-muted-foreground py-4 text-center">No audit events yet.</p>
       ) : (
         <div className="space-y-1.5">
-          {recent.map((log: any) => (
+          {recent.map((log) => (
             <Card key={log.id} className="p-0 border border-border">
               <CardContent className="px-3 py-2.5 flex items-center gap-3">
                 <div className="flex-1 min-w-0">
@@ -169,7 +170,7 @@ function RecentAuditFeed() {
                   </div>
                   <p className="text-xs text-muted-foreground truncate">
                     {log.performed_by_email}
-                    {log.after_state && (
+                    {Boolean(log.after_state) && (
                       <> — <span className="text-foreground/70">{JSON.stringify(log.after_state).slice(0, 50)}</span></>
                     )}
                   </p>
@@ -257,6 +258,7 @@ export function SuperAdminDashboard() {
       <div className="p-4 max-w-lg lg:max-w-3xl mx-auto space-y-5">
         {/* 1. Governance KPIs */}
         <GovernanceKpis />
+        <SystemHealth />
 
         <Separator />
 
