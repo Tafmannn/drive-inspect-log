@@ -116,4 +116,40 @@ describe("approving a day or retainer", () => {
     expect(await section.findByRole("alert")).toHaveTextContent(/above 0 and up to 1/);
     expect(section.getByRole("button", { name: /^Approve entitlement/ })).toBeDisabled();
   });
+
+  const part = { fingerprint: "week-hash", agreement_version_id: "version-7", period_start: "2026-12-02", context: { event: "retainer", retainer_period: "week", retainer_days: "5", retainer_period_days: "7" } };
+  async function reviewWeek(answers: Record<string, unknown>) {
+    open({ driver_pay_list_work_records: [], driver_pay_preview_agreement: { ...posting, gross_minor: "42857", lines: [{ kind: "retainer", amount_minor: "42857" }] }, ...answers });
+    const section = within(screen.getByText("Daily / retainer entitlement").closest("section")!);
+    type(section.getByLabelText("Period kind"), "week");
+    type(section.getByLabelText("Driver"), "driver-1");
+    type(section.getByLabelText("Period start"), "2026-11-30");
+    fireEvent.click(section.getByRole("button", { name: "Review period" }));
+    await section.findByRole("button", { name: "Approve entitlement · £428.57" });
+    return section;
+  }
+
+  it("says why a retainer pays only part of its week, and posts the reviewed share", async () => {
+    const section = await reviewWeek({ driver_pay_review_aggregate: { ...part, replaces: [] } });
+    expect(section.getByText(/first pay date is/)).toHaveTextContent("This driver's first pay date is 02/12/2026, so this week pays 5 of its 7 days. Jobs before that date aren't counted.");
+    expect(section.queryByText(/This replaces/)).toBeNull();
+    type(section.getByLabelText("Evidence / agreement reference"), "Agreement");
+    type(section.getByLabelText("Reason"), "Checked");
+    fireEvent.click(section.getByRole("button", { name: /^Approve entitlement/ }));
+    await waitFor(() => expect(sent("driver_pay_approve_aggregate")).toEqual([expect.objectContaining({ p_period_kind: "week", p_period_start: "2026-11-30", p_day_fraction: null, p_source_fingerprint: "week-hash" })]));
+    expect(sent("driver_pay_preview_agreement").at(-1)).toMatchObject({ p_context: part.context });
+  });
+
+  it("says what a new approval replaces after the first pay date changed", async () => {
+    const section = await reviewWeek({ driver_pay_review_aggregate: { ...part, replaces: [{ ...gbp, gross_minor: "60000", adjustments_minor: "2500" }] } });
+    expect(section.getByText(/This replaces/)).toHaveTextContent("This replaces the £600.00 approved before the first pay date changed. That amount won't be paid. Its adjustments of £25.00 won't be either, so add them again if they still apply.");
+  });
+
+  it("leaves a whole week or month unexplained, and tells the ledger's reader what a replaced one needs", async () => {
+    const earning = { ...gbp, id: "earning-1", driver_profile_id: "driver-1", event_kind: "retainer", period_start: "2026-11-30", period_end: "2026-12-06", net_minor: "60000", vat_minor: "0", gross_minor: "60000", settled: false, to_settle: false, eligibility: "held:DRIVER_PAY_RETAINER_START_CHANGED" };
+    const section = await reviewWeek({ driver_pay_list_earnings: [earning], driver_pay_review_aggregate: { ...part, context: { event: "retainer", retainer_period: "week" }, replaces: [] } });
+    expect(section.queryByText(/first pay date/)).toBeNull();
+    expect((await screen.findByText(/The first pay date changed after this retainer was approved/)).closest("tr")).toHaveTextContent("£600.00");
+    expect(screen.getByText(/0 payable/)).toBeInTheDocument();
+  });
 });

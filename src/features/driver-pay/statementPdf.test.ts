@@ -91,6 +91,8 @@ describe("pay statement document",()=>{
   expect(statementText("Łukasz Žižek – José")).toBe("Lukasz Zizek - José");
   expect(statementLine("Driver earnings",{...job(5),to_town:null,leg:1,legs:2})).toEqual({group:"earning",title:"Job AX26-5 | AB12 CDE",detail:"From Leeds, Leg 1 of 2"});
   expect(statementLine("Driver earnings",{kind:"segment"}).title).toBe("Driver earnings");
+  expect(statementLine("Driver earnings",{kind:"retainer"})).toEqual({group:"earning",title:"Retainer",detail:""});
+  expect(statementLine("Driver earnings",{kind:"retainer",paid_from:"2026-12-02",days:5,period_days:7}).detail).toBe("5 of 7 days, from 2 December 2026");
   expect(statementLine("Driver earnings",{kind:"abort",job_ref:"AX26-5",vehicle_reg:"AB12 CDE"}).title).toBe("Aborted job AX26-5 | AB12 CDE");
  });
 });

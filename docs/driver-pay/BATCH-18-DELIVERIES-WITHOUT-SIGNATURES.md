@@ -1,7 +1,6 @@
 # Driver Pay 18: deliveries that lost their signatures
 
-Migration: `20261228090000_driver_pay_18_unsigned_deliveries.sql`, after batch 16. It works with or without batch 17
-(part-period retainers, on another branch), in either order.
+Migration: `20261228090000_driver_pay_18_unsigned_deliveries.sql`, straight after batch 17.
 
 **On staging since 28 Dec 2026** (rehearsal run 52274530015, apply run 52275236790, commit `1dcb984`), on top of batch 17.
 Not on production.
@@ -44,5 +43,5 @@ restores every function. Screens: `src/features/driver-pay/PaidOutside.test.tsx`
 
 ## Going back
 
-`supabase/rollback/20261228090000_driver_pay_18_unsigned_deliveries.down.sql`, before batch 16's. It refuses to run once a
+`supabase/rollback/20261228090000_driver_pay_18_unsigned_deliveries.down.sql`, before batch 17's. It refuses to run once a
 delivery has been confirmed, because pay approved on that proof would then be held.
