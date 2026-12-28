@@ -3,7 +3,8 @@
 Migration: `20261228090000_driver_pay_18_unsigned_deliveries.sql`, straight after batch 17.
 
 **On staging since 28 Dec 2026** (rehearsal run 52274530015, apply run 52275236790, commit `1dcb984`), on top of batch 17.
-Not on production.
+**Live since 28 Dec 2026** (#272, commit `4607a51d`), database and app. The live pay functions, rights, tables and
+triggers match staging, and existing earnings, evidence and inspections did not change.
 
 **Release order:** database first, then the app. The live app keeps working on the updated database.
 
