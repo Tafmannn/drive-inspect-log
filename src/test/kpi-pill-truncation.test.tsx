@@ -1,5 +1,5 @@
 /**
- * UI-004: AdminDashboard's and SuperAdminDashboard's KpiPill label span
+ * UI-004: AdminDashboard's KpiPill label span
  * combined Tailwind's `truncate` (overflow:hidden + text-overflow:ellipsis +
  * white-space:nowrap) with `flex items-center justify-center` on the SAME
  * element as the trailing chevron icon. Browsers do not apply
@@ -19,7 +19,7 @@ import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
 import { Truck } from "lucide-react";
 import { KpiPill as AdminKpiPill } from "@/pages/AdminDashboard";
-import { KpiPill as SuperAdminKpiPill } from "@/pages/SuperAdminDashboard";
+import { KpiStrip } from "@/features/control/components/shared/KpiStrip";
 
 function assertNoTruncateFlexCombo(container: HTMLElement, labelText: string) {
   const labelEl = Array.from(container.querySelectorAll("span")).find(
@@ -40,10 +40,11 @@ describe("KpiPill label truncation structure (UI-004)", () => {
     assertNoTruncateFlexCombo(container, "Unassigned");
   });
 
-  it("SuperAdminDashboard's KpiPill keeps truncate off the flex container", () => {
-    const { container } = render(
-      <SuperAdminKpiPill label="Organisations" value={5} icon={Truck} onClick={() => {}} />,
+  it("the shared Super Admin strip keeps long labels separate from flex layout", () => {
+    const { getByTitle } = render(
+      <KpiStrip items={[{ label: "Platform Exceptions", value: 5, icon: Truck }]} />,
     );
-    assertNoTruncateFlexCombo(container, "Organisations");
+    expect(getByTitle("Platform Exceptions")).toHaveClass("line-clamp-2");
+    expect(getByTitle("Platform Exceptions")).not.toHaveClass("flex");
   });
 });

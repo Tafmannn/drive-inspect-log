@@ -95,6 +95,7 @@ describe("who gets the desktop pages", () => {
   it("puts the desktop menu round them on a computer", async () => {
     open("/super-admin");
     await title("One of two organisations needs something from you.");
+    expect(screen.getByRole("region", { name: "System health" })).toBeVisible();
     const pages = within(await screen.findByRole("list", { name: "Super Admin pages" }));
     expect(pages.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/super-admin/orgs", "/super-admin/errors", "/super-admin/audit", "/super-admin/users", "/super-admin/jobs", "/super-admin/vehicle-images", "/super-admin/settings"]);
     expect(pages.getByRole("link", { name: /^Organisations/ }).textContent).toBe("Organisations2");
