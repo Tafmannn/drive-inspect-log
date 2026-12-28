@@ -2,7 +2,9 @@
 
 Migration: `20261227235000_driver_pay_17_part_period_retainers.sql`, straight after batch 16.
 
-**On staging since 28 Dec 2026** (rehearsal run 52199651050, apply run 52272768301, commit `f887b54a`). Not on production.
+**On staging since 28 Dec 2026** (rehearsal run 52199651050, apply run 52272768301, commit `f887b54a`).
+**Live since 28 Dec 2026** (#270, commit `5690d842`): database, app and the `driver-statement` Edge Function. The live
+pay functions and rights match the tested build, and the nine existing earnings did not change.
 
 **Release order:** database first, then the app. Batches 11 to 16 are already live. Batch 18
 (deliveries without signatures) edits different functions, so the two can go live in either order.
