@@ -31,7 +31,7 @@ export function ResumeStaffPage() {
       const page = startedAt.current === "/" && pathname === "/" && isTouch() && !readInterruptedInspection(userId)
         ? readStaffPage(userId) : null;
       // Added to the history, so Back goes to the home page.
-      if (page) { navigate(page); return; }
+      if (page) { void navigate(page); return; }
     }
     // On a weak signal nobody is staff yet, so what was saved stands until they are confirmed.
     if (unconfirmed) return;

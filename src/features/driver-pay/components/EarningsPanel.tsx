@@ -1,5 +1,6 @@
 import { WaitingJobsPanel } from "./WaitingJobsPanel";
 import { PaidOutsideForm, PaidOutsideList } from "./PaidOutside";
+import { UnsignedNote } from "./UnsignedDelivery";
 import { Notice } from "./PayShared";
 import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
@@ -42,6 +43,7 @@ function RecordReview({org,segment,refresh,jobRef}:Readonly<{jobRef:string;org:s
  async function read(){setReference(v=>v||jobRef);setReview(null);setFacts(({abort_at_collection:_,...rest})=>rest);await reading.run("review",async()=>setReview(await payRpc("driver_pay_review_segment_evidence",{p_org_id:org,p_segment_id:segment})),"Current evidence retrieved.");}
  return <div className="space-y-3"><ActionButton busy={reading.busy} onClick={()=>void read()}>Review current evidence</ActionButton><ActionFeedback action={reading}/>
  {review&&<div className="rounded-md bg-muted/40 p-3 space-y-3"><div className="grid grid-cols-2 sm:grid-cols-3 text-sm gap-3"><div>Work date<br/><strong>{ukDate(review.work_date)}</strong></div><div>Planned miles<br/><strong>{review.planned_miles??"Unknown"}</strong></div><div>Event<br/><strong>{review.event}</strong></div></div>
+ {review.unsigned_delivery&&<UnsignedNote value={review.unsigned_delivery}/>}
  {review.collected_on&&<p className="text-sm">Collected {ukDate(review.collected_on)}, delivered {ukDate(review.work_date)}. Pay counts on the delivery day.</p>}
  {preview.isFetching&&<p>Calculating expected earnings…</p>}
  {!preview.isFetching&&preview.isError&&<p role="alert">Estimate unavailable. Check the agreed pay facts before approving.</p>}

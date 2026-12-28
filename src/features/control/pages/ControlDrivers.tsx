@@ -17,7 +17,7 @@ import { ResponsiveList } from "../components/shared/ResponsiveList";
 import { StatusChip } from "../components/shared/StatusChip";
 import { UKPlate } from "@/components/UKPlate";
 import {
-  useControlDrivers,
+  matchesDriverSearch, useControlDrivers,
   useDriversKpis,
   isLicenceExpiringSoon,
   type DriverControlRow,
@@ -78,7 +78,8 @@ export function ControlDrivers() {
   const { search, setSearch, typed } = useAddressSearch(searchParams.get("search") ?? "", (term) => writeParams(filter, term, true));
   const setFilter = (f: DriverFilter) => writeParams(f, typed());
 
-  const { data: drivers, isLoading, error, refetch } = useControlDrivers(search, filter);
+  const { data: roster, isLoading, error, refetch } = useControlDrivers("", filter);
+  const drivers = useMemo(() => roster?.filter(row => matchesDriverSearch(row, search)), [roster, search]);
   const { data: kpis, isLoading: kpisLoading } = useDriversKpis();
   // Jobs point at the driver's record, not at the account they sign in with.
   const driverIds = useMemo(() => (drivers ?? []).map((d) => d.id), [drivers]);
@@ -90,7 +91,7 @@ export function ControlDrivers() {
   }, [drivers]);
 
   const openProfile = (r: DriverControlRow) =>
-    navigate(`/admin/drivers/${r.user_id}?from=${encodeURIComponent("/control/drivers")}`);
+    navigate(`/admin/drivers/${r.user_id}?from=${encodeURIComponent("/control/drivers" + (searchParams.size ? "?" + searchParams : ""))}`);
   const openJobs = (r: DriverControlRow) =>
     navigate(`/control/jobs?view=all&search=${encodeURIComponent(r.display_name || r.full_name)}`);
 
@@ -308,7 +309,7 @@ export function ControlDrivers() {
       {/* Drivers Table */}
       <ControlSection
         title="Driver Roster"
-        description={`${drivers?.length ?? 0} driver${(drivers?.length ?? 0) !== 1 ? "s" : ""} matching current filters`}
+        description={drivers && `${drivers.length} matching current filters`}
         flush
       >
         <ResponsiveList<DriverControlRow>

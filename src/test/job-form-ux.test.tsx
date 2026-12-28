@@ -1,3 +1,4 @@
+import { BookingConflict } from "@/lib/bookingConflict";
 /**
  * Job booking UX refinements: keyboard behaviour, accessible errors, data
  * normalisation, edit-mode saving, unsaved-edit guard and draft restore.
@@ -97,7 +98,7 @@ function renderForm(path: string) {
 const field = (name: string) => document.querySelector(`[name="${name}"]`) as HTMLInputElement;
 
 const savedJob = {
-  id: "job-1", org_id: "org-1", job_source: "movex", vehicle_reg: "AB12 CDE", vehicle_make: "BMW", vehicle_model: "X5", vehicle_colour: "Black",
+  id: "job-1", updated_at: "2026-11-01T09:00:00Z", org_id: "org-1", job_source: "movex", vehicle_reg: "AB12 CDE", vehicle_make: "BMW", vehicle_model: "X5", vehicle_colour: "Black",
   pickup_contact_name: "Pat", pickup_contact_phone: "01130000000", pickup_address_line1: "1 Example Road", pickup_city: "Leeds", pickup_postcode: "LS1 1AA",
   delivery_contact_name: "Sam", delivery_contact_phone: "01130000001", delivery_address_line1: "2 Example Road", delivery_city: "York", delivery_postcode: "YO1 1AA",
   client_id: null, driver_id: null,
@@ -179,6 +180,27 @@ describe("JobForm UX", () => {
     await waitFor(() => expect(updateJob).toHaveBeenCalledTimes(1));
     expect(updateJob.mock.calls[0][0].input).toMatchObject({ pickup_postcode: "LS2 1AA", vehicle_reg: "AB12 CDE" });
     expect(await screen.findByText("Saved job details")).toBeVisible();
+  });
+
+  it("keeps edits after a version conflict and requires review of a fresh booking", async () => {
+    const refetch = vi.fn(async () => ({ data: { ...savedJob, updated_at: "2026-11-02T12:00:00Z" } }));
+    mockUseJob.mockReturnValue({ data: savedJob, isLoading: false, refetch });
+    updateJob.mockRejectedValueOnce(new BookingConflict());
+    renderForm("/jobs/job-1/edit");
+    fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+    fireEvent.change(field("pickup_postcode"), { target: { value: "LS2 1AA" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /Final review/ }).at(-1)!);
+    await screen.findByRole("region", { name: "Final booking review" });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Update Job" }));
+    fireEvent.click(await screen.findByText("Keep my edits"));
+    expect(updateJob.mock.calls[0][0].expectedUpdatedAt).toBe(savedJob.updated_at);
+    expect(field("pickup_postcode")).toHaveValue("LS2 1AA");
+    fireEvent.click(screen.getByText("Review conflict"));
+    fireEvent.click(screen.getByText("Discard edits and reload"));
+    await waitFor(() => expect(screen.queryByText("Review conflict")).toBeNull());
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(updateJob).toHaveBeenCalledTimes(1);
   });
 
   it("warns before leaving an edited job, and leaves straight away when nothing changed", async () => {

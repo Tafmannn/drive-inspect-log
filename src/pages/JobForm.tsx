@@ -1,3 +1,5 @@
+import { BookingConflict } from "@/lib/bookingConflict";
+import { BookingGaps, ScheduleChanges } from "@/features/jobs/components/BookingChecks";
 // src/pages/JobForm.tsx
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type ComponentType, type ReactNode, type WheelEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -106,6 +108,12 @@ export interface JobDeskProps {
 }
 
 export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> }> = {}) => {
+  const { jobId } = useParams();
+  const [revision, setRevision] = useState(0);
+  return <BookingEditor key={`${jobId ?? "create"}-${revision}`} Desk={Desk} restart={() => setRevision(n => n + 1)} />;
+};
+
+function BookingEditor({ Desk, restart }: Readonly<{ Desk?: ComponentType<JobDeskProps>; restart: () => void }>) {
   const navigate = useNavigate();
   const { jobId } = useParams();
   const [searchParams] = useSearchParams();
@@ -289,7 +297,23 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
   const addressRevision = useRef({ pickup: 0, delivery: 0 });
 
   // Track if edit data has been hydrated
-  const editHydrated = useRef(false);
+  const [originalJob, setOriginalJob] = useState<typeof existingJob>();
+  const [conflict, setConflict] = useState(false);
+  const [reviewConflict, setReviewConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const reloadEdit = async () => {
+    if (reloading) return;
+    setReloading(true);
+    try {
+      const latest = await retryJob();
+      if (latest.error || !latest.data?.updated_at) throw new BookingConflict();
+      await clearBackLayers();
+      restart();
+    } catch {
+      setReloading(false);
+      toast({ title: "Could not reload booking", description: "Your changes are still here. Try again when connected.", variant: "destructive" });
+    }
+  };
 
   useEffect(() => {
     isFeatureEnabled("MAPS_ENABLED").then(setMapsEnabled);
@@ -663,8 +687,8 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
 
   // Sync make/model + driver when editing once job is loaded
   useEffect(() => {
-    if (isEdit && existingJob && !editHydrated.current) {
-      editHydrated.current = true;
+    if (isEdit && existingJob && !originalJob) {
+      setOriginalJob(existingJob);
       const makeKnown = CAR_MAKES.includes(existingJob.vehicle_make);
       const modelKnown =
         makeKnown &&
@@ -702,7 +726,7 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
       if (typeof ej.total_price === "number") setAdminPriceInput(String(ej.total_price));
       if (typeof ej.rate_per_mile === "number") setRatePerMileInput(String(ej.rate_per_mile));
     }
-  }, [isEdit, existingJob]);
+  }, [isEdit, existingJob, originalJob]);
 
   const models = getModelsForMake(vehicleMake || "");
 
@@ -896,6 +920,7 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
     if (!formRef.current || savingRef.current) return;
     if (view !== "review") { advance(); return; }
     if (isEdit && routeLoading) return;
+    if (conflict) { setReviewConflict(true); return; }
     const data = new FormData(formRef.current);
 
     // Always set make/model from our controlled state
@@ -956,7 +981,8 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
     setSavingBooking(true);
     try {
       if (isEdit && jobId) {
-        await updateMutation.mutateAsync({ jobId, input: payload });
+        if (originalJob?.id !== jobId) throw new BookingConflict();
+        await updateMutation.mutateAsync({ jobId, input: payload, expectedUpdatedAt: originalJob.updated_at ?? null });
         await linkClientAndWarn(jobId);
         if (driverNewlyAssigned) notifyJobAssigned(jobId);
         const updRef = payload.external_job_number || jobId.slice(0, 8);
@@ -974,6 +1000,13 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
         navigate(`/jobs/${job.id}`, { replace: true });
       }
     } catch (err) {
+      if (err instanceof BookingConflict) {
+        setConflict(true);
+        setReviewConflict(true);
+        setConfirmedSignature(null);
+        toast({ title: "Booking not updated", description: err.message, variant: "destructive" });
+        return;
+      }
       if (err instanceof JobCreatedWithFollowupError) {
         clearSavedDraft();
         void logClientEvent("job_post_create_failed", "error", { jobId: err.jobId, message: err.causeMessage });
@@ -1093,7 +1126,7 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
   const currentIndex = WORKSPACE_SECTIONS.findIndex(({ id }) => id === view);
   const nextSection = WORKSPACE_SECTIONS[currentIndex + 1];
   const backSection = WORKSPACE_SECTIONS[currentIndex - 1];
-  const finalReady = !nextIncomplete;
+  const finalReady = !nextIncomplete && !conflict;
   const confirmed = finalReady && confirmedSignature === finalSignature(snapshot);
   const readyToSave = view === "review" && finalReady;
   const waitingForRoute = routeLoading && (view === "operations" || readyToSave);
@@ -1982,6 +2015,18 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
   );
 
   const renderDialogs = () => (<>
+      <AlertDialog open={reviewConflict} onOpenChange={setReviewConflict}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Booking changed</AlertDialogTitle>
+            <AlertDialogDescription>Your update was blocked. Keep your edits for comparison or discard them and review the latest booking.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={reloading}>Keep my edits</AlertDialogCancel>
+            <Button type="button" disabled={reloading} onClick={() => void reloadEdit()}>{reloading ? "Loading…" : "Discard edits and reload"}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* Draft restore prompt */}
       <Dialog open={showDraftPrompt} onOpenChange={setShowDraftPrompt}>
         <DialogContent>
@@ -2034,7 +2079,7 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
     <div className="min-h-dvh bg-background pb-36">
       {renderDialogs()}
 
-      <div className="sticky top-0 z-40">
+      <div className="sticky top-0 z-40 [@media(max-height:500px)]:static">
         <AppHeader title={isEdit ? "Edit Job" : "New Job"} subtitle="Booking workspace" showBack onBack={leaveBooking}>
           <Button type="button" size="sm" variant={view === "overview" ? "secondary" : "outline"} onClick={() => changeView("overview")}>Overview</Button>
         </AppHeader>
@@ -2051,6 +2096,12 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
             void handleSubmit();
           }}
         >
+          {conflict && <div role="alert" className="space-y-2 rounded-xl border p-3 text-sm">
+            <p>This booking changed. Your edits are still here. Reloading discards them and opens the latest booking.</p>
+            <Button type="button" className="min-h-11" variant="outline" onClick={() => setReviewConflict(true)}>Review conflict</Button>
+          </div>}
+          {view === "review" && originalJob && <ScheduleChanges original={originalJob} values={snapshot} driver={selectedDriverId} name={selectedDriverName} />}
+          {(view === "overview" || view === "review") && <BookingGaps errors={currentErrors} focus={showErrors} />}
           {view === "review" && <BookingFinalReview details={reviewDetails} vehicleStatus={compliance} ready={finalReady} confirmed={confirmed} onConfirm={checked => setConfirmedSignature(checked && finalReady ? finalSignature(liveValues()) : null)} onEdit={changeView} isEdit={isEdit} />}
           {view === "overview" && <WorkspaceOverview summaries={summaries} complete={complete} onChange={changeView} vehicleStatus={compliance} />}
           {view !== "overview" && view !== "review" && view !== "vehicle" && lookupPresentation && <div className="rounded-xl border bg-card p-3">{compliance}<Button type="button" variant="ghost" size="sm" onClick={() => changeView("vehicle")} className="mt-1 text-primary">View vehicle checks</Button></div>}
@@ -2058,9 +2109,9 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
           {renderAddressSection("pickup")}
           {renderAddressSection("delivery")}
           {renderOperationsSection()}
-          <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card shadow-lg [@media(max-height:500px)]:static [@media(max-height:500px)]:rounded-xl pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto max-w-3xl px-4 pt-2 space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground" aria-live="polite">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground" aria-live="polite">
                 <span>{sectionCount} of 4 sections {isEdit ? "complete" : "reviewed"}</span>
                 {!isEdit && <Button type="button" size="sm" variant="ghost" className="text-primary" disabled={isMutating || showDraftPrompt} onClick={saveDraftAndExit}>Save as draft</Button>}
                 {Object.keys(errors).length > 0 && <span className="text-destructive">Review highlighted fields</span>}
@@ -2068,7 +2119,7 @@ export const JobForm = ({ Desk }: Readonly<{ Desk?: ComponentType<JobDeskProps> 
               <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${(sectionCount + Number(confirmed)) * 20}%` }} /></div>
               <div className="flex gap-2">
                 {(backSection || view === "overview" || view === "review") && <Button type="button" variant="outline" size="lg" className="min-h-12 shrink-0 px-4" disabled={isMutating} aria-label="Back" onClick={() => changeView(backSection?.id ?? "operations")}><ArrowLeft className="h-4 w-4" /><span className="hidden min-[380px]:inline">Back</span></Button>}
-                <Button className="flex-1 min-w-0 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || waitingForRoute || (readyToSave && !confirmed)} onClick={readyToSave ? undefined : advance}>
+                <Button className="flex-1 min-w-0 min-h-12" size="lg" type={readyToSave ? "submit" : "button"} disabled={isMutating || waitingForRoute || (view === "review" && conflict) || (readyToSave && !confirmed)} onClick={readyToSave ? undefined : advance}>
                   {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   <span className="truncate">{primaryLabel}</span>{!readyToSave && <ArrowRight className="ml-1 h-4 w-4" />}
                 </Button>

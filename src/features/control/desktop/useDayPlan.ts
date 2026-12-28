@@ -1,7 +1,9 @@
+import { readReports } from "../etaApi";
 /**
  * Loads today's work for the desktop Command Center and turns it into a plan.
  * Read-only: jobs, their collection and delivery inspection times, and drivers.
  */
+import { readPages } from "../dispatchQueues";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -98,16 +100,24 @@ export function toPlanJob(row: PlanRow, times: InspectionTime[]): PlanJob {
 async function loadPlanJobs(today: string): Promise<{ jobs: PlanJob[]; staleIds: string[] }> {
   // Delivered today always means updated since midnight; the hour before covers British Summer Time.
   const since = new Date(Date.parse(`${today}T00:00:00Z`) - 3_600_000).toISOString();
-  const jobs = () => supabase.from("jobs").select(PLAN_SELECT).eq("is_hidden", false);
+  const jobs = () => supabase.from("jobs").select(PLAN_SELECT, { count: "exact" }).eq("is_hidden", false);
   const [active, delivered] = await Promise.all([
-    jobs().in("status", ACTIVE_STATUSES as string[]).order("job_date", { ascending: true }).limit(300),
-    jobs().in("status", DELIVERED).gte("updated_at", since).limit(200),
+    readPages((first, last) => jobs().in("status", ACTIVE_STATUSES as string[]).order("job_date").order("id").range(first, last)),
+    readPages((first, last) => jobs().in("status", DELIVERED).gte("updated_at", since).order("id").range(first, last)),
   ]);
-  if (active.error) throw active.error;
-  if (delivered.error) throw delivered.error;
-  const rows = [...(active.data ?? []), ...(delivered.data ?? [])] as unknown as PlanRow[];
-  const times = await loadInspectionTimes(rows);
-  return { jobs: rows.map((r) => toPlanJob(r, times)), staleIds: rows.filter((r) => isJobStale(r)).map((r) => r.id) };
+  // A move may have completed between the two reads. Prefer its delivered state.
+  const rows = Array.from(new Map([...active, ...delivered].map(row => [row.id, row])).values()) as unknown as PlanRow[];
+  const [times, reports] = await Promise.all([
+    loadInspectionTimes(rows),
+    import.meta.env.VITE_MOBILE_PLANNING === "true" ? readReports(active.map(row => row.id)) : null,
+  ]);
+  const byJob = new Map<string, InspectionTime[]>();
+  for (const time of times) {
+    const list = byJob.get(time.job_id) ?? [];
+    list.push(time);
+    byJob.set(time.job_id, list);
+  }
+  return { jobs: rows.map((r) => ({ ...toPlanJob(r, byJob.get(r.id) ?? []), report: reports?.get(r.id) })), staleIds: rows.filter((r) => isJobStale(r)).map((r) => r.id) };
 }
 
 /** The current time, refreshed often enough for a clock line. */

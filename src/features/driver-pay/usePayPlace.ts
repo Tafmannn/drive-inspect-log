@@ -14,13 +14,13 @@ const wordFor = (section: { key: string }) => section.key || "inbox";
 
 /** Someone can edit an address, so only a real day is used. */
 const isDay = (value: string | null): value is string =>
-  !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
 export function usePayPlace() {
   const [params, setParams] = useSearchParams();
-  const put = useCallback((changed: Record<string, string>) => setParams((now) => {
+  const put = useCallback((changed: Record<string, string | null>) => setParams((now) => {
     const next = new URLSearchParams(now);
-    for (const [key, value] of Object.entries(changed)) if (value) next.set(key, value); else next.delete(key);
+    for (const [key, value] of Object.entries(changed)) if (value !== null) next.set(key, value); else next.delete(key);
     return next;
   }, { replace: true }), [setParams]);
 
@@ -28,11 +28,13 @@ export function usePayPlace() {
   return {
     org: params.get("org") ?? "",
     tab: SECTIONS.find((s) => wordFor(s) === section)?.tab ?? "Overview" as Tab,
-    from: isDay(from) ? from : monthStart(londonDate()),
-    to: isDay(to) ? to : londonDate(),
+    from: from === "" || isDay(from) ? from : monthStart(londonDate()),
+    to: to === "" || isDay(to) ? to : londonDate(),
     /** Another organisation starts at its own overview, on the usual dates. */
-    setOrg: (org: string) => put({ org, section: "", from: "", to: "" }),
-    setTab: (tab: Tab) => put({ section: tab === "Overview" ? "" : wordFor(SECTIONS.find((s) => s.tab === tab)!) }),
+    setOrg: (org: string) => put({ org, section: null, from: null, to: null }),
+    setTab: (tab: Tab) => put({ section: tab === "Overview" ? null : wordFor(SECTIONS.find((s) => s.tab === tab)!) }),
+    // Each navigation replaces the current URL. Commit both shortcut dates together.
+    setRange: (start: string, end: string) => put({ from: start, to: end }),
     setFrom: (day: string) => put({ from: day }),
     setTo: (day: string) => put({ to: day }),
   };

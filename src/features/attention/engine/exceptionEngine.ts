@@ -115,7 +115,13 @@ export function deriveTimingExceptions(
 
 /* ── Evidence exceptions ───────────────────────────────────────── */
 
-interface InspectionRow {
+function contextText(context: unknown, key: string): string | undefined {
+  if (!context || typeof context !== "object") return undefined;
+  const value = (context as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+export interface InspectionRow {
   id: string;
   job_id: string;
   org_id: string;
@@ -132,15 +138,15 @@ interface InspectionRow {
  * per photo in a burst, so counting them raised a false "Repeated upload
  * failures" alert on healthy jobs.
  */
-export function isGenuineUploadFailure(l: { event: string; context?: any }): boolean {
+export function isGenuineUploadFailure(l: { event: string; context?: unknown }): boolean {
   if (l.event !== "photo_upload_failed" && l.event !== "upload_failed") return false;
-  return l.context?.reason !== "stale_run_purged";
+  return contextText(l.context, "reason") !== "stale_run_purged";
 }
 
 export function deriveEvidenceExceptions(
   completedJobs: JobRow[],
   inspections: InspectionRow[],
-  logEntries: { event: string; job_id: string | null; created_at: string; context: any }[],
+  logEntries: { event: string; job_id: string | null; created_at: string; context: unknown }[],
   orgLookup?: Map<string, string>,
 ): AttentionException[] {
   const out: AttentionException[] = [];
@@ -191,10 +197,10 @@ export function deriveEvidenceExceptions(
     out.push(exc({
       jobId: l.job_id ?? undefined,
       jobNumber: l.job_id?.slice(0, 8),
-      orgId: l.context?.org_id,
+      orgId: contextText(l.context, "org_id"),
       severity: "high", category: "evidence",
       title: "Signature resolution failed",
-      detail: l.context?.originalUrl?.slice(0, 80) ?? "Could not resolve signature URL",
+      detail: contextText(l.context, "originalUrl")?.slice(0, 80) ?? "Could not resolve signature URL",
       createdAt: l.created_at,
       // There is no /admin/logs route — open the job whose signature failed
       // (the POD shows the broken image), else the super-admin error feed.
@@ -241,7 +247,7 @@ export function deriveEvidenceExceptions(
 /* ── Sync exceptions (legacy: from client_logs only) ───────────── */
 
 export function deriveSyncExceptions(
-  logEntries: { event: string; created_at: string; context: any }[],
+  logEntries: { event: string; created_at: string; context: unknown }[],
 ): AttentionException[] {
   const out: AttentionException[] = [];
 
@@ -263,7 +269,7 @@ export function deriveSyncExceptions(
 /* ── State exceptions ──────────────────────────────────────────── */
 
 export function deriveStateExceptions(
-  logEntries: { event: string; job_id: string | null; created_at: string; context: any }[],
+  logEntries: { event: string; job_id: string | null; created_at: string; context: unknown }[],
 ): AttentionException[] {
   const out: AttentionException[] = [];
 
@@ -276,7 +282,7 @@ export function deriveStateExceptions(
       jobNumber: l.job_id?.slice(0, 8),
       severity: "high", category: "state",
       title: "Blocked status transition",
-      detail: `Attempted: ${l.context?.from ?? "?"} → ${l.context?.to ?? "?"}`,
+      detail: `Attempted: ${contextText(l.context, "from") ?? "?"} → ${contextText(l.context, "to") ?? "?"}`,
       createdAt: l.created_at,
       actionLabel: "View job", actionRoute: l.job_id ? `/jobs/${l.job_id}` : fallbackRoute,
     }));
@@ -290,7 +296,7 @@ export function deriveStateExceptions(
       jobNumber: l.job_id?.slice(0, 8),
       severity: "medium", category: "state",
       title: "Blocked inspection resubmission",
-      detail: l.context?.reason ?? "Inspection already submitted",
+      detail: contextText(l.context, "reason") ?? "Inspection already submitted",
       createdAt: l.created_at,
       actionLabel: "View job", actionRoute: l.job_id ? `/jobs/${l.job_id}` : fallbackRoute,
     }));

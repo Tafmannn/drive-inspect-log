@@ -5,8 +5,8 @@
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { UKPlate } from "@/components/UKPlate";
-import { getStatusStyle } from "@/lib/statusConfig";
-import type { ClosureReviewRow } from "../../hooks/useClosureReview";
+import { dispatchStatus } from "@/features/jobs/selectors";
+import { isReadyForClosure, type ClosureReviewRow } from "../../hooks/useClosureReview";
 import { canConfirmReview } from "./podView";
 import {
   AlertTriangle, CheckCircle, ClipboardList, Clock, Eye, FileText, Loader2, MapPin, PenTool, User,
@@ -24,33 +24,36 @@ export interface PodReviewActions {
 export function EvidenceCues({ row, compact = false }: { row: ClosureReviewRow; compact?: boolean }) {
   const cls = compact
     ? "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0 text-[9px] font-semibold"
-    : "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold";
+    : "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold";
   const cues: React.ReactNode[] = [];
   if (row.missingDeliveryInspection) {
     cues.push(
       <span key="del" className={`${cls} bg-destructive/10 text-destructive`}>
-        <AlertTriangle className="h-2.5 w-2.5" /> No delivery insp.
+        <AlertTriangle className="h-2.5 w-2.5" /> Delivery inspection missing
       </span>,
     );
   }
   if (row.missingPickupInspection) {
     cues.push(
       <span key="pick" className={`${cls} bg-warning/10 text-warning`}>
-        <AlertTriangle className="h-2.5 w-2.5" /> No pickup insp.
+        <AlertTriangle className="h-2.5 w-2.5" /> Collection inspection missing
       </span>,
     );
   }
-  if (!row.missingDeliveryInspection && !row.hasCustomerSignature) {
+  if (row.signaturesUnknown && !row.missingDeliveryInspection) {
+    cues.push(<span key="unknown" className={`${cls} bg-muted text-muted-foreground`}>Delivery signatures unverified</span>);
+  }
+  if (!row.signaturesUnknown && !row.missingDeliveryInspection && !row.hasCustomerSignature) {
     cues.push(
       <span key="cs" className={`${cls} bg-warning/10 text-warning`}>
-        <PenTool className="h-2.5 w-2.5" /> No customer sig.
+        <PenTool className="h-2.5 w-2.5" /> No customer signature at delivery
       </span>,
     );
   }
-  if (!row.missingDeliveryInspection && !row.hasDriverSignature) {
+  if (!row.signaturesUnknown && !row.missingDeliveryInspection && !row.hasDriverSignature) {
     cues.push(
       <span key="ds" className={`${cls} bg-warning/10 text-warning`}>
-        <PenTool className="h-2.5 w-2.5" /> No driver sig.
+        <PenTool className="h-2.5 w-2.5" /> No driver signature at delivery
       </span>,
     );
   }
@@ -68,7 +71,7 @@ export function EvidenceCues({ row, compact = false }: { row: ClosureReviewRow; 
 }
 
 export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions: PodReviewActions }) {
-  const s = getStatusStyle(row.status);
+  const s = dispatchStatus(row);
   const confirming = actions.confirmingId === row.id;
 
   return (
@@ -76,7 +79,7 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
       className="p-0 border border-border overflow-hidden cursor-pointer active:bg-muted/50 transition-colors"
       onClick={() => actions.onView(row)}
     >
-      <div className="flex items-center justify-between px-3 pt-3 pb-1.5">
+      <div className="flex items-center justify-between flex-wrap gap-2 px-3 pt-3 pb-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <span
             data-status-tone={s.tone}
@@ -98,7 +101,7 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
         </span>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <MapPin className="h-3 w-3 shrink-0" />
-          <span className="truncate">
+          <span className="min-w-0 break-words">
             {row.pickup_city || row.pickup_postcode} → {row.delivery_city || row.delivery_postcode}
           </span>
         </div>
@@ -114,16 +117,16 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
       <div className="px-3 pb-3 pt-1 flex flex-wrap items-center gap-2 [&>*]:flex-1">
         <Button
           size="sm"
-          className="basis-full min-h-[40px] text-xs"
+          className="basis-full min-h-11 text-xs"
           onClick={(e) => { e.stopPropagation(); actions.onPod(row); }}
         >
           <FileText className="h-3.5 w-3.5 mr-1" /> Review POD
         </Button>
-        {canConfirmReview(row) && (
+        {canConfirmReview(row) && isReadyForClosure(row) && (
           <Button
             size="sm"
             variant="outline"
-            className="min-h-[40px] text-xs text-primary border-primary/30"
+            className="min-h-11 text-xs text-primary border-primary/30"
             disabled={confirming}
             onClick={(e) => { e.stopPropagation(); actions.onConfirm(row); }}
           >
@@ -135,7 +138,7 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
           <Button
             variant="outline"
             size="sm"
-            className="min-h-[40px] text-xs text-warning border-warning/30"
+            className="min-h-11 text-xs text-warning border-warning/30"
             onClick={(e) => { e.stopPropagation(); actions.onInspect(row); }}
           >
             <ClipboardList className="h-3.5 w-3.5 mr-1" /> Inspect
@@ -144,7 +147,7 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
           <Button
             variant="outline"
             size="sm"
-            className="min-h-[40px] text-xs"
+            className="min-h-11 text-xs"
             aria-label="View job"
             onClick={(e) => { e.stopPropagation(); actions.onView(row); }}
           >

@@ -12,6 +12,8 @@ import type { DayPlan, PlacedJob } from "@/features/control/desktop/dayPlan";
 
 const h = vi.hoisted(() => ({
   desktop: true,
+  onAck: undefined as undefined | ((event: { eventType: string }) => void),
+  off: vi.fn(),
   day: {} as Record<string, unknown>,
   attention: {} as Record<string, unknown>,
   updates: [] as { values: unknown; filters: unknown[][] }[],
@@ -22,6 +24,13 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    channel: () => ({
+      on: (_event: string, filter: { table: string }, callback: typeof h.onAck) => {
+        if (filter.table === "attention_acknowledgements") h.onAck = callback;
+        return { subscribe: () => "ack-channel" };
+      },
+    }),
+    removeChannel: h.off,
     from: () => ({
       update: (values: unknown) => {
         const call = { values, filters: [] as unknown[][] };
@@ -199,4 +208,67 @@ describe("desktop Command Center", () => {
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
     expect(panel().getByText("Decisions will show here once today's plan loads.")).toBeInTheDocument();
   });
+});
+
+it("opens the gated phone plan from the shared overview and hands the correct reference to assignment", async () => {
+  vi.stubEnv("VITE_MOBILE_PLANNING", "true");
+  try {
+    h.desktop = false;
+    open();
+    fireEvent.click(screen.getByRole("button", { name: /Planning board/ }));
+    const board = within(screen.getByRole("dialog"));
+    fireEvent.click(board.getByRole("button", { name: /Refresh plan/ }));
+    expect(h.attention.refetch).toHaveBeenCalled();
+    fireEvent.click(board.getByRole("button", { name: /Decisions/ }));
+    fireEvent.click(board.getByText("AB1 has no driver"));
+    fireEvent.click(board.getByRole("button", { name: "Review assignment" }));
+    expect(await screen.findByText("Choose for ab1")).toBeInTheDocument();
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it("exposes alerts beyond the first ten and keeps the original queue available", () => {
+  h.desktop = false;
+  const exceptions = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i), severity: "medium", category: "state", title: "Alert " + i, detail: "Review job",
+    createdAt: NOW.toISOString(), actionLabel: "Open", actionRoute: "/control/jobs",
+  }));
+  h.attention = { ...h.attention, data: { exceptions } };
+  open();
+  expect(screen.queryByText("Alert 10")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 11 exceptions" }));
+  expect(screen.getByText("Alert 10")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Show first 10" }));
+  expect(screen.queryByText("Alert 10")).toBeNull();
+});
+
+it("reports unavailable phone alerts without claiming a clear queue", () => {
+  h.desktop = false;
+  h.attention = { ...h.attention, data: undefined, isError: true };
+  open();
+  expect(screen.getByText("Unable to load exceptions")).toBeInTheDocument();
+  expect(screen.queryByText("All Clear")).toBeNull();
+});
+
+it.each([true, false])("refreshes the overview on another controller's acknowledgement (desktop=%s)", desktop => {
+  h.desktop = desktop;
+  h.onAck = undefined;
+  h.off.mockClear();
+  const client = new QueryClient();
+  const key = ["attention-center", "org", {}];
+  client.setQueryData(key, { exceptions: [] });
+  const page = render(<QueryClientProvider client={client}><MemoryRouter><ControlOverview /></MemoryRouter></QueryClientProvider>);
+  expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  const emit = () => h.onAck?.({ eventType: "INSERT" });
+  emit();
+  expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  page.unmount();
+  expect(h.off).toHaveBeenCalledWith("ack-channel");
+});
+
+it("does not announce All Clear when part of the mobile alert feed failed", () => {
+  h.desktop = false;
+  h.attention = { ...h.attention, data: { exceptions: [], incomplete: true } };
+  open();
+  expect(screen.getByText(/Some alerts could not be checked/)).toBeInTheDocument();
+  expect(screen.queryByText(/all clear/i)).toBeNull();
 });

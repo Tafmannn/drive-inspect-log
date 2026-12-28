@@ -1,3 +1,5 @@
+import { useEvidenceAckRealtime } from "@/hooks/useEvidenceAckRealtime";
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Super Admin Control Centre — /control/super-admin
  * Platform-wide governance and operational oversight surface.
@@ -39,16 +41,24 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+function incidentCount(failed: boolean, loading: boolean, count: number) {
+  if (failed) return "Unable to verify incident count";
+  if (loading) return "Checking incidents…";
+  return `${count} active exception${count !== 1 ? "s" : ""} across all organisations`;
+}
+
 export function ControlSuperAdmin() {
   const navigate = useNavigate();
-  const { data: kpis, isLoading: kpisLoading } = useSuperAdminKpis();
-  const { data: orgs, isLoading: orgsLoading } = useOrganisations();
-  const { data: auditLogs, isLoading: auditLoading } = useRecentAuditLogs();
-  const { data: errorLogs, isLoading: errorsLoading } = useRecentErrors();
+  useEvidenceAckRealtime();
+  const { data: kpis, isLoading: kpisLoading, isError: totalsFailed, refetch: retryTotals } = useSuperAdminKpis();
+  const { data: orgs, isLoading: orgsLoading, isError: orgsFailed, refetch: retryOrgs } = useOrganisations();
+  const { data: auditLogs, isLoading: auditLoading, isError: auditFailed, refetch: retryAudit } = useRecentAuditLogs();
+  const { data: errorLogs, isLoading: errorsLoading, isError: errorsFailed, refetch: retryErrors } = useRecentErrors();
   const [filters] = useState<AttentionFiltersState>(DEFAULT_FILTERS);
-  const { data: attentionData, isLoading: attentionLoading, isFetching, refetch } = useAttentionData({ scope: "all", filters });
+  const { data: attentionData, isLoading: attentionLoading, isError, isFetching, refetch } = useAttentionData({ scope: "all", filters });
   const [showAcknowledged, setShowAcknowledged] = useState(false);
 
+  const incomplete = isError || !!attentionData?.incomplete;
   const exceptions = attentionData?.exceptions ?? [];
   const exceptionsKpi = exceptionsTile(exceptions.map((e) => e.severity));
 
@@ -56,7 +66,7 @@ export function ControlSuperAdmin() {
     { label: "Organisations", value: kpis?.totalOrgs, icon: Building2, variant: "default" as const, loading: kpisLoading, href: "/super-admin/orgs" },
     { label: "Total Users", value: kpis?.totalUsers, icon: Users, variant: "default" as const, loading: kpisLoading, href: "/super-admin/users" },
     { label: "Active Jobs", value: kpis?.activeJobs, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
-    { label: "Platform Exceptions", value: exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, href: "/super-admin/attention" },
+    { label: "Platform Exceptions", value: incomplete ? undefined : exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, href: "/super-admin/attention" },
     { label: "Audit Events Today", value: kpis?.auditEventsToday, icon: ScrollText, variant: "default" as const, loading: kpisLoading, href: "/super-admin/audit" },
   ];
 
@@ -77,7 +87,7 @@ export function ControlSuperAdmin() {
   ];
 
   // Audit table columns
-  const auditColumns: CompactColumn<any>[] = [
+  const auditColumns: CompactColumn<NonNullable<typeof auditLogs>[number]>[] = [
     {
       key: "time",
       header: "When",
@@ -112,7 +122,7 @@ export function ControlSuperAdmin() {
   ];
 
   // Error log columns
-  const errorColumns: CompactColumn<any>[] = [
+  const errorColumns: CompactColumn<NonNullable<typeof errorLogs>[number]>[] = [
     {
       key: "time",
       header: "When",
@@ -146,11 +156,12 @@ export function ControlSuperAdmin() {
     <ControlShell>
       <ControlHeader
         title="Super Admin"
-        subtitle="Platform-wide governance & operational oversight"
+        subtitle="Platform access · All organisations"
       />
 
       {/* A. KPI Strip */}
-      <KpiStrip items={kpiItems} className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" />
+      {totalsFailed ? <ListLoadError noun="platform totals" onRetry={() => retryTotals()} /> :
+        <KpiStrip items={kpiItems} className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" />}
 
       {/* B. Quick Actions */}
       <QuickActionsBar actions={quickActions} />
@@ -158,12 +169,12 @@ export function ControlSuperAdmin() {
       {/* C. Global Attention Queue */}
       <ControlSection
         title="Global Incident Queue"
-        description={`${exceptions.length} active exception${exceptions.length !== 1 ? "s" : ""} across all organisations`}
+        description={incidentCount(incomplete, attentionLoading, exceptions.length)}
         actions={
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 text-xs gap-1"
+            className="min-h-11 text-xs gap-1"
             onClick={() => refetch()}
             disabled={isFetching}
           >
@@ -171,22 +182,21 @@ export function ControlSuperAdmin() {
           </Button>
         }
       >
-        <AttentionQueue
+        {incomplete && !isError && <p role="status" className="mb-2 text-sm">Some alerts could not be checked. Refresh to retry.</p>}
+        {isError ? <ListLoadError noun="incidents" onRetry={() => refetch()} /> : (!incomplete || exceptions.length > 0) && <AttentionQueue
           exceptions={exceptions.slice(0, 10)}
           showOrg={true}
           loading={attentionLoading}
-        />
-        {exceptions.length > 10 && (
-          <p className="text-xs text-muted-foreground mt-2 text-center">
-            Showing top 10 of {exceptions.length}
-          </p>
+        />}
+        {!isError && exceptions.length > 10 && (
+          <Button variant="link" className="min-h-11" onClick={() => navigate("/super-admin/attention")}>View all {exceptions.length} incidents</Button>
         )}
         {(attentionData?.acknowledgedCount ?? 0) > 0 && (
           <div className="mt-3 border-t pt-3">
             <Button
               variant="ghost"
               size="sm"
-              className="text-xs text-muted-foreground h-7"
+              className="text-xs text-muted-foreground min-h-11"
               onClick={() => setShowAcknowledged(!showAcknowledged)}
             >
               {showAcknowledged ? <ChevronUp className="w-3 h-3 mr-1" /> : <ChevronDown className="w-3 h-3 mr-1" />}
@@ -210,18 +220,18 @@ export function ControlSuperAdmin() {
       <div className="grid lg:grid-cols-2 gap-4">
         {/* Tenant Overview */}
         <ControlSection title="Organisations" description="All registered tenants" flush>
-          <CompactTable
+          {orgsFailed ? <ListLoadError noun="organisations" onRetry={() => retryOrgs()} /> : <CompactTable
             columns={orgColumns}
             data={orgs ?? []}
             loading={orgsLoading}
             emptyMessage="No organisations."
             onRowClick={(r) => navigate(`/super-admin/orgs/${r.id}`)}
-          />
+          />}
         </ControlSection>
 
         {/* Recent Audit */}
         <ControlSection title="Recent Audit Activity" description="Last 20 administrative actions" flush>
-          <CompactTable
+          {auditFailed ? <ListLoadError noun="audit activity" onRetry={() => retryAudit()} /> : <CompactTable
             columns={auditColumns}
             data={auditLogs ?? []}
             loading={auditLoading}
@@ -229,12 +239,12 @@ export function ControlSuperAdmin() {
             onRowClick={(r) =>
               navigate(r.target_org_id ? `/super-admin/orgs/${r.target_org_id}` : "/super-admin/audit")
             }
-          />
+          />}
         </ControlSection>
 
         {/* Error Feed */}
         <ControlSection title="Error & Warning Feed" description="Recent system errors" flush className="lg:col-span-2">
-          <CompactTable
+          {errorsFailed ? <ListLoadError noun="system errors" onRetry={() => retryErrors()} /> : <CompactTable
             columns={errorColumns}
             data={errorLogs ?? []}
             loading={errorsLoading}
@@ -242,7 +252,7 @@ export function ControlSuperAdmin() {
             onRowClick={(r) =>
               navigate(r.job_id ? `/jobs/${r.job_id}?from=/control/super-admin` : "/super-admin/errors")
             }
-          />
+          />}
         </ControlSection>
       </div>
     </ControlShell>

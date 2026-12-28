@@ -178,12 +178,13 @@ export function useEligibleJobs(
       // 4. Receipt counts from expenses (used by readiness warnings + UI)
       const countMap = new Map<string, number>();
       if (clientJobs.length > 0) {
-        const { data: expenses } = await supabase
+        const { data: expenses, error: expenseError } = await supabase
           .from("expenses")
           .select("job_id")
           .in("job_id", jobIds)
           .eq("is_hidden", false);
-        (expenses ?? []).forEach((e: any) => {
+        if (expenseError) throw expenseError;
+        (expenses ?? []).forEach((e) => {
           countMap.set(e.job_id, (countMap.get(e.job_id) ?? 0) + 1);
         });
       }
