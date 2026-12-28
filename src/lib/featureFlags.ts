@@ -68,7 +68,7 @@ async function loadFlags(): Promise<void> {
   }
   resetFeatureFlagCache();
   for (const row of data) {
-    if ([true, false, "true", "false"].some(value => value === row.value)) {
+    if (typeof row.value === "boolean" || row.value === "true" || row.value === "false") {
       cache[row.key] = flagValueIsOn(row.value);
     }
   }
@@ -76,7 +76,7 @@ async function loadFlags(): Promise<void> {
 }
 
 /** The workspace needs to distinguish an unavailable setting from a confirmed off switch. */
-export async function isFeatureEnabled(flag: FeatureFlagKey | string, requireValue = false): Promise<boolean> {
+export async function isFeatureEnabled(flag: string, requireValue = false): Promise<boolean> {
   try {
     await loadFlags();
     if (requireValue && !Object.prototype.hasOwnProperty.call(cache, flag)) {

@@ -11,7 +11,7 @@ const help = {
   claims: ["Claim rules", "These rules govern reimbursement of driver expenses.", "Check who paid the expense and which costs the agreement covers. A receipt shows what was spent. Review eligibility separately."]
 } as const;
 
-export function AgreementHelp({ topic }: { topic: keyof typeof help }) {
+export function AgreementHelp({ topic }: { readonly topic: keyof typeof help }) {
   const [label, summary, detail] = help[topic];
   return <TooltipProvider><Popover>
     <Tooltip>

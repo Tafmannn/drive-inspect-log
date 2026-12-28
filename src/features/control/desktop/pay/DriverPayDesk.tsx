@@ -207,41 +207,91 @@ function Workspace({ org, orgName, isSuperAdmin, address, orgPick }: { org: stri
   const chosen = picked?.in === section.key ? picked.id : params.get("item");
   const pick = (id: string) => setPicked({ in: section.key, id });
 
-  const own = section.key === "" ? inbox : section.key === "jobs" ? jobs : section.key === "expenses" ? claims : null;
-  const need = [drivers, ...(own ? [own] : []), ...(section.key === "earnings" ? [jobs] : [])];
-  const blocked = isDated(section.tab) && !!dateIssue;
-  const failed = need.find((q) => q.isError && !q.data);
-  const loading = !failed && !blocked && need.some((q) => !q.data);
   const desk: Desk = { org, drivers: drivers.data ?? [], refresh, address, today };
-  const view = failed || loading || blocked ? null
-    : section.key === "" ? todoView(inbox.data!, desk, chosen, pick)
-    : section.key === "jobs" ? planView(jobs.data!, desk, chosen, pick)
-    : section.key === "expenses" ? claimView(claims.data!, desk, chosen, pick) : null;
   const known = inbox.data;
-  const title = section.key === "jobs" ? (jobs.data && !blocked ? planHeadline(jobs.data) : "Pay plans") : section.key === "expenses" && claims.data ? claimHeadline(claims.data) : sectionHeadline(section, known);
-  const stale = [...need, ...(section.key ? [inbox] : [])].filter((q) => q.isError && q !== failed);
+  const blocked = isDated(section.tab) && !!dateIssue;
+
+  function sectionQuery() {
+    switch (section.key) {
+      case "": return inbox;
+      case "jobs": return jobs;
+      case "expenses": return claims;
+      default: return null;
+    }
+  }
+  const own = sectionQuery();
+  function queryState() {
+    const need = [drivers, ...(own ? [own] : []), ...(section.key === "earnings" ? [jobs] : [])];
+    const failed = need.find(q => q.isError && !q.data);
+    const loading = !failed && !blocked && need.some(q => !q.data);
+    const stale = [...need, ...(section.key ? [inbox] : [])].filter(q => q.isError && q !== failed);
+    return { need, failed, loading, stale };
+  }
+  const { need, failed, loading, stale } = queryState();
+
+  function listView() {
+    if (failed || loading || blocked) return null;
+    switch (section.key) {
+      case "": return todoView(inbox.data!, desk, chosen, pick);
+      case "jobs": return planView(jobs.data!, desk, chosen, pick);
+      case "expenses": return claimView(claims.data!, desk, chosen, pick);
+      default: return null;
+    }
+  }
+  const view = listView();
+
+  function heading() {
+    if (section.key === "jobs") return jobs.data && !blocked ? planHeadline(jobs.data) : "Pay plans";
+    if (section.key === "expenses" && claims.data) return claimHeadline(claims.data);
+    return sectionHeadline(section, known);
+  }
+
+  function refreshWarnings() {
+    if (!stale.length) return [];
+    const text = section.key && inbox.isError && !inbox.data
+      ? "What is waiting couldn't be loaded, so no count is shown."
+      : "Some of this couldn't be refreshed. It is the last that loaded.";
+    return [{ text, retry: () => Promise.all(stale.map(q => q.refetch())) }];
+  }
+
+  function selectionPanel() {
+    if (!own || failed || blocked) return null;
+    if (loading) return <PanelLoading />;
+    return view?.panel ?? null;
+  }
+
+  function failedLabel() {
+    if (failed === drivers) return "drivers";
+    if (failed === inbox) return "what is waiting";
+    if (failed === claims) return "expense claims";
+    return "jobs";
+  }
+
+  function sectionBody() {
+    if (blocked) return <p role="alert" className={cn("text-[13px]", TONE.danger)}>{dateIssue}</p>;
+    if (failed) return <Failed noun={failedLabel()} retry={() => Promise.all(need.filter(q => q.isError).map(q => q.refetch()))} />;
+    if (loading) return <Loading rows={5} row="h-12" />;
+    if (view) return view.table;
+    return <div className={cn("pay-shell pay-desk", focus && "pay-focus")} data-section={section.key}><PaySection key={section.key} tab={section.tab} org={org} orgName={orgName} isSuperAdmin={isSuperAdmin} drivers={drivers.data!} jobs={jobs.data} range={{ from, to }} refresh={refresh} setFocus={setFocus} /></div>;
+  }
 
   return (
     <div className={cn("contents", focus && "pay-desk--focus")}>
       <Page
-        title={title} detail={[orgName, section.detail].filter(Boolean).join(". ")} panelLabel={own ? "Selected" : undefined}
-        missing={stale.length ? [{ text: section.key && inbox.isError && !inbox.data ? "What is waiting couldn't be loaded, so no count is shown." : "Some of this couldn't be refreshed. It is the last that loaded.", retry: () => Promise.all(stale.map((q) => q.refetch())) }] : []}
+        title={heading()} detail={[orgName, section.detail].filter(Boolean).join(". ")} panelLabel={own ? "Selected" : undefined}
+        missing={refreshWarnings()}
         tools={!focus && <>
           {orgPick}
           <Act onClick={refresh}>Refresh</Act>
         </>}
-        panel={!own || failed || blocked ? null : loading ? <PanelLoading /> : view ? view.panel : null}
+        panel={selectionPanel()}
       >
         {!focus && <SectionRow current={section} waiting={known?.length} address={address} />}
-        {!focus && isDated(section.tab) && <div role="group" aria-label="Job dates" className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+        {!focus && isDated(section.tab) && <fieldset aria-label="Job dates" className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
             Jobs from <DateInput aria-label="Jobs from" value={from} max={to} onChange={(e) => put({ from: e.target.value })} className={DATE} /> to
             <DateInput aria-label="Jobs to" value={to} min={from} onChange={(e) => put({ to: e.target.value })} className={DATE} />
-          </div>}
-        {blocked ? <p role="alert" className={cn("text-[13px]", TONE.danger)}>{dateIssue}</p>
-          : failed ? <Failed noun={failed === drivers ? "drivers" : failed === inbox ? "what is waiting" : failed === claims ? "expense claims" : "jobs"} retry={() => Promise.all(need.filter((q) => q.isError).map((q) => q.refetch()))} />
-          : loading ? <Loading rows={5} row="h-12" />
-          : view ? view.table
-          : <div className={cn("pay-shell pay-desk", focus && "pay-focus")} data-section={section.key}><PaySection key={section.key} tab={section.tab} org={org} orgName={orgName} isSuperAdmin={isSuperAdmin} drivers={drivers.data!} jobs={jobs.data} range={{ from, to }} refresh={refresh} setFocus={setFocus} /></div>}
+          </fieldset>}
+        {sectionBody()}
         {!section.key && drivers.data && <div className="pay-shell pay-desk space-y-4">
           <DraftAutomation org={org} drivers={drivers.data} refresh={refresh} isSuperAdmin={isSuperAdmin} />
           {isSuperAdmin && <FinanceAlertsPanel org={org} drivers={drivers.data} />}
