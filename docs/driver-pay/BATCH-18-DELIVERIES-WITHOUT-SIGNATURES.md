@@ -1,6 +1,6 @@
-# Driver Pay 17: deliveries that lost their signatures
+# Driver Pay 18: deliveries that lost their signatures
 
-Migration: `20261228090000_driver_pay_17_unsigned_deliveries.sql`, straight after batch 16. Not on staging or production yet.
+Migration: `20261228090000_driver_pay_18_unsigned_deliveries.sql`, after batches 16 and 17. Not on staging or production yet.
 
 **Release order:** database first, then the app. The live app keeps working on the updated database.
 
@@ -34,11 +34,11 @@ Signed deliveries keep exactly the same evidence and fingerprint, so approved pa
 
 ## Evidence
 
-`supabase/tests/driver_pay_17_unsigned_deliveries.sql`, in the full regression suite: who may do it, retries, undo, stale
+`supabase/tests/driver_pay_18_unsigned_deliveries.sql`, in the full regression suite: who may do it, retries, undo, stale
 approvals, missing photos, one missing signature, settlement totals, refused pickups and deliveries, and a rollback that
 restores every function. Screens: `src/features/driver-pay/PaidOutside.test.tsx`.
 
 ## Going back
 
-`supabase/rollback/20261228090000_driver_pay_17_unsigned_deliveries.down.sql`, before batch 16's. It refuses to run once a
+`supabase/rollback/20261228090000_driver_pay_18_unsigned_deliveries.down.sql`, before batch 17's. It refuses to run once a
 delivery has been confirmed, because pay approved on that proof would then be held.

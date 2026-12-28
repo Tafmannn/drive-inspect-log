@@ -1,4 +1,4 @@
--- Rollback of 20261228090000_driver_pay_17_unsigned_deliveries.sql. Pay approved on other proof would be held
+-- Rollback of 20261228090000_driver_pay_18_unsigned_deliveries.sql. Pay approved on other proof would be held
 -- without it, so this refuses to run once a delivery has been confirmed.
 do $$ begin
  if exists(select from driver_pay.unsigned_deliveries) then raise exception 'Unsigned deliveries have been confirmed. Use a forward correction.'; end if;

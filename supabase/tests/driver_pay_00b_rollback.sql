@@ -12,7 +12,7 @@ VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-0000000
 INSERT INTO driver_pay.legacy_pay_terms (driver_profile_id, org_id, pay_rate, pay_basis, payout_terms, source)
 VALUES ('d0b10000-0000-0000-0000-00000000dd01', 'd0b10000-0000-0000-0000-000000000a01', 95.5, 'per_job', 'weekly', 'legacy_driver_profiles_import');
 
-\ir ../rollback/20261228090000_driver_pay_17_unsigned_deliveries.down.sql
+\ir ../rollback/20261228090000_driver_pay_18_unsigned_deliveries.down.sql
 \ir ../rollback/20261227233000_driver_pay_16_unsettled_earnings_any_date.down.sql
 \ir ../rollback/20261227230000_driver_pay_15_reopened_paid_jobs.down.sql
 \ir ../rollback/20261227220000_driver_pay_14_long_history.down.sql
@@ -119,7 +119,7 @@ END $$;
 \ir ../migrations/20261227220000_driver_pay_14_long_history.sql
 \ir ../migrations/20261227230000_driver_pay_15_reopened_paid_jobs.sql
 \ir ../migrations/20261227233000_driver_pay_16_unsettled_earnings_any_date.sql
-\ir ../migrations/20261228090000_driver_pay_17_unsigned_deliveries.sql
+\ir ../migrations/20261228090000_driver_pay_18_unsigned_deliveries.sql
 set local plpgsql.check_asserts=on;
 do $$ declare j public.jobs; a jsonb:='{"photo_hashes":[{"id":"a","hash":"x"}],"work_date":"2026-12-24"}'; begin
   j.job_date:='2026-12-01'; j.completed_at:='2026-12-24T11:00:00Z';

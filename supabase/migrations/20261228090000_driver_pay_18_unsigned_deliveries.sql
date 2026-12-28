@@ -1,4 +1,4 @@
--- Driver Pay 17: deliveries that lost their signatures.
+-- Driver Pay 18: deliveries that lost their signatures.
 -- A dropped connection could complete an inspection without its signatures. The app has kept them since
 -- 21 Dec 2026 and the database has refused an unsigned delivery since 26 Dec, but a delivery already saved
 -- without them could never be approved for pay. Staff can now confirm one by other proof. The confirmation
