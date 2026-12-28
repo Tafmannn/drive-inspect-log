@@ -57,20 +57,37 @@ let loadedAt: number | null = null;
 async function loadFlags(): Promise<void> {
   if (loadedAt && Date.now() - loadedAt < CACHE_TTL_MS) return;
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("app_settings")
     .select("key, value")
     .in("key", [...KNOWN_FLAGS]);
 
-  for (const row of data ?? []) {
-    cache[row.key] = flagValueIsOn(row.value);
+  if (error || !data) {
+    resetFeatureFlagCache();
+    throw new Error("Feature settings unavailable");
+  }
+  resetFeatureFlagCache();
+  for (const row of data) {
+    if (typeof row.value === "boolean" || row.value === "true" || row.value === "false") {
+      cache[row.key] = flagValueIsOn(row.value);
+    }
   }
   loadedAt = Date.now();
 }
 
-export async function isFeatureEnabled(flag: FeatureFlagKey | string): Promise<boolean> {
-  await loadFlags();
-  return cache[flag] ?? false;
+/** The workspace needs to distinguish an unavailable setting from a confirmed off switch. */
+export async function isFeatureEnabled(flag: string, requireValue = false): Promise<boolean> {
+  try {
+    await loadFlags();
+    if (requireValue && !Object.prototype.hasOwnProperty.call(cache, flag)) {
+      resetFeatureFlagCache();
+      throw new Error("Setting unavailable");
+    }
+    return cache[flag] ?? false;
+  } catch (error) {
+    if (requireValue) throw error;
+    return false;
+  }
 }
 
 /** Synchronous check — returns false if flags haven't loaded yet */

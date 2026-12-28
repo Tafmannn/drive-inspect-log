@@ -1,3 +1,4 @@
+import { jobDateIssue } from "@/features/driver-pay/jobDateIssue";
 import { londonDate, monthStart } from "./workspaceApi";
 import { useState } from "react";
 import { CalendarDays, ChartColumnBig, ChevronDown, ChevronRight, Check, ClipboardCheck,
@@ -28,7 +29,7 @@ interface Props {
 export function PayNavigation({tab,select,refresh,refreshing,count,from,to,setFrom,setTo,setRange}:Props) {
   const [open,setOpen] = useState(false);
   const dated = tab === "Overview" || tab === "Earnings";
-  const invalid = !from || !to || from > to;
+  const invalid = jobDateIssue(from, to);
   function item(key:Tab, directory=false) {
     const Icon = icons[key];
     return <button className={directory?"pay-link":undefined} key={key} type="button" aria-label={key} aria-current={key===tab?"page":undefined}
@@ -74,7 +75,7 @@ export function PayNavigation({tab,select,refresh,refreshing,count,from,to,setFr
       <div><label>Jobs from<Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
       <label>Jobs to<Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
     </details>}
-    {dated && invalid && <p role="alert">Choose both dates with the start on or before the end.</p>}
+    {dated && invalid && <p role="alert">{invalid}</p>}
   </>;
 }
 function display(value:string) {

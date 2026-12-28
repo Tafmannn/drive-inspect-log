@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { render, screen, renderHook, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, renderHook, waitFor } from "@testing-library/react";
 
 const flag = vi.hoisted(() => ({ on: false, fail: false }));
 vi.mock("@/lib/featureFlags", async (orig) => {
@@ -67,6 +67,18 @@ describe("Driver Pay feature switch", () => {
     render(<DriverPayRoute />);
     expect(await screen.findByText(/Driver Pay is switched off/)).toBeTruthy();
     expect(screen.queryByText("WORKSPACE")).toBeNull();
+  });
+
+  it("distinguishes a failed switch read from off and retries without a reload", async () => {
+    flag.fail = true;
+    render(<DriverPayRoute />);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText(/Driver Pay is switched off/)).toBeNull();
+    expect(screen.queryByText("WORKSPACE")).toBeNull();
+    flag.fail = false;
+    flag.on = true;
+    fireEvent.click(retry);
+    expect(await screen.findByText("WORKSPACE")).toBeTruthy();
   });
 
   it("route opens the workspace once on", async () => {

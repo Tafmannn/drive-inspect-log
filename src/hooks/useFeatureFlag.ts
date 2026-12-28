@@ -6,18 +6,22 @@ import { isFeatureEnabled, isFeatureEnabledSync, type FeatureFlagKey } from "@/l
  * (false until flags load) and settles once the cached read completes, so a
  * switched-off feature never flashes on. A failed read stays off.
  */
-export function useFeatureFlag(key: FeatureFlagKey): { enabled: boolean; loading: boolean } {
-  const [state, setState] = useState(() => ({ enabled: isFeatureEnabledSync(key), loading: true }));
+export function useFeatureFlag(key: FeatureFlagKey) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState(() => ({ enabled: key === "DRIVER_PAY_ENABLED" ? false : isFeatureEnabledSync(key), loading: true, unavailable: false }));
   useEffect(() => {
     let live = true;
-    isFeatureEnabled(key)
-      .then((enabled) => live && setState({ enabled, loading: false }))
-      .catch(() => live && setState({ enabled: false, loading: false }));
+    isFeatureEnabled(key, key === "DRIVER_PAY_ENABLED")
+      .then((enabled) => live && setState({ enabled, loading: false, unavailable: false }))
+      .catch(() => live && setState({ enabled: false, loading: false, unavailable: true }));
     return () => {
       live = false;
     };
-  }, [key]);
-  return state;
+  }, [key, attempt]);
+  return { ...state, retry: () => {
+    setState({ enabled: false, loading: true, unavailable: false });
+    setAttempt(n => n + 1);
+  } };
 }
 
 /** Values of several switches (e.g. those a menu depends on). Missing or failed = off. */
