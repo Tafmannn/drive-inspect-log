@@ -72,6 +72,8 @@ const pickupPayload = {
   customer_name: "ZZ Customer", inspected_by_name: "ZZ Driver A", damage_declaration: "recorded",
   driver_signature_url: sigDriver, customer_signature_url: sigCustomer, notes: "workflow regression " + RUN,
 };
+// The database refuses a pickup or delivery sent without both signatures.
+const signatures = { driver_signature_url: sigDriver, customer_signature_url: sigCustomer };
 const damage = [{ x: 0.42, y: 0.31, area: "front", location: "bumper", item: "bumper", damage_types: ["scratch"], notes: "ZZ test scratch", severity: "minor", view_id: "front" }];
 let pickup = null;
 
@@ -142,7 +144,7 @@ await test("evidence", "evidence cannot be deleted by the driver (write lockdown
 
 // ---------- DELIVERY → POD ----------
 await test("inspection", "delivery inspection moves job to pod_ready", async () => {
-  const r = await c.aDriver.rpc("submit_inspection", { p_job_id: JOB, p_type: "delivery", p_inspection: { odometer: 12410, fuel_level_percent: 55, customer_name: "ZZ Receiver", damage_declaration: "none_found" }, p_damage_items: [], p_submission_session_id: randomUUID() });
+  const r = await c.aDriver.rpc("submit_inspection", { p_job_id: JOB, p_type: "delivery", p_inspection: { odometer: 12410, fuel_level_percent: 55, customer_name: "ZZ Receiver", damage_declaration: "none_found", ...signatures }, p_damage_items: [], p_submission_session_id: randomUUID() });
   const j = await c.aAdmin.from("jobs").select("status,has_delivery_inspection").eq("id", JOB).single();
   return { pass: !r.error && r.data?.toStatus === "pod_ready" && j.data?.status === "pod_ready", detail: `${errMsg(r)} toStatus=${r.data?.toStatus} job=${j.data?.status}` };
 });
@@ -200,7 +202,7 @@ await test("completion", "other-org admin cannot reopen", async () => {
 await test("completion", "admin reopens: new run, ready_for_pickup, pickup can be redone", async () => {
   const r = await c.aAdmin.rpc("reopen_job", { p_job_id: JOB, p_notes: "workflow regression reopen" });
   const j = await c.aAdmin.from("jobs").select("status,current_run_id,has_pickup_inspection").eq("id", JOB).single();
-  const again = await c.aDriver.rpc("submit_inspection", { p_job_id: JOB, p_type: "pickup", p_inspection: { odometer: 12500, damage_declaration: "none_found" }, p_damage_items: [], p_submission_session_id: randomUUID() });
+  const again = await c.aDriver.rpc("submit_inspection", { p_job_id: JOB, p_type: "pickup", p_inspection: { odometer: 12500, damage_declaration: "none_found", ...signatures }, p_damage_items: [], p_submission_session_id: randomUUID() });
   const newRun = j.data?.current_run_id && j.data.current_run_id !== created.data.current_run_id;
   return { pass: !r.error && j.data?.status === "ready_for_pickup" && newRun && !again.error, detail: `${errMsg(r)} status=${j.data?.status} newRun=${!!newRun} repickup=${errMsg(again)}` };
 });

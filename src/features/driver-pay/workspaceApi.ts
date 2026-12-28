@@ -5,8 +5,10 @@ import type { Json } from "@/integrations/supabase/types";
 export interface HistoricalReceipt {id:string;driver:string;minor:string;method:string;reference:string;paid_on:string;parts:{job:string;run:string;ref:string;minor:string}[];reason:string}
 export interface Driver { id: string; name: string; active: boolean }
 export interface Segment { id: string; segment_no: number; planned_miles: string | null; pickup_address: string; delivery_address: string; driver_profile_id: string | null; agreement_version_id: string | null }
+/** Other proof that stands in for missing delivery signatures. */
+export interface UnsignedDelivery { id: string; proof: string; reason: string; confirmed_at: string }
 export interface StandardReview {
-  segment:string;job:string;ref:string|null;fingerprint?:string;work_date?:string;miles?:number;amount?:Money;issue?:string;
+  unsigned_delivery?:UnsignedDelivery|null;  segment:string;job:string;ref:string|null;fingerprint?:string;work_date?:string;miles?:number;amount?:Money;issue?:string;
 }
 export interface Money { currency: string; currency_exponent: number; gross_minor: string }
 export interface JobCost { id: string; run_id: string; reference: string; vehicle_reg: string; job_date: string | null; status: string; driver_profile_id: string | null; planned_miles: string | null; planned_source: string; odometer_miles: string | null; segment_count: number; segments: Segment[]; direct_earnings: Money[]; logged_expenses: { currency: string; amount: string }[] }
@@ -17,7 +19,7 @@ export interface Earning extends Money { job_reference?: string | null; segment_
 export interface Work { job_reference?: string | null; id: string; job_id: string; segment_id: string; driver_profile_id: string; work_date: string; evidence_fingerprint: string; review_state: string; source_state: string; agreement_version_id: string; calculation_context: Record<string, Json> }
 /** What `calculate_v1` returns. */
 export interface Calculation extends Money { lines: { kind: string; amount_minor: string }[]; deferred_components?: string[]; vat_mode?: string; vat_minor?: string }
-export interface Evidence { fingerprint: string; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null; abort_stage_required?: boolean; abort_from_status?: string | null; waiting_free_minutes?: string | null; collected_on?: string | null }
+export interface Evidence { fingerprint: string; unsigned_delivery?: UnsignedDelivery | null; event: string; planned_miles: number | null; work_date: string; driver_profile_id: string; pickup_inspection_id: string | null; delivery_inspection_id: string | null; split_proof_id: string | null; abort_stage_required?: boolean; abort_from_status?: string | null; waiting_free_minutes?: string | null; collected_on?: string | null }
 export interface Expense { job_reference?: string | null; review_key?: string; id: string; job_id: string; driver_profile_id: string | null; date: string; category: string; amount: string; currency: string; funded_by: string; receipt_count: number; segment_ids: string[]; state: string; approval?: (Money & { id: string; eligibility: string }) | null }
 export interface ExpenseReview extends Money { fingerprint: string; expense_id: string; expense_date: string; category: string; driver_profile_id: string; receipts: { id: string }[]; claimed_minor?: string; repaid_percent?: string; prior_approval_required?: boolean }
 export interface DraftItem extends Money { kind: string; source_id: string; source_date: string; event_kind: string; carried_forward: boolean }
@@ -179,6 +181,7 @@ interface Contracts {
   driver_pay_list_paid_outside: [Scope, PaidOutside[]];
   driver_pay_mark_paid_outside: [DriverScope & Requested & {p_items:PaidItem[];p_paid_on:string;p_method:string}, Json];
   driver_pay_undo_paid_outside: [Scope & Requested & {p_entry_id:string}, Json];
+  driver_pay_record_unsigned_delivery: [SegmentScope & Requested & {p_proof:string|null}, Json];
   driver_pay_standard_review: [DriverScope & {p_segments:string[]},StandardReview[]];
   driver_pay_approve_standard: [DriverScope & Requested & {p_items:{segment:string;fingerprint:string;amount:Money}[]},Json];
   driver_pay_preview_segment: [SegmentScope & {p_evidence_fingerprint:string;p_approved_facts:Json}, Calculation];
@@ -253,7 +256,7 @@ export async function payRpc<K extends keyof Contracts>(name: K, args: Contracts
       DRIVER_PAY_CUTOFF_REQUIRED: "Check the first eligible service date. It must fall before the end of this period.",
       DRIVER_PAY_VERIFIED_OPENING_REQUIRED: "Verify the opening balance for this driver and currency first, including zero.",
       DRIVER_PAY_PERIOD_NOT_CLOSED: "Choose a completed week or month.",
-      DRIVER_PAY_DELIVERY_SIGNATURES_REQUIRED: "Delivery signature missing. Check both signatures on the original handover before approval.",
+      DRIVER_PAY_DELIVERY_SIGNATURES_REQUIRED: "The delivery signatures are missing. Under Finished jobs to check, choose “Confirm the delivery another way” on this job first.",
       DRIVER_PAY_EXPENSE_CHANGED: "The expense or job run changed. Refresh before reviewing.",
       DRIVER_PAY_CHECK_DRIVER_PLAN: "Choose a driver assigned to the current pay plan.",
       DRIVER_PAY_EVIDENCE_CHANGED: "Evidence changed. Review the current job before proceeding.",
@@ -300,6 +303,10 @@ const explainedStates: Record<string, string> = {
   DRIVER_PAY_PAID_OUTSIDE_SETTLED: "This job is already in an approved settlement. Record the payment under Payments. If the driver was already paid another way, reverse its line under Settlements first, then mark it here.",
   DRIVER_PAY_SETTLED_BEFORE_REOPEN: "This job was paid in a settlement before it was reopened. Reverse its line in that settlement under Settlements, then settle this pay.",
   DRIVER_PAY_PAID_OUTSIDE_CHANGED: "This job's paid status has changed. Refresh and check the list.",
+  DRIVER_PAY_UNSIGNED_INVALID: "Choose the proof you have and write a note of at least 5 characters.",
+  DRIVER_PAY_UNSIGNED_NOT_FOUND: "This job has changed or has more than one leg, so its delivery can't be confirmed here. Refresh and check the job.",
+  DRIVER_PAY_UNSIGNED_CHANGED: "This delivery has been signed, confirmed or undone since you opened it. Refresh and check the list.",
+  DRIVER_PAY_UNSIGNED_IN_USE: "The pay for this job has already been approved. Correct it in the Earnings ledger instead.",
   DRIVER_PAY_BATCH_CHANGED: "A job or its pay changed, so nothing was saved. Check the list and try again.",
   ...Object.fromEntries(PAY_FACTS.map(([key, label]) => [`DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:${key}`, needed(label)])),
   ...Object.fromEntries(PAY_FLAGS.map(([key, label]) => [`DRIVER_PAY_CALC_MISSING_OR_INVALID_FLAG:${key}`, needed(label)])),
