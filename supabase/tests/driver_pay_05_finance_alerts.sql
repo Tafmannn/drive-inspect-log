@@ -57,6 +57,9 @@ INSERT INTO driver_pay.settlement_corrections(id,org_id,settlement_id,line_id,ne
 VALUES('d0d50000-0000-0000-0000-000000000801','d0d50000-0000-0000-0000-000000000a01','d0d50000-0000-0000-0000-000000000501','d0d50000-0000-0000-0000-000000000601',-10000,0,-10000,1500,'Synthetic','REV',gen_random_uuid(),'d0d50000-0000-0000-0000-0000000000f1',((current_date-1)::timestamp+time '12:00') AT TIME ZONE 'Europe/London'),
  ('d0d50000-0000-0000-0000-000000000802','d0d50000-0000-0000-0000-000000000a01','d0d50000-0000-0000-0000-000000000501','d0d50000-0000-0000-0000-000000000602',500,0,500,0,'Synthetic','REV',gen_random_uuid(),'d0d50000-0000-0000-0000-0000000000f1',((current_date-1)::timestamp+time '12:30') AT TIME ZONE 'Europe/London');
 
+INSERT INTO public.client_logs(user_id,event,severity)
+VALUES ('d0d50000-0000-0000-0000-0000000000d1','active_jobs_read_failed','warn'),
+       ('non-account','active_jobs_read_failed','warn');
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.expect_error('SELECT pg_temp.alerts()','UNAUTHENTICATED');
 SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000d1');
@@ -97,6 +100,7 @@ SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000a1');
 SELECT pg_temp.expect_error('SELECT public.read_operational_health()','insufficient_privilege|insufficient privilege');
 SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000f1');
 DO $$ DECLARE result jsonb:=public.read_operational_health(); BEGIN
+ ASSERT (result->>'readErrors')::int=1;
  ASSERT (result->>'reports')::int=1 AND (result->>'pending')::int=3;
  ASSERT (result->>'failedUploads')::int=2 AND (result->>'failedSyncs')::int=1;
  ASSERT (result->'finance'->>'repeatPayments')::int=1;

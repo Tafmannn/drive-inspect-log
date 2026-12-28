@@ -44,7 +44,7 @@ begin
 
  select jsonb_build_object('readErrors',count(*) filter(where l.event='active_jobs_read_failed'),
   'errors',count(*) filter(where l.severity='error')) into requests
- from public.client_logs l join public.user_profiles u on u.auth_user_id=l.user_id
+ from public.client_logs l join public.user_profiles u on u.auth_user_id::text=l.user_id
  where u.org_id=org and l.created_at>=now()-interval '1 hour';
 
  -- Missing original evidence remains visible even if a separate pay exception is approved.
