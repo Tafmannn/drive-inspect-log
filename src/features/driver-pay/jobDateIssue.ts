@@ -1,6 +1,6 @@
 /** Mirrors driver_pay_workspace_jobs. The server compares elapsed days. */
 export function jobDateIssue(from: string, to: string): string | null {
-  if (!from || !to) return "Choose both job dates.";
+  if (!from || !to) return "Choose both dates to see jobs.";
   const days = [from, to].map(value => Date.parse(value + "T00:00:00Z"));
   if (days.some((day, i) => !Number.isFinite(day) ||
       new Date(day).toISOString().slice(0, 10) !== [from, to][i] ||

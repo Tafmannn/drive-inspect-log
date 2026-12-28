@@ -75,23 +75,19 @@ async function loadFlags(): Promise<void> {
   loadedAt = Date.now();
 }
 
-export async function isFeatureEnabled(flag: FeatureFlagKey | string): Promise<boolean> {
+/** The workspace needs to distinguish an unavailable setting from a confirmed off switch. */
+export async function isFeatureEnabled(flag: FeatureFlagKey | string, requireValue = false): Promise<boolean> {
   try {
     await loadFlags();
+    if (requireValue && !Object.prototype.hasOwnProperty.call(cache, flag)) {
+      resetFeatureFlagCache();
+      throw new Error("Setting unavailable");
+    }
     return cache[flag] ?? false;
-  } catch {
+  } catch (error) {
+    if (requireValue) throw error;
     return false;
   }
-}
-
-/** Keep an unavailable setting distinct from a confirmed off switch. */
-export async function readFeatureSwitch(flag: FeatureFlagKey): Promise<boolean> {
-  await loadFlags();
-  if (!Object.prototype.hasOwnProperty.call(cache, flag)) {
-    resetFeatureFlagCache();
-    throw new Error("Setting unavailable");
-  }
-  return cache[flag];
 }
 
 /** Synchronous check — returns false if flags haven't loaded yet */

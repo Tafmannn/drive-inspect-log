@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { readFeatureSwitch, isFeatureEnabled, isFeatureEnabledSync, type FeatureFlagKey } from "@/lib/featureFlags";
+import { isFeatureEnabled, isFeatureEnabledSync, type FeatureFlagKey } from "@/lib/featureFlags";
 
 /**
  * Current value of one owner feature switch. Starts from the in-memory cache
@@ -11,7 +11,7 @@ export function useFeatureFlag(key: FeatureFlagKey) {
   const [state, setState] = useState(() => ({ enabled: key === "DRIVER_PAY_ENABLED" ? false : isFeatureEnabledSync(key), loading: true, unavailable: false }));
   useEffect(() => {
     let live = true;
-    (key === "DRIVER_PAY_ENABLED" ? readFeatureSwitch(key) : isFeatureEnabled(key))
+    isFeatureEnabled(key, key === "DRIVER_PAY_ENABLED")
       .then((enabled) => live && setState({ enabled, loading: false, unavailable: false }))
       .catch(() => live && setState({ enabled: false, loading: false, unavailable: true }));
     return () => {

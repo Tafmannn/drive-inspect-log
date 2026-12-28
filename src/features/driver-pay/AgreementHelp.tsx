@@ -1,6 +1,6 @@
 import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipProvider, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const help = {
   method: ["Payment method", "Choose how the driver earns their base pay.", "Check the signed agreement. If one fee covers the first miles, use Flat fee + mileage. A separate per-mile component can change the total."],
@@ -13,7 +13,7 @@ const help = {
 
 export function AgreementHelp({ topic }: { topic: keyof typeof help }) {
   const [label, summary, detail] = help[topic];
-  return <Popover>
+  return <TooltipProvider><Popover>
     <Tooltip>
       <TooltipTrigger asChild>
         <PopoverTrigger asChild>
@@ -29,5 +29,5 @@ export function AgreementHelp({ topic }: { topic: keyof typeof help }) {
       <p>{summary}</p>
       <p className="text-muted-foreground">{detail}</p>
     </PopoverContent>
-  </Popover>;
+  </Popover></TooltipProvider>;
 }
