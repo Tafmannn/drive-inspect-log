@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const count = z.number().int().nonnegative();
 export const healthSchema = z.object({
-  observed: z.string().datetime({ offset: true }),
+  observed: z.iso.datetime({ offset: true }),
   connections: count, capacity: count.positive(), missing: count,
   reports: count, pending: count.nullable(), failedUploads: count.nullable(),
   waiting: count.nullable(), failedSyncs: count.nullable(),

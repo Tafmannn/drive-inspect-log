@@ -17,7 +17,9 @@ const tone = {
   normal: "text-foreground", unknown: "text-muted-foreground",
 };
 
-export function HealthReadings({ data }: { data: Snapshot }) {
+const statusLabel = { unknown: "Unavailable", critical: "Critical", review: "Review" };
+
+export function HealthReadings({ data }: Readonly<{ data: Snapshot }>) {
   const items = indicators(data);
   const urgent = items.filter(item => item.level === "critical");
   return <>
@@ -29,7 +31,7 @@ export function HealthReadings({ data }: { data: Snapshot }) {
         <dt className="text-sm font-medium">{item.label}</dt>
         <dd className={tone[item.level]}>
           <span className="text-xl font-semibold tabular-nums">{item.value}</span>
-          {item.level !== "normal" && <span className="block text-xs font-medium">{item.level === "unknown" ? "Unavailable" : item.level === "critical" ? "Critical" : "Review"}</span>}
+          {item.level !== "normal" && <span className="block text-xs font-medium">{statusLabel[item.level]}</span>}
         </dd>
         <dd className="mt-1 text-xs text-muted-foreground">{item.detail}</dd>
       </div>)}
@@ -51,18 +53,20 @@ export function SystemHealth() {
   });
   if (!allowed) return null;
   const data = health.data;
+  const unavailable = health.isError || health.isPaused;
   return <section aria-label="System health" className="rounded-xl border bg-card p-4 text-card-foreground">
     <div className="mb-3 flex items-center justify-between gap-3">
       <div>
         <h2 className="flex items-center gap-2 text-base font-semibold"><Activity size={18} aria-hidden />System health</h2>
-        <p className="text-xs text-muted-foreground">Your organisation · {data && !health.isError ? "Checked " + new Date(data.observed).toLocaleTimeString("en-GB") : "Updates every minute"}</p>
+        <p className="text-xs text-muted-foreground">Your organisation · {data && !unavailable ? "Checked " + new Date(data.observed).toLocaleTimeString("en-GB") : "Updates every minute"}</p>
       </div>
       <button type="button" className="flex min-h-11 items-center gap-1 text-sm font-medium text-primary" disabled={health.isFetching} onClick={() => void health.refetch()}>
         <RefreshCw size={15} aria-hidden />Refresh
       </button>
     </div>
-    {health.isError || health.isPaused ? <p role="alert">Live health data unavailable. Refresh when connected.</p> :
-      data ? <HealthReadings data={data} /> : <p role="status">Checking services…</p>}
+    {unavailable && <p role="alert">Live health data unavailable. Refresh when connected.</p>}
+    {!unavailable && data && <HealthReadings data={data} />}
+    {!unavailable && !data && <output>Checking services…</output>}
     <nav aria-label="Investigate health alerts" className="mt-2 flex flex-wrap gap-x-5 text-sm font-medium text-primary">
       <Link className="py-2" to="/super-admin/errors">Error feed</Link>
       <Link className="py-2" to="/super-admin/attention">Attention centre</Link>
