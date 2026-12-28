@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
-import { ConfirmAction } from "@/features/users/components/ConfirmAction";
+import { ConfirmAction, ConfirmActionWithInput } from "@/features/users/components/ConfirmAction";
 import { resolveBackTarget } from "@/lib/navigationUtils";
 import { PodReport, type PodDeskProps } from "@/pages/PodReport";
 import { quiet, small, Suggestion } from "../JobAdvice";
@@ -41,7 +41,11 @@ function Closing({ ready, facts, checks }: { ready: Ready; facts: JobFacts; chec
           title={unread ? "Don't decide yet" : failing ? "Fix the gaps, or acknowledge them" : "Read it through, then close the job"}
           reason={unread ? "Some records didn't load, so these checks aren't complete." : failing ? "What you acknowledge stays on the record as missing." : "It then counts as finished and can be invoiced."}
         >
-          {ready.canClose && !unread
+          {ready.canClose && !unread && ready.reason
+            ? <ConfirmActionWithInput title={`Close ${job.vehicle_reg}?`} confirm="Close job" onConfirm={ready.onClose} trigger={button}
+                inputLabel="Why is it being closed with gaps?" inputValue={ready.reason.value} onInputChange={ready.reason.set} inputOk={ready.reason.ok}
+                description={`You acknowledged ${plural(accepted, "gap")}, and closing the job won't fill ${accepted === 1 ? "it" : "them"}. The job then counts as finished and can be invoiced. If signatures are missing, driver pay accepts your reason in place of them.`} />
+            : ready.canClose && !unread
             ? <ConfirmAction title={`Close ${job.vehicle_reg}?`} confirm="Close job" onConfirm={ready.onClose} trigger={button}
                 description={accepted ? `You acknowledged ${plural(accepted, "gap")}, and closing the job won't fill ${accepted === 1 ? "it" : "them"}. The job then counts as finished and can be invoiced.` : "The job then counts as finished and can be invoiced."} />
             : button}

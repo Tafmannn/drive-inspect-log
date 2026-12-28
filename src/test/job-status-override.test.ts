@@ -117,7 +117,7 @@ describe("superAdminOverrideStatus", () => {
     expect(rpc).toHaveBeenCalledWith("super_admin_override_job_status", {
       p_job_id: "job-1", p_new_status: "ready_for_pickup", p_reason: "Test job",
     });
-    expect(r).toEqual({ fromStatus: "completed", toStatus: "ready_for_pickup", removedNotifications: 0 });
+    expect(r).toEqual({ fromStatus: "completed", toStatus: "ready_for_pickup", removedNotifications: 0, deliveryConfirmed: false });
   });
 
   it("does not call the database when the reason is too short", async () => {
@@ -133,7 +133,7 @@ describe("superAdminOverrideStatus", () => {
   it("copes with an empty result", async () => {
     rpc.mockResolvedValue({ data: null, error: null });
     await expect(superAdminOverrideStatus("job-1", "assigned", "Test job"))
-      .resolves.toEqual({ fromStatus: "", toStatus: "assigned", removedNotifications: 0 });
+      .resolves.toEqual({ fromStatus: "", toStatus: "assigned", removedNotifications: 0, deliveryConfirmed: false });
   });
 });
 

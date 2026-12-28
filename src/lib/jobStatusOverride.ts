@@ -67,7 +67,11 @@ export function overrideWarnings(from: string, to: string): string[] {
     out.push("The completion date is cleared (the old one is kept in the audit record). The job leaves Ready to invoice and completed reports.");
   }
   if (to === JOB_STATUS.COMPLETED) {
+    out.push("If the delivery signatures are missing, your reason is recorded in place of them so the driver's pay can be approved.");
     out.push("The job counts as completed from now. It will appear in Ready to invoice if it has a price and a client.");
+  }
+  if (to === JOB_STATUS.DELIVERY_IN_PROGRESS && DONE_STATUSES.has(from)) {
+    out.push("The delivery inspection can be sent again, for example with new signatures. It keeps its original delivery date. Driver pay waits until the job is closed again.");
   }
   if (to === JOB_STATUS.CANCELLED || to === JOB_STATUS.ARCHIVED || to === JOB_STATUS.FAILED) {
     out.push("Drivers lose access to the job, and it drops out of live and billing lists.");
