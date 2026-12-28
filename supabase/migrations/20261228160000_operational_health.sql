@@ -60,7 +60,7 @@ begin
      and ph.run_id=j.current_run_id and ph.archived_at is null and nullif(btrim(ph.url),'') is not null)));
  select count(*) into connections from pg_catalog.pg_stat_activity where backend_type='client backend';
  capacity:=current_setting('max_connections')::int;
- if exists(select from public.app_settings where key='DRIVER_PAY_ENABLED' and value='true'::jsonb) then
+ if driver_pay.feature_enabled() then
   begin
    perform driver_pay.require_agreement_org(org,'driver_pay.alerts.view');
    select jsonb_build_object('repeatPayments',count(*) filter(where a->>'code'='same_day_repeat_payment'),

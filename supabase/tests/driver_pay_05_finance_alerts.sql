@@ -103,17 +103,23 @@ DO $$ DECLARE result jsonb:=public.read_operational_health(); BEGIN
  ASSERT (result->>'readErrors')::int=1;
  ASSERT (result->>'reports')::int=1 AND (result->>'pending')::int=3;
  ASSERT (result->>'failedUploads')::int=2 AND (result->>'failedSyncs')::int=1;
- ASSERT (result->'finance'->>'repeatPayments')::int=1;
+ -- Two distinct driver-days have repeats (04 + 08, and 05 + 06).
+ ASSERT (result->'finance'->>'repeatPayments')::int=2;
  ASSERT (result->'finance'->>'highFinance')::int>0;
- ASSERT (result->'finance'->>'unbalanced')::int>0;
+ -- Payments 01-06 lack allocations. 07 is reversed, 08 includes an allocated advance.
+ ASSERT (result->'finance'->>'unbalanced')::int=6;
  ASSERT (result->>'capacity')::int>0 AND (result->>'connections')::int>0;
  ASSERT result::text NOT LIKE '%d0d50000%' AND result::text NOT LIKE '%BANK%';
  ASSERT NOT has_function_privilege('anon','public.read_operational_health()','EXECUTE');
 END $$;
 RESET ROLE;
+UPDATE public.app_settings SET value='false'::jsonb WHERE key='DRIVER_PAY_ENABLED';
 UPDATE operational_health.last_report SET observed_at=now()-interval '16 minutes';
 SET LOCAL ROLE authenticated;
-DO $$ BEGIN ASSERT public.read_operational_health()->'pending'='null'::jsonb; END $$;
+DO $$ BEGIN
+ ASSERT public.read_operational_health()->'pending'='null'::jsonb;
+ ASSERT public.read_operational_health()->'finance'='null'::jsonb;
+END $$;
 RESET ROLE;
 \ir ../rollback/20261228160000_operational_health.down.sql
 \ir ../migrations/20261228160000_operational_health.sql
