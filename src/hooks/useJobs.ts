@@ -120,8 +120,8 @@ export function useCreateJob() {
 export function useUpdateJob() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ jobId, input }: { jobId: string; input: Partial<Job> }) =>
-      api.updateJob(jobId, input),
+    mutationFn: ({ jobId, input, expectedUpdatedAt }: { jobId: string; input: Partial<Job>; expectedUpdatedAt?: string | null }) =>
+      api.updateJob(jobId, input, expectedUpdatedAt),
     onSuccess: (_data, vars) => {
       invalidateForEvent(qc, "job_status_changed", [["job", vars.jobId]]);
     },

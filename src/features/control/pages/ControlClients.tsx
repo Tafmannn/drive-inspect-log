@@ -1,3 +1,4 @@
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Control Centre — Clients Management Page
  * Premium admin UI for managing billing client profiles.
@@ -52,7 +53,7 @@ export function ControlClients() {
   const navigate = useNavigate();
   const [editingClient, setEditingClient] = useState<Client | null>(null);
 
-  const { data: clients, isLoading } = useClients({
+  const { data: clients, isLoading, isError, refetch } = useClients({
     search,
     includeArchived: showArchived,
   });
@@ -102,8 +103,8 @@ export function ControlClients() {
     try {
       await archiveMutation.mutateAsync(client.id);
       toast({ title: `${client.name} archived` });
-    } catch (err: any) {
-      toast({ title: "Archive failed", description: err.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Archive failed", description: err instanceof Error ? err.message : "Check the connection and try again.", variant: "destructive" });
     }
   };
 
@@ -111,8 +112,8 @@ export function ControlClients() {
     try {
       await restoreMutation.mutateAsync(client.id);
       toast({ title: `${client.name} restored` });
-    } catch (err: any) {
-      toast({ title: "Restore failed", description: err.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Restore failed", description: err instanceof Error ? err.message : "Check the connection and try again.", variant: "destructive" });
     }
   };
 
@@ -133,7 +134,7 @@ export function ControlClients() {
       key: "completion",
       header: "Profile",
       className: "w-28",
-      render: (row) => <CompletionBadge result={scoreClient(row as any)} />,
+      render: (row) => <CompletionBadge result={scoreClient(row)} />,
     },
     {
       key: "contact",
@@ -274,13 +275,13 @@ export function ControlClients() {
           )}
         </div>
 
-        <CompactTable
+        {isError ? <ListLoadError noun="clients" onRetry={() => refetch()} /> : <CompactTable
           columns={columns}
           data={visibleClients}
           loading={isLoading}
-          emptyMessage="No clients found. Create your first client profile."
+          emptyMessage={search || archivedOnly ? "No clients match these filters." : "No clients found. Create your first client profile."}
           onRowClick={(row) => navigate(`/control/clients/${row.id}`)}
-        />
+        />}
       </ControlSection>
 
       <ClientFormModal

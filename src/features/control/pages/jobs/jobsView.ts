@@ -20,6 +20,9 @@ export type JobsView =
   | "unassigned"
   | "stale"
   | "evidence"
+  | "ready"
+  | "moving"
+  | "today"
   | "active"
   | "review"
   | "completed"
@@ -41,6 +44,9 @@ export const JOBS_VIEWS: JobsViewDef[] = [
   { value: "unassigned", label: "Unassigned", source: "list", listStatus: "unassigned" },
   { value: "stale", label: "Stale", source: "list", listStatus: "stale" },
   { value: "evidence", label: "Evidence", source: "queue" },
+  { value: "ready", label: "Awaiting collection", source: "list", listStatus: "ready" },
+  { value: "moving", label: "In progress", source: "list", listStatus: "moving" },
+  { value: "today", label: "Completed today", source: "list", listStatus: "today" },
   { value: "active", label: "Active", source: "list", listStatus: "active" },
   { value: "review", label: "POD Review", source: "list", listStatus: "pod_review" },
   { value: "completed", label: "Completed", source: "list", listStatus: "completed" },

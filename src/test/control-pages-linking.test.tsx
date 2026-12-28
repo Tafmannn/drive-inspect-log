@@ -8,7 +8,7 @@ import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 const drivers = vi.hoisted(() => ({ filter: vi.fn(), perfFailed: false, retryPerf: vi.fn() }));
 
 vi.mock("@/features/control/hooks/useControlDriversData", async (orig) => {
-  const actual: any = await orig();
+  const actual = await orig<typeof import("@/features/control/hooks/useControlDriversData")>();
   return {
     ...actual,
     useControlDrivers: (_search: string, filter: string) => {
@@ -63,6 +63,7 @@ vi.mock("@/features/control/hooks/useSuperAdminControlData", () => ({
   }),
 }));
 
+vi.mock("@/hooks/useEvidenceAckRealtime", () => ({ useEvidenceAckRealtime: vi.fn() }));
 vi.mock("@/features/attention/hooks/useAttentionData", () => ({
   useAttentionData: () => ({ data: { exceptions: [], acknowledgedCount: 0 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
 }));

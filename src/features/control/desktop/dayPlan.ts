@@ -1,3 +1,4 @@
+import type { Report } from "../eta";
 /**
  * Today's plan for the desktop Command Center: which moves belong to today,
  * what stage each is at, and where it sits on a driver's line. Pure.
@@ -19,6 +20,7 @@ import { clock, dayMinutes, duration, parseClock, plural } from "./planTime";
 export const OVERRUN_MINUTES = 120;
 
 export interface PlanJob {
+  report?: Report;
   id: string;
   ref: string;
   reg: string;

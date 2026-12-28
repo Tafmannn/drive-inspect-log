@@ -1,3 +1,4 @@
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * UserIndex — searchable, filterable user list for admin & super admin.
  */
@@ -35,6 +36,7 @@ export function UserIndex({ onSelectUser, onCreateUser }: UserIndexProps) {
     });
   }, [isSuperAdmin]);
 
+  const names = useMemo(() => new Map(orgs.map(org => [org.id, org.name])), [orgs]);
   const filters = useMemo(() => {
     const f: Record<string, string> = {};
     if (roleFilter !== "all") f.role = roleFilter;
@@ -43,7 +45,7 @@ export function UserIndex({ onSelectUser, onCreateUser }: UserIndexProps) {
     return f;
   }, [roleFilter, statusFilter, orgFilter]);
 
-  const { data: users, isLoading, refetch } = useUserList(filters);
+  const { data: users, isLoading, isError, refetch } = useUserList(filters);
   const syncMutation = useSyncProfiles();
 
   const filtered = useMemo(() => {
@@ -86,8 +88,8 @@ export function UserIndex({ onSelectUser, onCreateUser }: UserIndexProps) {
         <div className="relative flex-1 min-w-[180px]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
-            placeholder="Search name or email…"
-            className="pl-8 h-11 sm:h-8 text-xs"
+            aria-label="Search users" placeholder="Search name or email…"
+            className="pl-8 h-11 text-base lg:text-xs"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -166,11 +168,11 @@ export function UserIndex({ onSelectUser, onCreateUser }: UserIndexProps) {
 
       {/* Results count */}
       <p className="text-[11px] text-muted-foreground">
-        {isLoading ? "Loading…" : `${filtered.length} user${filtered.length !== 1 ? "s" : ""}`}
+        {isError ? "User count unavailable" : isLoading ? "Loading…" : `${filtered.length} user${filtered.length !== 1 ? "s" : ""}`}
       </p>
 
       {/* User list */}
-      {isLoading ? (
+      {isError ? <ListLoadError noun="users" onRetry={() => refetch()} /> : isLoading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
@@ -179,7 +181,7 @@ export function UserIndex({ onSelectUser, onCreateUser }: UserIndexProps) {
       ) : (
         <div className="space-y-1">
           {filtered.map((u) => (
-            <UserRow key={u.id} user={u} onClick={() => onSelectUser(u.auth_user_id)} />
+            <UserRow key={u.id} user={u} organisation={isSuperAdmin && u.org_id ? names.get(u.org_id) || u.org_id : undefined} onClick={() => onSelectUser(u.auth_user_id)} />
           ))}
         </div>
       )}
@@ -187,7 +189,7 @@ export function UserIndex({ onSelectUser, onCreateUser }: UserIndexProps) {
   );
 }
 
-function UserRow({ user, onClick }: { user: UserProfile; onClick: () => void }) {
+function UserRow({ user, onClick, organisation }: Readonly<{ user: UserProfile; onClick: () => void; organisation?: string }>) {
   const dp = user.driver_profiles?.[0];
   const isArchived = !!dp?.archived_at;
   const displayName = user.display_name || [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email.split("@")[0];
@@ -203,7 +205,7 @@ function UserRow({ user, onClick }: { user: UserProfile; onClick: () => void }) 
 
       {/* Info */}
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-medium text-foreground truncate">{displayName}</span>
           <RoleBadge role={user.role} />
           <AccountStatusBadge status={user.account_status} />
@@ -213,6 +215,7 @@ function UserRow({ user, onClick }: { user: UserProfile; onClick: () => void }) 
           )}
         </div>
         <span className="text-[10px] text-muted-foreground truncate block">{user.email}</span>
+        {organisation && <span className="block break-words text-xs">{organisation}</span>}
       </div>
     </button>
   );

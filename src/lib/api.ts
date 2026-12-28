@@ -1,3 +1,5 @@
+import type { Json, TablesInsert, TablesUpdate } from "@/integrations/supabase/types";
+import { BookingConflict } from "./bookingConflict";
 import { supabase } from '@/integrations/supabase/client';
 import { withMotMessage } from "./motErrors";
 import type {
@@ -9,7 +11,7 @@ import type {
   JobActivityLog,
   InspectionType,
 } from './types';
-import { JOB_STATUS, ACTIVE_STATUSES, PENDING_STATUSES, ADMIN_ALLOWED_TRANSITIONS } from './statusConfig';
+import { type JobStatusValue, JOB_STATUS, ACTIVE_STATUSES, PENDING_STATUSES, ADMIN_ALLOWED_TRANSITIONS } from './statusConfig';
 import { logClientEvent } from './logger';
 import { kickCustomerNotifications } from './customerNotifyApi';
 import { getOrgId } from './orgHelper';
@@ -83,19 +85,19 @@ export async function getJobWithRelations(jobId: string): Promise<JobWithRelatio
   // cycle even if a row was missed by the archive sweep.
   const [jobRes, inspRes, photoRes, actRes] = await Promise.all([
     supabase.from('jobs').select('*, driver_profiles(display_name, full_name)').eq('id', jobId).single(),
-    (supabase.from('inspections').select('*').eq('job_id', jobId) as any).is('archived_at', null),
-    (supabase.from('photos').select('*').eq('job_id', jobId) as any).is('archived_at', null),
+    supabase.from('inspections').select('*').eq('job_id', jobId).is('archived_at', null),
+    supabase.from('photos').select('*').eq('job_id', jobId).is('archived_at', null),
     supabase.from('job_activity_log').select('*').eq('job_id', jobId).order('created_at', { ascending: true }),
   ]);
   if (jobRes.error) throw jobRes.error;
 
-  const raw = jobRes.data as any;
-  const currentRun: string | null = (raw as any).current_run_id ?? null;
+  const raw = jobRes.data;
+  const currentRun: string | null = raw.current_run_id ?? null;
 
   // Defensive client-side run filter for inspections (mirrors the photo path).
-  const allInspections = (inspRes.data ?? []) as Inspection[];
+  const allInspections = (inspRes.data ?? []) as (Inspection & { run_id?: string })[];
   const inspections = allInspections.filter((i) => {
-    const rid = (i as any).run_id ?? null;
+    const rid = i.run_id ?? null;
     if (!currentRun || !rid) return true;
     return rid === currentRun;
   });
@@ -108,14 +110,16 @@ export async function getJobWithRelations(jobId: string): Promise<JobWithRelatio
 
   let damageItems: DamageItem[] = [];
   if (inspectionIds.length > 0) {
-    const { data, error: damageError } = await (supabase.from('damage_items').select('*').in('inspection_id', inspectionIds) as any).is('archived_at', null);
+    const { data, error: damageError } = await supabase.from('damage_items').select('*').in('inspection_id', inspectionIds).is('archived_at', null);
     if (damageError) notLoaded.push('damage');
-    const allDamage = (data ?? []) as DamageItem[];
+    // The generated schema exposes panel_position as Json. Keep the original
+    // evidence intact, including legacy coordinates, at the domain boundary.
+    const allDamage = data ?? [];
     damageItems = allDamage.filter((d) => {
-      const rid = (d as any).run_id ?? null;
+      const rid = d.run_id ?? null;
       if (!currentRun || !rid) return true;
       return rid === currentRun;
-    });
+    }) as unknown as DamageItem[];
   }
 
   // Resolve assigned driver name via FK join, with fallback chain
@@ -125,7 +129,7 @@ export async function getJobWithRelations(jobId: string): Promise<JobWithRelatio
     : (raw.driver_name || null);
 
   const activePhotos = ((photoRes.data ?? []) as Photo[]).filter((p) => {
-    const rid = (p as any).run_id ?? null;
+    const rid = p.run_id ?? null;
     if (!currentRun || !rid) return true;
     return rid === currentRun;
   });
@@ -174,11 +178,11 @@ export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_
   if (client?.is_active === false) throw new Error('Choose an active client.');
   await validateBookingDriver(fields.driver_id, orgId);
   validateBookingPrices([fields.total_price, fields.rate_per_mile]);
-  const payload = { ...fields, org_id: orgId, ...(client ? { client_id: client.id, client_company: client.company || client.name, client_name: client.name, client_email: client.email } : { client_id: null, client_company: null, client_name: null, client_email: null }) } as any;
+  const payload = { ...fields, org_id: orgId, ...(client ? { client_id: client.id, client_company: client.company || client.name, client_name: client.name, client_email: client.email } : { client_id: null, client_company: null, client_name: null, client_email: null }) };
   if (!payload.external_job_number) {
     payload.external_job_number = await generateJobNumber();
   }
-  const { data, error } = await supabase.from('jobs').insert(omitPricingFields(payload)).select().single();
+  const { data, error } = await supabase.from('jobs').insert(omitPricingFields(payload) as TablesInsert<"jobs">).select().single();
   if (error) throw withMotMessage(error);
   try {
     await saveJobPricing(data.id, payload);
@@ -190,14 +194,18 @@ export async function createJob(input: Partial<Omit<Job, 'id' | 'status' | 'has_
   }
 }
 
-export async function updateJob(jobId: string, input: Partial<Job>): Promise<Job> {
+export async function updateJob(jobId: string, input: Partial<Job>, expectedUpdatedAt?: string | null): Promise<Job> {
   const jobFields = omitPricingFields(input as Record<string, unknown>);
   if (Object.keys(jobFields).length === 0) {
     // A price-only edit: nothing to write on jobs.
     await saveJobPricing(jobId, input as Record<string, unknown>);
     return getJob(jobId);
   }
-  const { data, error } = await supabase.from('jobs').update(jobFields as any).eq('id', jobId).select().single();
+  if (expectedUpdatedAt !== undefined && !expectedUpdatedAt) throw new BookingConflict();
+  const write = supabase.from("jobs").update(jobFields as TablesUpdate<"jobs">).eq("id", jobId);
+  if (expectedUpdatedAt) write.eq("updated_at", expectedUpdatedAt);
+  const { data, error } = expectedUpdatedAt ? await write.select().maybeSingle() : await write.select().single();
+  if (!error && !data) throw new BookingConflict();
   if (error) throw withMotMessage(error);
   await saveJobPricing(jobId, input as Record<string, unknown>);
   return withPricingOne(data as Job);
@@ -228,7 +236,7 @@ export async function markJobInProgressIfUnchanged(
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from('jobs')
-    .update({ status: targetStatus } as any)
+    .update({ status: targetStatus } as TablesUpdate<"jobs">)
     .eq('id', jobId)
     .eq('updated_at', expectedUpdatedAt)
     .select('id');
@@ -244,7 +252,7 @@ export async function deleteJob(jobId: string): Promise<void> {
   const { error } = await supabase.from('jobs').update({
     is_hidden: true,
     status: 'archived',
-  } as any).eq('id', jobId);
+  }).eq('id', jobId);
   if (error) throw error;
   await logJobActivity(jobId, 'job_deleted', fromStatus, 'archived', 'Soft-deleted by admin');
 }
@@ -261,7 +269,7 @@ export async function adminChangeStatus(
 
   // ─── Validate the transition is allowed (defence in depth: UI also gates this) ───
   const allowed = ADMIN_ALLOWED_TRANSITIONS[fromStatus] ?? [];
-  if (!allowed.includes(newStatus as any)) {
+  if (!allowed.includes(newStatus as JobStatusValue)) {
     throw new Error(
       `Status transition not allowed: ${fromStatus} → ${newStatus}. ` +
       `Allowed targets from "${fromStatus}": ${allowed.join(', ') || '(none)'}.`,
@@ -275,7 +283,7 @@ export async function adminChangeStatus(
     REOPEN_TARGET_STATUSES.has(newStatus) &&
     REOPENABLE_FROM_STATUSES.has(fromStatus)
   ) {
-    const { error: rpcErr } = await (supabase as any).rpc('reopen_job', {
+    const { error: rpcErr } = await supabase.rpc('reopen_job', {
       p_job_id: jobId,
       p_notes: notes ?? null,
     });
@@ -288,7 +296,7 @@ export async function adminChangeStatus(
     return await getJob(jobId);
   }
 
-  const updates: Partial<Job> = { status: newStatus as any };
+  const updates: Partial<Job> = { status: newStatus as JobStatusValue };
   // Only true terminal completion sets completed_at. pod_ready / delivery_complete
   // are review states, not completion — counting them as "completed" pollutes
   // dashboards and finance reports.
@@ -303,7 +311,7 @@ export async function adminChangeStatus(
 }
 
 export async function reopenJob(jobId: string, notes?: string): Promise<Job> {
-  const { error } = await (supabase as any).rpc('reopen_job', {
+  const { error } = await supabase.rpc('reopen_job', {
     p_job_id: jobId,
     p_notes: notes ?? null,
   });
@@ -314,23 +322,23 @@ export async function reopenJob(jobId: string, notes?: string): Promise<Job> {
 // ─── Archive (legacy) ────────────────────────────────────────────────
 
 export async function archiveJob(jobId: string): Promise<void> {
-  const { error } = await supabase.from('jobs').update({ is_hidden: true } as any).eq('id', jobId);
+  const { error } = await supabase.from('jobs').update({ is_hidden: true }).eq('id', jobId);
   if (error) throw error;
 }
 
 export async function restoreJob(jobId: string): Promise<void> {
-  const { error } = await supabase.from('jobs').update({ is_hidden: false } as any).eq('id', jobId);
+  const { error } = await supabase.from('jobs').update({ is_hidden: false }).eq('id', jobId);
   if (error) throw error;
 }
 
 // ─── Inspections ─────────────────────────────────────────────────────
 
 export async function getInspection(jobId: string, type: InspectionType): Promise<Inspection | null> {
-  const { data, error } = await (supabase
+  const { data, error } = await supabase
     .from('inspections')
     .select('*')
     .eq('job_id', jobId)
-    .eq('type', type) as any)
+    .eq('type', type)
     .is('archived_at', null)
     .maybeSingle();
   if (error) throw error;
@@ -347,7 +355,7 @@ export async function upsertInspection(
   if (existing) {
     const { data, error } = await supabase
       .from('inspections')
-      .update({ ...payload, updated_at: new Date().toISOString() } as any)
+      .update({ ...payload, updated_at: new Date().toISOString() })
       .eq('id', existing.id)
       .select()
       .single();
@@ -357,7 +365,7 @@ export async function upsertInspection(
     const orgId = await getOrgId();
     const { data, error } = await supabase
       .from('inspections')
-      .insert({ job_id: jobId, type, org_id: orgId, ...payload } as any)
+      .insert({ job_id: jobId, type, org_id: orgId, ...payload })
       .select()
       .single();
     if (error) throw error;
@@ -382,11 +390,11 @@ export async function submitInspection(
   //   4. write job_activity_log
   // Resubmission protection (already-submitted + blocking status) is enforced
   // server-side and surfaces as `INSPECTION_ALREADY_SUBMITTED`.
-  const { data, error } = await (supabase as any).rpc('submit_inspection', {
+  const { data, error } = await supabase.rpc('submit_inspection', {
     p_job_id: jobId,
     p_type: type,
-    p_inspection: inspectionPayload as any,
-    p_damage_items: (damageItems as any) ?? [],
+    p_inspection: inspectionPayload as Json,
+    p_damage_items: (damageItems as Json) ?? [],
     p_submission_session_id: submissionSessionId ?? null,
   });
   if (error) {
@@ -401,6 +409,7 @@ export async function submitInspection(
   const result = (data ?? {}) as {
     inspectionId: string;
     damageItemIds: string[];
+    submissionSessionId?: string | null;
     fromStatus?: string;
     toStatus?: string;
   };
@@ -417,7 +426,7 @@ export async function submitInspection(
   return {
     inspectionId: result.inspectionId,
     damageItemIds: result.damageItemIds ?? [],
-    submissionSessionId: (result as any).submissionSessionId ?? submissionSessionId ?? null,
+    submissionSessionId: result.submissionSessionId ?? submissionSessionId ?? null,
   };
 }
 
@@ -430,7 +439,7 @@ export async function rollbackInspectionSubmission(
   submissionSessionId: string,
   reason?: string,
 ): Promise<{ archivedInspections: number; archivedDamageItems: number; restoredStatus: string }> {
-  const { data, error } = await (supabase as any).rpc('rollback_inspection_submission', {
+  const { data, error } = await supabase.rpc('rollback_inspection_submission', {
     p_job_id: jobId,
     p_submission_session_id: submissionSessionId,
     p_reason: reason ?? null,
@@ -460,7 +469,7 @@ export async function insertPhoto(
 ): Promise<Photo> {
   const orgId = await getOrgId();
   const callerProvidedRun = Object.prototype.hasOwnProperty.call(payload, 'run_id');
-  let runId: string | null = (payload as any).run_id ?? null;
+  let runId: string | null = payload.run_id ?? null;
 
   if (!callerProvidedRun) {
     try {
@@ -470,7 +479,7 @@ export async function insertPhoto(
         .eq('id', payload.job_id)
         .maybeSingle();
       if (error) throw error;
-      runId = (data as any)?.current_run_id ?? null;
+      runId = data?.current_run_id ?? null;
       if (!runId) {
         void logClientEvent('photo_insert_run_missing', 'warn', {
           jobId: payload.job_id,
@@ -491,8 +500,8 @@ export async function insertPhoto(
     }
   }
 
-  const { run_id: _ignored, ...rest } = payload as any;
-  const row = { ...rest, org_id: orgId, run_id: runId } as any;
+  const { run_id: _ignored, ...rest } = payload;
+  const row = { ...rest, org_id: orgId, run_id: runId };
 
   // Idempotent on backend_ref (see migration
   // 20260927113543_photos_backend_ref_unique_plain): the storage path is
@@ -509,13 +518,13 @@ export async function insertPhoto(
 
   // Defensive integrity check: server echoed run_id should match what we
   // intended to write. A mismatch would indicate trigger interference.
-  const writtenRun = (data as any)?.run_id ?? null;
+  const writtenRun = data?.run_id ?? null;
   if (runId && writtenRun && writtenRun !== runId) {
     void logClientEvent('photo_insert_run_mismatch', 'error', {
       jobId: payload.job_id,
       source: 'storage',
       type: 'upload',
-      context: { intended: runId, written: writtenRun, photoId: (data as any)?.id },
+      context: { intended: runId, written: writtenRun, photoId: data?.id },
     });
   }
 
@@ -527,7 +536,7 @@ export async function insertPhoto(
 // this instead of writing status='completed' directly so we get the
 // validated transition + activity log entry every time.
 export async function completeJobRpc(jobId: string, notes?: string): Promise<Job> {
-  const { data, error } = await (supabase as any).rpc('complete_job', {
+  const { data, error } = await supabase.rpc('complete_job', {
     p_job_id: jobId,
     p_notes: notes ?? null,
   });
@@ -561,7 +570,7 @@ export async function logJobActivity(
     to_status: toStatus ?? null,
     notes: notes ?? null,
     org_id: orgId,
-  } as any);
+  });
   if (strict && error) throw error;
 }
 

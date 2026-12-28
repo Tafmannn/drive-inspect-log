@@ -111,6 +111,9 @@
     },
     "filelist": {
       "minimatch": "^11.0.18"
+    },
+    "jsdom": {
+      "parse5": "8.1.1"
     }
   }
 }

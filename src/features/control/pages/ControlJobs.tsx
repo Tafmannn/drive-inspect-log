@@ -31,7 +31,8 @@ import { buildJobColumns, type JobsColumnActions } from "./jobs/JobsColumns";
 import {
   JOBS_VIEWS, jobsViewDef, jobsViewUrl, matchesJobSearch, resolveJobsView, type JobsView,
 } from "./jobs/jobsView";
-import { AdminJobCard } from "@/components/AdminJobCard";
+import { JobPreview } from "../components/JobPreview";
+import { AdminJobCard, type AdminJobRow } from "@/components/AdminJobCard";
 import { AbortQueueSection } from "@/features/abort/components/AbortQueueSection";
 import { useAdminJobQueues } from "@/hooks/useAdminJobQueues";
 import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
@@ -84,10 +85,12 @@ function TouchJobs() {
   // Data: queue views read the grouped triage data, list views the server list.
   const queues = useAdminJobQueues();
   const listFilter: JobsFilter = useMemo(
-    () => ({ search, status: def.listStatus ?? "all", sort: sortMode }),
-    [search, def.listStatus, sortMode],
+    () => ({ search: "", status: def.listStatus ?? "all", sort: sortMode }),
+    [def.listStatus, sortMode],
   );
-  const list = useControlJobs(listFilter);
+  const list = useControlJobs(listFilter, def.source === "list");
+  // Typing must not trigger another paginated read for each character.
+  const visibleRows = useMemo(() => (list.data ?? []).filter(r => matchesJobSearch(r, search)), [list.data, search]);
   const { data: kpis, isLoading: kpisLoading } = useJobsKpis();
   useRefetchOnFocus(REFETCH_KEYS);
   useEvidenceAckRealtime();
@@ -98,6 +101,7 @@ function TouchJobs() {
   const openAssign = useCallback((r: { id: string; external_job_number: string | null; driver_id: string | null }) => {
     setAssignTarget({ jobId: r.id, jobRef: r.external_job_number || r.id.slice(0, 8), driverId: r.driver_id ?? null });
   }, []);
+  const [preview, setPreview] = useState<AdminJobRow | null>(null);
   const onView = useCallback((r: { id: string }) => navigate(`/jobs/${r.id}?from=${from}`), [navigate, from]);
   const onPod = useCallback((r: { id: string }) => navigate(`/jobs/${r.id}/pod?from=${from}`), [navigate, from]);
   const onExpense = useCallback(
@@ -121,7 +125,7 @@ function TouchJobs() {
     (job: JobControlRow, evidence = false) => (
       <AdminJobCard
         job={job}
-        onView={onView}
+        onView={import.meta.env.VITE_MOBILE_PLANNING === "true" ? setPreview : onView}
         onAssign={openAssign}
         onPod={onPod}
         onExpense={onExpense}
@@ -233,11 +237,11 @@ function TouchJobs() {
       ) : def.source === "list" ? (
         <ControlSection
           title={def.label}
-          description={list.isLoading ? "Loading…" : `${list.data?.length ?? 0} jobs`}
+          description={list.isLoading ? "Loading…" : `${visibleRows.length} jobs`}
           flush
         >
           <ResponsiveList<JobControlRow>
-            rows={list.data ?? []}
+            rows={visibleRows}
             columns={columns}
             loading={list.isLoading}
             emptyMessage="No jobs match your filters."
@@ -336,6 +340,7 @@ function TouchJobs() {
         </>
       )}
 
+      {preview && <JobPreview job={preview} close={() => setPreview(null)} view={onView} pod={onPod} assign={openAssign} />}
       <RunOrderModal open={runOrderOpen} onOpenChange={setRunOrderOpen} />
 
       {assignTarget && (

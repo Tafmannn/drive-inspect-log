@@ -1,3 +1,4 @@
+import { readPages } from "../dispatchQueues";
 /**
  * The drivers who can be offered work, with the onboarding records that can rule
  * them out. Shared by the assign dialog and the desktop Command Center, so both
@@ -25,14 +26,13 @@ export function useAssignableDrivers(enabled: boolean) {
   const drivers = useQuery({
     queryKey: ["assign-driver-list"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await readPages((first, last) => supabase
         .from("driver_profiles")
-        .select("id, user_id, full_name, display_name, phone, is_active, trade_plate_number, licence_expiry, home_postcode, max_daily_distance, archived_at")
+        .select("id, user_id, full_name, display_name, phone, is_active, trade_plate_number, licence_expiry, home_postcode, max_daily_distance, archived_at", { count: "exact" })
         .eq("is_active", true)
         .is("archived_at", null)
         .order("full_name", { ascending: true })
-        .limit(100);
-      if (error) throw error;
+        .order("id").range(first, last));
       return (data ?? []) as DriverOption[];
     },
     enabled,
@@ -42,11 +42,10 @@ export function useAssignableDrivers(enabled: boolean) {
   const onboarding = useQuery({
     queryKey: ["assign-driver-onboarding"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await readPages((first, last) => supabase
         .from("driver_onboarding")
-        .select("*")
-        .in("status", ["draft", "pending_review", "rejected"]);
-      if (error) throw error;
+        .select("*", { count: "exact" })
+        .in("status", ["draft", "pending_review", "rejected"]).order("id").range(first, last));
       return (data ?? []) as OnboardingRecord[];
     },
     enabled,
@@ -67,7 +66,7 @@ export function useAssignableDrivers(enabled: boolean) {
     driversError: drivers.isError,
     onboardingMap,
     /** True once the records that can rule a driver out have actually loaded. */
-    onboardingReady: !!onboarding.data,
+    onboardingReady: !!onboarding.data && !onboarding.isError && !drivers.isError,
     onboardingError: onboarding.isError,
     refetch: () => { void drivers.refetch(); void onboarding.refetch(); },
   };

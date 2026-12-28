@@ -1,3 +1,4 @@
+import { ReceiptPreview } from "../components/ReceiptPreview";
 import { ListLoadError } from "@/components/ListLoadError";
 /**
  * Finance — /control/finance
@@ -44,7 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import {
   Search, Plus, PoundSterling, Calendar, CalendarDays,
-  ImageIcon, ImageOff, Eye, ExternalLink, Download, ShieldCheck, ReceiptPoundSterling as Receipt,
+  ImageIcon, ImageOff, Pencil, ExternalLink, Download, ShieldCheck, ReceiptPoundSterling as Receipt,
 } from "lucide-react";
 
 type ReceiptFilter = FinanceFilter["receipt"];
@@ -55,7 +56,7 @@ const RECEIPT_OPTIONS: { label: string; value: ReceiptFilter }[] = [
   { label: "With receipt", value: "with" },
 ];
 
-const FROM = encodeURIComponent("/control/finance");
+
 
 function receiptParam(v: string | null): ReceiptFilter {
   return v === "with" || v === "without" ? v : "all";
@@ -69,6 +70,7 @@ function shortDate(iso: string): string {
 export function ControlFinance() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const FROM = encodeURIComponent("/control/finance" + (searchParams.size ? "?" + searchParams : ""));
   const receiptFilter = receiptParam(searchParams.get("receipt"));
   const writeParams = useCallback(
     (receipt: ReceiptFilter, term: string, replace = false) => {
@@ -81,6 +83,7 @@ export function ControlFinance() {
   );
   const { search, setSearch, typed } = useAddressSearch(searchParams.get("search") ?? "", (term) => writeParams(receiptFilter, term, true));
   const setReceiptFilter = (r: ReceiptFilter) => writeParams(r, typed());
+  const [preview, setPreview] = useState<FinanceRow | null>(null);
   const [exporting, setExporting] = useState(false);
   const [breakdown, setBreakdown] = useState<{
     title: string;
@@ -205,7 +208,7 @@ export function ControlFinance() {
       className: "w-[80px]",
       render: (r) =>
         r.hasReceipt ? (
-          <StatusChip label="Attached" variant="success" className="text-[9px]" />
+          <Button type="button" variant="link" onClick={() => setPreview(r)}>View receipt</Button>
         ) : (
           <StatusChip label="None" variant="muted" className="text-[9px]" />
         ),
@@ -222,7 +225,7 @@ export function ControlFinance() {
             className="h-6 text-[10px] px-2"
             onClick={(e) => { e.stopPropagation(); navigate(`/expenses/${r.id}/edit?from=${FROM}`); }}
           >
-            <Eye className="h-3 w-3 mr-0.5" /> View
+            <Pencil className="h-3 w-3 mr-0.5" /> Edit
           </Button>
           {(r.job_number || r.job_reg) && (
             <Button
@@ -294,6 +297,7 @@ export function ControlFinance() {
           renderCard={(row) => (
             <ExpenseCard
               row={row}
+              onPreview={() => setPreview(row)}
               onOpen={() => navigate(`/expenses/${row.id}/edit?from=${FROM}`)}
               onJob={row.job_number || row.job_reg ? () => navigate(`/jobs/${row.job_id}?from=${FROM}`) : undefined}
             />
@@ -301,6 +305,7 @@ export function ControlFinance() {
         />}
       </ControlSection>
 
+      {preview && <ReceiptPreview key={preview.id} row={preview} close={() => setPreview(null)} />}
       {breakdownEverOpened && (
         <Suspense fallback={null}>
           <ExpenseBreakdownDialog
@@ -318,18 +323,17 @@ export function ControlFinance() {
 
 /* ─── Expense card (phones and tablets) ─────────────────────────── */
 
-function ExpenseCard({ row, onOpen, onJob }: { row: FinanceRow; onOpen: () => void; onJob?: () => void }) {
+function ExpenseCard({ row, onOpen, onJob, onPreview }: Readonly<{ row: FinanceRow; onPreview: () => void; onOpen: () => void; onJob?: () => void }>) {
   return (
     <Card
-      className="p-0 border border-border overflow-hidden cursor-pointer active:bg-muted/50 transition-colors"
-      onClick={onOpen}
+      className="p-0 border border-border overflow-hidden"
     >
       <div className="px-3 pt-3 pb-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {onJob ? (
             <button
               type="button"
-              className="min-h-[32px] inline-flex items-center"
+              className="min-h-11 inline-flex items-center"
               onClick={(e) => { e.stopPropagation(); onJob(); }}
               aria-label={`Open job ${row.job_number || row.job_reg}`}
             >
@@ -344,7 +348,7 @@ function ExpenseCard({ row, onOpen, onJob }: { row: FinanceRow; onOpen: () => vo
         </div>
         <span className="text-sm font-semibold text-foreground tabular-nums">{formatGbp(Number(row.amount))}</span>
       </div>
-      <div className="px-3 pb-3 flex items-center justify-between gap-2">
+      <div className="px-3 pb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Badge variant="secondary" className="text-[10px] shrink-0">{row.category}</Badge>
           {(row.label || row.notes) && (
@@ -353,9 +357,7 @@ function ExpenseCard({ row, onOpen, onJob }: { row: FinanceRow; onOpen: () => vo
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {row.hasReceipt ? (
-            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-success">
-              <Receipt className="h-3 w-3" /> Receipt
-            </span>
+            <Button type="button" variant="link" className="min-h-11 px-1 text-xs" onClick={onPreview}><Receipt className="mr-1 h-4 w-4" />View receipt</Button>
           ) : (
             <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-warning">
               <ImageOff className="h-3 w-3" /> No receipt
@@ -364,6 +366,7 @@ function ExpenseCard({ row, onOpen, onJob }: { row: FinanceRow; onOpen: () => vo
           <span className="text-[11px] text-muted-foreground">{shortDate(row.date)}</span>
         </div>
       </div>
+      <Button type="button" className="min-h-11 w-full rounded-none border-t" variant="ghost" onClick={onOpen}>Edit expense</Button>
     </Card>
   );
 }

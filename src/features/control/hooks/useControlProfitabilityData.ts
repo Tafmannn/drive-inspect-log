@@ -1,3 +1,4 @@
+import { readPages } from "../dispatchQueues";
 /**
  * Data hook for the Profitability Control Page.
  *
@@ -24,7 +25,7 @@
  *   the KPI totals stay honest about what's actually been logged rather
  *   than silently overstating margin.
  */
-import { fetchJobCosts } from "@/features/driver-pay/jobCosts";
+import { fetchJobCosts, type JobAmounts } from "@/features/driver-pay/jobCosts";
 import { fetchLegacyPayTerms } from "@/lib/driverPayLegacyTerms";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -77,6 +78,7 @@ export interface ProfitabilityRow {
   margin: number;
   marginPct: number | null;
   costIncomplete: boolean;
+  costReason?: string;
   /** No price is recorded on the job, so `revenue` leaves it out. */
   priceMissing: boolean;
   driverId: string | null;
@@ -152,52 +154,67 @@ export function computeJobMargin(input: {
   return { revenue, driverCost, cost, margin, marginPct, costIncomplete };
 }
 
+export function costReason(ledger: Map<string, JobAmounts> | null, amounts?: JobAmounts) {
+  if (!ledger) return "Pay records unavailable. Check costs before relying on this margin.";
+  if (!amounts) return "No pay record for this job. Costs may include a legacy estimate.";
+  if (amounts.payPending) return "Driver pay needs review.";
+  if (amounts.incomplete) return "Expense costs need review.";
+  return undefined;
+}
+
+async function costLines(ids: string[]) {
+  const expenses: { job_id: string; amount: number }[] = [];
+  const recharges: { job_id: string; amount_charged: number }[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100);
+    const [logged, billed] = await Promise.all([
+      readPages((first, last) => supabase.from("expenses").select("id, job_id, amount", { count: "exact" })
+        .eq("is_hidden", false).in("job_id", batch).order("id").range(first, last)),
+      readPages((first, last) => supabase.from("invoice_expenses").select("id, job_id, amount_charged", { count: "exact" })
+        .eq("voided", false).in("job_id", batch).order("id").range(first, last)),
+    ]);
+    expenses.push(...logged);
+    recharges.push(...billed);
+  }
+  return { expenses, recharges };
+}
+
 export function useProfitabilityData(period: ProfitabilityPeriod) {
   return useQuery({
     queryKey: ["control-profitability", period],
     queryFn: async () => {
       const since = periodSince(period);
 
-      let jobsQ = supabase
-        .from("jobs")
-        .select("id, external_job_number, vehicle_reg, client_name, client_company, driver_id, driver_name, route_distance_miles, completed_at")
-        .eq("status", "completed")
-        .eq("is_hidden", false)
-        .eq("is_test", false)
-        .not("completed_at", "is", null);
-      if (since) jobsQ = jobsQ.gte("completed_at", since);
-      const { data: jobsRaw, error: jobsErr } = await jobsQ;
-      if (jobsErr) throw jobsErr;
+      const jobsRaw = await readPages((first, last) => {
+        let q = supabase.from("jobs")
+          .select("id, external_job_number, vehicle_reg, client_name, client_company, driver_id, driver_name, route_distance_miles, completed_at", { count: "exact" })
+          .eq("status", "completed").eq("is_hidden", false).eq("is_test", false).not("completed_at", "is", null);
+        if (since) q = q.gte("completed_at", since);
+        return q.order("id").range(first, last);
+      });
       const jobs = await withPricing(jobsRaw ?? []);
 
       const jobIds = (jobs ?? []).map((j) => j.id);
       const driverIds = Array.from(new Set((jobs ?? []).map((j) => j.driver_id).filter((id): id is string => !!id)));
 
-      const [expensesRes, driversRes, rechargesRes, ledger] = await Promise.all([
-        jobIds.length > 0
-          ? supabase.from("expenses").select("job_id, amount").eq("is_hidden", false).in("job_id", jobIds)
-          : Promise.resolve({ data: [], error: null }),
+      const [{ expenses, recharges }, driversRes, ledger] = await Promise.all([
+        costLines(jobIds),
         // N-01: legacy pay terms come from the admin-scoped RPC, not driver_profiles.
         fetchLegacyPayTerms(driverIds).then(
           (m) => ({ data: m, error: null as Error | null }),
           (e: unknown) => ({ data: null, error: e instanceof Error ? e : new Error(String(e)) }),
         ),
-        jobIds.length > 0
-          ? supabase.from("invoice_expenses").select("job_id, amount_charged").eq("voided", false).in("job_id", jobIds)
-          : Promise.resolve({ data: [], error: null }),
         fetchJobCosts(jobIds).catch(() => null),
       ]);
-      if (expensesRes.error) throw expensesRes.error;
-      if (rechargesRes.error) throw rechargesRes.error;
       const rechargedByJob = new Map<string, number>();
-      for (const r of (rechargesRes.data ?? []) as { job_id: string | null; amount_charged: number }[]) {
+      for (const r of recharges) {
         if (!r.job_id) continue;
         rechargedByJob.set(r.job_id, (rechargedByJob.get(r.job_id) ?? 0) + (Number(r.amount_charged) || 0));
       }
       // A missing legacy rate must never mask approved ledger costs.
 
       const expensesByJob = new Map<string, number>();
-      for (const e of expensesRes.data ?? []) {
+      for (const e of expenses) {
         expensesByJob.set(e.job_id, (expensesByJob.get(e.job_id) ?? 0) + (Number(e.amount) || 0));
       }
       const driverById = new Map<string, { pay_rate: number | null; pay_basis: string | null }>();
@@ -234,6 +251,7 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
           margin: computed.margin,
           marginPct: !amounts || amounts.incomplete ? null : computed.marginPct,
           costIncomplete: computed.costIncomplete || !amounts || amounts.incomplete,
+          costReason: costReason(ledger, amounts),
           priceMissing: j.total_price == null,
           driverId: j.driver_id,
         };

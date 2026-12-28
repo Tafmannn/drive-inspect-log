@@ -1,3 +1,4 @@
+import { readPages } from "../dispatchQueues";
 /**
  * Closure-State Derivation Layer
  * 
@@ -87,6 +88,7 @@ export type ClosureReviewRow = Pick<
   isStale: boolean;
   /** Which band this item belongs to */
   band: "review_queue" | "recently_completed";
+  signaturesUnknown?: boolean;
   /** Latest active delivery inspection has a customer signature */
   hasCustomerSignature: boolean;
   /** Latest active delivery inspection has a driver signature */
@@ -125,6 +127,10 @@ export function evidenceState(row: {
   return "complete";
 }
 
+export function isReadyForClosure(row: ClosureReviewRow) {
+  return row.evidence === "complete" && !row.missingPickupInspection && !row.signaturesUnknown;
+}
+
 export interface ClosureReviewData {
   queue: ClosureReviewRow[];
   recentlyCompleted: ClosureReviewRow[];
@@ -160,9 +166,9 @@ export function selectClosureRows(
   } else if (statusFilter === "missing_delivery_inspection") {
     rows = data.queue.filter(r => r.missingDeliveryInspection);
   } else if (statusFilter === "missing_signatures") {
-    rows = data.queue.filter(r => r.evidence === "missing_signatures");
+    rows = data.signaturesUnknown ? [] : data.queue.filter(r => r.evidence === "missing_signatures");
   } else if (statusFilter === "ready") {
-    rows = data.queue.filter(r => r.evidence === "complete");
+    rows = data.signaturesUnknown ? [] : data.queue.filter(isReadyForClosure);
   } else {
     rows = data.queue;
   }
@@ -172,13 +178,7 @@ export function selectClosureRows(
   return rows;
 }
 
-const SELECT_FIELDS = [
-  "id", "external_job_number", "vehicle_reg", "vehicle_make", "vehicle_model",
-  "status", "driver_id", "driver_name", "delivery_city", "delivery_postcode",
-  "updated_at", "completed_at", "has_pickup_inspection", "has_delivery_inspection",
-  "client_company", "client_name", "pickup_postcode", "pickup_city",
-  "driver_profiles(display_name, full_name)",
-].join(", ");
+const SELECT_FIELDS = "id,external_job_number,vehicle_reg,vehicle_make,vehicle_model,status,driver_id,driver_name,delivery_city,delivery_postcode,updated_at,completed_at,has_pickup_inspection,has_delivery_inspection,client_company,client_name,pickup_postcode,pickup_city,driver_profiles(display_name,full_name)";
 
 // ── Derivation ───────────────────────────────────────────────────────
 
@@ -215,21 +215,25 @@ export function buildSignatureMap(
   return out;
 }
 
-function deriveRow(job: any, band: ClosureReviewRow["band"], sigs: SignatureMap = {}): ClosureReviewRow {
+type ReviewJob = Omit<ClosureReviewRow, "status" | "resolvedDriverName" | "band" | "hasCustomerSignature" | "hasDriverSignature" | "evidence" | "missingPickupInspection" | "missingDeliveryInspection" | "isStale"> & { status: string; driver_profiles: { display_name: string | null; full_name: string } | null };
+
+function deriveRow({ driver_profiles: profile, ...job }: ReviewJob, band: ClosureReviewRow["band"], sigs: SignatureMap | null = {}): ClosureReviewRow {
+  const status = [...CLOSURE_REVIEW_STATUSES, RECENTLY_COMPLETED_STATUS].find(value => value === job.status);
+  if (!status) throw new Error("Unexpected review status.");
   const hoursInState = (Date.now() - new Date(job.updated_at).getTime()) / 3_600_000;
-  const profile = job.driver_profiles;
   const resolvedDriverName = profile
     ? (profile.display_name || profile.full_name || job.driver_name)
     : (job.driver_name || null);
-  const hasCustomerSignature = sigs[job.id]?.customer ?? false;
-  const hasDriverSignature = sigs[job.id]?.driver ?? false;
+  const hasCustomerSignature = sigs?.[job.id]?.customer ?? false;
+  const hasDriverSignature = sigs?.[job.id]?.driver ?? false;
   return {
     ...job,
-    driver_profiles: undefined, // strip join artifact
+    status,
     resolvedDriverName,
     band,
     hasCustomerSignature,
     hasDriverSignature,
+    signaturesUnknown: sigs === null,
     evidence: evidenceState({ has_delivery_inspection: job.has_delivery_inspection, hasCustomerSignature, hasDriverSignature }),
     missingPickupInspection: !job.has_pickup_inspection,
     missingDeliveryInspection: !job.has_delivery_inspection,
@@ -239,6 +243,19 @@ function deriveRow(job: any, band: ClosureReviewRow["band"], sigs: SignatureMap 
 
 // ── Hooks ────────────────────────────────────────────────────────────
 
+async function readSignatures(ids: string[]) {
+  const sigs: SignatureMap = {};
+  // Keep requests within URL limits and reject partial signature reads.
+  for (let i = 0; i < ids.length; i += 100) {
+    const inspections = await readPages((first, last) => supabase.from("inspections")
+      .select("id, job_id, customer_signature_url, driver_signature_url, inspected_at, created_at", { count: "exact" })
+      .eq("type", "delivery").is("archived_at", null).in("job_id", ids.slice(i, i + 100))
+      .order("id").range(first, last));
+    Object.assign(sigs, buildSignatureMap(inspections));
+  }
+  return sigs;
+}
+
 export function useClosureReviewQueue() {
   return useQuery({
     queryKey: ["closure-review-queue"],
@@ -247,52 +264,23 @@ export function useClosureReviewQueue() {
       reviewCutoff.setDate(reviewCutoff.getDate() - REVIEW_WINDOW_DAYS);
 
       // Two parallel queries: active review queue + recently completed
-      const [queueRes, recentRes] = await Promise.all([
-        supabase
-          .from("jobs")
-          .select(SELECT_FIELDS)
-          .eq("is_hidden", false)
-          .in("status", CLOSURE_REVIEW_STATUSES as unknown as string[])
-          .order("updated_at", { ascending: true }) // oldest first = most urgent
-          .limit(150),
-        supabase
-          .from("jobs")
-          .select(SELECT_FIELDS)
-          .eq("is_hidden", false)
-          .eq("status", RECENTLY_COMPLETED_STATUS)
+      const [queue, recent] = await Promise.all([
+        readPages((first, last) => supabase.from("jobs").select(SELECT_FIELDS, { count: "exact" })
+          .eq("is_hidden", false).in("status", [...CLOSURE_REVIEW_STATUSES])
+          .order("updated_at").order("id").range(first, last)),
+        readPages((first, last) => supabase.from("jobs").select(SELECT_FIELDS, { count: "exact" })
+          .eq("is_hidden", false).eq("status", RECENTLY_COMPLETED_STATUS)
           .gte("completed_at", reviewCutoff.toISOString())
-          .order("completed_at", { ascending: false })
-          .limit(50),
+          .order("completed_at", { ascending: false }).order("id").range(first, last)),
       ]);
-
-      if (queueRes.error) throw queueRes.error;
-      if (recentRes.error) throw recentRes.error;
-
-      // Signature status from active delivery inspections. Archived inspections
-      // (from a run before a reopen) never count. A failed read is non-fatal:
-      // rows then show "missing signatures", which errs on the side of review.
-      const jobIds = [...(queueRes.data ?? []), ...(recentRes.data ?? [])].map((j) => (j as unknown as { id: string }).id);
-      let sigs: SignatureMap = {};
-      let signaturesUnknown = false;
-      if (jobIds.length > 0) {
-        const { data: inspections, error: inspErr } = await supabase
-          .from("inspections")
-          .select("job_id, customer_signature_url, driver_signature_url, inspected_at, created_at, archived_at")
-          .eq("type", "delivery")
-          .in("job_id", jobIds)
-          .is("archived_at", null);
-        if (inspErr) {
-          console.warn("[useClosureReviewQueue] could not load delivery signatures", inspErr);
-          signaturesUnknown = true;
-        } else {
-          sigs = buildSignatureMap(inspections ?? []);
-        }
-      }
-
-      const queueRows = (queueRes.data ?? []).map(j => deriveRow(j, "review_queue", sigs));
-      const recentRows = (recentRes.data ?? []).map(j => deriveRow(j, "recently_completed", sigs));
-
-      return { queue: queueRows, recentlyCompleted: recentRows, signaturesUnknown };
+      const ids = [...queue, ...recent].map(j => j.id);
+      if (new Set(ids).size !== ids.length) throw new Error("Review queue changed. Refresh to try again.");
+      const sigs = await readSignatures(ids).catch(() => null);
+      return {
+        queue: queue.map(j => deriveRow(j, "review_queue", sigs)),
+        recentlyCompleted: recent.map(j => deriveRow(j, "recently_completed", sigs)),
+        signaturesUnknown: sigs === null,
+      };
     },
     staleTime: 20_000,
   });
@@ -320,6 +308,9 @@ export function useClosureKpis() {
           .eq("has_delivery_inspection", false),
       ]);
 
+      for (const result of [podReadyRes, delCompleteRes, completedRes, missingEvidenceRes]) {
+        if (result.error || result.count == null) throw new Error("Review totals unavailable.");
+      }
       const podReady = podReadyRes.count ?? 0;
       const deliveryComplete = delCompleteRes.count ?? 0;
 

@@ -39,6 +39,11 @@ describe("what each delivered job needs", () => {
     expect(l.facts.map((f) => f.text)).toContain("Signatures couldn't be checked");
     expect(podHeadline({ queue: [l.row], recentlyCompleted: [], signaturesUnknown: true }).detail).toMatch(/couldn't be checked/);
   });
+  it("keeps a missing collection out of the ready count", () => {
+    const row = pod("A", { missingPickupInspection: true });
+    expect(line(row).kind).toBe("collection");
+    expect(podHeadline({ queue: [row], recentlyCompleted: [] }).detail).toMatch(/missing evidence/);
+  });
   it("counts what can be closed and what is short", () => {
     expect(podHeadline({ queue: [pod("A"), pod("B", { evidence: "missing_signatures" })], recentlyCompleted: [] })).toEqual({ title: "Two delivered jobs are waiting for your review.", detail: "1 is missing evidence and 1 can be closed." });
     expect(podHeadline({ queue: [], recentlyCompleted: [pod("A")] }).title).toBe("Every delivered job has been reviewed.");
@@ -66,7 +71,7 @@ describe("compliance in plain words", () => {
 });
 
 const job = (n: number, over = {}) => ({ id: `j${n}`, external_job_number: `AX-${n}`, vehicle_reg: `AB${n}0 CDE`, vehicle_make: "Ford", vehicle_model: "Focus", status: "pod_ready", driver_id: "d1", driver_name: "Amy Ash", driver_profiles: null, delivery_city: "York", delivery_postcode: "YO1 1AA", updated_at: new Date(Date.now() - 3_600_000).toISOString(), completed_at: null, has_pickup_inspection: true, has_delivery_inspection: true, client_company: "Demo", client_name: null, is_hidden: false, ...over });
-const signed = (n: number, customer: string | null = "x") => ({ job_id: `j${n}`, type: "delivery", archived_at: null, customer_signature_url: customer, driver_signature_url: "x", inspected_at: "2026-11-20T09:00:00Z", created_at: null });
+const signed = (n: number, customer: string | null = "x") => ({ id: `inspection-${n}`, job_id: `j${n}`, type: "delivery", archived_at: null, customer_signature_url: customer, driver_signature_url: "x", inspected_at: "2026-11-20T09:00:00Z", created_at: null });
 const PAGES = { "/control/pod-review": <PodReview /> };
 const panel = () => screen.getByRole("complementary", { name: "Selected job" });
 beforeEach(() => { db.reset(); h.desktop = true; h.close.mockReset().mockResolvedValue(undefined); });
