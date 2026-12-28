@@ -2,7 +2,10 @@
 
 Migration: `20261227235000_driver_pay_17_part_period_retainers.sql`, straight after batch 16.
 
-**Release order:** database first, then the app, together with batches 11 to 16.
+**On staging since 28 Dec 2026** (rehearsal run 52199651050, apply run 52272768301, commit `f887b54a`). Not on production.
+
+**Release order:** database first, then the app. Batches 11 to 16 are already live. This must go before
+`20261228090000_driver_pay_17_unsigned_deliveries.sql`, which is a separate update that shares the number.
 
 ## The decision
 
@@ -20,8 +23,8 @@ rounded once to the penny.
 
 Calendar days were chosen because an Axentra week is Monday to Sunday and has no working-day setting. Counting Monday
 to Friday instead would make the Wednesday example 3 of 5 days, £360. The rule is one line in `calculate_v1` and one in
-`aggregate_candidate`, so it can be changed before anyone is on a retainer. Nobody was on staging or production when this
-was written.
+`aggregate_candidate`, so it can be changed before anyone is on a retainer. Nobody was on one, on staging or production, when
+this was written.
 
 ## Before
 
