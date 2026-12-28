@@ -32,6 +32,8 @@ for name, pre in {
  "free waiting minutes ignored": patched(C, "greatest(n*60-driver_pay.calc_v1_quantity(c,'free_minutes'),0)", "greatest(n*60,0)"),
  "daily guarantee ignores job pay": patched(C, "fee:=greatest(minimum-day_base-prior_minor,0)", "fee:=greatest(minimum-day_base,0)"),
  "changed day paid at the old rate": patched("driver_pay.period_agreement", "ORDER BY v.effective_from<=began DESC,CASE WHEN v.effective_from<=began THEN v.effective_from END DESC,v.effective_from LIMIT 1", "ORDER BY v.effective_from LIMIT 1"),
+ "part of a retainer paid as the whole": patched(C, "*scale_factor*n,fee)", "*scale_factor*fee,fee)"),
+ "part of a retainer one day short": patched(C, "*scale_factor*n,fee)", "*scale_factor*(n-1),fee)"),
  "minimum per job ignored": patched(C, "-base_minor,0);\n    lines", "-base_minor-999999999,0);\n    lines"),
 }.items(): report(name, *wrong(pre))
 

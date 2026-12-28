@@ -22,7 +22,8 @@ driver is a penny out. Results go to `$TMPDIR/axentra-pay-sim/results.csv`.
 - `extras.py` adds what happens around the pay runs: jobs already paid in cash or by bank (with the pay shown, after
   approval, or with no amount recorded), marks undone, whole periods paid outside, part payments, advances, returned
   payments, wrong hours corrected by two people, expenses and jobs reversed after payment, jobs reopened after being
-  paid, split jobs, and cut-off dates that were amended or fall part-way through a period.
+  paid, split jobs, and cut-off dates that were amended or fall part-way through a period, including the week or month a
+  retainer covers.
 - `run.py` works the drivers' phones and six office staff at once. It races double taps, two or three admins on one
   approval, repeated payments, and one person settling a job while another marks it as paid. It also tries what must be
   refused, as a driver, as another company's admin and signed out.

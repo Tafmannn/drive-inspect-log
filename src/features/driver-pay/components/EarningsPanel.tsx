@@ -11,7 +11,7 @@ import { Link } from "react-router-dom";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Input } from "@/components/ui/input";
 import type { Json } from "@/integrations/supabase/types";
-import { formatMinor, payRpc, PAY_FACTS, PAY_FLAGS, type Driver, type JobCost, type Evidence, type Work, type Earning, type PeriodAgreement } from "../workspaceApi";
+import { formatMinor, payRpc, PAY_FACTS, PAY_FLAGS, type Driver, type JobCost, type Evidence, type Work, type Earning, type PeriodAgreement, type ReplacedRetainer } from "../workspaceApi";
 import { ActionButton, ActionFeedback, Cell, DriverSelect, Empty, Field, LoadState, ReasonFields, selectClass, Status, Table, TextInput } from "./PayShared";
 import { SplitLegCheck } from "./Batch05Controls";
 import { PayLines, PostingAmount } from "./PostingAmount";
@@ -107,7 +107,19 @@ function PeriodAgreements({list,day}:Readonly<{list:PeriodAgreement[];day:boolea
    </li>)}</ul>
  </div>;
 }
-type AggregateReview=PostingInputs&{fingerprint:string;overnight_only?:boolean;agreements?:PeriodAgreement[]};
+/** The first pay date falls inside this week or month, so only a share of the retainer is due. */
+function PartRetainer({proof,unit}:Readonly<{proof:AggregateReview;unit:string}>) {
+ const {retainer_days:days,retainer_period_days:all}=proof.context as {retainer_days?:string;retainer_period_days?:string};
+ const replaced=(proof.replaces??[]).map(r=>{
+  const adjusted=r.adjustments_minor&&r.adjustments_minor!=="0"?` Its adjustments of ${formatMinor({...r,gross_minor:r.adjustments_minor})} won't be either, so add them again if they still apply.`:"";
+  return `This replaces the ${formatMinor(r)} approved before the first pay date changed. That amount won't be paid.${adjusted}`;
+ }).join(" ");
+ return <>
+   {days!=null&&proof.period_start&&<output className="block text-sm">This driver's first pay date is {ukDate(proof.period_start)}, so this {unit} pays {days} of its {all} days. Jobs before that date aren't counted.</output>}
+   {replaced&&<output className="block text-sm">{replaced}</output>}
+ </>;
+}
+type AggregateReview=PostingInputs&{fingerprint:string;period_start?:string;overnight_only?:boolean;agreements?:PeriodAgreement[];replaces?:ReplacedRetainer[]};
 function AggregateApproval({org,drivers,refresh}:{org:string;drivers:Driver[];refresh:()=>void}) {
  const [driver,setDriver]=useState(""),[kind,setKind]=useState("day"),[date,setDate]=useState(""),[fraction,setFraction]=useState("1"),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[proof,setProof]=useState<AggregateReview|null>(null);
  const review=useAction(),action=useAction(refresh);
@@ -117,7 +129,7 @@ function AggregateApproval({org,drivers,refresh}:{org:string;drivers:Driver[];re
  const amount=usePostingAmount(org,proof&&{agreement_version_id:proof.agreement_version_id,context:kind==="day"?{...proof.context,day_fraction:fraction}:proof.context});
  return <ControlSection title="Daily / retainer entitlement" description="Review all approved work in the closed period. The server blocks missing or changed work."><div className="grid sm:grid-cols-3 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={reset(setDriver)}/><Field label="Period kind"><select className={selectClass} value={kind} onChange={e=>reset(setKind)(e.target.value)}><option value="day">Day</option><option value="week">Week (Monday)</option><option value="month">Calendar month</option></select></Field><Field label="Period start"><Input type="date" value={date} onChange={e=>reset(setDate)(e.target.value)}/></Field></div>
  <div className="mt-3 space-y-3"><ActionButton busy={review.busy} disabled={!driver||!date} onClick={()=>void review.run(JSON.stringify(args),async()=>{setProof(null);setProof(await payRpc("driver_pay_review_aggregate",args));},"Source set reviewed.")}>Review period</ActionButton><ActionFeedback action={review}/>
- {proof&&<>{proof.overnight_only&&<p role="status" className="text-sm">The only work on this day was collected the day before and delivered after midnight. Approving adds a separate daily entitlement for this date.</p>}{(proof.agreements?.length??0)>1&&<PeriodAgreements list={proof.agreements!} day={kind==="day"}/>}{kind==="day"&&<TextInput label="Approved day fraction" inputMode="decimal" value={fraction} onChange={setFraction}/>}<PostingAmount amount={amount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()||!amount.data} onClick={()=>void action.run(JSON.stringify([args,proof.fingerprint,fraction,reference,reason]),id=>payRpc("driver_pay_approve_aggregate",{...args,p_source_fingerprint:proof.fingerprint,p_day_fraction:kind==="day"?fraction:null,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Aggregate earning posted.")}>{withAmount("Approve entitlement",amount)}</ActionButton><ActionFeedback action={action}/></>}</div></ControlSection>;
+ {proof&&<>{proof.overnight_only&&<output className="block text-sm">The only work on this day was collected the day before and delivered after midnight. Approving adds a separate daily entitlement for this date.</output>}{(proof.agreements?.length??0)>1&&<PeriodAgreements list={proof.agreements!} day={kind==="day"}/>}{kind!=="day"&&<PartRetainer proof={proof} unit={kind}/>}{kind==="day"&&<TextInput label="Approved day fraction" inputMode="decimal" value={fraction} onChange={setFraction}/>}<PostingAmount amount={amount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!reason.trim()||!reference.trim()||!amount.data} onClick={()=>void action.run(JSON.stringify([args,proof.fingerprint,fraction,reference,reason]),id=>payRpc("driver_pay_approve_aggregate",{...args,p_source_fingerprint:proof.fingerprint,p_day_fraction:kind==="day"?fraction:null,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Aggregate earning posted.")}>{withAmount("Approve entitlement",amount)}</ActionButton><ActionFeedback action={action}/></>}</div></ControlSection>;
 }
 /** Pay approved here before anyone said it had already been handed over. */
 function MarkPaid({org,earning,segment,refresh}:Readonly<{org:string;earning:Earning;segment:string;refresh:()=>void}>) {
@@ -127,6 +139,14 @@ function MarkPaid({org,earning,segment,refresh}:Readonly<{org:string;earning:Ear
 function Adjustment({org,earning,refresh}:{org:string;earning:Earning;refresh:()=>void}) {
  const [amount,setAmount]=useState(""),[reference,setReference]=useState(""),[reason,setReason]=useState(""),action=useAction(refresh);
  return <details className="space-y-2"><summary className="cursor-pointer text-primary text-sm">Adjustment</summary>{earning.paid_outside&&<p className="text-left text-sm">This job is already paid, so an adjustment changes its recorded cost only. It won't go into a settlement.</p>}<TextInput label="Signed adjustment" inputMode="decimal" value={amount} onChange={setAmount}/><ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/><ActionButton busy={action.busy} disabled={!amount||!reason.trim()||!reference.trim()} onClick={()=>void action.run(JSON.stringify([earning.id,amount,reference,reason]),id=>payRpc("driver_pay_approve_adjustment",{p_org_id:org,p_earning_id:earning.id,p_amount:amount,p_review_reference:reference,p_reason:reason,p_request_id:id}),"Linked adjustment posted.")}>Approve adjustment</ActionButton><ActionFeedback action={action}/></details>;
+}
+/** Held for a reason the reader has to act on somewhere else, so the row says where. */
+const EXPLAINED=new Set(["held:DRIVER_PAY_SETTLED_BEFORE_REOPEN","held:DRIVER_PAY_RETAINER_START_CHANGED"]);
+/** What can be done with a ledger row, or why nothing can. */
+function EarningAction({org,earning:e,refresh}:Readonly<{org:string;earning:Earning;refresh:()=>void}>) {
+ if(e.eligibility==="payable"&&e.event_kind!=="adjustment")return <>{e.segment_id&&!e.paid_outside&&<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>}<Adjustment org={org} earning={e} refresh={refresh}/></>;
+ if(e.segment_id&&e.eligibility==="held:DRIVER_PAY_PAID_BEFORE_REOPEN")return <MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>;
+ return <>{EXPLAINED.has(e.eligibility)?readableState(e.eligibility.slice("held:".length)):"—"}</>;
 }
 /** An earning stays payable in itself once settled, so say where it has got to. */
 function ledgerState(e:Earning) {
@@ -160,6 +180,6 @@ export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drive
  <WorkReview org={org} waiting={waiting} dated={dated} refresh={refresh}/>
  <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
  <ControlSection title="Pending and approved work" description={range&&"Approved work in the selected dates. Work waiting for approval is always listed."}><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Job","Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell><Link to={`/jobs/${w.job_id}?from=/control/driver-pay`}>{w.job_reference||jobs.find(j=>j.id===w.job_id)?.reference||"Open job"}</Link></Cell><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="approved"&&w.source_state==="held:DRIVER_PAY_EVIDENCE_CHANGED"?<AdditionalEvidence org={org} work={w} refresh={refresh}/>:workAction(w)}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
- <ControlSection title="Earnings ledger" description={range&&"Earnings in the selected dates. Pay not yet settled is always listed."}><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={ledgerState(e)}/></Cell><Cell>{e.eligibility==="payable"&&e.event_kind!=="adjustment"?<>{e.segment_id&&!e.paid_outside&&<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>}<Adjustment org={org} earning={e} refresh={refresh}/></>:e.segment_id&&e.eligibility==="held:DRIVER_PAY_PAID_BEFORE_REOPEN"?<MarkPaid org={org} earning={e} segment={e.segment_id} refresh={refresh}/>:e.eligibility==="held:DRIVER_PAY_SETTLED_BEFORE_REOPEN"?readableState("DRIVER_PAY_SETTLED_BEFORE_REOPEN"):"—"}</Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
+ <ControlSection title="Earnings ledger" description={range&&"Earnings in the selected dates. Pay not yet settled is always listed."}><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={ledgerState(e)}/></Cell><Cell><EarningAction org={org} earning={e} refresh={refresh}/></Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
  </div>;
 }

@@ -277,6 +277,7 @@ async def payroll(d, n, start, seen_until, segs):
                 said = [a["version_no"] for a in m["agreements"] if a["pays_period"]]
                 t = d["versions"][said[0] - 1]["terms"] if said else next(terms_for(d, j)["terms"] for j in d["jobs"] if j.get("delivered") and j["work_day"] == x["source_date"])
                 if said: checks[f"{kind}s with jobs from two agreements"] += 1
+                if m["context"].get("retainer_days"): checks["retainers paid from part-way through their period"] += 1
                 await rpc("driver_pay_approve_aggregate", tok, **q, p_source_fingerprint=m["fingerprint"], p_day_fraction=(d["part_days"].get(s0.isoformat(), "1") if t.get("part_day_pay") else "1") if kind == "day" else None, p_review_reference=f"{kind} {s0}", p_reason="Period complete", p_request_id=rid())
     bonus = [j for j in d["jobs"] if j.get("bonus") and inside(j["work_day"])]
     if bonus:
