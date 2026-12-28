@@ -333,14 +333,14 @@ export function SuperAdminJobCorrections() {
   const { state } = useLocation();
   if (!isSuperAdmin) return null;
   const back = resolveBackTarget(params, "/super-admin/jobs"), fromJob = back.startsWith(`/jobs/${jobId}`);
-  const goBack = () => { if (cameFrom(state, back)) navigate(-1); else navigate(back); };
+  const goBack = () => { if (cameFrom(state, back)) void navigate(-1); else void navigate(back); };
   return <div className="min-h-screen bg-background pb-20">
     <AppHeader title="Job corrections" showBack onBack={goBack} />
     <main className="p-4 max-w-lg mx-auto space-y-3">
       {isLoading ? <LoadingSpinner /> : isError || !job ? <ErrorPanel message="Job is unavailable or access was denied." /> : <>
         <Card className="p-3 space-y-2"><p className="font-semibold">Job {job.external_job_number || job.id.slice(0,8)}</p><UKPlate size="standard" reg={job.vehicle_reg} /><p className="text-sm text-muted-foreground">Current status: {getStatusStyle(job.status).label}</p></Card>
         {canOverrideFrom(job.status) ? <SuperAdminStatusOverride jobId={job.id} jobStatus={job.status} /> : <p className="text-sm text-muted-foreground">This job must be corrected through its authorised workflow.</p>}
-        <Button variant="outline" className="w-full min-h-11" onClick={() => fromJob ? goBack() : navigate(`/jobs/${job.id}`)}>Return to job</Button>
+        <Button variant="outline" className="w-full min-h-11" onClick={() => { if (fromJob) goBack(); else void navigate(`/jobs/${job.id}`); }}>Return to job</Button>
       </>}
     </main>
     <BottomNav />

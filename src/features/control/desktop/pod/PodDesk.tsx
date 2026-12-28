@@ -26,12 +26,24 @@ function podTitle(reg: string, needsClosing: boolean, status: string, failing: n
   return failing ? `${reg} has ${plural(failing, "gap")} to deal with before closing` : `${reg} is ready to close`;
 }
 
+/** Closing always asks first. With gaps it also asks why, and Driver Pay is given that reason. */
+function CloseJob({ ready, accepted, unread }: Readonly<{ ready: Ready; accepted: number; unread: boolean }>) {
+  const { job, closing, reason } = ready;
+  const button = <Button type="button" size="sm" className={small} disabled={closing || unread || !ready.canClose}>{closing && <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />}Close job</Button>;
+  if (!ready.canClose || unread) return button;
+  const ask = { title: `Close ${job.vehicle_reg}?`, confirm: "Close job", onConfirm: ready.onClose, trigger: button };
+  const then = "The job then counts as finished and can be invoiced.";
+  const gaps = accepted ? `You acknowledged ${plural(accepted, "gap")}, and closing the job won't fill ${accepted === 1 ? "it" : "them"}. ${then}` : then;
+  if (!reason) return <ConfirmAction {...ask} description={gaps} />;
+  return <ConfirmActionWithInput {...ask} description={`${gaps} If signatures are missing, driver pay accepts your reason in place of them.`}
+    inputLabel="Why is it being closed with gaps?" inputValue={reason.value} onInputChange={reason.set} inputOk={reason.ok} />;
+}
+
 function Closing({ ready, facts, checks }: { ready: Ready; facts: JobFacts; checks: Check[] }) {
-  const { job, overrides, closing } = ready;
+  const { overrides } = ready;
   const unread = facts.notLoaded.length > 0;
   const failing = checks.filter((c) => c.state === "fail").length;
   const accepted = checks.filter((c) => c.state === "accepted").length;
-  const button = <Button type="button" size="sm" className={small} disabled={closing || unread || !ready.canClose}>{closing && <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />}Close job</Button>;
   return (
     <PanelSection title={isDelivered(facts.stage) ? "Checks" : "Records so far"}>
       {!checks.length && <p className="text-[13px] text-muted-foreground">Nothing has been recorded yet.</p>}
@@ -41,14 +53,7 @@ function Closing({ ready, facts, checks }: { ready: Ready; facts: JobFacts; chec
           title={unread ? "Don't decide yet" : failing ? "Fix the gaps, or acknowledge them" : "Read it through, then close the job"}
           reason={unread ? "Some records didn't load, so these checks aren't complete." : failing ? "What you acknowledge stays on the record as missing." : "It then counts as finished and can be invoiced."}
         >
-          {ready.canClose && !unread && ready.reason
-            ? <ConfirmActionWithInput title={`Close ${job.vehicle_reg}?`} confirm="Close job" onConfirm={ready.onClose} trigger={button}
-                inputLabel="Why is it being closed with gaps?" inputValue={ready.reason.value} onInputChange={ready.reason.set} inputOk={ready.reason.ok}
-                description={`You acknowledged ${plural(accepted, "gap")}, and closing the job won't fill ${accepted === 1 ? "it" : "them"}. The job then counts as finished and can be invoiced. If signatures are missing, driver pay accepts your reason in place of them.`} />
-            : ready.canClose && !unread
-            ? <ConfirmAction title={`Close ${job.vehicle_reg}?`} confirm="Close job" onConfirm={ready.onClose} trigger={button}
-                description={accepted ? `You acknowledged ${plural(accepted, "gap")}, and closing the job won't fill ${accepted === 1 ? "it" : "them"}. The job then counts as finished and can be invoiced.` : "The job then counts as finished and can be invoiced."} />
-            : button}
+          <CloseJob ready={ready} accepted={accepted} unread={unread} />
         </Suggestion>
       )}
     </PanelSection>

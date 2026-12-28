@@ -12,6 +12,8 @@ vi.mock("@/hooks/useCanViewPod", () => ({ useCanViewPod: () => true }));
 vi.mock("@/hooks/useJobs", async (real) => ({ ...(await real<object>()), useJob: () => h.job }));
 vi.mock("@/lib/api", async (real) => ({ ...(await real<object>()), completeJobRpc: h.close, completeJobWithOverride: h.override }));
 
+import { PodReport } from "@/pages/PodReport";
+
 type Pages = typeof import("@/features/control/desktop/pod") & typeof import("@/features/control/desktop/jobs/JobRecords") & typeof import("@/features/control/desktop/admin") & typeof import("@/features/control/desktop/platform");
 let P: Pages;
 beforeAll(async () => {
@@ -43,6 +45,18 @@ describe("proof of delivery", () => {
     fireEvent.change(within(ask).getByLabelText("Why is it being closed with gaps?"), { target: { value: "Customer confirmed by phone" } });
     fireEvent.click(within(ask).getByRole("button", { name: "Close job" }));
     await waitFor(() => expect(h.override).toHaveBeenCalledWith("j1", "Customer confirmed by phone"));
+    expect(h.close).not.toHaveBeenCalled();
+  });
+  it("asks for a reason on a phone too, before closing with gaps", async () => {
+    openDesk("/jobs/j1/pod", { "/jobs/:jobId/pod": <PodReport /> });
+    const close = await screen.findByRole("button", { name: /Confirm Review/ });
+    expect(close).toBeDisabled();
+    const next = () => screen.queryAllByRole("button", { name: /^Acknowledge/ })[0];
+    for (let b = next(); b; b = next()) fireEvent.click(b);
+    expect(close).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Why is this being closed with evidence missing?"), { target: { value: "Confirmed by phone" } });
+    fireEvent.click(close);
+    await waitFor(() => expect(h.override).toHaveBeenCalledWith("j1", "Confirmed by phone"));
     expect(h.close).not.toHaveBeenCalled();
   });
   it("has nothing to close on a finished job", async () => {

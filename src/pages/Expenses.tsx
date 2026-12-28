@@ -87,8 +87,8 @@ export const Expenses = () => {
   const handleBack = () => {
     const fromParam = resolveBackTarget(searchParams, "");
     if (fromParam) {
-      if (cameFrom(state, fromParam)) navigate(-1);
-      else navigate(fromParam);
+      if (cameFrom(state, fromParam)) void navigate(-1);
+      else void navigate(fromParam);
     } else if (isScoped) {
       navigate(`/jobs/${scopedJobId}`);
     } else {
@@ -128,7 +128,7 @@ export const Expenses = () => {
                 variant="ghost"
                 size="sm"
                 className="text-xs min-h-11 px-2 text-muted-foreground"
-                onClick={() => resolveBackTarget(searchParams, "").startsWith(`/jobs/${scopedJobId}`) ? handleBack() : navigate(`/jobs/${scopedJobId}`)}
+                onClick={() => { if (resolveBackTarget(searchParams, "").startsWith(`/jobs/${scopedJobId}`)) handleBack(); else void navigate(`/jobs/${scopedJobId}`); }}
               >
                 <ArrowLeft className="h-3 w-3 mr-1" /> Back to job
               </Button>
@@ -146,7 +146,7 @@ export const Expenses = () => {
           </section>
         )}
         {isScoped && (
-          <Button className="min-h-12 w-full gap-2" onClick={() => navigate(formLink(`/expenses/new?jobId=${scopedJobId}`))}>
+          <Button className="min-h-12 w-full gap-2" onClick={() => void navigate(formLink(`/expenses/new?jobId=${scopedJobId}`))}>
             <Plus className="h-5 w-5" />Add expense
           </Button>
         )}
@@ -244,11 +244,11 @@ export const Expenses = () => {
                   role="button"
                   tabIndex={0}
                   className="p-3 rounded-xl bg-card border border-border shadow-sm space-y-1.5 cursor-pointer active:bg-muted/50 transition-colors"
-                  onClick={() => navigate(isScoped ? formLink(`/expenses/${e.id}/edit?jobId=${scopedJobId}`) : `/expenses/${e.id}/edit`)}
+                  onClick={() => void navigate(isScoped ? formLink(`/expenses/${e.id}/edit?jobId=${scopedJobId}`) : `/expenses/${e.id}/edit`)}
                   onKeyDown={(ev) => {
                     if (ev.key === "Enter" || ev.key === " ") {
                       ev.preventDefault();
-                      navigate(isScoped ? formLink(`/expenses/${e.id}/edit?jobId=${scopedJobId}`) : `/expenses/${e.id}/edit`);
+                      void navigate(isScoped ? formLink(`/expenses/${e.id}/edit?jobId=${scopedJobId}`) : `/expenses/${e.id}/edit`);
                     }
                   }}
                 >

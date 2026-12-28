@@ -146,7 +146,7 @@ const TouchJobDetail = () => {
   /** Open a page of this job. Back from it returns here first. */
   const openPage = (path: string) => {
     const { to, state } = childLink(path, searchParams, here);
-    if (state) navigate(to, { state }); else navigate(to);
+    if (state) void navigate(to, { state }); else void navigate(to);
   };
   const [expenseCheck, setExpenseCheck] = useState<string | null>(null);
   useEffect(() => {
@@ -505,9 +505,11 @@ const TouchJobDetail = () => {
             <Button
               className="w-full min-h-[48px] rounded-lg text-base"
               variant={isReviewOnly ? "outline" : "default"}
-              onClick={() => primaryCta.route(job.id).startsWith("/inspection/") && !isReviewOnly
-                ? navigate(withFrom(primaryCta.route(job.id), searchParams))
-                : openPage(`/jobs/${job.id}/pod`)}
+              onClick={() => {
+                const route = primaryCta.route(job.id);
+                if (route.startsWith("/inspection/") && !isReviewOnly) void navigate(withFrom(route, searchParams));
+                else openPage(`/jobs/${job.id}/pod`);
+              }}
             >
               {isReviewOnly ? "View POD" : primaryCta.label === "Start Pickup" ? "Start pickup inspection" : primaryCta.label}
               <ChevronRight className="ml-1 h-5 w-5" />

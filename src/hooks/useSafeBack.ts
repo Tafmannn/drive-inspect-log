@@ -28,8 +28,8 @@ export function useSafeBack(fallback: string, searchParams?: URLSearchParams) {
       const fromTarget = resolveBackTarget(searchParams, fallback);
       if (fromTarget !== fallback) {
         // That page is the one just left: go back to it, not to a new copy of it.
-        if (cameFrom(state, fromTarget)) navigate(-1);
-        else navigate(fromTarget);
+        if (cameFrom(state, fromTarget)) void navigate(-1);
+        else void navigate(fromTarget);
         return;
       }
     }
