@@ -55,3 +55,9 @@ if ls supabase/migrations/*_digital_id_v2.sql >/dev/null 2>&1; then
 else
   echo "NOT_APPLICABLE: Digital ID migration not in this branch"
 fi
+
+# Opt-in full week on this CI-only branch. Never use a hosted database.
+if [[ "${GITHUB_HEAD_REF:-}" == "chatgpt/driver-week-ci" || "${AXENTRA_WEEK_TEST:-}" == "YES" ]]; then
+  python3 scripts/free-tier/driver-load.py
+  python3 scripts/free-tier/pay200.py
+fi
