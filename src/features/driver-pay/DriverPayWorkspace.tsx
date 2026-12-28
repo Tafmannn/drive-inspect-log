@@ -1,3 +1,4 @@
+import { jobDateIssue } from "@/features/driver-pay/jobDateIssue";
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { ControlShell,ControlHeader } from "@/features/control/components/shared/ControlShell";
@@ -12,7 +13,7 @@ function Workspace({org,orgName,isSuperAdmin,focus,setFocus}:{org:string;orgName
  const {refresh,drivers,jobs,inbox}=usePayWorkspace(org,tab,from,to);
  const dated=isDated(tab);
  const refreshing=drivers.isFetching || (dated && jobs.isFetching) || inbox.isFetching;
- const ready=drivers.data && !drivers.error && (!dated || (!!from && !!to && from<=to && !jobs.error));
+ const ready=drivers.data && !drivers.error && (!dated || (!jobDateIssue(from,to) && !jobs.error));
  return <div className="space-y-4">
  {!focus&&<PayNavigation tab={tab} select={setTab} refresh={refresh} refreshing={refreshing} count={inbox.data?.length}
    from={from} to={to} setFrom={setFrom} setTo={setTo} setRange={setRange}/>}
@@ -36,8 +37,8 @@ export function DriverPayWorkspace() {
  {focus&&<p className="text-sm font-medium">{organisations.data?.find(o=>o.id===selected)?.name}</p>}
  {organisations.error&&<button className="min-h-11 text-primary" type="button" onClick={()=>void organisations.refetch()}>Retry organisations</button>}
  <LoadState loading={organisations.isLoading} error={organisations.error}/>
- {!focus&&isSuperAdmin&&<Field label="Organisation"><select value={org} className={selectClass} onChange={e=>setOrg(e.target.value)}><option value="">Select organisation</option>{organisations.data?.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
+ {!focus&&isSuperAdmin&&!!organisations.data?.length&&<Field label="Organisation"><select value={org} className={selectClass} onChange={e=>setOrg(e.target.value)}><option value="">Select organisation</option>{organisations.data?.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>}
  {!focus&&!isSuperAdmin&&organisations.data?.length===1&&<p className="text-sm text-muted-foreground">{organisations.data[0].name}</p>}
- {selected&&organisations.data?.some(o=>o.id===selected)?<Workspace key={user?.id+":"+selected} org={selected} orgName={organisations.data.find(o=>o.id===selected)?.name??""} isSuperAdmin={isSuperAdmin} focus={focus} setFocus={setFocus}/>:!organisations.isLoading&&!organisations.error&&<Empty>Select an organisation to access its driver pay workspace.</Empty>}
+ {selected&&organisations.data?.some(o=>o.id===selected)?<Workspace key={user?.id+":"+selected} org={selected} orgName={organisations.data.find(o=>o.id===selected)?.name??""} isSuperAdmin={isSuperAdmin} focus={focus} setFocus={setFocus}/>:!organisations.isLoading&&!organisations.error&&<Empty>{organisations.data?.length ? "Select an organisation to access its driver pay workspace." : "No organisations are available."}</Empty>}
  </ControlShell>;
 }

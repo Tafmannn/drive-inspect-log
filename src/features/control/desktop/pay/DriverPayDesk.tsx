@@ -1,3 +1,4 @@
+import { jobDateIssue } from "@/features/driver-pay/jobDateIssue";
 /**
  * Driver Pay on a desktop. What is waiting comes first, and pay plans and
  * expense claims are dealt with beside their list. The money forms are the
@@ -197,7 +198,7 @@ function Workspace({ org, orgName, isSuperAdmin, address, orgPick }: { org: stri
   const today = londonDate();
   const section = sectionFor(params.get("section"));
   const from = params.get("from") ?? monthStart(today), to = params.get("to") ?? today;
-  const range = from <= to;
+  const dateIssue = jobDateIssue(from, to);
   // The agreement steps take over the page, so nothing else can be pressed half way through.
   const [focus, setFocus] = useState(false);
   const { refresh, drivers, jobs, inbox } = usePayWorkspace(org, section.tab, from, to);
@@ -208,7 +209,7 @@ function Workspace({ org, orgName, isSuperAdmin, address, orgPick }: { org: stri
 
   const own = section.key === "" ? inbox : section.key === "jobs" ? jobs : section.key === "expenses" ? claims : null;
   const need = [drivers, ...(own ? [own] : []), ...(section.key === "earnings" ? [jobs] : [])];
-  const blocked = isDated(section.tab) && !range;
+  const blocked = isDated(section.tab) && !!dateIssue;
   const failed = need.find((q) => q.isError && !q.data);
   const loading = !failed && !blocked && need.some((q) => !q.data);
   const desk: Desk = { org, drivers: drivers.data ?? [], refresh, address, today };
@@ -236,7 +237,7 @@ function Workspace({ org, orgName, isSuperAdmin, address, orgPick }: { org: stri
             Jobs from <DateInput aria-label="Jobs from" value={from} max={to} onChange={(e) => put({ from: e.target.value })} className={DATE} /> to
             <DateInput aria-label="Jobs to" value={to} min={from} onChange={(e) => put({ to: e.target.value })} className={DATE} />
           </div>}
-        {blocked ? <p role="alert" className={cn("text-[13px]", TONE.danger)}>Choose a start date that is on or before the end date.</p>
+        {blocked ? <p role="alert" className={cn("text-[13px]", TONE.danger)}>{dateIssue}</p>
           : failed ? <Failed noun={failed === drivers ? "drivers" : failed === inbox ? "what is waiting" : failed === claims ? "expense claims" : "jobs"} retry={() => Promise.all(need.filter((q) => q.isError).map((q) => q.refetch()))} />
           : loading ? <Loading rows={5} row="h-12" />
           : view ? view.table
@@ -256,6 +257,10 @@ export function DriverPayDesk() {
   const address = useListAddress();
   const orgs = usePayOrganisations();
   if (flag.loading && !flag.enabled) return <Page title="Driver Pay"><Loading rows={5} row="h-12" /></Page>;
+  if (flag.unavailable) return <Page title="Driver Pay">
+    <p role="alert">We couldn’t check whether Driver Pay is available.</p>
+    <Act onClick={flag.retry}>Try again</Act>
+  </Page>;
   if (!flag.enabled) return <Page title="Driver Pay is switched off" detail={isSuperAdmin ? "Turn it on in the Super Admin settings to use it." : "A super admin can turn it on."}>{isSuperAdmin && <Go to="/super-admin/settings" main>Open settings</Go>}</Page>;
   if (!isAdmin && !isSuperAdmin) return <Page title="Driver Pay" detail="Only office staff can open this." />;
   if (orgs.isError && !orgs.data) return <Page title="Driver Pay"><Failed noun="your organisation" retry={orgs.refetch} /></Page>;

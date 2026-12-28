@@ -57,20 +57,41 @@ let loadedAt: number | null = null;
 async function loadFlags(): Promise<void> {
   if (loadedAt && Date.now() - loadedAt < CACHE_TTL_MS) return;
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("app_settings")
     .select("key, value")
     .in("key", [...KNOWN_FLAGS]);
 
-  for (const row of data ?? []) {
-    cache[row.key] = flagValueIsOn(row.value);
+  if (error || !data) {
+    resetFeatureFlagCache();
+    throw new Error("Feature settings unavailable");
+  }
+  resetFeatureFlagCache();
+  for (const row of data) {
+    if ([true, false, "true", "false"].some(value => value === row.value)) {
+      cache[row.key] = flagValueIsOn(row.value);
+    }
   }
   loadedAt = Date.now();
 }
 
 export async function isFeatureEnabled(flag: FeatureFlagKey | string): Promise<boolean> {
+  try {
+    await loadFlags();
+    return cache[flag] ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** Keep an unavailable setting distinct from a confirmed off switch. */
+export async function readFeatureSwitch(flag: FeatureFlagKey): Promise<boolean> {
   await loadFlags();
-  return cache[flag] ?? false;
+  if (!Object.prototype.hasOwnProperty.call(cache, flag)) {
+    resetFeatureFlagCache();
+    throw new Error("Setting unavailable");
+  }
+  return cache[flag];
 }
 
 /** Synchronous check — returns false if flags haven't loaded yet */
