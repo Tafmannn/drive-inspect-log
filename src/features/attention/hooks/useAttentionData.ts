@@ -15,6 +15,7 @@ import {
   deriveBillingExceptions,
   deriveStaleUnpricedSummary,
   deriveMotComplianceExceptions,
+  type InspectionRow,
   type MotAlertRow,
   isGenuineUploadFailure,
   sortExceptions,
@@ -79,7 +80,7 @@ function buildAckMap(acknowledgements: AcknowledgementRow[]) {
 export async function loadInspections(completedJobs: JobRow[]) {
   // Fetch inspections scoped to completed job IDs
   const completedJobIds = completedJobs.map(j => j.id);
-  let inspections: any[] = [];
+  const inspections: InspectionRow[] = [];
   if (completedJobIds.length > 0) {
     const chunks: string[][] = [];
     for (let i = 0; i < completedJobIds.length; i += 100) {
@@ -87,13 +88,14 @@ export async function loadInspections(completedJobs: JobRow[]) {
     }
     const results = await Promise.all(
       chunks.map(chunk =>
-        (supabase.from("inspections")
+        supabase.from("inspections")
           .select("id, job_id, org_id, driver_signature_url, customer_signature_url")
-          .in("job_id", chunk) as any)
+          .in("job_id", chunk)
           .is("archived_at", null)
       )
     );
     for (const r of results) {
+      if (r.error) throw r.error;
       if (r.data) inspections.push(...r.data);
     }
   }
@@ -275,12 +277,12 @@ export function useAttentionData({ scope, filters }: UseAttentionDataOpts) {
 
       const activeJobs = (activeJobsRes.data ?? []) as JobRow[];
       const completedJobs = (completedJobsRes.data ?? []) as JobRow[];
-      const logEntries = (logEntriesRes.data ?? []) as any[];
-      const orgs = (orgsRes as any).data ?? [];
+      const logEntries = logEntriesRes.data ?? [];
+      const orgs = orgsRes.data ?? [];
       if (acksRes.error) throw acksRes.error;
       const acknowledgements = (acksRes.data ?? []) as AcknowledgementRow[];
-      const docs = (docsRes.data ?? []) as any[];
-      const drivers = (driversRes.data ?? []) as any[];
+      const docs = docsRes.data ?? [];
+      const drivers = driversRes.data ?? [];
       const motAlerts: MotAlertRow[] = (motAlertsRes.data ?? []).map(a => {
         const row = a as MotAlertRow & { jobs?: { external_job_number?: string | null } | null };
         return { ...row, job_number: row.jobs?.external_job_number ?? null };

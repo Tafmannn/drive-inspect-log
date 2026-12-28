@@ -216,6 +216,7 @@ function TouchOverview() {
   const [showAcknowledged, setShowAcknowledged] = useState(false);
   const [assignTarget, setAssignTarget] = useState<{ jobId: string; jobRef: string; driverId: string | null } | null>(null);
 
+  const incomplete = attentionError || !!attentionData?.incomplete;
   const exceptions = attentionData?.exceptions ?? [];
   const attentionDescription = `${exceptions.length} active exception${exceptions.length === 1 ? "" : "s"}`;
   const exceptionsKpi = exceptionsTile(exceptions.map((e) => e.severity));
@@ -261,7 +262,7 @@ function TouchOverview() {
   const kpiItems = [
     { label: "Awaiting collection", value: kpis?.readyToDispatch, icon: Send, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=ready" },
     { label: "In progress", value: kpis?.inTransit, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=moving" },
-    { label: "Exceptions", value: attentionError ? "—" : exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, onClick: scrollToAttention, ariaLabel: attentionError ? "Exceptions unavailable" : `Exceptions: ${exceptionsKpi.value}. Jump to attention queue.` },
+    { label: "Exceptions", value: incomplete ? "—" : exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, onClick: scrollToAttention, ariaLabel: incomplete ? "Exceptions unavailable" : `Exceptions: ${exceptionsKpi.value}. Jump to attention queue.` },
     { label: "POD Review", value: kpis?.podReview, icon: ClipboardCheck, variant: "default" as const, loading: kpisLoading, href: "/control/pod-review" },
     { label: "Completed Today", value: kpis?.completedToday, icon: CheckCircle, variant: "success" as const, loading: kpisLoading, href: "/control/jobs?view=today" },
     { label: "Unassigned", value: kpis?.unassigned, icon: UserX, variant: "default" as const, loading: kpisLoading, href: "/control/jobs?view=unassigned" },
@@ -278,7 +279,7 @@ function TouchOverview() {
   // ─── Live status chip ────────────────────────────────────────────
   const chip = overviewStatus({
     loading: attentionLoading,
-    error: attentionError,
+    error: incomplete,
     severities: exceptions.map((e) => e.severity),
   });
   const statusChip = { label: chip.label, className: STATUS_TONE_CLASS[chip.tone] };
@@ -304,7 +305,7 @@ function TouchOverview() {
           exceptions={exceptions}
           pods={podQueue ?? []}
           podTotal={kpis?.podReview ?? podQueue?.length ?? 0}
-          incomplete={attentionError || !attentionData || podError || !podQueue || kpisError || !kpis}
+          incomplete={incomplete || !attentionData || podError || !podQueue || kpisError || !kpis}
           refresh={() => { void refetch(); void refreshPods(); void refetchKpis(); }}
           assign={job => setAssignTarget({ jobId: job.id, jobRef: job.ref, driverId: job.driverId })}
         />
@@ -321,17 +322,18 @@ function TouchOverview() {
       <div id="attention-section" className="scroll-mt-20">
       <ControlSection
         title="Attention Required"
-        description={attentionError ? "Alerts unavailable" : attentionDescription}
+        description={incomplete ? "Alerts unavailable" : attentionDescription}
         actions={
           <Button
-            variant="ghost" size="sm" className="h-7 text-xs gap-1"
+            variant="ghost" size="sm" className="min-h-11 text-xs gap-1"
             onClick={() => refetch()} disabled={isFetching}
           >
             <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} /> Refresh
           </Button>
         }
       >
-        {attentionError ? <ListLoadError noun="exceptions" onRetry={refetch} /> : (
+        {incomplete && !attentionError && <p role="status" className="mb-2 text-sm">Some alerts could not be checked. Refresh to retry.</p>}
+        {attentionError ? <ListLoadError noun="exceptions" onRetry={refetch} /> : (!incomplete || exceptions.length > 0) && (
           <AttentionQueue
             exceptions={showAll ? exceptions : exceptions.slice(0, 10)}
             showOrg={false}
@@ -372,7 +374,7 @@ function TouchOverview() {
           description="Oldest unassigned jobs first"
           flush
           actions={
-            <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
+            <Button variant="ghost" size="sm" className="min-h-11 text-xs gap-1"
               onClick={() => navigate("/control/jobs?view=unassigned")}>
               View all <Eye className="h-3 w-3" />
             </Button>
@@ -395,7 +397,7 @@ function TouchOverview() {
         description="Most recently updated jobs"
         flush
         actions={
-          <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
+          <Button variant="ghost" size="sm" className="min-h-11 text-xs gap-1"
             onClick={() => navigate("/control/jobs?view=active")}>
             View all <Eye className="h-3 w-3" />
           </Button>
@@ -418,7 +420,7 @@ function TouchOverview() {
           description="Oldest first"
           flush
           actions={
-            <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
+            <Button variant="ghost" size="sm" className="min-h-11 text-xs gap-1"
               onClick={() => navigate("/control/pod-review")}>
               Review all <ClipboardCheck className="h-3 w-3" />
             </Button>

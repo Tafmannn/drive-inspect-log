@@ -58,6 +58,7 @@ export function ControlSuperAdmin() {
   const { data: attentionData, isLoading: attentionLoading, isError, isFetching, refetch } = useAttentionData({ scope: "all", filters });
   const [showAcknowledged, setShowAcknowledged] = useState(false);
 
+  const incomplete = isError || !!attentionData?.incomplete;
   const exceptions = attentionData?.exceptions ?? [];
   const exceptionsKpi = exceptionsTile(exceptions.map((e) => e.severity));
 
@@ -65,7 +66,7 @@ export function ControlSuperAdmin() {
     { label: "Organisations", value: kpis?.totalOrgs, icon: Building2, variant: "default" as const, loading: kpisLoading, href: "/super-admin/orgs" },
     { label: "Total Users", value: kpis?.totalUsers, icon: Users, variant: "default" as const, loading: kpisLoading, href: "/super-admin/users" },
     { label: "Active Jobs", value: kpis?.activeJobs, icon: Truck, variant: "info" as const, loading: kpisLoading, href: "/control/jobs?view=active" },
-    { label: "Platform Exceptions", value: isError ? undefined : exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, href: "/super-admin/attention" },
+    { label: "Platform Exceptions", value: incomplete ? undefined : exceptionsKpi.value, icon: AlertTriangle, variant: exceptionsKpi.variant, loading: attentionLoading, href: "/super-admin/attention" },
     { label: "Audit Events Today", value: kpis?.auditEventsToday, icon: ScrollText, variant: "default" as const, loading: kpisLoading, href: "/super-admin/audit" },
   ];
 
@@ -168,7 +169,7 @@ export function ControlSuperAdmin() {
       {/* C. Global Attention Queue */}
       <ControlSection
         title="Global Incident Queue"
-        description={incidentCount(isError, attentionLoading, exceptions.length)}
+        description={incidentCount(incomplete, attentionLoading, exceptions.length)}
         actions={
           <Button
             variant="ghost"
@@ -181,7 +182,8 @@ export function ControlSuperAdmin() {
           </Button>
         }
       >
-        {isError ? <ListLoadError noun="incidents" onRetry={() => refetch()} /> : <AttentionQueue
+        {incomplete && !isError && <p role="status" className="mb-2 text-sm">Some alerts could not be checked. Refresh to retry.</p>}
+        {isError ? <ListLoadError noun="incidents" onRetry={() => refetch()} /> : (!incomplete || exceptions.length > 0) && <AttentionQueue
           exceptions={exceptions.slice(0, 10)}
           showOrg={true}
           loading={attentionLoading}

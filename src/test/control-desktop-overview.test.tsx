@@ -264,3 +264,11 @@ it.each([true, false])("refreshes the overview on another controller's acknowled
   page.unmount();
   expect(h.off).toHaveBeenCalledWith("ack-channel");
 });
+
+it("does not announce All Clear when part of the mobile alert feed failed", () => {
+  h.desktop = false;
+  h.attention = { ...h.attention, data: { exceptions: [], incomplete: true } };
+  open();
+  expect(screen.getByText(/Some alerts could not be checked/)).toBeInTheDocument();
+  expect(screen.queryByText(/all clear/i)).toBeNull();
+});
