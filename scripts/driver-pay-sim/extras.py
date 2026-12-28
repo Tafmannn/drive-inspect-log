@@ -5,6 +5,9 @@ from datetime import date, datetime, timedelta
 from oracle import LONDON, earnings, finished_job, london_day, period_of, terms_for, with_vat
 
 PERIOD_PAY = ("day_rate", "day_guarantee", "week_retainer", "month_retainer")
+# First pay dates part-way through a retainer's week (Tuesday, Wednesday, Thursday, Sunday; one on a Monday) or month.
+PART_WEEK = {0: "2027-03-23", 1: "2027-03-24", 3: "2027-03-28", 4: "2027-04-01", 6: "2027-03-29", 7: "2027-03-25", 9: "2027-03-31"}
+PART_MONTH = {0: "2027-03-15", 1: "2027-03-24", 3: "2027-03-31", 4: "2027-04-02", 6: "2027-04-01", 7: "2027-03-26", 9: "2027-03-02"}
 SIMPLE = {"mile_rate", "mile_bands", "job_fee", "min_job", "mile_rate_by_client", "job_fee_by_vehicle", "abort", "vat", "cycle", "expenses"}
 FACT_PAY = {5, 9, 17, 18, 19}          # agreements where the office types in hours, waiting or nights
 at = lambda d, h, m=0: datetime(d.year, d.month, d.day, h, m, tzinfo=LONDON)
@@ -42,8 +45,9 @@ def cutoffs(d, a, b):
     """Work before a driver's cut-off date was paid the old way. The app must never pay it, even once approved."""
     d["cutoff"], d["cutoff_first"], c = d["versions"][0]["from"][:10], None, (a * 3 + b) % 12
     kinds = {f for v in d["versions"] for f in PERIOD_PAY if v["terms"].get(f)}
-    if c == 0 and "month_retainer" not in kinds:
-        d["cutoff"] = "2027-03-29" if "week_retainer" in kinds else "2027-03-24"; d["tags"].append("cut-off part-way")
+    if "week_retainer" in kinds and b in PART_WEEK: d["cutoff"] = PART_WEEK[b]; d["tags"].append("cut-off part-way through a retainer")
+    elif "month_retainer" in kinds and b in PART_MONTH: d["cutoff"] = PART_MONTH[b]; d["tags"].append("cut-off part-way through a retainer")
+    elif c == 0 and not kinds & {"week_retainer", "month_retainer"}: d["cutoff"] = "2027-03-24"; d["tags"].append("cut-off part-way")
     if c in (0, 6): d["cutoff_first"] = "2027-02-22"; d["tags"].append("cut-off date amended")
     for j in d["jobs"]:
         if j["work_day"] < d["cutoff"]: j.pop("bonus", None)

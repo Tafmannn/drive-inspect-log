@@ -12,6 +12,8 @@ import { STATEMENT_LOGO } from "./statementLogo.ts";
 export interface StatementLineDetail {
  kind:string;category?:string|null;job_ref?:string|null;vehicle_reg?:string|null;
  from_town?:string|null;to_town?:string|null;leg?:number|null;legs?:number|null;
+ /** Only on a retainer that began part-way through its week or month. */
+ paid_from?:string|null;days?:number|null;period_days?:number|null;
 }
 export interface StatementPresentation {
  business?:{legal_name?:string|null;address?:string|null;company_number?:string|null;vat_number?:string|null;email?:string|null;phone?:string|null}|null;
@@ -115,7 +117,7 @@ export function statementLine(description:string,detail:StatementLineDetail|unde
   case "segment":return {group:"earning",title:job||description,detail:route};
   case "abort":return {group:"earning",title:[["Aborted job",detail.job_ref??""].filter(Boolean).join(" "),detail.vehicle_reg??""].filter(Boolean).join(" | "),detail:route};
   case "day":return {group:"earning",title:"Day rate",detail:""};
-  case "retainer":return {group:"earning",title:"Retainer",detail:""};
+  case "retainer":return {group:"earning",title:"Retainer",detail:detail.days&&detail.period_days?`${detail.days} of ${detail.period_days} days, from ${statementDate(detail.paid_from)}`:""};
   case "adjustment":return {group:"earning",title:"Adjustment",detail:job};
   case "expense":return {group:"expense",title:detail.category?words(detail.category):"Expense",detail:job};
   case "correction":return {group:"other",title:"Correction",detail:job};

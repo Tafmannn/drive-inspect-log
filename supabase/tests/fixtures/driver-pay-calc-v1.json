@@ -662,6 +662,581 @@
     }
   },
   {
+    "id": "part-week-retainer-from-wednesday",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "600",
+          "unit": "week"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week",
+      "retainer_days": "5",
+      "retainer_period_days": "7"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "retainer",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "retainer",
+          "amount_minor": "42857"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "42857",
+      "vat_minor": "0",
+      "gross_minor": "42857"
+    }
+  },
+  {
+    "id": "part-month-retainer-from-15th-of-30",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "2400",
+          "unit": "month"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "month",
+      "retainer_days": "16",
+      "retainer_period_days": "30"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "retainer",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "retainer",
+          "amount_minor": "128000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "128000",
+      "vat_minor": "0",
+      "gross_minor": "128000"
+    }
+  },
+  {
+    "id": "part-month-retainer-from-15th-of-31-vat-exclusive",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "2400",
+          "unit": "month"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "exclusive",
+      "vat_rate": "20"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "month",
+      "retainer_days": "17",
+      "retainer_period_days": "31"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "retainer",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "exclusive",
+      "lines": [
+        {
+          "kind": "retainer",
+          "amount_minor": "131613"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "131613",
+      "vat_minor": "26323",
+      "gross_minor": "157936"
+    }
+  },
+  {
+    "id": "part-month-retainer-vat-inclusive",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "2400",
+          "unit": "month"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "inclusive",
+      "vat_rate": "20"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "month",
+      "retainer_days": "14",
+      "retainer_period_days": "28"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "retainer",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "inclusive",
+      "lines": [
+        {
+          "kind": "retainer",
+          "amount_minor": "120000"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "100000",
+      "vat_minor": "20000",
+      "gross_minor": "120000"
+    }
+  },
+  {
+    "id": "part-retainer-half-penny-rounds-up",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "0.01",
+          "unit": "month"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "month",
+      "retainer_days": "14",
+      "retainer_period_days": "28"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "retainer",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "retainer",
+          "amount_minor": "1"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "1",
+      "vat_minor": "0",
+      "gross_minor": "1"
+    }
+  },
+  {
+    "id": "part-week-retainer-last-day-only",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "499.99",
+          "unit": "week"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week",
+      "retainer_days": "1",
+      "retainer_period_days": "7"
+    },
+    "expected": {
+      "engine_version": "driver_pay_v1",
+      "event": "retainer",
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "lines": [
+        {
+          "kind": "retainer",
+          "amount_minor": "7143"
+        }
+      ],
+      "deferred_components": [],
+      "net_minor": "7143",
+      "vat_minor": "0",
+      "gross_minor": "7143"
+    }
+  },
+  {
+    "id": "reject-part-retainer-whole-period",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "600",
+          "unit": "week"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week",
+      "retainer_days": "7",
+      "retainer_period_days": "7"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_RETAINER_DAYS"
+  },
+  {
+    "id": "reject-part-retainer-no-days",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "600",
+          "unit": "week"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week",
+      "retainer_days": "0",
+      "retainer_period_days": "7"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_RETAINER_DAYS"
+  },
+  {
+    "id": "reject-part-retainer-half-day",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "600",
+          "unit": "week"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week",
+      "retainer_days": "4.5",
+      "retainer_period_days": "7"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_RETAINER_DAYS"
+  },
+  {
+    "id": "reject-part-retainer-month-days-for-week",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "600",
+          "unit": "week"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week",
+      "retainer_days": "5",
+      "retainer_period_days": "30"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_RETAINER_DAYS"
+  },
+  {
+    "id": "reject-part-retainer-week-days-for-month",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "2400",
+          "unit": "month"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "month",
+      "retainer_days": "5",
+      "retainer_period_days": "7"
+    },
+    "expectedError": "DRIVER_PAY_CALC_INVALID_RETAINER_DAYS"
+  },
+  {
+    "id": "reject-part-retainer-days-without-period",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "600",
+          "unit": "week"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week",
+      "retainer_days": "5"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:retainer_period_days"
+  },
+  {
+    "id": "reject-part-retainer-period-without-days",
+    "rules": {
+      "schema_version": 1,
+      "base_stack": "single",
+      "rounding": "half_up_per_component",
+      "partial_day": "full_day",
+      "hourly_breaks": "approved_net_hours",
+      "abort": {
+        "mode": "full_agreed"
+      },
+      "expense_policy": {
+        "allowed_categories": [],
+        "receipt_required": true
+      },
+      "components": [
+        {
+          "kind": "retainer",
+          "rate": "600",
+          "unit": "week"
+        }
+      ]
+    },
+    "terms": {
+      "currency": "GBP",
+      "currency_exponent": 2,
+      "vat_mode": "none",
+      "vat_rate": "0"
+    },
+    "context": {
+      "event": "retainer",
+      "retainer_period": "week",
+      "retainer_period_days": "7"
+    },
+    "expectedError": "DRIVER_PAY_CALC_MISSING_OR_INVALID_QUANTITY:retainer_days"
+  },
+  {
     "id": "full-abort",
     "rules": {
       "schema_version": 1,

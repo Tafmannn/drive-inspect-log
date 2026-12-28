@@ -1,6 +1,9 @@
 # Driver Pay 18: deliveries that lost their signatures
 
-Migration: `20261228090000_driver_pay_18_unsigned_deliveries.sql`, after batches 16 and 17. Not on staging or production yet.
+Migration: `20261228090000_driver_pay_18_unsigned_deliveries.sql`, straight after batch 17.
+
+**On staging since 28 Dec 2026** (rehearsal run 52274530015, apply run 52275236790, commit `1dcb984`), on top of batch 17.
+Not on production.
 
 **Release order:** database first, then the app. The live app keeps working on the updated database.
 

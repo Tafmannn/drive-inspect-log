@@ -164,17 +164,20 @@ def earnings(driver):
                 lines["daily_guarantee"] = max(pence(F(t["day_guarantee"]) * frac) - lines.get("per_day", 0) - core, 0)
             n, vv, g = with_vat(sum(lines.values()), t["vat"])
             out.append(dict(kind="day", key=day.isoformat(), day=day, lines=lines, net=n, vat=vv, gross=g, terms=t))
+    cut = date.fromisoformat(driver["cutoff"]) if driver.get("cutoff") else None
     for unit, field in (("week", "week_retainer"), ("month", "month_retainer")):
         periods = {}
         for day, rows in sorted(by_day.items()):
-            periods.setdefault(period_of(day, "weekly" if unit == "week" else "monthly"), []).extend(v for v, _, _ in rows)
-        for start, versions in periods.items():
-            t = paying_terms(versions, start, (field,))
+            periods.setdefault(period_of(day, "weekly" if unit == "week" else "monthly"), []).extend((day, v) for v, _, _ in rows)
+        for start, worked in periods.items():
+            after = period_end(start, unit)
+            # Cut-off part-way through: the driver is owed the days from it, out of all the days in that week or month.
+            first = cut if cut and start < cut < after else start
+            t = paying_terms([v for day, v in worked if day >= first], first, (field,))
             if not t:
                 continue
-            p = pence(t[field]); n, vv, g = with_vat(p, t["vat"])
-            last = period_end(start, unit) - timedelta(days=1)
-            out.append(dict(kind="retainer", key=start.isoformat(), day=last, lines={"retainer": p}, net=n, vat=vv, gross=g, terms=t))
+            p = pence(F(t[field]) * (after - first).days / (after - start).days); n, vv, g = with_vat(p, t["vat"])
+            out.append(dict(kind="retainer", key=first.isoformat(), day=after - timedelta(days=1), lines={"retainer": p}, net=n, vat=vv, gross=g, terms=t))
     for e in driver["expenses"]:
         job = next(j for j in driver["jobs"] if j["ref"] == e["job"])
         t = terms_for(driver, job)["terms"]; pol = t["expenses"]
@@ -209,7 +212,7 @@ def expected(driver):
     the corrections that put it right, a second settlement, and the payments made. None of this looks at the app."""
     jobs = {j["ref"]: j for j in driver["jobs"]}
     cut = date.fromisoformat(driver["cutoff"])
-    begins = lambda row: period_of(row["day"], "weekly" if (row["day"] - date.fromisoformat(row["key"])).days < 7 else "monthly") if row["kind"] == "retainer" else row["day"]
+    begins = lambda row: date.fromisoformat(row["key"]) if row["kind"] == "retainer" else row["day"]
     final = earnings(driver)
     for row in final:
         j = jobs.get(row["key"], {}) if row["kind"] in ("segment", "abort", "adjustment") else {}
