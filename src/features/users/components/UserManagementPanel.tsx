@@ -30,11 +30,12 @@ export function UserManagementPanel({ initialCreate = false, renderHeader, wrap 
     <>
       {renderHeader?.({ selectedUserId, backToList })}
       {wrap(
-        selectedUserId ? (
-          <UserDetailEditor userId={selectedUserId} onBack={backToList} />
-        ) : (
-          <UserIndex onSelectUser={setSelectedUserId} onCreateUser={() => setCreateOpen(true)} />
-        ),
+        <>
+          <div hidden={!!selectedUserId}>
+            <UserIndex onSelectUser={setSelectedUserId} onCreateUser={() => setCreateOpen(true)} />
+          </div>
+          {selectedUserId && <UserDetailEditor key={selectedUserId} userId={selectedUserId} onBack={backToList} />}
+        </>
       )}
       <CreateUserModal open={createOpen} onOpenChange={setCreateOpen} />
     </>

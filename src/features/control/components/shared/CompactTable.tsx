@@ -52,8 +52,8 @@ export function CompactTable<T extends { id?: string }>({
 
   return (
     <div className={cn("overflow-x-auto", className)}>
-      <Table>
-        <TableHeader>
+      <Table className="max-sm:block">
+        <TableHeader className="max-sm:sr-only">
           <TableRow>
             {columns.map(col => (
               <TableHead key={col.key} className={cn("text-[11px] font-medium uppercase tracking-wider", col.className)}>
@@ -62,18 +62,18 @@ export function CompactTable<T extends { id?: string }>({
             ))}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="max-sm:grid max-sm:gap-3 max-sm:p-3">
           {rows.map((row, i) => (
             <TableRow
               key={row.id ?? i}
-              className={cn(onRowClick && "cursor-pointer hover:bg-muted/50")}
-              onClick={() => onRowClick?.(row)}
+              className={cn("max-sm:grid max-sm:min-w-0 max-sm:gap-1 max-sm:rounded-xl max-sm:border max-sm:p-3 max-sm:[&_button]:min-h-11", onRowClick && "cursor-pointer hover:bg-muted/50 active:bg-muted/70")}
+              onClick={e => { if (!(e.target as Element).closest("a,button,input,select,textarea,[role=menuitem]")) onRowClick?.(row); }}
               tabIndex={onRowClick ? 0 : undefined}
               role={onRowClick ? "button" : undefined}
               onKeyDown={
                 onRowClick
                   ? (e) => {
-                      if (e.key === "Enter" || e.key === " ") {
+                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                         e.preventDefault();
                         onRowClick(row);
                       }
@@ -82,7 +82,8 @@ export function CompactTable<T extends { id?: string }>({
               }
             >
               {columns.map(col => (
-                <TableCell key={col.key} className={cn("py-2", col.className)}>
+                <TableCell key={col.key} className={cn("py-2 max-sm:block max-sm:!w-full max-sm:min-w-0 max-sm:!max-w-full max-sm:whitespace-normal max-sm:break-words max-sm:px-0 max-sm:py-1 max-sm:text-left", col.className)}>
+                  {col.header && <span aria-hidden className="mb-0.5 block text-xs text-muted-foreground sm:hidden">{col.header}</span>}
                   {col.render(row, i)}
                 </TableCell>
               ))}

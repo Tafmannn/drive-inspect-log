@@ -34,11 +34,12 @@ export function ViewChips<V extends string>({
       {options.map((o) => (
         <Button
           key={o.value}
+          type="button"
           role="tab"
           aria-selected={value === o.value}
           variant={value === o.value ? "default" : "outline"}
           size="sm"
-          className="shrink-0 text-xs h-10 lg:h-8"
+          className="shrink-0 rounded-full text-sm h-11 lg:h-8 lg:rounded-md lg:text-xs motion-reduce:transition-none"
           onClick={() => onChange(o.value)}
         >
           {o.label}

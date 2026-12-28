@@ -41,7 +41,7 @@ export function ResponsiveList<T extends { id: string }>({
     return (
       <div className="space-y-2 p-3" role="status" aria-label="Loading">
         {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-28 w-full rounded-xl" />
+          <Skeleton key={i} className="h-28 w-full rounded-xl motion-reduce:animate-none" />
         ))}
       </div>
     );
@@ -52,7 +52,7 @@ export function ResponsiveList<T extends { id: string }>({
   }
 
   return (
-    <div className={cn("grid gap-2 p-2 sm:p-3 sm:grid-cols-2", cardListClassName)}>
+    <div className={cn("grid min-w-0 gap-3 p-3 sm:grid-cols-2 [&>*]:min-w-0", cardListClassName)}>
       {rows.map((row) => (
         <Fragment key={row.id}>{renderCard(row)}</Fragment>
       ))}

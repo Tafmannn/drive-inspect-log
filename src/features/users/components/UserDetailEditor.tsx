@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { ListLoadError } from "@/components/ListLoadError";
 /**
  * UserDetailEditor — full user profile editor with lifecycle controls.
  */
@@ -24,7 +27,7 @@ interface UserDetailEditorProps {
 export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
   const { isSuperAdmin } = useAuth();
   const {
-    detail: { isLoading }, user, form, setForm, driverForm, setDriverField, selectedRole, setSelectedRole,
+    detail: { isLoading, isError, refetch }, user, form, setForm, driverForm, setDriverField, selectedRole, setSelectedRole,
     save: handleSave, saveDriver: handleDriverSave, busy: isMutating,
     update: updateMutation, updateDriver: updateDriverMutation, setUserRole: setRoleMutation,
     activate: activateMutation, suspend: suspendMutation, reactivate: reactivateMutation,
@@ -35,6 +38,20 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
   const [restoreNote, setRestoreNote] = useState("");
   const [restoreReactivate, setRestoreReactivate] = useState(true);
 
+  const orgId = user?.org_id;
+  const org = useQuery({
+    queryKey: ["account-org-name", orgId],
+    enabled: !!orgId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("organisations").select("name").eq("id", orgId!).single();
+      if (error) throw error;
+      return data.name;
+    },
+  });
+  if (isError || (!isLoading && !user)) return <div>
+    <Button variant="ghost" onClick={onBack}>Back to users</Button>
+    <ListLoadError noun="user details" onRetry={() => refetch()} />
+  </div>;
   if (isLoading || !user) {
     return (
       <div className="flex justify-center py-12">
@@ -50,8 +67,9 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
 
   const displayName = user.display_name || [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email.split("@")[0];
 
+  const scope = org.data || orgId || "No organisation assigned";
   const handleRoleChange = () => {
-    if (selectedRole !== user.role) {
+    if (canEdit && !isMutating && selectedRole && selectedRole !== user.role) {
       setRoleMutation.mutate({ userId, role: selectedRole });
     }
   };
@@ -60,18 +78,19 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
     <div className="space-y-5">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onBack} className="h-11 sm:h-8 px-2">
+        <Button variant="ghost" size="sm" aria-label="Back to users" onClick={onBack} className="min-h-11 min-w-11 px-2">
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold truncate">{displayName}</h2>
             <RoleBadge role={user.role} />
             <AccountStatusBadge status={user.account_status} />
             {isArchived && <ArchivedBadge />}
             {isProtected && <span className="text-xs text-warning">🔒 Protected</span>}
           </div>
-          <p className="text-[10px] text-muted-foreground">{user.email}</p>
+          <p className="break-all text-xs text-muted-foreground">{user.email}</p>
+          <p className="mt-1 break-words text-xs font-medium">{scope}</p>
         </div>
       </div>
 
@@ -121,9 +140,9 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
       {/* Role Section */}
       <section className="rounded-lg border bg-card p-4 space-y-3">
         <h3 className="text-xs font-semibold text-foreground">Role</h3>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Select value={selectedRole} onValueChange={setSelectedRole} disabled={!canEdit}>
-            <SelectTrigger className="h-11 sm:h-8 w-[140px] text-xs">
+            <SelectTrigger aria-label="Account role" className="min-h-11 w-[140px] text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -132,9 +151,14 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
               {isSuperAdmin && <SelectItem value="super_admin">Super Admin</SelectItem>}
             </SelectContent>
           </Select>
-          <Button size="sm" variant="outline" className="h-11 sm:h-8 text-xs" onClick={handleRoleChange} disabled={isMutating || selectedRole === user.role || !canEdit}>
-            Apply Role
-          </Button>
+          <ConfirmAction
+            key={[userId, user.updated_at, user.role, selectedRole, orgId].join("/")}
+            title="Review role change"
+            description={`${displayName} (${user.email}) · ${scope}. Change access from ${user.role.replace(/_/g, " ")} to ${selectedRole.replace(/_/g, " ")}.`}
+            confirm="Apply role change"
+            onConfirm={handleRoleChange}
+            trigger={<Button size="sm" variant="outline" className="min-h-11 text-xs" disabled={isMutating || !selectedRole || selectedRole === user.role || !canEdit}>Apply Role</Button>}
+          />
         </div>
       </section>
 
@@ -315,7 +339,7 @@ export function UserDetailEditor({ userId, onBack }: UserDetailEditorProps) {
                   Archived: {dp.archived_at ? new Date(dp.archived_at).toLocaleDateString("en-GB") : "—"}
                   {dp.archive_reason && ` — ${dp.archive_reason}`}
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="flex items-center gap-1 text-[10px]">
                     <input type="checkbox" checked={restoreReactivate} onChange={(e) => setRestoreReactivate(e.target.checked)} className="h-3 w-3" />
                     Also reactivate account

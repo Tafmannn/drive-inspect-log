@@ -5,6 +5,7 @@
  * PREFER-READ: Uses jobs.driver_id FK join for workload where available.
  * FALLBACK-READ: Falls back to driver_name matching for legacy rows with null driver_id.
  */
+import { readPages } from "../dispatchQueues";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchLegacyPayTermsOrUnknown } from "@/lib/driverPayLegacyTerms";
@@ -81,26 +82,24 @@ export function useControlDrivers(search: string, filter: DriverFilter = "all") 
     queryKey: ["control-drivers", search, filter],
     queryFn: async () => {
       // Fetch drivers
-      const { data: drivers, error: dErr } = await supabase
+      const drivers = await readPages((first, last) => supabase
         .from("driver_profiles")
-        .select("id, user_id, full_name, display_name, phone, is_active, licence_expiry, trade_plate_number, employment_type, created_at, licence_number, right_to_work, home_postcode, bank_captured")
+        .select("id, user_id, full_name, display_name, phone, is_active, licence_expiry, trade_plate_number, employment_type, created_at, licence_number, right_to_work, home_postcode, bank_captured", { count: "exact" })
         .order("full_name", { ascending: true })
-        .limit(200);
-      if (dErr) throw dErr;
+        .order("id").range(first, last));
 
       // N-01: payout terms live in restricted storage; this is an admin screen.
       // A failed lookup leaves terms unknown rather than failing the list.
       const legacyTerms = await fetchLegacyPayTermsOrUnknown((drivers ?? []).map((d) => d.id));
 
       // Fetch workload jobs — include driver_id + driver_name for hybrid matching
-      const { data: jobs, error: jErr } = await supabase
+      const jobs = await readPages((first, last) => supabase
         .from("jobs")
-        .select("driver_id, driver_name, vehicle_reg, status, updated_at, job_date")
+        .select("id, driver_id, driver_name, vehicle_reg, status, updated_at, job_date", { count: "exact" })
         .eq("is_hidden", false)
         .in("status", WORKLOAD_STATUSES)
         .order("updated_at", { ascending: false })
-        .limit(500);
-      if (jErr) throw jErr;
+        .order("id").range(first, last));
 
       // Build workload maps keyed by driver_profile.id (preferred) with name fallback
       const workloadById = new Map<string, WorkloadJob[]>();
@@ -178,6 +177,8 @@ export function useDriversKpis() {
           .eq("is_active", true)
           .is("trade_plate_number", null),
       ]);
+      const failure = [totalRes, activeRes, expiringRes, missingPlateRes].find(result => result.error);
+      if (failure?.error) throw failure.error;
       return {
         total: totalRes.count ?? 0,
         active: activeRes.count ?? 0,

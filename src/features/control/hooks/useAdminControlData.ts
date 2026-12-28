@@ -2,6 +2,7 @@
  * Admin Control Centre – hooks for real operational data.
  * Uses existing Supabase queries, aligned with Jobs dispatch semantics.
  */
+import { MOVING, READY, ukWindow } from "../dispatchQueues";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STATUSES, PENDING_STATUSES } from "@/lib/statusConfig";
@@ -22,16 +23,16 @@ export function useAdminKpis() {
   return useQuery({
     queryKey: ["control-admin-kpis"],
     queryFn: async () => {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const [start, end] = ukWindow();
       const staleThreshold = staleThresholdIso();
 
       const [readyRes, transitRes, podRes, completedRes, unassignedRes, staleRes] = await Promise.all([
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
-          .in("status", ["ready_for_pickup", "assigned"]),
+          .in("status", READY),
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
-          .in("status", ["pickup_in_progress", "in_transit", "delivery_in_progress"]),
+          .in("status", MOVING),
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
           .in("status", ["pod_ready", "delivery_complete"]),
@@ -40,7 +41,7 @@ export function useAdminKpis() {
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
           .eq("status", "completed")
-          .gte("completed_at", `${todayStr}T00:00:00`),
+          .gte("completed_at", start).lt("completed_at", end),
         supabase.from("jobs").select("id", { count: "exact", head: true })
           .eq("is_hidden", false)
           .in("status", ACTIVE_STATUSES as string[])
@@ -84,13 +85,18 @@ export interface DispatchBoardRow extends Pick<
 
 const DISPATCH_SELECT = "id, external_job_number, vehicle_reg, vehicle_make, vehicle_model, status, driver_id, driver_name, pickup_city, pickup_postcode, delivery_city, delivery_postcode, job_date, updated_at, priority, client_company, client_name, has_pickup_inspection, has_delivery_inspection, driver_profiles(display_name, full_name)";
 
-function resolveDriverRows(data: any[]): DispatchBoardRow[] {
-  return data.map((r: any) => {
+type DispatchRecord = {
+  driver_name: string | null;
+  driver_profiles: { display_name: string | null; full_name: string | null } | null;
+};
+
+function resolveDriverRows<T extends DispatchRecord>(data: T[]): DispatchBoardRow[] {
+  return data.map((r) => {
     const profile = r.driver_profiles;
     const resolvedDriverName = profile
       ? (profile.display_name || profile.full_name || r.driver_name)
       : (r.driver_name || null);
-    return { ...r, driver_profiles: undefined, resolvedDriverName } as DispatchBoardRow;
+    return { ...r, driver_profiles: undefined, resolvedDriverName } as unknown as DispatchBoardRow;
   });
 }
 

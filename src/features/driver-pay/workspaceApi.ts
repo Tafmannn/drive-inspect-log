@@ -222,15 +222,17 @@ const isList = (name: string) => name.startsWith("driver_pay_list_") || PAGED.ha
 async function restOfList<K extends keyof Contracts>(name: K, args: Contracts[K][0], first: { id?: string }[]) {
   const key = (row: { id?: string }) => row.id ?? JSON.stringify(row);
   const rows = new Map(first.map(row => [key(row), row]));
-  for (let from = first.length, last = first.length; last >= PAGE; from += last) {
+  let page = first, read = first.length;
+  // A page that isn't full is the last one.
+  while (page.length >= PAGE) {
     const { data, error } = PAGED.has(name)
-      ? await supabase.rpc(name as never, { ...args, p_limit: PAGE, p_offset: from } as never)
-      : await supabase.rpc(name as never, args as never).range(from, from + PAGE - 1);
+      ? await supabase.rpc(name as never, { ...args, p_limit: PAGE, p_offset: read } as never)
+      : await supabase.rpc(name as never, args as never).range(read, read + PAGE - 1);
     if (error) throw new Error(error.message);
-    const page = data as unknown as { id?: string }[];
+    page = data as unknown as { id?: string }[];
+    read += page.length;
     // A record added between pages moves the others down one: keep each id once.
     for (const row of page) rows.set(key(row), row);
-    last = page.length;
   }
   return [...rows.values()];
 }

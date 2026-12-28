@@ -13,6 +13,7 @@
  *
  * Pure functions only — no React, no Supabase. Easily unit-testable.
  */
+import { TONE_HEX } from "@/lib/statusTones";
 import {
   getStatusStyle,
   ACTIVE_STATUSES,
@@ -86,6 +87,10 @@ export function isUnassigned(row: DispatchJob): boolean {
 export function dispatchStatus(row: DispatchJob) {
   if (row.status === "assigned" && isUnassigned(row)) {
     return { ...getStatusStyle("incomplete"), label: "Check assignment" };
+  }
+  // Delivered jobs still need a separate completion decision in dispatch.
+  if (isPending(row.status)) {
+    return { ...TONE_HEX.info, tone: "info" as const, label: row.status === "pod_ready" ? "POD review" : "Delivered · review" };
   }
   return getStatusStyle(row.status);
 }

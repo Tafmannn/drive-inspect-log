@@ -1,3 +1,4 @@
+import { EtaAlerts } from "../components/EtaAlerts";
 /**
  * Command Center on a desktop (1024px and up). Phones and small tablets keep
  * the touch layout in ControlOverview.
@@ -102,6 +103,7 @@ export function DesktopOverview() {
                 {day.driversError ? "The driver list couldn't be loaded, so free drivers are missing below." : "This plan couldn't be refreshed. It shows the last version that loaded."}
               </p>
             )}
+            <EtaAlerts plan={plan} />
             <PlanBoard
               plan={plan} target={onBoard} fits={fits} assigning={assignJobs.isPending}
               onAssign={(fit) => onBoard && assign([onBoard], fit)}

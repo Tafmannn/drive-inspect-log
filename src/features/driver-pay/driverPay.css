@@ -128,3 +128,16 @@ section>.pay-summary{margin-bottom:16px}
   .pay-records tr:has(>.pay-fold details:not([open]))>td[data-secondary]{display:none}
  }
 }
+
+@media(max-width:1023px){
+ .pay-shell .pay-filter{flex-wrap:wrap}
+ .pay-shell .pay-filter button{min-height:44px;flex:1 1 96px}
+ .pay-shell .pay-dates input{min-width:0;font-size:16px}
+ .pay-shell .pay-nav{flex-wrap:wrap}
+ .pay-shell .pay-heading h2{min-width:0}
+ .pay-directory{padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+}
+@media(orientation:landscape) and (max-height:500px) and (min-width:560px){
+ .pay-directory>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+ .pay-directory>div h3{grid-column:1/-1}
+}

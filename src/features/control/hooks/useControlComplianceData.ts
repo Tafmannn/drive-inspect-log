@@ -48,17 +48,17 @@ export function useComplianceKpis(period: CompliancePeriod) {
     queryFn: async () => {
       const since = periodSince(period);
 
-      let inspQ = (supabase
+      let inspQ = supabase
         .from("inspections")
-        .select("id", { count: "exact", head: true }) as any)
+        .select("id", { count: "exact", head: true })
         .is("archived_at", null);
       if (since) inspQ = inspQ.gte("created_at", since);
       const { count: inspectionCount, error: inspErr } = await inspQ;
       if (inspErr) throw inspErr;
 
-      let dmgQ = (supabase
+      let dmgQ = supabase
         .from("damage_items")
-        .select("id", { count: "exact", head: true }) as any)
+        .select("id", { count: "exact", head: true })
         .is("archived_at", null);
       if (since) dmgQ = dmgQ.gte("created_at", since);
       const { count: damageCount, error: dmgErr } = await dmgQ;
@@ -67,19 +67,26 @@ export function useComplianceKpis(period: CompliancePeriod) {
       // Compliance rate: completed jobs with BOTH inspections / all completed
       // jobs in the period. pod_ready / delivery_complete are review states
       // and must not pollute completion metrics.
-      let jobsQ = supabase
-        .from("jobs")
-        .select("id, has_pickup_inspection, has_delivery_inspection")
-        .eq("status", "completed")
-        .eq("is_hidden", false)
-        .not("completed_at", "is", null);
-      if (since) jobsQ = jobsQ.gte("completed_at", since);
-      const { data: completedJobs, error: jobsErr } = await jobsQ;
-      if (jobsErr) throw jobsErr;
-
-      const total = completedJobs?.length ?? 0;
-      const compliant =
-        completedJobs?.filter((j) => j.has_pickup_inspection && j.has_delivery_inspection).length ?? 0;
+      // Count on the server so a year of work cannot be truncated to one page.
+      const completed = () => {
+        const query = supabase.from("jobs")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "completed")
+          .eq("is_hidden", false)
+          .not("completed_at", "is", null);
+        return since ? query.gte("completed_at", since) : query;
+      };
+      const [all, both] = await Promise.all([
+        completed(),
+        completed().eq("has_pickup_inspection", true).eq("has_delivery_inspection", true),
+      ]);
+      if (all.error) throw all.error;
+      if (both.error) throw both.error;
+      const total = all.count;
+      const compliant = both.count;
+      if (total == null || compliant == null || compliant > total) {
+        throw new Error("Compliance counts unavailable. Refresh to try again.");
+      }
       const complianceRate = total > 0 ? Math.round((compliant / total) * 100) : null;
 
       return {
@@ -111,18 +118,18 @@ export function useRecentInspections() {
   return useQuery({
     queryKey: ["control", "compliance", "recentInspections"],
     queryFn: async () => {
-      const { data, error } = await (supabase
+      const { data, error } = await supabase
         .from("inspections")
         .select(
           "id, type, has_damage, created_at, job_id, jobs!inner(vehicle_reg, vehicle_make, vehicle_model, external_job_number)",
-        ) as any)
+        )
         .is("archived_at", null)
         .order("created_at", { ascending: false })
         .limit(20);
 
       if (error) throw error;
 
-      return (data ?? []).map((row: any) => ({
+      return (data ?? []).map((row) => ({
         id: row.id,
         type: row.type,
         has_damage: row.has_damage,
@@ -161,18 +168,18 @@ export function useDamageReports() {
   return useQuery({
     queryKey: ["control", "compliance", "damageReports"],
     queryFn: async () => {
-      const { data, error } = await (supabase
+      const { data, error } = await supabase
         .from("damage_items")
         .select(
           "id, area, item, damage_types, notes, created_at, inspection_id, inspections!inner(type, job_id, jobs!inner(vehicle_reg, external_job_number))",
-        ) as any)
+        )
         .is("archived_at", null)
         .order("created_at", { ascending: false })
         .limit(20);
 
       if (error) throw error;
 
-      return (data ?? []).map((row: any) => ({
+      return (data ?? []).map((row) => ({
         id: row.id,
         area: row.area,
         item: row.item,

@@ -122,7 +122,7 @@ export function DriverCard({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Truck className="h-3.5 w-3.5" />
           <span className="font-medium tabular-nums">{driver.activeJobCount}</span>
@@ -166,11 +166,14 @@ export function DriverCard({
         </div>
       )}
 
+      {driver.is_active && driver.activeJobCount === 0 && (
+        <p className="text-xs text-muted-foreground">Availability unconfirmed · Check with driver</p>
+      )}
       <PerformanceStrip perf={perf} />
 
       <div className="flex items-center gap-2 pt-1">
         {driver.phone ? (
-          <Button asChild variant="outline" size="sm" className="min-h-[40px] text-xs">
+          <Button asChild variant="outline" size="sm" className="min-h-11 text-xs">
             <a href={`tel:${driver.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`Call ${name}`}>
               <Phone className="h-3.5 w-3.5 mr-1" /> Call
             </a>
@@ -181,7 +184,7 @@ export function DriverCard({
         <Button
           variant="outline"
           size="sm"
-          className="min-h-[40px] text-xs"
+          className="min-h-11 text-xs"
           onClick={(e) => { e.stopPropagation(); onJobs(); }}
         >
           <Truck className="h-3.5 w-3.5 mr-1" /> Jobs

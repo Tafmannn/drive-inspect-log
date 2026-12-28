@@ -20,16 +20,19 @@ import { LayoutDashboard, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "../config/navIcons";
 
-function useJobSearch(query: string) {
+function useJobSearch(input: string) {
+  const query = input.trim().replace(/[^a-zA-Z0-9 -]/g, "").trim();
   return useQuery({
     queryKey: ["control", "commandPalette", "jobs", query],
     queryFn: async () => {
       if (query.length < 2) return [];
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("jobs")
         .select("id, vehicle_reg, external_job_number, status, pickup_city, delivery_city")
+        .eq("is_hidden", false)
         .or(`vehicle_reg.ilike.%${query}%,external_job_number.ilike.%${query}%`)
         .limit(5);
+      if (error) throw error;
       return data ?? [];
     },
     enabled: query.length >= 2,
@@ -51,9 +54,12 @@ export function CommandPalette({
 }) {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const { data: jobs } = useJobSearch(search);
+  const { data: jobs, isLoading, isError } = useJobSearch(search);
 
   // Same items as the sidebar: role- and feature-switch-filtered.
+  let emptyMessage = "No results found.";
+  if (isLoading) emptyMessage = "Searching jobs…";
+  else if (isError) emptyMessage = "Job search unavailable.";
   const nav = useControlNavigation();
   const navItems = nav.flatMap((group) =>
     group.items.map((item) => ({
@@ -90,7 +96,7 @@ export function CommandPalette({
           "[&_[cmdk-item][data-selected=true]]:bg-primary-soft [&_[cmdk-item][data-selected=true]]:text-foreground",
         )}
       >
-        <CommandEmpty>No results found.</CommandEmpty>
+        <CommandEmpty>{emptyMessage}</CommandEmpty>
 
         {renderAnswers?.(search, handleSelect)}
 

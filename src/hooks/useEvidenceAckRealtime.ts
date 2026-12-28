@@ -17,9 +17,9 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { invalidateAdminOperationalQueues } from "@/lib/mutationEvents";
-import { qk } from "@/lib/queryKeys";
 
-const isDev = typeof import.meta !== "undefined" && (import.meta as any).env?.DEV;
+
+const isDev = import.meta.env.DEV;
 
 export function useEvidenceAckRealtime(enabled: boolean = true) {
   const qc = useQueryClient();
@@ -27,6 +27,20 @@ export function useEvidenceAckRealtime(enabled: boolean = true) {
   useEffect(() => {
     if (!enabled) return;
 
+    let disposed = false;
+    let fallback: ReturnType<typeof setInterval> | undefined;
+    const refresh = () => {
+      if (disposed) return;
+      invalidateAdminOperationalQueues(qc);
+    };
+    const pollWhileDisconnected = () => {
+      if (fallback !== undefined) return;
+      fallback = setInterval(() => {
+        if (document.visibilityState === "visible" && navigator.onLine) refresh();
+      }, 30_000);
+    };
+    // Cover a stalled handshake as well as an explicit disconnect.
+    pollWhileDisconnected();
     const channel = supabase
       .channel("attention-acks-admin-queues")
       .on(
@@ -34,21 +48,27 @@ export function useEvidenceAckRealtime(enabled: boolean = true) {
         { event: "*", schema: "public", table: "attention_acknowledgements" },
         (payload) => {
           if (isDev) {
-            // eslint-disable-next-line no-console
             console.debug("[useEvidenceAckRealtime] change", payload.eventType);
           }
-          // Bust admin operational queues + the mobile admin buckets/KPIs that
-          // are derived from these acks.
-          invalidateAdminOperationalQueues(qc);
-          qc.invalidateQueries({ queryKey: qk.jobs.adminQueues() });
-          qc.invalidateQueries({ queryKey: qk.jobs.adminQueueKpis() });
-          qc.invalidateQueries({ queryKey: qk.attention.all });
+          refresh();
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (disposed) return;
+        if (status === "SUBSCRIBED") {
+          clearInterval(fallback);
+          fallback = undefined;
+          // Close the gap between the last read and subscription or rejoin.
+          refresh();
+        } else {
+          pollWhileDisconnected();
+        }
+      });
 
     return () => {
-      supabase.removeChannel(channel);
+      disposed = true;
+      clearInterval(fallback);
+      void supabase.removeChannel(channel);
     };
   }, [enabled, qc]);
 }

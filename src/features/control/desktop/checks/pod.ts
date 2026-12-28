@@ -3,14 +3,14 @@
  * jobs are here, and what counts as evidence, comes from the closure rules the
  * phone page uses.
  */
-import type { ClosureReviewData, ClosureReviewRow, ClosureStatusFilter } from "../../hooks/useClosureReview";
+import { isReadyForClosure, type ClosureReviewData, type ClosureReviewRow, type ClosureStatusFilter } from "../../hooks/useClosureReview";
 import { ukToday } from "@/lib/collectionDate";
 import { age, inSentence } from "../jobs/jobLines";
 import { countWord, plural } from "../planTime";
 import type { OrgFact, Tone } from "../platform/orgHealth";
 import { dayText } from "../platform/when";
 
-export type PodKind = "inspection" | "signature" | "unknown" | "ready" | "closed";
+export type PodKind = "inspection" | "signature" | "unknown" | "collection" | "ready" | "closed";
 export interface PodLine {
   id: string;
   row: ClosureReviewRow;
@@ -30,6 +30,15 @@ export const POD_CHOICES: (readonly [ClosureStatusFilter, string])[] = [
   ["pod_ready", "POD is ready"], ["delivery_complete", "Delivered, POD not ready"], ["recently_completed", "Closed in the last 7 days"],
 ];
 
+function reviewKind(row: ClosureReviewRow, signaturesUnknown: boolean, missingSignatures: number): PodKind {
+  if (row.band === "recently_completed") return "closed";
+  if (row.missingDeliveryInspection) return "inspection";
+  if (signaturesUnknown) return "unknown";
+  if (missingSignatures) return "signature";
+  if (row.missingPickupInspection) return "collection";
+  return "ready";
+}
+
 export function podLine(row: ClosureReviewRow, today: string, nowMs: number, signaturesUnknown = false): PodLine {
   const reg = row.vehicle_reg;
   const closed = row.band === "recently_completed";
@@ -37,7 +46,7 @@ export function podLine(row: ClosureReviewRow, today: string, nowMs: number, sig
   const unsigned = [!row.hasCustomerSignature && "customer", !row.hasDriverSignature && "driver"].filter((v): v is string => !!v);
   const nobody = unsigned.length === 2;
   const signature = nobody ? "Nobody has signed" : `The ${unsigned[0]} hasn't signed`;
-  const kind: PodKind = closed ? "closed" : noDelivery ? "inspection" : signaturesUnknown ? "unknown" : unsigned.length ? "signature" : "ready";
+  const kind = reviewKind(row, signaturesUnknown, unsigned.length);
   const facts: PodLine["facts"] = [
     { tone: row.missingPickupInspection ? "alert" : "ok", text: `The collection inspection is ${row.missingPickupInspection ? "missing" : "in"}` },
     { tone: noDelivery ? "alert" : "ok", text: `The delivery inspection is ${noDelivery ? "missing" : "in"}` },
@@ -61,11 +70,12 @@ export function podLine(row: ClosureReviewRow, today: string, nowMs: number, sig
     case "inspection": return { ...base, tone: "danger", title: "Get the delivery inspection", sub: waiting, headline: `${reg} has no delivery inspection` };
     case "signature": return { ...base, tone: "danger", title: "Get a signature", sub: signature, headline: nobody ? `Nobody has signed for ${reg}` : `${signature} for ${reg}` };
     case "unknown": return { ...base, tone: "warning", title: "Review the POD", sub: "Signatures not checked", headline: `${reg} is delivered and waiting for review` };
-    default: return { ...base, tone: row.missingPickupInspection ? "warning" : "success", title: "Review and close it", sub: row.missingPickupInspection ? "No collection inspection" : waiting, headline: row.missingPickupInspection ? `${reg} has no collection inspection` : `${reg} has everything it needs` };
+    case "collection": return { ...base, tone: "warning", title: "Check collection evidence", sub: waiting, headline: `${reg} has no collection inspection` };
+    default: return { ...base, tone: "success", title: "Review and close it", sub: waiting, headline: `${reg} has everything it needs` };
   }
 }
 
-const RANK: Record<PodKind, number> = { inspection: 0, signature: 1, unknown: 2, ready: 3, closed: 4 };
+const RANK: Record<PodKind, number> = { inspection: 0, collection: 1, signature: 1, unknown: 2, ready: 3, closed: 4 };
 /** Missing evidence first, then whichever has waited longest. Closed jobs keep their order: the latest first. */
 export const byPodNeed = (a: PodLine, b: PodLine) => RANK[a.kind] - RANK[b.kind] || (a.kind === "closed" ? 0 : a.row.updated_at.localeCompare(b.row.updated_at));
 
@@ -73,7 +83,7 @@ export function podHeadline(data: ClosureReviewData): { title: string; detail: s
   const all = data.queue;
   if (!all.length) return { title: "Every delivered job has been reviewed.", detail: "New ones show here as soon as a delivery is recorded." };
   const title = `${countWord(all.length, true)} ${all.length === 1 ? "delivered job is" : "delivered jobs are"} waiting for your review.`;
-  const ready = all.filter((r) => r.evidence === "complete").length;
+  const ready = all.filter(isReadyForClosure).length;
   const short = all.length - ready;
   if (data.signaturesUnknown) return { title, detail: "Signatures couldn't be checked, so look at each POD before closing it." };
   if (!short) return { title, detail: all.length === 1 ? "It has its delivery inspection and both signatures." : "They all have a delivery inspection and both signatures." };

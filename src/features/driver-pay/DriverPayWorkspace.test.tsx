@@ -1,7 +1,7 @@
 import { beforeEach,describe,it,expect,vi } from "vitest";
 import { render,screen,fireEvent,waitFor,within } from "@testing-library/react";
 import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter,useLocation } from "react-router-dom";
 
 const mock=vi.hoisted(()=>({
  rpc:vi.fn(),user:{id:"admin",roles:["ADMIN"]},isAdmin:true,isSuperAdmin:false,
@@ -79,9 +79,11 @@ function setupClient(){
  });
  mock.rpc.mockImplementation(async(name:string)=>({data:responses[name]??{},error:null}));
 }
-function renderWorkspace(){
+function Address(){const {pathname,search}=useLocation();return <output data-testid="address">{pathname+search}</output>;}
+const address=()=>screen.getByTestId("address").textContent!;
+function renderWorkspace(start="/control/driver-pay"){
  const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:1000}}});
- return render(<MemoryRouter><QueryClientProvider client={client}><DriverPayWorkspace/></QueryClientProvider></MemoryRouter>);
+ return render(<MemoryRouter initialEntries={[start]}><QueryClientProvider client={client}><DriverPayWorkspace/><Address/></QueryClientProvider></MemoryRouter>);
 }
 async function openTab(name:string){await screen.findByText("AX-123");fireEvent.click(screen.getByRole("button",{name}));}
 function change(label:string,value:string){fireEvent.change(screen.getByLabelText(label,{exact:true}),{target:{value}});}
@@ -90,6 +92,37 @@ async function called(name:string){await waitFor(()=>expect(mock.rpc).toHaveBeen
 beforeEach(()=>{vi.clearAllMocks();mock.isAdmin=true;mock.isSuperAdmin=false;mock.user={id:"admin",roles:["ADMIN"]};setupClient();mock.invoke.mockResolvedValue({data:{status:"accepted"},error:null});});
 
 describe("driver pay workspace",()=>{
+ it("opens the same organisation, section and dates again when the phone has closed the app",async()=>{
+  mock.isSuperAdmin=true;const first=renderWorkspace();
+  await screen.findByRole("option",{name:"Second Organisation"});change("Organisation","org-2");
+  await openTab("Earnings");change("Jobs from","2026-12-05");change("Jobs to","2026-12-20");
+  expect(address()).toBe("/control/driver-pay?org=org-2&section=earnings&from=2026-12-05&to=2026-12-20");
+  const start=address();first.unmount();mock.rpc.mockClear();
+  renderWorkspace(start);
+  expect(await screen.findByRole("heading",{name:"Earnings"})).toBeInTheDocument();
+  expect(screen.getByLabelText("Organisation")).toHaveValue("org-2");
+  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_workspace_jobs",expect.objectContaining({p_org_id:"org-2",p_from:"2026-12-05",p_to:"2026-12-20"})));
+  // Another organisation starts at its own overview.
+  change("Organisation","org-1");expect(address()).toBe("/control/driver-pay?org=org-1");
+  expect(await screen.findByRole("heading",{name:"Overview"})).toBeInTheDocument();
+ });
+ it("opens nothing from an address naming an organisation the person can't open, and ignores days that don't exist",async()=>{
+  mock.isSuperAdmin=true;const first=renderWorkspace("/control/driver-pay?org=org-9&section=earnings");
+  expect(await screen.findByText("Select an organisation to access its driver pay workspace.")).toBeInTheDocument();
+  expect(mock.rpc).not.toHaveBeenCalled();first.unmount();
+  mock.isSuperAdmin=false;renderWorkspace("/control/driver-pay?org=org-2&section=nonsense&from=2026-13-45&to=soon");
+  await screen.findByText("AX-123");expect(screen.getByRole("heading",{name:"Overview"})).toBeInTheDocument();
+  const [,asked]=mock.rpc.mock.calls.find(([name])=>name==="driver_pay_workspace_jobs")!;
+  expect(asked).toMatchObject({p_org_id:"org-1",p_from:expect.stringMatching(/^\d{4}-\d\d-01$/),p_to:expect.stringMatching(/^\d{4}-\d\d-\d\d$/)});
+ });
+ it("keeps every section in the address, in the words the desktop page uses",async()=>{
+  renderWorkspace();await screen.findByText("AX-123");
+  for(const [name,word] of [["Expenses","expenses"],["Settlements","settlements"],["Payment History","payments"],["Reports","reports"],["Review inbox","inbox"]]){
+   click(name);expect(address()).toBe("/control/driver-pay?section="+word);
+   expect(screen.getByRole("heading",{name})).toBeInTheDocument();
+  }
+  click("Overview");expect(address()).toBe("/control/driver-pay");
+ });
  it("separates monitoring mileage, hides unknowns and supports filtering and pre-work plan",async()=>{
   renderWorkspace();
   await screen.findByText("AX-123");
@@ -100,6 +133,32 @@ describe("driver pay workspace",()=>{
   click("Plan / review");change("Reason","Reviewed route");click("Create financial plan");
   await called("driver_pay_plan_job_segments");
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_plan_job_segments",expect.objectContaining({p_job_id:"job-2",p_expected_run_id:"run-2",p_split:null}));
+ });
+ it("filters incomplete costs and clears the old plan when the result scope changes",async()=>{
+  renderWorkspace();await screen.findByText("AX-123");
+  click("Check costs");
+  expect(screen.queryByText("AX-123")).toBeNull();
+  expect(screen.getByText("Financial plan needed.")).toBeVisible();
+  click("Plan / review");
+  expect(screen.getByText("Create financial plan")).toBeInTheDocument();
+  click("Planned");
+  expect(screen.queryByText("Create financial plan")).toBeNull();
+  expect(screen.getByText("AX-123")).toBeVisible();
+ });
+ it("uses a complete previous calendar month without retaining an invalid range",async()=>{
+  renderWorkspace();await screen.findByText("AX-123");
+  fireEvent.click(screen.getByText(/Jobs · /));
+  click("Previous month");
+  const end=new Date(londonDate().slice(0,7)+"-01T00:00:00Z");
+  end.setUTCDate(0);
+  const last=end.toISOString().slice(0,10);
+  expect(address()).toBe("/control/driver-pay?from="+last.slice(0,7)+"-01&to="+last);
+  await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith("driver_pay_workspace_jobs",{p_org_id:"org-1",p_from:last.slice(0,7)+"-01",p_to:last,p_limit:1000}));
+  change("Jobs from","");
+  expect(screen.getByText(/Choose both dates/)).toBeVisible();
+  expect(screen.queryByText("AX-123")).toBeNull();
+  click("Month to date");
+  expect(await screen.findByText("AX-123")).toBeVisible();
  });
  it("submits structured split route details, never odometer or arbitrary earning amount",async()=>{
   renderWorkspace();await screen.findByText("AX-123");click("Plan / review");change("Plan type","split");
