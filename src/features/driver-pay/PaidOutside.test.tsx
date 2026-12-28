@@ -183,6 +183,64 @@ describe("finished jobs to check", () => {
   });
 });
 
+describe("a delivery that lost its signatures", () => {
+  const proof = { id: "u1", proof: "message", reason: "Emailed by the customer", confirmed_at: "2026-12-28T10:00:00Z" };
+  const form = "Confirm the delivery another way for AX3";
+  const opened = async (label: string) => {
+    const summary = await screen.findByLabelText(label), row = summary.closest("li")!;
+    fireEvent.click(summary);
+    await within(row).findByRole("textbox");
+    return row;
+  };
+
+  it("offers other proof only where signatures are missing, and needs a kind of proof and a note", async () => {
+    open();
+    const row = await opened(form);
+    expect(row).toHaveTextContent("AX3");
+    expect(screen.queryByLabelText(/another way for AX[12]/)).toBeNull();
+    const send = within(row).getByRole("button", { name: "Confirm delivery" });
+    expect(send).toBeDisabled();
+    fill("What proof do you have?", "message", within(row));
+    fill(/^Who confirmed it/, "ok", within(row));
+    expect(send).toBeDisabled();
+    fill(/^Who confirmed it/, "  Emailed by the customer ", within(row));
+    fireEvent.click(send);
+    expect(await screen.findByText("AX3: delivery confirmed. Now check its pay.")).toBeInTheDocument();
+    expect(sent("driver_pay_record_unsigned_delivery")).toEqual([{ p_org_id: "o1", p_segment_id: "ax3-leg", p_proof: "message", p_reason: "Emailed by the customer", p_request_id: expect.any(String) }]);
+    expect(sent("driver_pay_approve_standard")).toEqual([]);
+  });
+
+  it("shows the pay and the proof once confirmed, and can take the proof back", async () => {
+    open({ driver_pay_standard_review: [priced("ax1", "4702"), priced("ax2", "3043"), { ...priced("ax3", "8158"), unsigned_delivery: proof }] });
+    const row = await opened("Undo the proof for AX3");
+    expect(row).toHaveTextContent("£81.58");
+    expect(row).toHaveTextContent("No signatures. Confirmed 28/12/2026 by: message or email from the customer. “Emailed by the customer”");
+    expect(row).not.toHaveTextContent("Can't be approved yet");
+    expect(screen.queryByLabelText(form)).toBeNull();
+    fill("Why is this being undone?", "Wrong job", within(row));
+    click("Remove this proof", within(row));
+    expect(await screen.findByText("The proof for AX3 was removed. Its signatures are missing again.")).toBeInTheDocument();
+    expect(sent("driver_pay_record_unsigned_delivery")).toEqual([expect.objectContaining({ p_proof: null, p_reason: "Wrong job" })]);
+  });
+
+  it("keeps the note and says what happened when the server refuses", async () => {
+    open({ driver_pay_record_unsigned_delivery: { __error: "DRIVER_PAY_UNSIGNED_CHANGED" } });
+    const row = await opened(form);
+    fill("What proof do you have?", "paper", within(row));
+    fill(/^Who confirmed it/, "Signed sheet in the office", within(row));
+    click("Confirm delivery", within(row));
+    expect(await within(row).findByText("This delivery has been signed, confirmed or undone since you opened it. Refresh and check the list.")).toBeInTheDocument();
+    expect(within(row).getByLabelText(/^Who confirmed it/)).toHaveValue("Signed sheet in the office");
+  });
+
+  it("still shows the proof when the pay needs its own review", async () => {
+    open({ driver_pay_standard_review: [{ segment: "ax3-leg", job: "ax3", ref: "AX3", issue: "Review additional pay terms individually.", unsigned_delivery: proof }] });
+    const row = (await screen.findByLabelText("Undo the proof for AX3")).closest("li")!;
+    expect(row).toHaveTextContent("Can't be approved yet.");
+    expect(row).not.toHaveTextContent("£");
+  });
+});
+
 describe("jobs already paid", () => {
   it("lists them with how they were paid, and says when no pay was approved", async () => {
     open({ driver_pay_list_paid_outside: [mark, { ...mark, id: "m2", job_id: "ax3", reference: "AX3", method: "bank", amount: null }] });

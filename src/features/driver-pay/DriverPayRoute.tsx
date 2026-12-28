@@ -9,13 +9,17 @@ import { DriverPayWorkspace } from "./DriverPayWorkspace";
  * is off too, so a stale tab cannot act on it.
  */
 export function DriverPayRoute() {
-  const { enabled, loading } = useFeatureFlag("DRIVER_PAY_ENABLED");
+  const { enabled, loading, unavailable, retry } = useFeatureFlag("DRIVER_PAY_ENABLED");
   if (loading && !enabled)
     return (
       <div className="flex justify-center py-10" role="status" aria-label="Loading Driver Pay">
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       </div>
     );
+  if (unavailable) return <ControlShell>
+    <p role="alert">We couldn’t check whether Driver Pay is available.</p>
+    <button type="button" className="min-h-11 text-primary" onClick={retry}>Try again</button>
+  </ControlShell>;
   if (!enabled)
     return (
       <ControlShell>
