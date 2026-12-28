@@ -14,7 +14,7 @@ const S = 10000n;
 const RATE = /^(0|[1-9]\d{0,9})(\.\d{1,4})?$(?![\s\S])/;
 const SIGNED_RATE = /^-?(0|[1-9]\d{0,9})(\.\d{1,4})?$(?![\s\S])/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\s\S])/i;
-const INPUT_KEYS = new Set(['event','client_id','vehicle_type','scope_confirmed','planned_miles','approved_hours','approved_wait_hours','approved_overnights','approved_reposition_miles','weekend','bank_holiday','urgent','day_fraction','day_other_base_minor','retainer_period','adjustment_amount','adjustment_reason','agreed_abort_hours','abort_at_collection']);
+const INPUT_KEYS = new Set(['event','client_id','vehicle_type','scope_confirmed','planned_miles','approved_hours','approved_wait_hours','approved_overnights','approved_reposition_miles','weekend','bank_holiday','urgent','day_fraction','day_other_base_minor','retainer_period','retainer_days','retainer_period_days','adjustment_amount','adjustment_reason','agreed_abort_hours','abort_at_collection']);
 const AGGREGATES = ['per_day','daily_guarantee','retainer'];
 const fail = (code: string): never => { throw new Error('DRIVER_PAY_CALC_' + code); };
 const record = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -154,9 +154,16 @@ function retainer(e: Engine): bigint {
   const c = e.pick('retainer');
   if (!c) return fail('NOT_APPLICABLE');
   if (!oneOf(e.ctx.retainer_period,['week','month']) || e.ctx.retainer_period !== c.unit) return fail('RETAINER_PERIOD_MISMATCH');
-  const amount = e.minor(quantity(c,'rate')*S);
+  const amount = own(e.ctx,'retainer_days') || own(e.ctx,'retainer_period_days') ? partRetainer(e,c) : e.minor(quantity(c,'rate')*S);
   e.line('retainer',amount);
   return amount;
+}
+/** The days from the first pay date, out of all the days in that week or month. */
+function partRetainer(e: Engine, c: Obj): bigint {
+  const days = quantity(e.ctx,'retainer_days'), all = quantity(e.ctx,'retainer_period_days');
+  const lengths = e.ctx.retainer_period === 'week' ? [7n] : [28n,29n,30n,31n];
+  if (days % S !== 0n || days < S || days >= all || !lengths.some(n => n*S === all)) return fail('INVALID_RETAINER_DAYS');
+  return e.ratio(quantity(c,'rate')*days,all/S);
 }
 function guaranteeTopUp(e: Engine, guarantee: Obj, dayBase: bigint, fraction: bigint): bigint {
   const prior = e.ctx.day_other_base_minor;

@@ -49,10 +49,8 @@ Guards stop the sequence, with nothing half applied, when:
   outside it are listed separately under Reports.
 - **The second driver on a split job cannot open the job,** so cannot upload their own signed handover photo. The
   office has to add it. This was already so.
-- **A cut-off date part-way through a retainer's week or month.** The app asks for that retainer to be approved, then
-  leaves it out of the settlement without a warning (`draft_candidate` skips pay that starts before the cut-off). This
-  was already so, and what to pay for a part period is a pay decision. Until then, start a retainer driver's cut-off on
-  the first day of a week or month. The simulated fleet avoids this case, so it does not test it.
+- **A cut-off date part-way through a retainer's week or month.** The app asked for that retainer to be approved, then
+  left it out of the settlement without a warning. Decided by the owner and fixed in batch 17: the driver gets a share.
 
 ## Staging, 27 Dec 2026
 
