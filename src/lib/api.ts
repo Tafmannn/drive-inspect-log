@@ -22,7 +22,7 @@ import { getClient } from './clientApi';
 import { JobCreatedWithFollowupError } from './jobCreationError';
 
 // Statuses that re-open a completed/cancelled job. These go through the
-// reopen_job RPC which soft-archives prior evidence and starts a new run.
+// reopen_job RPC which resumes the last recorded stage.
 const REOPEN_TARGET_STATUSES = new Set<string>([
   JOB_STATUS.READY_FOR_PICKUP,
   JOB_STATUS.ASSIGNED,
@@ -79,7 +79,7 @@ export async function getJob(jobId: string): Promise<Job> {
 
 export async function getJobWithRelations(jobId: string): Promise<JobWithRelations> {
   // Active-run filter: archived_at IS NULL excludes evidence from prior runs
-  // (a job that was reopened by an admin soft-archives the previous run).
+  // (historical runs remain archived).
   // We additionally constrain by run_id == current_run_id where available so
   // a brand-new run never inherits inspections/damage/photos from a prior
   // cycle even if a row was missed by the archive sweep.
@@ -276,9 +276,7 @@ export async function adminChangeStatus(
     );
   }
 
-  // ─── Re-open path: route through reopen_job RPC which soft-archives prior
-  //     inspection evidence and starts a fresh run. This prevents stale photos /
-  //     damage items from bleeding into the new pickup/delivery cycle. ───
+  // Reopen resumes the same run at its last recorded stage.
   if (
     REOPEN_TARGET_STATUSES.has(newStatus) &&
     REOPENABLE_FROM_STATUSES.has(fromStatus)
@@ -289,7 +287,7 @@ export async function adminChangeStatus(
     });
     if (rpcErr) throw rpcErr;
     // If admin requested 'assigned' specifically, flip from ready_for_pickup → assigned
-    if (newStatus === JOB_STATUS.ASSIGNED) {
+    if (newStatus === JOB_STATUS.ASSIGNED && (await getJob(jobId)).status === JOB_STATUS.READY_FOR_PICKUP) {
       await updateJob(jobId, { status: JOB_STATUS.ASSIGNED } as Partial<Job>);
       await logJobActivity(jobId, 'admin_status_change', JOB_STATUS.READY_FOR_PICKUP, JOB_STATUS.ASSIGNED, notes || 'Reopened and assigned');
     }

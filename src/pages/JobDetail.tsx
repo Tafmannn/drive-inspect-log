@@ -1,3 +1,4 @@
+import { SavedInspection } from "@/features/inspection/SavedInspection";
 import { isJobGone } from "@/lib/jobLoad";
 import { ListLoadError } from "@/components/ListLoadError";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -564,10 +565,12 @@ const TouchJobDetail = () => {
             <>
               <StatusLine label="Pickup Inspection" status={evidenceStageLabel(!!pickupInspection, requirements.requirePickup, job.status === "pickup_in_progress")} />
               <StatusLine label="Pickup photos" status={evidenceStageLabel(evidenceHealth.photoSummary.pickupCount > 0 && (job.photos ?? []).some(p => p.type.startsWith("pickup_") && !!p.url?.trim()), requirements.requirePickup, job.status === "pickup_in_progress")} />
+              {pickupInspection?.inspected_at && <SavedInspection key={pickupInspection.id + pickupInspection.updated_at} job={job} inspection={pickupInspection} />}
               <Button size="sm" variant="outline" onClick={() => handleGenerateQr("collection")} disabled={generatingQr} className="min-h-11 rounded-lg w-full"><QrCode className="h-4 w-4 mr-2" /> Collection QR</Button>
               <div className="border-t border-border" />
               <StatusLine label="Delivery Inspection" status={evidenceStageLabel(!!deliveryInspection, requirements.requireDelivery, job.status === "delivery_in_progress")} />
               <StatusLine label="Delivery photos" status={evidenceStageLabel(evidenceHealth.photoSummary.deliveryCount > 0 && (job.photos ?? []).some(p => p.type.startsWith("delivery_") && !!p.url?.trim()), requirements.requireDelivery, job.status === "delivery_in_progress")} />
+              {deliveryInspection?.inspected_at && <SavedInspection key={deliveryInspection.id + deliveryInspection.updated_at} job={job} inspection={deliveryInspection} />}
               <Button size="sm" variant="outline" onClick={() => handleGenerateQr("delivery")} disabled={generatingQr} className="min-h-11 rounded-lg w-full"><QrCode className="h-4 w-4 mr-2" /> Delivery QR</Button>
               <p className="text-xs text-muted-foreground">Required at the relevant stage. Pending uploads are not recorded evidence.</p>
             </>

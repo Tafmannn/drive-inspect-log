@@ -101,7 +101,7 @@ describe("delivery submission from a restored review", () => {
     vi.clearAllMocks();
     mockUseAuth.mockReturnValue({ canUseGallery: false, user: { id: "u1" } });
     mockUseDriverGate.mockReturnValue({ status: "active", isDriverOnly: false });
-    mockUseJob.mockReturnValue({ data: job({ status: "in_transit", has_pickup_inspection: true }) });
+    mockUseJob.mockReturnValue({ refetch: vi.fn(), data: job({ status: "in_transit", has_pickup_inspection: true }) });
     mocks.getJob.mockResolvedValue(job());
     mocks.upload.mockResolvedValue({ driverSigUrl: "driver", customerSigUrl: "customer", needsRetry: false });
     mocks.submit.mockResolvedValue({ inspectionId: "inspection", damageItemIds: [] });
@@ -141,7 +141,8 @@ describe("delivery submission from a restored review", () => {
   it("does not upload again if the server has the delivery", async () => {
     mocks.getJob.mockResolvedValue(job({ has_delivery_inspection: true }));
     await confirmDelivery();
-    await waitFor(() => expect(mocks.clear).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.getJob).toHaveBeenCalled());
+    expect(mocks.clear).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 });

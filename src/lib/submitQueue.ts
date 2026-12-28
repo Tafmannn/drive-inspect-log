@@ -519,7 +519,7 @@ async function drainOne(entry: QueuedSubmission): Promise<void> {
     const file = blobToFile(entry.driverSignatureBlob, "driver.png");
     const result = await storageService.uploadImage(
       file,
-      `jobs/${entry.jobId}/signatures/${entry.inspectionType}/driver`,
+      `jobs/${entry.jobId}/signatures/${entry.inspectionType}/${entry.submissionSessionId}/driver`,
     );
     driverSignatureUrl = result.url;
     // Persist incrementally so a crash mid-drain doesn't lose progress.
@@ -530,7 +530,7 @@ async function drainOne(entry: QueuedSubmission): Promise<void> {
     const file = blobToFile(entry.customerSignatureBlob, "customer.png");
     const result = await storageService.uploadImage(
       file,
-      `jobs/${entry.jobId}/signatures/${entry.inspectionType}/customer`,
+      `jobs/${entry.jobId}/signatures/${entry.inspectionType}/${entry.submissionSessionId}/customer`,
     );
     customerSignatureUrl = result.url;
     await updateOne(entry.id, (q) => ({ ...q, customerSignatureUrl }));

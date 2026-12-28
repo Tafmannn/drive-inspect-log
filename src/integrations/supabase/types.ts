@@ -3645,6 +3645,17 @@ export type Database = {
         Returns: Json
       }
       qr_lookup: { Args: { p_token: string }; Returns: Json }
+      complete_missing_signatures: {
+        Args: {
+          p_job: string
+          p_inspection: string
+          p_version: string
+          p_batch: string
+          p_driver: boolean
+          p_customer: boolean
+        }
+        Returns: undefined
+      }
       reopen_job: {
         Args: { p_job_id: string; p_notes?: string }
         Returns: Json

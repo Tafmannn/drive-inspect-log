@@ -9,7 +9,7 @@ export async function uploadInspectionSignatures(
     throw new Error("Could not prepare both signatures. Please check and sign again before submitting.");
   }
 
-  const path = `jobs/${jobId}/signatures/${type}`;
+  const path = `jobs/${jobId}/signatures/${type}/${crypto.randomUUID()}`;
   let driverSigUrl: string | null = null;
   let customerSigUrl: string | null = null;
   if (!offline) {

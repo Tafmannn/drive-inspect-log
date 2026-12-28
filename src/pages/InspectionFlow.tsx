@@ -1,3 +1,4 @@
+import { SavedInspection } from "@/features/inspection/SavedInspection";
 import { isJobGone } from "@/lib/jobLoad";
 import { ListLoadError } from "@/components/ListLoadError";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -299,6 +300,7 @@ export const InspectionFlow = () => {
   /** Additional photos owned by v2: tempId → evidence localId. */
   const v2AdditionalIds = useRef<Map<string, string>>(new Map());
 
+  const saved = job?.inspections?.find(i => i.type === type && i.inspected_at);
   const [currentStep, setCurrentStep] = useState(1);
   const [showConfirmationModal, setShowConfirmationModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -449,7 +451,7 @@ export const InspectionFlow = () => {
   };
 
   useEffect(() => {
-    if (!dk || !sessionActive.current || !job || job.status === JOB_STATUS.ABORTED) return;
+    if (saved || !dk || !sessionActive.current || !job || job.status === JOB_STATUS.ABORTED) return;
     // Only save serializable fields (exclude File objects)
     const { standardPhotos, additionalPhotos, damages, ...serializable } = formState;
     // Damage close-up Files live in IndexedDB (photoDraftStore); the JSON
@@ -457,7 +459,7 @@ export const InspectionFlow = () => {
     const draftPayload = { ...serializable, damages: serialiseDamagesForDraft(damages), _currentStep: currentStep, _stepOrderVersion: INSPECTION_STEP_ORDER_VERSION };
     const timer = setTimeout(() => saveDraft(dk, draftPayload), 500);
     return () => clearTimeout(timer);
-  }, [formState, currentStep, dk, job?.status]);
+  }, [formState, currentStep, dk, job?.status, saved]);
 
   // ─── INTERRUPTION MARKER ───
   // While this screen is open, remember it so that if Android closes the
@@ -876,15 +878,11 @@ export const InspectionFlow = () => {
           if (alreadySubmitted) {
             toast({
               title: `${type === "pickup" ? "Pickup" : "Delivery"} already submitted.`,
-              description: "Returning you to the job.",
+              description: "Your local draft was kept. Check the saved inspection before making corrections.",
             });
-            if (dk) clearDraft(dk);
-            if (jobId) { void clearPhotoDraft(type, jobId); clearSignatureDrafts(type, jobId); }
-            try { sessionStorage.removeItem(sessionKey); } catch { /* ignore */ }
+            void refetchJob();
             setSubmitting(false);
             submitInFlight.current = false;
-            // replace: true — the draft is gone, so this route shouldn't stay
-            // on the back stack (back would otherwise reopen a blank form).
             navigate(`/jobs/${jobId}${window.location.search}`, { replace: true });
             return true;
           }
@@ -1550,6 +1548,23 @@ export const InspectionFlow = () => {
         </div>
       </div>
     );
+  }
+
+  if (!successMoment && !submitting && saved) {
+    const back = () => navigate(`/jobs/${job.id}${window.location.search}`, { replace: true });
+    return <div className="min-h-screen bg-background">
+      <AppHeader title="Saved inspection" showBack onBack={back} />
+      <div className="p-4 space-y-4">
+        <p className="font-semibold">{job.vehicle_reg} · {saved.odometer ?? "—"} miles · {saved.fuel_level_percent ?? "—"}% fuel</p>
+        <SavedInspection key={saved.id + saved.updated_at} job={job} inspection={saved} />
+        <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(`/jobs/${job.id}/pod`)}>View report and photos</Button>
+        <Button variant="outline" className="w-full min-h-11" onClick={back}>Back to job</Button>
+      </div>
+    </div>;
+  }
+  if (!successMoment && !submitting && (job.notLoaded?.includes("inspections") ||
+      (type === "pickup" ? job.has_pickup_inspection : job.has_delivery_inspection))) {
+    return <ListLoadError noun="saved inspection" online={online} onRetry={refetchJob} />;
   }
 
   // Determine which step is the signature step
