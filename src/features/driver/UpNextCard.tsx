@@ -1,3 +1,4 @@
+import { JobRefreshNotice } from "@/components/JobRefreshNotice";
 /**
  * Driver home: the job to do next, with its real primary action, before any
  * stats. Uses the same ranked summaries as My Jobs, so "next" here is exactly
@@ -37,6 +38,7 @@ export function UpNextCard() {
       </div>
 
       {isLoading && <ListRowsSkeleton rows={1} />}
+      {!isLoading && summaries.length > 0 && (isError || !online) && <JobRefreshNotice online={online} retry={refetch} />}
 
       {!isLoading && !next && isError && <ListLoadError noun="jobs" online={online} onRetry={refetch} />}
 

@@ -16,7 +16,7 @@ import { logClientEvent } from './logger';
 import { kickCustomerNotifications } from './customerNotifyApi';
 import { getOrgId } from './orgHelper';
 import { inStandardOrder } from './photoOrder';
-import { withPricing, withPricingOne, saveJobPricing, omitPricingFields } from './jobPricingApi';
+import { mergePricing, withPricing, withPricingOne, saveJobPricing, omitPricingFields } from './jobPricingApi';
 import { validateBooking } from '@/features/jobs/bookingValidation';
 import { getClient } from './clientApi';
 import { JobCreatedWithFollowupError } from './jobCreationError';
@@ -38,18 +38,24 @@ const REOPENABLE_FROM_STATUSES = new Set<string>([
 
 // ─── Jobs ────────────────────────────────────────────────────────────
 
-export async function listJobs(filter?: { statuses?: string[] }): Promise<Job[]> {
+export async function listJobs(filter?: { statuses?: string[]; driverProfileId?: string }): Promise<Job[]> {
   let query = supabase.from('jobs').select('*').eq('is_hidden', false).order('job_date', { ascending: true, nullsFirst: false }).order('created_at', { ascending: false });
   if (filter?.statuses?.length) {
     query = query.in('status', filter.statuses);
   }
-  const { data, error } = await query;
-  if (error) throw error;
-  return withPricing((data ?? []) as Job[]);
+  if (filter?.driverProfileId) {
+    // React Query handles recovery for driver summaries. Avoid nested SDK retries.
+    query = query.eq('driver_id', filter.driverProfileId).retry(false);
+  }
+  const { data, error, status } = await query;
+  if (error) throw Object.assign(error, { status });
+  const jobs = (data ?? []) as Job[];
+  // Driver summaries have no access to pricing. Preserve the normal null field shape.
+  return filter?.driverProfileId ? mergePricing(jobs, new Map()) : withPricing(jobs);
 }
 
-export async function listActiveJobs(): Promise<Job[]> {
-  return listJobs({ statuses: ACTIVE_STATUSES as string[] });
+export async function listActiveJobs(driverProfileId?: string): Promise<Job[]> {
+  return listJobs({ statuses: ACTIVE_STATUSES as string[], driverProfileId });
 }
 
 export async function listCompletedJobs(): Promise<Job[]> {
