@@ -160,6 +160,10 @@ for(const [label,user,pattern] of [['driver',driverUser,/DRIVER_PAY_ADMIN_ONLY/]
  denied(await rpc('driver_pay_review_settlement_draft',user.token,draftArgs),label+' draft read denied',pattern);
  denied(await rpc('driver_pay_review_expense',user.token,expArgs),label+' reimbursement review denied',pattern);
  denied(await rpc('driver_pay_workspace_jobs',user.token,jobArgs),label+' job cost access denied',pattern);
+ denied(await rpc('driver_pay_jobs_to_review',user.token,{p_org_id:jobArgs.p_org_id}),label+' jobs to review denied',pattern);
+ denied(await rpc('driver_pay_list_paid_outside',user.token,{p_org_id:jobArgs.p_org_id}),label+' already paid list denied',pattern);
+ denied(await rpc('driver_pay_mark_paid_outside',user.token,{p_org_id:jobArgs.p_org_id,p_driver_profile_id:driver,p_items:[{segment:segs[0].id}],p_paid_on:dates.previous,p_method:'cash',p_reason:'Denied test',p_request_id:randomUUID()}),label+' marking already paid denied',pattern);
+ denied(await rpc('driver_pay_undo_paid_outside',user.token,{p_org_id:jobArgs.p_org_id,p_entry_id:randomUUID(),p_reason:'Denied test',p_request_id:randomUUID()}),label+' undoing already paid denied',pattern);
 }
 denied(await rpc('driver_pay_review_settlement_draft',admin.token,draftArgs),'missing pilot cutoff denied',/DRIVER_PAY_CUTOFF_REQUIRED/);
 denied(await rpc('driver_pay_set_pilot_cutoff',admin.token,{...read,p_starts_on:dates.today,p_verified_reference:'Synthetic cutoff',p_reason:'Test',p_request_id:randomUUID()}),'admin cannot enable cutoff',/PERMISSION_DENIED|SUPER_ADMIN_ONLY/);

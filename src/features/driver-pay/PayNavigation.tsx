@@ -23,9 +23,9 @@ const primary: Tab[] = ["Overview", "Earnings", "Expenses"];
 
 interface Props {
   tab:Tab; select:(next:Tab)=>void; refresh:()=>void; count?:number; refreshing?:boolean;
-  from:string; to:string; setFrom:(s:string)=>void; setTo:(s:string)=>void;
+  from:string; to:string; setFrom:(s:string)=>void; setTo:(s:string)=>void; setRange:(from:string,to:string)=>void;
 }
-export function PayNavigation({tab,select,refresh,refreshing,count,from,to,setFrom,setTo}:Props) {
+export function PayNavigation({tab,select,refresh,refreshing,count,from,to,setFrom,setTo,setRange}:Props) {
   const [open,setOpen] = useState(false);
   const dated = tab === "Overview" || tab === "Earnings";
   const invalid = !from || !to || from > to;
@@ -62,13 +62,13 @@ export function PayNavigation({tab,select,refresh,refreshing,count,from,to,setFr
       <div className="flex flex-wrap gap-2">
         <button className="min-h-11 rounded-lg border px-3" type="button" onClick={()=>{
           const today=londonDate();
-          setFrom(monthStart(today));setTo(today);
+          setRange(monthStart(today),today);
         }}>Month to date</button>
         <button className="min-h-11 rounded-lg border px-3" type="button" onClick={()=>{
           const end=new Date(monthStart(londonDate())+"T00:00:00Z");
           end.setUTCDate(0);
           const last=end.toISOString().slice(0,10);
-          setFrom(monthStart(last));setTo(last);
+          setRange(monthStart(last),last);
         }}>Previous month</button>
       </div>
       <div><label>Jobs from<Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>

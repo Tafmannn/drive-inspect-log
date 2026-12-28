@@ -14,12 +14,14 @@
   border-radius:14px;box-shadow:var(--pay-shadow); min-width:0;
 }
 .pay-shell :is(input,select,textarea,label,form,div){min-width:0;max-width:100%}
-.pay-shell :is(input:not([type=checkbox]):not([type=radio]),select,textarea){
+/* A date field is one box round a bare text field and a hidden date picker: size the box, not what is in it. */
+.pay-shell :is(input:not([type=checkbox]):not([type=radio]),select,textarea):not(:where(div:has(>input[type=date])>input)),
+.pay-shell div:has(>input[type=date]){
   min-height:44px;font-size:16px;border-radius:10px;background-color:var(--pay-panel);color:inherit;
 }
-.pay-shell input[type=date]{display:block;width:100%;appearance:none}
 .pay-shell button{min-height:44px;height:auto;white-space:normal;line-height:1.35;max-width:100%;border-radius:10px}
 .pay-shell :is(button,input,select,a,summary):focus-visible,.pay-directory button:focus-visible{outline:2px solid var(--pay-accent);outline-offset:1px}
+.pay-shell div:has(>input[type=date])>input:focus-visible{outline:none}
 .pay-nav,.pay-heading,.pay-dates summary,.pay-nav button,.pay-heading button,.pay-directory .pay-link{display:flex;align-items:center}
 .pay-nav{background:var(--pay-panel);border-block:1px solid var(--pay-edge);padding-inline:4px}
 .pay-nav button,.pay-heading button,.pay-directory .pay-link{justify-content:center;gap:6px;font-size:13px;font-weight:550;min-height:44px}
@@ -71,7 +73,8 @@ section>.pay-summary{margin-bottom:16px}
 @media(max-width:375px){.pay-nav button:not(.pay-more) svg{display:none}}
 @media(max-width:767px){
  .pay-shell section{padding:14px}
- .pay-shell .pay-records{border:0;overflow:visible}
+ /* The hidden headings are positioned: keep them inside their table, or they stretch the whole page. */
+ .pay-shell .pay-records{position:relative;border:0;overflow:visible}
  .pay-records thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
  .pay-records :is(table,tbody){display:block;width:100%}
  .pay-records tbody tr{display:grid;gap:8px;margin:10px 0;padding:13px;border:1px solid var(--pay-edge);border-radius:14px;box-shadow:var(--pay-shadow);background:var(--pay-panel)}

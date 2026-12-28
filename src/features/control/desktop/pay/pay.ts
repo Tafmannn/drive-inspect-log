@@ -37,6 +37,7 @@ const TODO: Record<string, Todo> = {
   locked_source_hold: { what: "Settlement on hold", why: "Something it was based on changed after it was approved. Correct it before you pay any more.", go: "settlements", button: "Open Settlements", tone: "danger" },
   payment_overdue: { what: "Payment is overdue", why: "It was approved but not fully paid. Record the transfer once the money has gone.", go: "payments", button: "Record a payment", tone: "danger" },
   payment_outstanding: { what: "Approved, not fully paid", why: "Record the transfer once the money has gone.", go: "payments", button: "Record a payment", tone: "warning" },
+  paid_work_check_delayed: { what: "Checks on paid work are behind", why: "Fully paid work is checked again every two hours. Some of it has waited more than a day, so a late change to old evidence might not show here yet.", go: "settlements", button: "Open Settlements", tone: "warning" },
 };
 const KIND: Record<string, Where> = { job: "jobs", segment: "earnings", expense: "expenses", draft: "settlements", settlement: "settlements" };
 /** What a task means and where it is dealt with. A code added later still shows, in the ledger's own words. */

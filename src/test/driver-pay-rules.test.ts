@@ -14,6 +14,7 @@ describe("the to-do list", () => {
     ["financial_plan_required", "jobs"], ["job_evidence_or_plan_required", "jobs"], ["assignment_review_required", "jobs"], ["route_review_required", "jobs"],
     ["missing_agreement", "agreements"], ["evidence_review_required", "earnings"], ["expense_approval_required", "expenses"], ["draft_exceptions", "settlements"],
     ["draft_ready_for_review", "settlements"], ["locked_source_hold", "settlements"], ["payment_overdue", "payments"], ["payment_outstanding", "payments"],
+    ["paid_work_check_delayed", "settlements"],
   ])("%s is dealt with under %s", (code, go) => {
     expect(todo({ code, kind: "job" }).go).toBe(go);
     expect(todoAddress(task(code)).section).toBe(go);

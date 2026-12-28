@@ -1,6 +1,7 @@
 import { Navigate } from "react-router-dom";
 import { useAuth, type AppRole } from "@/context/AuthContext";
 import { AccountStatusGate } from "@/components/AccountStatusGate";
+import { accountBlocked } from "@/lib/roleModel";
 import { Loader2 } from "lucide-react";
 
 /**
@@ -30,12 +31,12 @@ export function ControlRoute({
 
     if (!user) return <Navigate to="/login" replace />;
 
-    // Block suspended or pending_activation users — this guard is the sole
+    // Block suspended, pending_activation or not-yet-confirmed users — this guard is the sole
     // gate for /control/* (it is not nested inside ProtectedRoute), so it must
     // enforce the same account-status check or a suspended admin retains full
     // Command Center access (dispatch, POD review, finance, driver management,
     // and the super-admin panel) despite being locked out everywhere else.
-    if (user.accountStatus === "suspended" || user.accountStatus === "pending_activation") {
+    if (accountBlocked(user)) {
       return <AccountStatusGate user={user} />;
     }
   }

@@ -26,7 +26,7 @@ export function LoadState({ loading, error }: { loading: boolean; error: unknown
 }
 export function Status({ value }: { value: string }) {
   const blocked=/^(held|superseded|not_reimbursable|blocked|failed|rejected)/.test(value);
-  const positive=["payable","approved","fully_paid","active","reconciled"].includes(value);
+  const positive=["payable","approved","already_paid","fully_paid","active","reconciled"].includes(value);
   const pending=/pending|review_required/.test(value);
   const tone=blocked?"blocked":positive?"positive":pending?"pending":value==="partially_paid"?"partial":"quiet";
   const Icon=blocked?AlertCircle:positive?CheckCircle2:pending?Clock3:value==="locked"?LockKeyhole:value==="draft"?FileText:null;
@@ -48,6 +48,12 @@ export function ActionFeedback({ action }: { action: ReturnType<typeof useAction
 export function ActionButton({ busy, disabled, children, onClick }: { busy:boolean; disabled?:boolean;children:ReactNode;onClick:()=>void }) {
   return <Button type="button" className="min-h-11" disabled={busy||disabled} onClick={onClick}>{busy&&<Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{children}</Button>;
 }
+/** Why a save button is still grey, in words. Pass only what is missing. */
+export function StillNeeded({ items }: { items: (string | false)[] }) {
+  const missing = items.filter(Boolean);
+  return missing.length ? <p className="text-sm text-muted-foreground">Still needed: {missing.join(", ")}.</p> : null;
+}
+export const tooShort = (text: string) => text.trim().length < 5;
 export function TextInput({ label,value,onChange,inputMode="text" }: { label:string;value:string;onChange:(v:string)=>void;inputMode?:"text"|"decimal"|"numeric" }) {
   return <div className="grid gap-1.5"><Label>{label}<Input aria-label={label} inputMode={inputMode} value={value} onChange={e=>onChange(e.target.value)} className="mt-1.5"/></Label></div>;
 }
