@@ -1,3 +1,4 @@
+import { retryJobList, jobListRetryDelay, jobListPollMs } from "@/lib/jobListRecovery";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
 import { superAdminOverrideStatus } from "@/lib/jobStatusOverrideApi";
@@ -71,12 +72,19 @@ const LIVE_MS = 60_000;
 
 // ─── Job lists ───────────────────────────────────────────────────────
 
-export function useActiveJobs() {
+export function useActiveJobs(driverProfileId?: string | null) {
   return useQuery({
-    queryKey: ["jobs", "active"],
-    queryFn: () => api.listActiveJobs(),
+    queryKey: driverProfileId === undefined ? ["jobs", "active"] : ["jobs", "active", "driver", driverProfileId],
+    enabled: driverProfileId !== null,
+    queryFn: () => {
+      // A manual refetch can run even when a query is disabled.
+      if (driverProfileId === null) throw new Error("Driver profile unavailable");
+      return api.listActiveJobs(driverProfileId);
+    },
+    retry: retryJobList,
+    retryDelay: jobListRetryDelay,
     staleTime: 30_000,
-    refetchInterval: LIVE_MS,
+    refetchInterval: jobListPollMs,
   });
 }
 

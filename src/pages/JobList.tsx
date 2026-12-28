@@ -1,3 +1,4 @@
+import { JobRefreshNotice } from "@/components/JobRefreshNotice";
 import { useJobActionChoices } from "@/components/JobActionChoices";
 /**
  * My Jobs — Decision-optimized driver launcher.
@@ -91,6 +92,7 @@ export const JobList = () => {
           </div>
         )}
         {isLoading && <DashboardSkeleton />}
+        {!isLoading && summaries.length > 0 && (isError || !online) && <JobRefreshNotice online={online} retry={refetch} />}
 
         {/* A failed fetch while offline is NOT an empty list — say so. */}
         {!isLoading && summaries.length === 0 && isError && (
