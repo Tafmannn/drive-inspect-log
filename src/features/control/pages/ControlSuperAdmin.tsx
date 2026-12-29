@@ -25,7 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Building2, Users, Truck, ScrollText, AlertTriangle,
-  Settings, AlertCircle, UserPlus, FileDown, Eye, RefreshCw, ChevronDown, ChevronUp, Plus,
+  Settings, AlertCircle, UserPlus, FileDown, RefreshCw, ChevronDown, ChevronUp, Plus,
 } from "lucide-react";
 import type { AttentionFiltersState } from "@/features/attention/types/exceptionTypes";
 

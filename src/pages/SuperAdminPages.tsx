@@ -248,8 +248,10 @@ export function SuperAdminJobs() {
         ))}
       </div>
 
-      {loading ? <LoadingSpinner /> : error ? <ErrorPanel message={error} onRetry={load} /> :
-        !filtered.length ? <EmptyState message="No jobs found." /> : (
+      {loading && <LoadingSpinner />}
+      {!loading && error && <ErrorPanel message={error} onRetry={load} />}
+      {!loading && !error && !filtered.length && <EmptyState message="No jobs found." />}
+      {!loading && !error && filtered.length > 0 && (
           <div className="space-y-2">
             {/* Mobile card view */}
             {filtered.map(job => {
@@ -356,8 +358,10 @@ export function SuperAdminAudit() {
 
   return (
     <PageShell title="Audit Log">
-      {loading ? <LoadingSpinner /> : error ? <ErrorPanel message={error} onRetry={load} /> :
-        !logs.length ? <EmptyState message="No audit entries yet." /> : (
+      {loading && <LoadingSpinner />}
+      {!loading && error && <ErrorPanel message={error} onRetry={load} />}
+      {!loading && !error && !logs.length && <EmptyState message="No audit entries yet." />}
+      {!loading && !error && logs.length > 0 && (
           <div className="space-y-1.5">
             {logs.map(log => (
               <div key={log.id} className="rounded-xl border border-border bg-card px-3 py-2.5">
