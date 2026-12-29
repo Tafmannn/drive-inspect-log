@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HealthReadings, SystemHealth } from "./SystemHealth";
@@ -47,7 +47,10 @@ describe("system health", () => {
   });
   it("identifies critical conditions without labelling repeat payments as duplicate transfers", () => {
     render(<HealthReadings data={sample}/>);
-    expect(screen.getByRole("alert")).toHaveTextContent("Database connections · Upload failures · Missing evidence");
+    const banner = within(screen.getByRole("alert"));
+    for (const label of ["Database connections", "Upload failures", "Missing evidence"]) {
+      expect(banner.getByRole("button", { name: new RegExp(label) })).toBeVisible();
+    }
     expect(screen.getByRole("alert")).not.toHaveTextContent("Repeat payments");
     expect(indicators({...sample,latency:1800})[0].level).toBe("review");
   });
@@ -60,8 +63,37 @@ describe("system health", () => {
   it("loads and refreshes the guarded snapshot", async () => {
     rpc.mockResolvedValue({data:sample,error:null});
     mount();
-    expect(await screen.findByText("54 / 60")).toBeVisible();
+    expect(await screen.findAllByText("54 / 60")).toHaveLength(2);
     fireEvent.click(screen.getByText("Refresh"));
     expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens all twelve readings and loads job references only when requested", { timeout: 20000 }, async () => {
+    const id = "a0000000-0000-4000-8000-000000000001";
+    rpc.mockResolvedValueOnce({ data: sample }).mockResolvedValue({
+      data: [{ job_id: id, reference: "AX0123", stages: ["delivery"] }],
+    });
+    mount();
+    const banner = within(await screen.findByRole("alert"));
+    expect(rpc).toHaveBeenCalledTimes(1);
+    fireEvent.click(banner.getByRole("button", { name: /Missing evidence/ }));
+    expect(await screen.findByRole("link", { name: /AX0123 Delivery/ })).toHaveAttribute("href", "/jobs/" + id + "?from=/control/super-admin");
+    expect(rpc).toHaveBeenLastCalledWith("health_evidence_jobs");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    const readings = indicators(sample);
+    expect(readings).toHaveLength(12);
+    for (const { label } of readings) {
+      const tiles = screen.getAllByRole("button", { name: new RegExp("^" + label) });
+      fireEvent.click(tiles[tiles.length - 1]);
+      expect(screen.getByRole("dialog", { name: label })).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+  });
+  it("does not mistake an unavailable job list for a clean check", async () => {
+    rpc.mockResolvedValueOnce({ data: sample }).mockResolvedValue({ error: new Error("offline") });
+    mount();
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: /Missing evidence/ }));
+    expect(await screen.findByRole("button", { name: "Retry" }, { timeout: 3000 })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Review all jobs" })).toHaveAttribute("href", "/super-admin/jobs");
   });
 });
