@@ -22,7 +22,7 @@ export function PaySection({ tab, org, orgName, isSuperAdmin, drivers, jobs, ran
   const base = { org, drivers, refresh };
   switch (tab) {
     case "Overview": return jobs ? <OverviewPanel {...base} jobs={jobs}/> : null;
-    case "Earnings": return jobs ? <EarningsPanel {...base} jobs={jobs} range={range}/> : null;
+    case "Earnings": return jobs ? <EarningsPanel {...base} jobs={jobs} range={range} isSuperAdmin={isSuperAdmin}/> : null;
     case "Expenses": return <ExpensesPanel {...base}/>;
     case "Settlements": return <SettlementsPanel {...base} isSuperAdmin={isSuperAdmin}/>;
     case "Agreements": return <AgreementsPanel {...base} orgName={orgName} setFocus={setFocus}/>;
