@@ -5,6 +5,7 @@ DO $$ BEGIN
  IF shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database') IS DISTINCT FROM 'axentra-local-disposable' THEN RAISE EXCEPTION 'REFUSE_NON_DISPOSABLE_DB'; END IF;
  IF current_setting('plpgsql.check_asserts') <> 'on' THEN RAISE EXCEPTION 'ASSERTIONS_DISABLED'; END IF;
 END $$;
+\ir ../rollback/20261229124000_preserve_corrected_damage.down.sql
 -- The rehearsals below replay earlier migrations. Take batches 18 to 11 off first,
 -- so an earlier list does not stand beside its dated version. Their own tests put them back.
 \ir ../rollback/20261228090000_driver_pay_18_unsigned_deliveries.down.sql
@@ -448,6 +449,7 @@ SET LOCAL pay_test.run='1';
 \ir driver_pay_17_part_period_retainers.sql
 \ir driver_pay_18_unsigned_deliveries.sql
 \ir driver_pay_19_overrides.sql
+\ir corrected_inspection.sql
 \ir ../migrations/20261229110000_driver_pay_20_inbox_job_reference.sql
 \ir ../migrations/20261229110100_driver_pay_source_jobs.sql
 CREATE TEMP TABLE inbox20(task jsonb); GRANT INSERT ON inbox20 TO authenticated;
