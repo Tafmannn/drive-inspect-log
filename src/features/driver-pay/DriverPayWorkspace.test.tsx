@@ -599,6 +599,21 @@ it("approves only checked, priced jobs with the reviewed evidence and amount",as
  expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_standard",expect.objectContaining({p_items:[{segment:segment.id,amount,fingerprint:"hash"}]}));
 });
 
+it("allows historical payment reconciliation but blocks approval when no first pay date exists",async()=>{
+ const amount={currency:"GBP",currency_exponent:2,gross_minor:"6145"};
+ withPayData({driver_pay_workspace_cutoffs:[],driver_pay_standard_review:[
+  {segment:segment.id,job:job.id,ref:job.reference,work_date:job.job_date,miles:171.5,amount,fingerprint:"hash",issue:"Outside settlement eligibility"}
+ ]});
+ await openTab("Earnings");
+ await screen.findByText(/No first pay date is configured/);
+ const tick=await screen.findByLabelText("Tick AX-123");
+ await waitFor(()=>expect(tick).toBeEnabled());
+ fireEvent.click(tick);
+ expect(screen.getByLabelText(/^Not paid yet/)).toBeDisabled();
+ expect(screen.getByLabelText(/^Already paid/)).toBeEnabled();
+ expect(mock.rpc).not.toHaveBeenCalledWith("driver_pay_approve_standard",expect.anything());
+});
+
 it("confirms an unknown company expense without approving a reimbursement",async()=>{
  withPayData({driver_pay_list_expense_reviews:[{...expense,funded_by:"unknown",review_key:"current"}]});
  await openTab("Expenses");
