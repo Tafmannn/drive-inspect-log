@@ -1,3 +1,4 @@
+import { useCreateShortcut } from "@/features/control/desktop/platform/useCreateShortcut";
 /**
  * Super Admin Sub-Pages — detail management surfaces
  * Each tab from the old monolithic page is now a standalone route.
@@ -34,14 +35,22 @@ import {
   AlertCircle, RefreshCw, Shield, Settings,
   UserX, ChevronRight, Clock,
 } from "lucide-react";
+import type { Tables } from "@/integrations/supabase/types";
 import { getStatusStyle } from "@/lib/statusConfig";
 import { UKPlate } from "@/components/UKPlate";
 import { toast } from "@/hooks/use-toast";
 import { AttentionCenter } from "@/features/attention/components/AttentionCenter";
-import { isJobStale, isUnassigned, humanAge } from "@/features/control/pages/jobs/jobsUtils";
-import type { Job } from "@/lib/types";
+import { humanAge } from "@/features/control/pages/jobs/jobsUtils";
+import { isActive, isJobStale, isUnassigned } from "@/features/jobs/selectors";
 
 /* ─── Shared ─────────────────────────────────────────────────── */
+
+function failureMessage(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") {
+    return error.message;
+  }
+  return "The request could not be completed. Please try again.";
+}
 
 function PageShell({ title, children }: { title: string; children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -74,21 +83,6 @@ function EmptyState({ message }: { message: string }) {
 
 /* ─── Organisations ────────────────────────────────────────────── */
 
-// Consume the shortcut once so a refresh or history traversal won't reopen a dialog.
-function useCreateShortcut() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [open] = useState(() => location.state?.openCreate === true);
-  useEffect(() => {
-    if (location.state?.openCreate) {
-      void navigate(location.pathname + location.search + location.hash, {
-        replace: true, state: { ...location.state, openCreate: false },
-      });
-    }
-  }, [location, navigate]);
-  return open;
-}
-
 export function SuperAdminOrgs() {
   const initialCreate = useCreateShortcut();
   const [orgs, setOrgs] = useState<OrgRecord[]>([]);
@@ -105,7 +99,7 @@ export function SuperAdminOrgs() {
       const { data, error: err } = await supabase.from("organisations").select("*").order("name");
       if (err) throw err;
       setOrgs(data ?? []);
-    } catch (e: any) { setError(e.message); } finally { setLoading(false); }
+    } catch (e) { setError(failureMessage(e)); } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -117,8 +111,8 @@ export function SuperAdminOrgs() {
       await createOrganisation(newName.trim());
       toast({ title: "Organisation created", variant: "success" });
       setNewName(""); setShowCreate(false); load();
-    } catch (e: any) {
-      toast({ title: "Failed", description: e.message, variant: "destructive" });
+    } catch (e) {
+      toast({ title: "Failed", description: failureMessage(e), variant: "destructive" });
     } finally { setCreating(false); }
   };
 
@@ -196,7 +190,7 @@ export function SuperAdminUsers() {
 
 export function SuperAdminJobs() {
   const navigate = useNavigate();
-  const [jobs, setJobs] = useState<any[]>([]);
+  const [jobs, setJobs] = useState<Pick<Tables<"jobs">, "id" | "external_job_number" | "vehicle_reg" | "status" | "driver_name" | "driver_id" | "pickup_postcode" | "delivery_postcode" | "job_date" | "updated_at">[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -207,13 +201,13 @@ export function SuperAdminJobs() {
     try {
       const { data, error: err } = await supabase
         .from("jobs")
-        .select("id, external_job_number, vehicle_reg, status, driver_name, driver_id, pickup_postcode, delivery_postcode, job_date, updated_at, has_pickup_inspection, has_delivery_inspection")
+        .select("id, external_job_number, vehicle_reg, status, driver_name, driver_id, pickup_postcode, delivery_postcode, job_date, updated_at")
         .eq("is_hidden", false)
         .order("updated_at", { ascending: false })
         .limit(200);
       if (err) throw err;
       setJobs(data ?? []);
-    } catch (e: any) { setError(e.message); } finally { setLoading(false); }
+    } catch (e) { setError(failureMessage(e)); } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -222,9 +216,9 @@ export function SuperAdminJobs() {
     const q = search.toLowerCase();
     const matchSearch = !q || [j.vehicle_reg, j.external_job_number, j.driver_name].some(v => v?.toLowerCase().includes(q));
     const matchStatus = statusFilter === "all" ||
-      (statusFilter === "unassigned" && !j.driver_name && !j.driver_id) ||
-      (statusFilter === "stale" && isJobStale({ status: j.status, updated_at: j.updated_at, job_date: j.job_date })) ||
-      (statusFilter === "active" && ["ready_for_pickup", "assigned", "pickup_in_progress", "delivery_in_progress"].includes(j.status));
+      (statusFilter === "unassigned" && isUnassigned(j)) ||
+      (statusFilter === "stale" && isJobStale(j)) ||
+      (statusFilter === "active" && isActive(j.status));
     return matchSearch && matchStatus;
   });
 
@@ -255,14 +249,16 @@ export function SuperAdminJobs() {
         ))}
       </div>
 
-      {loading ? <LoadingSpinner /> : error ? <ErrorPanel message={error} onRetry={load} /> :
-        !filtered.length ? <EmptyState message="No jobs found." /> : (
+      {loading && <LoadingSpinner />}
+      {!loading && error && <ErrorPanel message={error} onRetry={load} />}
+      {!loading && !error && !filtered.length && <EmptyState message="No jobs found." />}
+      {!loading && !error && filtered.length > 0 && (
           <div className="space-y-2">
             {/* Mobile card view */}
             {filtered.map(job => {
               const s = getStatusStyle(job.status);
-              const stale = isJobStale({ status: job.status, updated_at: job.updated_at, job_date: job.job_date });
-              const unassigned = !job.driver_name && !job.driver_id;
+              const stale = isJobStale(job);
+              const unassigned = isUnassigned(job);
 
               return (
                 <div
@@ -350,7 +346,7 @@ export function SuperAdminJobCorrections() {
 /* ─── Audit Log ────────────────────────────────────────────────── */
 
 export function SuperAdminAudit() {
-  const [logs, setLogs] = useState<any[]>([]);
+  const [logs, setLogs] = useState<Tables<"admin_audit_log">[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -360,15 +356,17 @@ export function SuperAdminAudit() {
       const { data, error: err } = await supabase.from("admin_audit_log").select("*").order("created_at", { ascending: false }).limit(100);
       if (err) throw err;
       setLogs(data ?? []);
-    } catch (e: any) { setError(e.message); } finally { setLoading(false); }
+    } catch (e) { setError(failureMessage(e)); } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
   return (
     <PageShell title="Audit Log">
-      {loading ? <LoadingSpinner /> : error ? <ErrorPanel message={error} onRetry={load} /> :
-        !logs.length ? <EmptyState message="No audit entries yet." /> : (
+      {loading && <LoadingSpinner />}
+      {!loading && error && <ErrorPanel message={error} onRetry={load} />}
+      {!loading && !error && !logs.length && <EmptyState message="No audit entries yet." />}
+      {!loading && !error && logs.length > 0 && (
           <div className="space-y-1.5">
             {logs.map(log => (
               <div key={log.id} className="rounded-xl border border-border bg-card px-3 py-2.5">
@@ -378,7 +376,7 @@ export function SuperAdminAudit() {
                 </div>
                 <p className="text-xs text-muted-foreground truncate">
                   {log.performed_by_email}
-                  {log.after_state && (
+                  {!!log.after_state && (
                     <> — <span className="text-foreground/70">{JSON.stringify(log.after_state).slice(0, 60)}</span></>
                   )}
                 </p>
@@ -393,7 +391,7 @@ export function SuperAdminAudit() {
 /* ─── Errors ───────────────────────────────────────────────────── */
 
 export function SuperAdminErrors() {
-  const [logs, setLogs] = useState<any[]>([]);
+  const [logs, setLogs] = useState<Tables<"client_logs">[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -403,7 +401,7 @@ export function SuperAdminErrors() {
       const { data, error: err } = await supabase.from("client_logs").select("*").in("severity", ["error", "warn"]).order("created_at", { ascending: false }).limit(100);
       if (err) throw err;
       setLogs(data ?? []);
-    } catch (e: any) { setError(e.message); } finally { setLoading(false); }
+    } catch (e) { setError(failureMessage(e)); } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { load(); }, [load]);

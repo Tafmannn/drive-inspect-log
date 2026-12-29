@@ -1,3 +1,4 @@
+import { WORKFLOW_STEPS, STEP_LABELS, deriveActiveStep, isStepComplete } from "@/lib/jobProgress";
 import { isJobGone } from "@/lib/jobLoad";
 import { ListLoadError } from "@/components/ListLoadError";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -82,31 +83,6 @@ import { abortErrorMessage, isAbortEligible } from "@/features/abort/lib/abortRu
 
 function buildFullAddress(parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(", ");
-}
-
-// ── Workflow Progress ────────────────────────────────────────────────
-
-type WorkflowStep = "pickup" | "transit" | "delivery";
-const STEPS: WorkflowStep[] = ["pickup", "transit", "delivery"];
-const STEP_LABELS: Record<WorkflowStep, string> = { pickup: "Pickup", transit: "Transit", delivery: "Delivery" };
-
-function deriveActiveStep(status: string): WorkflowStep | null {
-  switch (status) {
-    case "ready_for_pickup": case "assigned": case "pickup_in_progress": return "pickup";
-    case "pickup_complete": case "in_transit": return "transit";
-    case "delivery_in_progress": return "delivery";
-    default: return null;
-  }
-}
-
-function isStepComplete(step: WorkflowStep, status: string): boolean {
-  const order: Record<WorkflowStep, number> = { pickup: 0, transit: 1, delivery: 2 };
-  const completedUpTo: Record<string, number> = {
-    pickup_complete: 0, in_transit: 0, delivery_in_progress: 1,
-    delivery_complete: 2, pod_ready: 2, completed: 2,
-  };
-  const threshold = completedUpTo[status];
-  return threshold !== undefined && order[step] <= threshold;
 }
 
 // ── Component ────────────────────────────────────────────────────────
@@ -228,7 +204,7 @@ const TouchJobDetail = () => {
 
     void resolveWithRetry();
     return () => { cancelled = true; };
-  }, [job?.photos, canAdmin, photoRetryCount]);
+  }, [jobId, job?.photos, canAdmin, photoRetryCount]);
 
   const handleRetryPhotos = () => setPhotoRetryCount(c => c + 1);
 
@@ -420,7 +396,7 @@ const TouchJobDetail = () => {
           {/* Workflow progress */}
           {activeStep && (
             <div className="flex items-center gap-1 mt-2">
-              {STEPS.map((step) => {
+              {WORKFLOW_STEPS.map((step) => {
                 const complete = isStepComplete(step, job.status);
                 const active = step === activeStep;
                 return (

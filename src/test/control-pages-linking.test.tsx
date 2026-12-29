@@ -5,6 +5,11 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 
+import { SuperAdminRedirect } from "@/pages/SuperAdminDashboard";
+vi.mock("@/features/health/SystemHealth", () => ({
+  SystemHealth: () => <section aria-label="System health" />,
+}));
+
 const drivers = vi.hoisted(() => ({ filter: vi.fn(), perfFailed: false, retryPerf: vi.fn() }));
 
 vi.mock("@/features/control/hooks/useControlDriversData", async (orig) => {
@@ -74,7 +79,7 @@ import { ControlSuperAdmin } from "@/features/control/pages/ControlSuperAdmin";
 
 function LocationProbe() {
   const loc = useLocation();
-  return <div data-testid="location">{loc.pathname + loc.search}</div>;
+  return <div data-testid="location" data-create={String(loc.state?.openCreate)}>{loc.pathname + loc.search + loc.hash}</div>;
 }
 
 function renderAt(path: string, page: React.ReactNode) {
@@ -145,6 +150,29 @@ describe("ControlDrivers linking", () => {
 });
 
 describe("ControlSuperAdmin linking", () => {
+  it("keeps bookmarked filters and state and renders health once", () => {
+    render(<MemoryRouter initialEntries={[{ pathname: "/super-admin", search: "?org=one", hash: "#alerts", state: { openCreate: true } }]}>
+      <Routes>
+        <Route path="/super-admin" element={<SuperAdminRedirect />} />
+        <Route path="/control/super-admin" element={<ControlSuperAdmin />} />
+      </Routes>
+      <LocationProbe />
+    </MemoryRouter>);
+    expect(loc()).toBe("/control/super-admin?org=one#alerts");
+    expect(screen.getByTestId("location")).toHaveAttribute("data-create", "true");
+    expect(screen.getByRole("region", { name: "System health" })).toBeVisible();
+  });
+
+  it.each([
+    ["Create Org", "orgs", true], ["Create User", "users", true],
+    ["Manage Users", "users", false], ["Settings", "settings", false], ["Errors", "errors", false],
+  ] as const)("preserves %s", (name, destination, create) => {
+    renderAt("/control/super-admin", <ControlSuperAdmin />);
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(loc()).toBe("/super-admin/" + destination);
+    expect(screen.getByTestId("location")).toHaveAttribute("data-create", create ? "true" : "undefined");
+  });
+
   it("KPI tiles link to their management pages", () => {
     renderAt("/control/super-admin", <ControlSuperAdmin />);
     const hrefOf = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");

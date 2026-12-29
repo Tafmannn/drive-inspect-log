@@ -1,3 +1,4 @@
+import { SystemHealth } from "@/features/health/SystemHealth";
 import { useEvidenceAckRealtime } from "@/hooks/useEvidenceAckRealtime";
 import { ListLoadError } from "@/components/ListLoadError";
 /**
@@ -24,7 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Building2, Users, Truck, ScrollText, AlertTriangle,
-  UserPlus, FileDown, Eye, RefreshCw, ChevronDown, ChevronUp, Plus,
+  Settings, AlertCircle, UserPlus, FileDown, RefreshCw, ChevronDown, ChevronUp, Plus,
 } from "lucide-react";
 import type { AttentionFiltersState } from "@/features/attention/types/exceptionTypes";
 
@@ -71,8 +72,11 @@ export function ControlSuperAdmin() {
   ];
 
   const quickActions = [
-    { label: "Create Org", icon: Plus, onClick: () => navigate("/super-admin/orgs"), variant: "outline" as const },
-    { label: "Manage Users", icon: UserPlus, onClick: () => navigate("/super-admin/users"), variant: "outline" as const },
+    { label: "Create Org", icon: Plus, onClick: () => navigate("/super-admin/orgs", { state: { openCreate: true } }), variant: "outline" as const },
+    { label: "Create User", icon: UserPlus, onClick: () => navigate("/super-admin/users", { state: { openCreate: true } }), variant: "outline" as const },
+    { label: "Errors", icon: AlertCircle, onClick: () => navigate("/super-admin/errors"), variant: "outline" as const },
+    { label: "Settings", icon: Settings, onClick: () => navigate("/super-admin/settings"), variant: "outline" as const },
+    { label: "Manage Users", icon: Users, onClick: () => navigate("/super-admin/users"), variant: "outline" as const },
     { label: "Job Corrections", icon: Truck, onClick: () => navigate("/super-admin/jobs"), variant: "outline" as const },
     { label: "Review Audit", icon: ScrollText, onClick: () => navigate("/super-admin/audit"), variant: "outline" as const },
     { label: "Review Exceptions", icon: AlertTriangle, onClick: () => navigate("/super-admin/attention"), variant: "outline" as const },
@@ -165,6 +169,8 @@ export function ControlSuperAdmin() {
 
       {/* B. Quick Actions */}
       <QuickActionsBar actions={quickActions} />
+
+      <SystemHealth />
 
       {/* C. Global Attention Queue */}
       <ControlSection

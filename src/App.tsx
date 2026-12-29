@@ -50,6 +50,7 @@ import { installSubmitQueueDrainer, drainSubmitQueue } from "@/lib/submitQueue";
 import { installEvidenceDrainTriggers, drainEvidenceQueue } from "@/lib/evidence/queueRuntime";
 import { Loader2 } from "lucide-react";
 import { ControlRoute } from "@/features/control/guards/ControlRoute";
+import { SuperAdminRedirect } from "./pages/SuperAdminDashboard";
 import { AdminJobsRedirect, LegacyAdminRedirect } from "@/features/control/LegacyAdminRedirects";
 import { PortalRoute } from "@/features/portal/components/PortalRoute";
 
@@ -93,7 +94,6 @@ const AdminDashboard = lazyNamed(() => import("./pages/AdminDashboard"), "AdminD
 const Timesheets = lazyNamed(() => import("./pages/Timesheets"), "Timesheets");
 const AdminUsers = lazyNamed(() => import("./pages/AdminUsers"), "AdminUsers");
 const AdminOnboarding = lazyNamed(() => import("./pages/AdminOnboarding"), "AdminOnboarding");
-const SuperAdminDashboard = lazyNamed(() => import("./pages/SuperAdminDashboard"), "SuperAdminDashboard");
 const SuperAdminOrgs = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminOrgs");
 const SuperAdminUsers = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminUsers");
 const SuperAdminJobs = lazyNamed(() => import("./pages/SuperAdminPages"), "SuperAdminJobs");
@@ -430,7 +430,7 @@ const App = () => {
 
                 {/* ── Super-admin-only routes: one guard for all of them. Each has a touch and a desktop design. ── */}
                 <Route element={<ProtectedRoute><SuperAdminRoute><PlatformLayout /></SuperAdminRoute></ProtectedRoute>}>
-                  <Route path="/super-admin" element={<BySize touch={<SuperAdminDashboard />} desktop={<PlatformOverview />} />} />
+                  <Route path="/super-admin" element={<SuperAdminRedirect />} />
                   <Route path="/super-admin/orgs" element={<BySize touch={<SuperAdminOrgs />} desktop={<PlatformOrganisations />} />} />
                   <Route path="/super-admin/orgs/:orgId/complete" element={<BySize touch={<OrganisationOnboardingWizard />} desktop={<PlatformOrgSetUp />} />} />
                   <Route path="/super-admin/orgs/:orgId" element={<BySize touch={<OrganisationProfileDetail />} desktop={<PlatformOrganisation />} />} />
