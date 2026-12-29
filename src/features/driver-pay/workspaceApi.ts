@@ -97,7 +97,7 @@ export interface AutomationSetting {
 /** A retainer approved before the driver's first pay date changed. The new approval takes its place. */
 export interface ReplacedRetainer { gross_minor: string; currency: string; currency_exponent: number; adjustments_minor: string | null }
 export interface PeriodAgreement { version_no: number; starts_on: string; pays_period: boolean; jobs: number; currency: string; rates: { kind: string; unit: string; rate: string }[] | null }
-export interface ReviewTask {kind:string;job_reference?:string|null;source_id:string;driver_profile_id:string|null;service_date:string|null;code:string}
+export interface ReviewTask {kind:string;job_id?:string|null;job_reference?:string|null;source_id:string;driver_profile_id:string|null;service_date:string|null;code:string}
 export interface FinalReview {
  fingerprint:string;last_service_date:string;items:DraftItem[];exceptions:DraftSnapshot["exceptions"];totals:Money[];credit:CreditPreview|null;prior_balances:Reconciliation[];
 }

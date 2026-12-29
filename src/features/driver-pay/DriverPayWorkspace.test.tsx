@@ -54,8 +54,8 @@ const responses:Record<string,unknown>={
   {kind:"segment",source_id:"segment-1",job_reference:"AX0423",segment_no:3},
  ],
  driver_pay_review_inbox:[
-  {kind:"segment",source_id:"1d1cbdbb-1",job_reference:"AX0109",driver_profile_id:driver.id,service_date:"2026-12-10",code:"evidence_review_required"},
-  {kind:"expense",source_id:"7ae768db-2",job_reference:"AX0110",driver_profile_id:driver.id,service_date:"2026-12-10",code:"expense_approval_required"},
+  {kind:"segment",source_id:"1d1cbdbb-1",job_id:"job-109",job_reference:"AX0109",driver_profile_id:driver.id,service_date:"2026-12-10",code:"evidence_review_required"},
+  {kind:"expense",source_id:"7ae768db-2",job_id:"job-110",job_reference:"AX0110",driver_profile_id:driver.id,service_date:"2026-12-10",code:"expense_approval_required"},
   {kind:"job",source_id:"deadbeef-3",job_reference:"AX0111",driver_profile_id:driver.id,service_date:"2026-12-10",code:"financial_plan_required"},
   {kind:"job",source_id:"fade1234-4",driver_profile_id:driver.id,service_date:null,code:"financial_plan_required"},
  ],
@@ -388,7 +388,8 @@ describe("Batch 03 draft automation",()=>{
  it("shows pending review tasks and scheduler health without an admin activation control",async()=>{
   renderWorkspace();await openTab("Review inbox");
   expect(await screen.findByText("evidence review required")).toBeInTheDocument();
-  expect(screen.getByText("AX0109 · segment")).toBeInTheDocument();
+  expect(screen.getByRole("link",{name:"AX0109 · segment"}).getAttribute("href")).toMatch(/^\/jobs\/job-109\?/);
+  expect(screen.getByRole("link",{name:"AX0110 · expense"}).getAttribute("href")).toMatch(/^\/jobs\/job-110\?/);
   expect(screen.getByText("AX0110 · expense")).toBeInTheDocument();
   expect(screen.getByText("AX0111")).toBeInTheDocument();
   expect(screen.getByText("Job number unavailable")).toBeInTheDocument();

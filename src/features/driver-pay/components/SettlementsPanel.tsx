@@ -13,7 +13,7 @@ import { formatMinor,londonDate,payRpc,type Cutoff,type Driver,type DraftSnapsho
 import { ActionButton,ActionFeedback,Cell,DriverSelect,Empty,Field,LoadState,ReasonFields,selectClass,Status,Table } from "./PayShared";
 import { driverName } from "../workspaceApi";
 
-function DraftPreview({org,snapshot}:{org:string;snapshot:DraftSnapshot}) {
+function DraftPreview({org,snapshot}:Readonly<{org:string;snapshot:DraftSnapshot}>) {
  const lookup=useSourceJobs(org,[...snapshot.exceptions,...(snapshot.reconciliation??[])]);
  return <div className="space-y-3">
  <div className="grid sm:grid-cols-3 gap-2">{snapshot.totals.map(m=><div className="rounded-md bg-muted/60 border p-3" key={m.currency+":"+m.currency_exponent}><div className="text-xs text-muted-foreground">Draft gross · {m.currency}</div><div className="text-xl font-semibold tabular-nums">{formatMinor(m)}</div></div>)}</div>

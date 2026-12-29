@@ -174,15 +174,17 @@ export function RunOrderModal({
 
         {driverId && (
           <div className="space-y-2 max-h-[45vh] overflow-y-auto">
-            {jobsLoading ? (
+            {jobsLoading && (
               <div className="flex justify-center py-6">
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
-            ) : ordered.length === 0 ? (
+            )}
+      {!jobsLoading && ordered.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-6">
                 No active jobs assigned to this driver.
               </p>
-            ) : (
+            )}
+      {!jobsLoading && ordered.length > 0 && (
               ordered.map((job, i) => (
                 <div
                   key={job.id}

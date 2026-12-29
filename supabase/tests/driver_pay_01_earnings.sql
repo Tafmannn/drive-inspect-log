@@ -470,7 +470,7 @@ DO $$ BEGIN
    LEFT JOIN public.expenses e ON i.task->>'kind'='expense' AND e.id=(i.task->>'source_id')::uuid
    LEFT JOIN public.jobs j ON j.org_id=pg_temp.o9() AND j.id=coalesce(s.job_id,e.job_id,
      CASE WHEN i.task->>'kind'='job' THEN (i.task->>'source_id')::uuid END)
-   WHERE NOT (task ? 'job_reference') OR task->>'job_reference' IS DISTINCT FROM j.external_job_number
+   WHERE (task->>'job_id')::uuid IS DISTINCT FROM j.id OR NOT (task ? 'job_reference') OR task->>'job_reference' IS DISTINCT FROM j.external_job_number
  ), 'Review tasks must use the linked job number';
 END $$;
 ROLLBACK;

@@ -256,8 +256,10 @@ export function SuperAdminJobs() {
         ))}
       </div>
 
-      {loading ? <LoadingSpinner /> : error ? <ErrorPanel message={error} onRetry={load} /> :
-        !filtered.length ? <EmptyState message="No jobs found." /> : (
+      {loading && <LoadingSpinner />}
+      {!loading && error && <ErrorPanel message={error} onRetry={load} />}
+      {!loading && !error && !filtered.length && <EmptyState message="No jobs found." />}
+      {!loading && !error && filtered.length > 0 && (
           <div className="space-y-2">
             {/* Mobile card view */}
             {filtered.map(job => {
@@ -338,7 +340,9 @@ export function SuperAdminJobCorrections() {
   return <div className="min-h-screen bg-background pb-20">
     <AppHeader title="Job corrections" showBack onBack={goBack} />
     <main className="p-4 max-w-lg mx-auto space-y-3">
-      {isLoading ? <LoadingSpinner /> : isError || !job ? <ErrorPanel message="Job is unavailable or access was denied." /> : <>
+      {isLoading && <LoadingSpinner />}
+      {!isLoading && (isError || !job) && <ErrorPanel message="Job is unavailable or access was denied." />}
+      {!isLoading && !isError && job && <>
         <Card className="p-3 space-y-2"><p className="font-semibold">Job {displayJobNumber(job.external_job_number)}</p><UKPlate size="standard" reg={job.vehicle_reg} /><p className="text-sm text-muted-foreground">Current status: {getStatusStyle(job.status).label}</p></Card>
         {canOverrideFrom(job.status) ? <SuperAdminStatusOverride jobId={job.id} jobStatus={job.status} /> : <p className="text-sm text-muted-foreground">This job must be corrected through its authorised workflow.</p>}
         <Button variant="outline" className="w-full min-h-11" onClick={() => { if (fromJob) goBack(); else void navigate(`/jobs/${job.id}`); }}>Return to job</Button>

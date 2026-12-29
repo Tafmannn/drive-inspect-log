@@ -162,9 +162,12 @@ export function JobMasterList() {
 
         <p className="text-[13px] text-muted-foreground">{filtered.length} job{filtered.length !== 1 ? "s" : ""}</p>
 
-        {isLoading ? <DashboardSkeleton /> : isError && !jobs ? <ListLoadError noun="jobs" onRetry={refetch} /> : filtered.length === 0 ? (
+        {isLoading && <DashboardSkeleton />}
+        {!isLoading && isError && !jobs && <ListLoadError noun="jobs" onRetry={refetch} />}
+        {!isLoading && (!isError || jobs) && filtered.length === 0 && (
           <p className="text-center py-12 text-sm text-muted-foreground">No jobs found.</p>
-        ) : (
+        )}
+        {!isLoading && (!isError || jobs) && filtered.length > 0 && (
           <>
           {/* Phones: one card per job so status, client and route are visible without
               scrolling sideways. The full table takes over from tablet width (md). */}

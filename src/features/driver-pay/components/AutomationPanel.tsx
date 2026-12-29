@@ -7,13 +7,16 @@ import { Input } from "@/components/ui/input";
 import { useAction } from "../usePayAction";
 import { driverName,londonDate,payRpc,readableState,type AutomationSetting,type Driver,type ReviewTask } from "../workspaceApi";
 import { ActionButton,ActionFeedback,Cell,DriverSelect,Empty,Field,LoadState,ReasonFields,selectClass,Status,Table } from "./PayShared";
+import { PayJobLink } from "./PayJobLink";
+import { usePayMemory } from "../usePayMemory";
 import { Confirm } from "./SettlementLedger";
 
 function reviewSource(task: ReviewTask) {
  const kind = readableState(task.kind);
  if (!["job", "segment", "expense"].includes(task.kind)) return kind;
  const reference = task.job_reference?.trim() || "Job number unavailable";
- return task.kind === "job" ? reference : reference + " · " + kind;
+ const label = task.kind === "job" ? reference : reference + " · " + kind;
+ return task.job_id ? <PayJobLink job={task.job_id} className="font-semibold text-primary underline underline-offset-2">{label}</PayJobLink> : label;
 }
 
 type Props={org:string;drivers:Driver[];refresh:()=>void;isSuperAdmin:boolean};
@@ -49,7 +52,7 @@ export function DraftAutomation({org,drivers,refresh,isSuperAdmin}:Props) {
 }
 export function AutomationPanel({org,drivers,refresh,isSuperAdmin}:Props) {
  const inbox=useQuery({queryKey:["driver-pay",org,"review-inbox"],queryFn:()=>payRpc("driver_pay_review_inbox",{p_org_id:org}),refetchInterval:60000});
- const [filter,setFilter]=useState("");
+ const [filter,setFilter]=usePayMemory("review-driver-"+org,"");
  const tasks=inbox.data?.filter(t=>!filter||t.driver_profile_id===filter)??[];
  return <div className="space-y-4">{inbox.data&&<PaySummary kind="inbox" label="Open reviews" value={tasks.length}>
  {inbox.data.length>=500?"Oldest 500 records · ":""}{filter?"Selected driver":"All drivers"}

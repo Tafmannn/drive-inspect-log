@@ -76,15 +76,17 @@ export default function LinkJobsToClients() {
         }
       />
 
-      {loading ? (
+      {loading && (
         <div className="flex justify-center py-16">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
         </div>
-      ) : error ? (
+      )}
+      {!loading && error && (
         <p className="text-sm text-destructive py-8 text-center">
           Couldn't load jobs: {(error as Error).message}
         </p>
-      ) : (
+      )}
+      {!loading && !error && (
         <>
           <ControlSection>
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">

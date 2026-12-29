@@ -698,13 +698,15 @@ function QueuePreviewSection({
         action={{ label: "View all", onClick: onViewAll, ariaLabel: `View all: ${title}` }}
       />
 
-      {loading ? (
+      {loading && (
         <div className="space-y-2 px-4 pb-4 sm:px-5">
           {[1, 2].map(i => <Skeleton key={i} className="h-[72px] w-full rounded-xl" />)}
         </div>
-      ) : items.length === 0 ? (
+      )}
+      {!loading && items.length === 0 && (
         <EmptyLine>{emptyText}</EmptyLine>
-      ) : (
+      )}
+      {!loading && items.length > 0 && (
         <ul className="ah-divide pb-1">
           {items.slice(0, 3).map(job => (
             <CompactJobRow
@@ -759,13 +761,15 @@ function RecentActivity() {
         title="Recently updated"
         action={{ label: "All jobs", onClick: () => navigate("/control/jobs"), ariaLabel: "Open the full jobs queue" }}
       />
-      {isLoading ? (
+      {isLoading && (
         <div className="space-y-2 px-4 pb-4 sm:px-5">
           {[1, 2].map(i => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
         </div>
-      ) : rows.length === 0 ? (
+      )}
+      {!isLoading && rows.length === 0 && (
         <EmptyLine>No recent job updates.</EmptyLine>
-      ) : (
+      )}
+      {!isLoading && rows.length > 0 && (
         <ul className="ah-divide pb-1">
           {rows.map((job) => {
             const st = getStatusStyle(job.status);

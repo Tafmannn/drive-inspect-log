@@ -12,7 +12,7 @@ import { ActionButton,ActionFeedback,Cell,DriverSelect,Empty,Field,LoadState,Not
 import { Confirm,MoneySummary } from "./SettlementLedger";
 
 type Props={org:string;drivers:Driver[];refresh:()=>void};
-function Preview({org,review}:{org:string;review:FinalReview}) {
+function Preview({org,review}:Readonly<{org:string;review:FinalReview}>) {
  const lookup=useSourceJobs(org,review.exceptions.filter(e=>e.kind!=="settlement"));
  return <div className="space-y-3">
  {review.totals.map(t=><MoneySummary key={t.currency+":"+t.currency_exponent} value={t} offset={review.credit?.offset_minor??"0"}/>)}
