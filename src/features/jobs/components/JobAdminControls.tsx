@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Edit, RefreshCw, Trash2, Loader2, OctagonX,
+  Edit, RefreshCw, Trash2, Loader2, Ban, OctagonX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,13 +21,13 @@ import {
   AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ADMIN_ALLOWED_TRANSITIONS } from "@/lib/statusConfig";
+import { ADMIN_ALLOWED_TRANSITIONS, JOB_STATUS } from "@/lib/statusConfig";
 import { childLink } from "@/lib/navigationUtils";
 
 interface JobAdminControlsProps {
   jobId: string;
   jobStatus: string;
-  onChangeStatus: (newStatus: string) => Promise<void> | void;
+  onChangeStatus: (newStatus: string, notes?: string) => Promise<void> | void;
   onDelete: () => Promise<void> | void;
   /**
    * Opens the Abort Collection dialog. Only passed while the job can be aborted
@@ -49,7 +49,33 @@ export function JobAdminControls({
   const [selectedStatus, setSelectedStatus] = useState<string>("");
   const [changingStatus, setChangingStatus] = useState(false);
 
-  const transitions = ADMIN_ALLOWED_TRANSITIONS[jobStatus] ?? [];
+  const allowed = ADMIN_ALLOWED_TRANSITIONS[jobStatus] ?? [];
+  const transitions = allowed.filter((status) => status !== JOB_STATUS.CANCELLED);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [party, setParty] = useState("");
+  const [reason, setReason] = useState("");
+
+  function toggleCancellation(open: boolean) {
+    if (changingStatus) return;
+    setCancelOpen(open);
+    setParty("");
+    setReason("");
+  }
+
+  async function confirmCancellation() {
+    if (changingStatus || !party || !allowed.includes(JOB_STATUS.CANCELLED)) return;
+    setChangingStatus(true);
+    try {
+      const detail = reason.trim() ? " — " + reason.trim() : "";
+      await onChangeStatus(JOB_STATUS.CANCELLED, "Cancelled by " + party + detail);
+      setSelectedStatus("");
+      setCancelOpen(false);
+    } catch {
+      // The parent displays the error. Keep the form intact for retry.
+    } finally {
+      setChangingStatus(false);
+    }
+  }
 
   const handleChangeStatus = async () => {
     if (!selectedStatus || changingStatus) return;
@@ -71,6 +97,50 @@ export function JobAdminControls({
       >
         <Edit className="h-4 w-4 mr-1.5" /> Edit Job
       </Button>
+
+      {allowed.includes(JOB_STATUS.CANCELLED) && (
+        <AlertDialog open={cancelOpen} onOpenChange={toggleCancellation}>
+          <AlertDialogTrigger asChild>
+            <Button variant="outline" disabled={changingStatus} className="w-full min-h-[44px] rounded-lg">
+              <Ban className="h-4 w-4 mr-1.5" /> Cancel Job
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Cancel this job?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Customer charge £0. The job stays on record. If the driver arrived
+                but could not collect the vehicle, use Abort Job instead.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <fieldset disabled={changingStatus} className="space-y-2 text-sm">
+              <legend className="font-medium">Who cancelled?</legend>
+              <div className="flex gap-3">
+                {["Axentra", "Client"].map((name) => (
+                  <label key={name} className="flex flex-1 items-center gap-2 rounded-lg border p-3">
+                    <input type="radio" name="cancelledBy" checked={party === name} onChange={() => setParty(name)} />
+                    {name}
+                  </label>
+                ))}
+              </div>
+              <label className="block">Reason (optional)
+                <textarea className="mt-1 block w-full rounded-lg border bg-background p-2 text-base"
+                  maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} />
+              </label>
+            </fieldset>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={changingStatus}>Keep job</AlertDialogCancel>
+              <Button disabled={!party || changingStatus} onClick={confirmCancellation}>
+                {changingStatus ? "Cancelling…" : "Confirm cancellation"}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+
+      {jobStatus === JOB_STATUS.CANCELLED && (
+        <p className="text-center text-sm text-muted-foreground">Cancelled · Customer charge £0</p>
+      )}
 
       {onAbort && (
         <Button

@@ -44,9 +44,9 @@ export function JobActions({ job, here, editHref, podHref, backTo, onAbort }: { 
       toast({ title: "Delete failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     }
   };
-  const onChangeStatus = async (newStatus: string) => {
+  const onChangeStatus = async (newStatus: string, notes?: string) => {
     try {
-      await changeStatus.mutateAsync({ jobId: job.id, newStatus });
+      await changeStatus.mutateAsync({ jobId: job.id, newStatus, ...(notes ? { notes } : {}) });
       toast({ title: `Status changed to ${statusWords(newStatus)}` });
       setAdmin(false);
     } catch (e) {
@@ -74,7 +74,7 @@ export function JobActions({ job, here, editHref, podHref, backTo, onAbort }: { 
           <DropdownMenuItem asChild><Link to="/control/invoice-prep">Invoice preparation</Link></DropdownMenuItem>
           <DropdownMenuSeparator />
           {/* Opened after the menu has closed, so the two never fight over focus. */}
-          <DropdownMenuItem onSelect={() => window.setTimeout(() => setAdmin(true), 0)}>Change status, abort or delete</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => window.setTimeout(() => setAdmin(true), 0)}>Change status, cancel, abort or delete</DropdownMenuItem>
           {isSuperAdmin && canOverrideFrom(job.status) && <DropdownMenuItem asChild><Link to={`/super-admin/jobs/${job.id}/corrections`}>Advanced corrections</Link></DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>

@@ -219,10 +219,10 @@ const TouchJobDetail = () => {
     }
   };
 
-  const handleChangeStatus = async (newStatus: string) => {
+  const handleChangeStatus = async (newStatus: string, notes?: string) => {
     if (!jobId || !newStatus) return;
     try {
-      await changeStatus.mutateAsync({ jobId, newStatus });
+      await changeStatus.mutateAsync({ jobId, newStatus, ...(notes ? { notes } : {}) });
       toast({ title: `Status changed to ${newStatus.replace(/_/g, " ")}` });
     } catch (e) {
       toast({ title: "Status change failed", description: abortErrorMessage(e), variant: "destructive" });
