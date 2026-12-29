@@ -56,7 +56,7 @@ export function PaidOutsideList({ org, drivers, refresh }: Readonly<{ org: strin
   const done = (text: string) => { setMessage(text); refresh(); };
   if (list.isError && !list.data) return <Notice error>Jobs marked as already paid couldn't be loaded. They are still kept out of settlements.</Notice>;
   if (!list.data?.length) return message ? <Notice>{message}</Notice> : null;
-  return <ControlSection title={`Already paid (${list.data.length})`} description="Paid outside Axentra and kept out of settlements. The Driver Pay accountant export leaves these out too, so keep your own payment record.">
+  return <ControlSection title={`Already paid (${list.data.length})`} description="All recorded dates. Paid outside Axentra and kept out of settlements and accounting totals. Export the separate paid-outside register in Reports; reconcile it against your bank or cash records.">
     {message && <div className="mb-3"><Notice>{message}</Notice></div>}
     <Table headers={["Job", "Driver", "Job date", "Paid", "Approved pay", "Note", "Action"]}>{list.data.map(p => <tr key={p.id}>
       <Cell><PayJobLink className="font-medium text-primary" job={p.job_id}>{p.reference}</PayJobLink></Cell>
@@ -70,12 +70,14 @@ export function PaidOutsideList({ org, drivers, refresh }: Readonly<{ org: strin
 export function PaidOutsideReport({ org, drivers }: Readonly<{ org: string; drivers: Driver[] }>) {
   const [from, setFrom] = usePayMemory("paid-from", monthStart(londonDate())), [to, setTo] = usePayMemory("paid-to", londonDate());
   const list = useQuery({ queryKey: ["driver-pay", org, "paid-outside"], queryFn: () => payRpc("driver_pay_list_paid_outside", { p_org_id: org }) });
-  const rows = (list.data ?? []).filter(p => p.paid_on >= from && p.paid_on <= to);
+  const validRange = !!from && !!to && from <= to;
+  const rows = validRange ? (list.data ?? []).filter(p => p.paid_on >= from && p.paid_on <= to) : [];
   const known = rows.flatMap(p => p.amount ? [p.amount] : []), unknown = rows.length - known.length;
   return <ControlSection title="Paid outside Axentra" description="Jobs marked as already paid, by the date paid. The accounting export and packages do not include these amounts.">
     <div className="grid gap-3 sm:grid-cols-2"><Field label="Paid from"><Input type="date" value={from} onChange={e => setFrom(e.target.value)}/></Field><Field label="Paid to"><Input type="date" value={to} onChange={e => setTo(e.target.value)}/></Field></div>
     <LoadState loading={list.isLoading} error={list.error}/>
-    {list.data && <div className="mt-3 space-y-3 text-sm"><p>{rows.length} {rows.length === 1 ? "job" : "jobs"} · <strong>{known.length ? moneyTotals(known) : "No approved amounts"}</strong>{unknown > 0 && ` · ${unknown} with no approved amount, not included in this total`}</p>
-      <Button variant="outline" disabled={!rows.length} onClick={() => downloadFinanceCsv("driver-paid-outside.csv", [["Job", "Driver", "Job date", "Date paid", "Method", "Currency", "Exponent", "Gross minor", "Note", "Reopened since"], ...rows.map(p => [p.reference, driverName(drivers, p.driver_profile_id), p.job_date, p.paid_on, methods[p.method] ?? p.method, p.amount?.currency ?? "", p.amount?.currency_exponent ?? "", p.amount?.gross_minor ?? "not approved", p.reason, p.reopened ? "yes" : "no"])])}>Export paid outside ({rows.length})</Button></div>}
+    {!validRange && <Notice error>Choose a valid payment date range.</Notice>}
+    {list.data && validRange && <div className="mt-3 space-y-3 text-sm"><p>{rows.length} {rows.length === 1 ? "job" : "jobs"} · <strong>{known.length ? moneyTotals(known) : "No approved amounts"}</strong>{unknown > 0 && ` · ${unknown} with no approved amount, not included in this total`}</p>
+      <Button variant="outline" disabled={!rows.length} onClick={() => downloadFinanceCsv("driver-paid-outside.csv", [["Job", "Driver", "Job date", "Date paid", "Method", "Currency", "Exponent", "Approved gross minor (not verified payment amount)", "Note", "Reopened since"], ...rows.map(p => [p.reference, driverName(drivers, p.driver_profile_id), p.job_date, p.paid_on, methods[p.method] ?? p.method, p.amount?.currency ?? "", p.amount?.currency_exponent ?? "", p.amount?.gross_minor ?? "not approved", p.reason, p.reopened ? "yes" : "no"])])}>Export paid outside ({rows.length})</Button></div>}
   </ControlSection>;
 }
