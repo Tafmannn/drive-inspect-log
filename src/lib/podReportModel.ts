@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * What the Proof of Delivery PDF shows, worked out from a job.
  *
@@ -187,7 +188,7 @@ export function buildPodReportModel(
   job: JobWithRelations,
   photos: { pickupPhotos: PodPhoto[]; deliveryPhotos: PodPhoto[]; damagePhotos: PodPhoto[] },
 ): PodReportModel {
-  const ref = text(job.external_job_number) ?? job.id.slice(0, 8).toUpperCase();
+  const ref = displayJobNumber(job.external_job_number);
   const reg = formatReg(job.vehicle_reg);
   const pickup = job.inspections.find((i) => i.type === "pickup");
   const delivery = job.inspections.find((i) => i.type === "delivery");

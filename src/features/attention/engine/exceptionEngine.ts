@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Attention Center – Exception derivation engine.
  * Derives exception records from raw DB rows. Pure logic, no fetching.
@@ -69,7 +70,7 @@ export function deriveTimingExceptions(
 
   for (const j of jobs) {
     const orgName = orgLookup?.get(j.org_id) ?? undefined;
-    const base = { jobId: j.id, jobNumber: j.external_job_number ?? j.id.slice(0, 8), orgId: j.org_id, orgName };
+    const base = { jobId: j.id, jobNumber: displayJobNumber(j.external_job_number, j.vehicle_reg), orgId: j.org_id, orgName };
 
     // Issue #7: No dedicated pickup_started_at / delivery_started_at / pod_ready_at
     // columns exist in the schema. Fallback to updated_at is the only option.
@@ -159,7 +160,7 @@ export function deriveEvidenceExceptions(
 
   for (const j of completedJobs) {
     const orgName = orgLookup?.get(j.org_id) ?? undefined;
-    const base = { jobId: j.id, jobNumber: j.external_job_number ?? j.id.slice(0, 8), orgId: j.org_id, orgName };
+    const base = { jobId: j.id, jobNumber: displayJobNumber(j.external_job_number, j.vehicle_reg), orgId: j.org_id, orgName };
     const insps = inspByJob.get(j.id) ?? [];
 
     // Skip jobs with no inspections at all
@@ -196,7 +197,6 @@ export function deriveEvidenceExceptions(
   for (const l of sigFailures) {
     out.push(exc({
       jobId: l.job_id ?? undefined,
-      jobNumber: l.job_id?.slice(0, 8),
       orgId: contextText(l.context, "org_id"),
       severity: "high", category: "evidence",
       title: "Signature resolution failed",
@@ -231,7 +231,6 @@ export function deriveEvidenceExceptions(
     if (count >= T.repeatedUploadFailuresCount) {
       out.push(exc({
         jobId,
-        jobNumber: jobId.slice(0, 8),
         severity: "high", category: "evidence",
         title: "Repeated upload failures",
         detail: `${count} upload failures in last 24h`,
@@ -279,7 +278,6 @@ export function deriveStateExceptions(
     const fallbackRoute = "/admin/logs";
     out.push(exc({
       jobId: l.job_id ?? undefined,
-      jobNumber: l.job_id?.slice(0, 8),
       severity: "high", category: "state",
       title: "Blocked status transition",
       detail: `Attempted: ${contextText(l.context, "from") ?? "?"} → ${contextText(l.context, "to") ?? "?"}`,
@@ -293,7 +291,6 @@ export function deriveStateExceptions(
     const fallbackRoute = "/admin/logs";
     out.push(exc({
       jobId: l.job_id ?? undefined,
-      jobNumber: l.job_id?.slice(0, 8),
       severity: "medium", category: "state",
       title: "Blocked inspection resubmission",
       detail: contextText(l.context, "reason") ?? "Inspection already submitted",
@@ -519,7 +516,7 @@ export function deriveBillingExceptions(
     if (!Number.isFinite(completedMs) || completedMs < lookbackFrom) continue;
     if (invoicedJobIds.has(job.id)) continue;
 
-    const ref = job.external_job_number || job.vehicle_reg || job.id.slice(0, 8);
+    const ref = displayJobNumber(job.external_job_number, job.vehicle_reg);
     const base = {
       jobId: job.id,
       jobNumber: ref,

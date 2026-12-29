@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Control Centre — Invoice Preparation
  *
@@ -154,8 +155,8 @@ export function InvoicePrepScreen() {
           }}
           aria-label={
             isOverridden(job.id)
-              ? `Remove override for job ${job.external_job_number || job.id.slice(0, 8)}`
-              : `Override readiness for job ${job.external_job_number || job.id.slice(0, 8)}`
+              ? `Remove override for job ${displayJobNumber(job.external_job_number)}`
+              : `Override readiness for job ${displayJobNumber(job.external_job_number)}`
           }
         >
           {isOverridden(job.id) ? "Undo override" : "Override"}
@@ -339,7 +340,7 @@ export function InvoicePrepScreen() {
                           role="checkbox"
                           aria-checked={checked}
                           aria-disabled={!selectable}
-                          aria-label={`Select job ${job.external_job_number || job.id.slice(0, 8)}`}
+                          aria-label={`Select job ${displayJobNumber(job.external_job_number)}`}
                           tabIndex={selectable ? 0 : -1}
                           onClick={() => toggleJob(job.id)}
                           onKeyDown={(e) => {
@@ -358,7 +359,7 @@ export function InvoicePrepScreen() {
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-start justify-between gap-2">
                               <span className="text-sm font-semibold text-foreground">
-                                {job.external_job_number || job.id.slice(0, 8)}
+                                {displayJobNumber(job.external_job_number)}
                               </span>
                               <span className="shrink-0 text-right">{renderPrice(job)}</span>
                             </div>
@@ -420,13 +421,13 @@ export function InvoicePrepScreen() {
                               checked={selectedJobIds.has(job.id)}
                               disabled={!isJobSelectable(job)}
                               onCheckedChange={() => toggleJob(job.id)}
-                              aria-label={`Select job ${job.external_job_number || job.id.slice(0, 8)}`}
+                              aria-label={`Select job ${displayJobNumber(job.external_job_number)}`}
                             />
                           </TableCell>
                           <TableCell>
                             <div className="min-w-0 flex items-center flex-wrap gap-1.5">
                               <span className="text-sm font-medium text-foreground">
-                                {job.external_job_number || job.id.slice(0, 8)}
+                                {displayJobNumber(job.external_job_number)}
                               </span>
                               {renderStatusBadge(job)}
                               {renderOverride(job)}

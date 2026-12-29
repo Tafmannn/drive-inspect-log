@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Admin Job Card — extends the Driver Job Card primitive with admin overlay.
  *
@@ -94,7 +95,7 @@ export function AdminJobCard({ job, onView, onAssign, onPod, onExpense, footer }
             {statusStyle.label === "READY" ? "Ready" : statusStyle.label}
           </span>
           <span className="text-xs font-medium text-muted-foreground [overflow-wrap:anywhere] tabular-nums">
-            {job.external_job_number || job.id.slice(0, 8)}
+            {displayJobNumber(job.external_job_number)}
           </span>
           {stale && (
             <span className="inline-flex items-center gap-0.5 text-xs text-warning font-medium shrink-0">

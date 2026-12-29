@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Abort workflow — pure rules shared by the driver request button, the admin Abort dialog,
  * the Aborts queue and invoicing. No I/O; every rule is unit-tested
@@ -153,7 +154,7 @@ export function abortInvoiceDescription(job: {
   external_job_number?: string | null;
   vehicle_reg?: string | null;
 }): string {
-  const ref = job.external_job_number?.trim() || job.id.slice(0, 8).toUpperCase();
+  const ref = displayJobNumber(job.external_job_number);
   const reg = (job.vehicle_reg ?? "").trim().toUpperCase();
   return ["Abort at Collection", ref, reg].filter(Boolean).join(" — ");
 }

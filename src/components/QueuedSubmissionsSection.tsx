@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { useEffect, useState } from "react";
 import { TONE_CLASS, uploadTone } from "@/lib/statusTones";
 import {
@@ -238,7 +239,7 @@ export function QueuedSubmissionsSection() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-base font-medium text-foreground truncate">
-                    {item.jobNumber || `Job ${item.jobId.slice(0, 8)}`}
+                    {displayJobNumber(item.jobNumber, item.vehicleReg)}
                   </p>
                   <p className="text-[13px] text-muted-foreground truncate">
                     {label}
@@ -341,8 +342,7 @@ export function QueuedSubmissionsSection() {
               cannot undo this.
               {confirmDeleteEntry && (
                 <span className="block mt-2 font-medium text-foreground">
-                  {confirmDeleteEntry.jobNumber ||
-                    `Job ${confirmDeleteEntry.jobId.slice(0, 8)}`}{" "}
+                  {displayJobNumber(confirmDeleteEntry.jobNumber, confirmDeleteEntry.vehicleReg)}{" "}
                   ·{" "}
                   {confirmDeleteEntry.inspectionType === "pickup"
                     ? "Pickup"

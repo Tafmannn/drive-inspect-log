@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { useState, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -169,7 +170,7 @@ export function JobMasterList() {
               scrolling sideways. The full table takes over from tablet width (md). */}
           <ul className="space-y-2 md:hidden" aria-label="Jobs">
             {filtered.map((job, idx) => {
-              const ref = job.sheet_job_id || job.external_job_number || job.id.slice(0, 8);
+              const ref = displayJobNumber(job.external_job_number, job.sheet_job_id);
               const open = () => navigate(`/jobs/${job.id}`);
               return (
                 <li key={job.id} className="rounded-xl border border-border bg-card shadow-sm">
@@ -247,7 +248,7 @@ export function JobMasterList() {
                       {job.job_date ? new Date(job.job_date).toLocaleDateString("en-GB") : "—"}
                     </TableCell>
                     <TableCell className="text-[13px] font-mono" onClick={() => navigate(`/jobs/${job.id}`)}>
-                      {job.sheet_job_id || job.external_job_number || job.id.slice(0, 8)}
+                      {displayJobNumber(job.external_job_number, job.sheet_job_id)}
                     </TableCell>
                     <TableCell onClick={() => navigate(`/jobs/${job.id}`)}>
                       <Badge variant="outline" className={`text-[13px] ${statusColor(job.status)}`}>{STATUS_LABELS[job.status] || job.status}</Badge>
@@ -288,7 +289,7 @@ export function JobMasterList() {
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Archive Job?</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
-            This will hide job <strong>{confirmArchive?.external_job_number || confirmArchive?.id?.slice(0, 8)}</strong> from active lists. You can restore it later from the archived view.
+            This will hide job <strong>{displayJobNumber(confirmArchive?.external_job_number, confirmArchive?.sheet_job_id)}</strong> from active lists. You can restore it later from the archived view.
           </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmArchive(null)}>Cancel</Button>

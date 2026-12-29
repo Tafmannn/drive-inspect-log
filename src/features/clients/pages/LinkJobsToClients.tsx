@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Link jobs to clients — admin screen.
  *
@@ -250,7 +251,7 @@ export default function LinkJobsToClients() {
                                 <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-[8rem_1fr_auto] gap-x-3 gap-y-0.5 text-sm">
                                   <span className="font-mono font-semibold">{j.vehicle_reg || "—"}</span>
                                   <span className="text-muted-foreground truncate">
-                                    {j.external_job_number || j.id.slice(0, 8)}
+                                    {displayJobNumber(j.external_job_number)}
                                     {(j.vehicle_make || j.vehicle_model) && ` · ${[j.vehicle_make, j.vehicle_model].filter(Boolean).join(" ")}`}
                                     {(j.pickup_city || j.delivery_city) && (
                                       <>

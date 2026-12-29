@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Admin Dashboard — Intervention-First Operational Surface
  *
@@ -104,7 +105,7 @@ function useNeedsActionItems() {
         queueType: "unassigned",
         queueLabel: "Unassigned",
         jobId: job.id,
-        jobRef: job.external_job_number || job.id.slice(0, 8),
+        jobRef: displayJobNumber(job.external_job_number),
         vehicleReg: job.vehicle_reg,
         route: `${job.pickup_postcode} → ${job.delivery_postcode}`,
         age: humanAge(job.updated_at),
@@ -128,7 +129,7 @@ function useNeedsActionItems() {
         queueType: "stale",
         queueLabel: "Stale",
         jobId: job.id,
-        jobRef: job.external_job_number || job.id.slice(0, 8),
+        jobRef: displayJobNumber(job.external_job_number),
         vehicleReg: job.vehicle_reg,
         route: `${job.pickup_postcode} → ${job.delivery_postcode}`,
         age: humanAge(job.updated_at),
@@ -169,7 +170,7 @@ function useNeedsActionItems() {
         queueType: "pod_review",
         queueLabel: "POD review",
         jobId: job.id,
-        jobRef: job.external_job_number || job.id.slice(0, 8),
+        jobRef: displayJobNumber(job.external_job_number),
         vehicleReg: job.vehicle_reg,
         route: `${job.pickup_postcode} → ${job.delivery_postcode}`,
         age: humanAge(job.updated_at),
@@ -616,7 +617,7 @@ function CompactJobRow({
             {sentenceCase(statusStyle.label)}
           </Chip>
           <span className="ah-num ah-ref min-w-0 truncate text-[13px] text-muted-foreground">
-            {job.external_job_number || job.id.slice(0, 8)}
+            {displayJobNumber(job.external_job_number)}
           </span>
           {stale && (
             <span className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-warning">
@@ -712,7 +713,7 @@ function QueuePreviewSection({
               onView={() => navigate(`/jobs/${job.id}`)}
               onAssign={() => setAssignTarget({
                 jobId: job.id,
-                jobRef: job.external_job_number || job.id.slice(0, 8),
+                jobRef: displayJobNumber(job.external_job_number),
                 driverId: job.driver_id,
               })}
             />
@@ -782,7 +783,7 @@ function RecentActivity() {
                       <span className="ah-num ml-auto shrink-0 text-[13px] text-muted-foreground">{humanAge(job.updated_at)}</span>
                     </span>
                     <span className="ah-num block truncate text-[13px] leading-[18px] text-muted-foreground">
-                      {job.external_job_number || job.id.slice(0, 8)} · {job.vehicle_reg} · {job.pickup_postcode} → {job.delivery_postcode}
+                      {displayJobNumber(job.external_job_number)} · {job.vehicle_reg} · {job.pickup_postcode} → {job.delivery_postcode}
                     </span>
                   </span>
                   <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground/70" strokeWidth={2} />

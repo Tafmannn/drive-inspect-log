@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * One job, read once for the desktop Job page: where it has got to, the
  * inspections that count, and what is missing before it can close. Pure.
@@ -52,7 +53,7 @@ export function readJob(job: DeskJob, now: Date): JobFacts {
   const deliveredAt = delivery ? when(delivery) : null;
   const base = stageOf({ status: job.status, driverId: job.driver_id, driverName: driver });
   const placed = base && placeJob({
-    id: job.id, ref: job.external_job_number || job.id.slice(0, 8), reg: job.vehicle_reg,
+    id: job.id, ref: displayJobNumber(job.external_job_number), reg: job.vehicle_reg,
     vehicle: [job.vehicle_make, job.vehicle_model].filter(Boolean).join(" "),
     status: job.status, driverId: job.driver_id, driverName: driver,
     pickupCity: job.pickup_city, pickupPostcode: job.pickup_postcode, deliveryCity: job.delivery_city, deliveryPostcode: job.delivery_postcode,

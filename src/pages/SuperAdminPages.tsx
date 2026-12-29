@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Super Admin Sub-Pages — detail management surfaces
  * Each tab from the old monolithic page is now a standalone route.
@@ -279,7 +280,7 @@ export function SuperAdminJobs() {
                         {s.label}
                       </span>
                       <span className="text-xs font-mono text-muted-foreground">
-                        {job.external_job_number || job.id.slice(0, 8)}
+                        {displayJobNumber(job.external_job_number)}
                       </span>
                       {stale && (
                         <span className="inline-flex items-center gap-0.5 text-[9px] text-warning font-medium">
@@ -338,7 +339,7 @@ export function SuperAdminJobCorrections() {
     <AppHeader title="Job corrections" showBack onBack={goBack} />
     <main className="p-4 max-w-lg mx-auto space-y-3">
       {isLoading ? <LoadingSpinner /> : isError || !job ? <ErrorPanel message="Job is unavailable or access was denied." /> : <>
-        <Card className="p-3 space-y-2"><p className="font-semibold">Job {job.external_job_number || job.id.slice(0,8)}</p><UKPlate size="standard" reg={job.vehicle_reg} /><p className="text-sm text-muted-foreground">Current status: {getStatusStyle(job.status).label}</p></Card>
+        <Card className="p-3 space-y-2"><p className="font-semibold">Job {displayJobNumber(job.external_job_number)}</p><UKPlate size="standard" reg={job.vehicle_reg} /><p className="text-sm text-muted-foreground">Current status: {getStatusStyle(job.status).label}</p></Card>
         {canOverrideFrom(job.status) ? <SuperAdminStatusOverride jobId={job.id} jobStatus={job.status} /> : <p className="text-sm text-muted-foreground">This job must be corrected through its authorised workflow.</p>}
         <Button variant="outline" className="w-full min-h-11" onClick={() => { if (fromJob) goBack(); else void navigate(`/jobs/${job.id}`); }}>Return to job</Button>
       </>}

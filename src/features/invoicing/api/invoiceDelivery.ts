@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { supabase } from "@/integrations/supabase/client";
 import { generateInvoicePdf, invoicePdfFileName } from "@/lib/invoicePdf";
 import { INVOICE_LIST_COLUMNS, type InvoiceRecord } from "../hooks/useInvoices";
@@ -72,7 +73,7 @@ async function podJobsFor(owner: DeliveryOwner, invoiceId: string): Promise<PodJ
       throw new Error("Invoice job ownership mismatch.");
     }
     if (job.status === "aborted") continue; // no completed delivery for an abort
-    if (job.status !== "completed" && job.status !== "closed") throw new Error("POD unavailable for " + (job.external_job_number || job.id));
+    if (job.status !== "completed" && job.status !== "closed") throw new Error("POD unavailable for " + displayJobNumber(job.external_job_number));
     podJobs.push(job);
   }
   return podJobs;
@@ -84,7 +85,7 @@ async function renderPod(job: PodJob): Promise<Blob> {
   const { generatePodPdf } = await import("@/lib/podPdf");
   const full = await getJobWithRelations(job.id);
   if (full.status !== job.status || !full.inspections.some(i => i.type === "pickup") || !full.inspections.some(i => i.type === "delivery")) {
-    throw new Error("Delivery evidence is incomplete for " + (job.external_job_number || job.id));
+    throw new Error("Delivery evidence is incomplete for " + displayJobNumber(job.external_job_number));
   }
   const pod = await generatePodPdf(full);
   if (!pod.size) throw new Error("POD could not be rendered for " + job.id);

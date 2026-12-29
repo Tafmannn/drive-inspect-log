@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { BookingConflict } from "@/lib/bookingConflict";
 import { BookingGaps, ScheduleChanges } from "@/features/jobs/components/BookingChecks";
 // src/pages/JobForm.tsx
@@ -985,7 +986,7 @@ function BookingEditor({ Desk, restart }: Readonly<{ Desk?: ComponentType<JobDes
         await updateMutation.mutateAsync({ jobId, input: payload, expectedUpdatedAt: originalJob.updated_at ?? null });
         await linkClientAndWarn(jobId);
         if (driverNewlyAssigned) notifyJobAssigned(jobId);
-        const updRef = payload.external_job_number || jobId.slice(0, 8);
+        const updRef = displayJobNumber(payload.external_job_number ?? originalJob.external_job_number);
         toast({ title: `Job ${updRef} updated.` });
         hapticSuccess();
         await clearBackLayers();
@@ -995,7 +996,7 @@ function BookingEditor({ Desk, restart }: Readonly<{ Desk?: ComponentType<JobDes
         const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob, finalReviewConfirmed: true });
         clearSavedDraft();
         if (driverNewlyAssigned) notifyJobAssigned(job.id);
-        const newRef = job.external_job_number || job.id.slice(0, 8);
+        const newRef = displayJobNumber(job.external_job_number);
         toast({ title: `Job ${newRef} created.` });
         hapticSuccess();
         navigate(`/jobs/${job.id}`, { replace: true });

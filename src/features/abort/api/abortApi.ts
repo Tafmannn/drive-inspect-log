@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Abort workflow API. Every write is a SECURITY DEFINER RPC that re-checks the caller's role,
  * organisation and the job's state (supabase/migrations/20261123100000_job_abort_workflow.sql);
@@ -425,7 +426,7 @@ export async function listAbortQueue(): Promise<AbortQueueRow[]> {
     const st = invoiceStatuses.get(jobId) ?? [];
     return {
       jobId,
-      jobRef: j?.external_job_number || jobId.slice(0, 8).toUpperCase(),
+      jobRef: displayJobNumber(j?.external_job_number, j?.vehicle_reg),
       vehicleReg: j?.vehicle_reg ?? "",
       client: j?.client_company || j?.client_name || null,
       jobStatus: j?.status ?? "unknown",

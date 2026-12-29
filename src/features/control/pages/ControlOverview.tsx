@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { useEvidenceAckRealtime } from "@/hooks/useEvidenceAckRealtime";
 import { MobilePlan } from "../components/MobilePlan";
 import { ListLoadError } from "@/components/ListLoadError";
@@ -58,7 +59,7 @@ function refCol(): CompactColumn<DispatchBoardRow> {
     className: "w-[90px]",
     render: (r) => (
       <span className="text-xs font-semibold text-foreground tabular-nums">
-        {r.external_job_number || r.id.slice(0, 8)}
+        {displayJobNumber(r.external_job_number)}
       </span>
     ),
   };
@@ -226,7 +227,7 @@ function TouchOverview() {
     onView: (r) => navigate(`/jobs/${r.id}?from=/control`),
     onAssign: (r) => setAssignTarget({
       jobId: r.id,
-      jobRef: r.external_job_number || r.id.slice(0, 8),
+      jobRef: displayJobNumber(r.external_job_number),
       driverId: r.driver_id ?? null,
     }),
     onPod: (r) => navigate(`/jobs/${r.id}/pod?from=/control`),

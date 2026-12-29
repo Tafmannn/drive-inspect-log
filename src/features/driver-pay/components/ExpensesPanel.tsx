@@ -1,3 +1,4 @@
+import { useSourceJobs } from "../useSourceJobs";
 import { PayJobLink } from "./PayJobLink";
 import { ukDate } from "@/lib/formatDisplay";
 import { RecordFilter, RecordToggle } from "./RecordTools";
@@ -31,13 +32,17 @@ export function FundingReview({expense,org,drivers,refresh}:Readonly<{expense:Ex
  </div>;
 }
 export function ExpenseApproval({org,expense,refresh}:{org:string;expense:Expense;refresh:()=>void}) {
+ const lookup=useSourceJobs(org,expense.segment_ids.map(source_id=>({kind:"segment",source_id})));
  const [segment,setSegment]=useState(expense.segment_ids.length===1?expense.segment_ids[0]:"");
  const [review,setReview]=useState<ExpenseReview|null>(null),[reference,setReference]=useState(""),[reason,setReason]=useState(""),[agreed,setAgreed]=useState("");
  const action=useAction(refresh),reading=useAction();
  const args={p_org_id:org,p_expense_id:expense.id,p_segment_id:segment};
  return <ControlSection title={`Review ${expense.category} · ${expense.currency} ${expense.amount}`} description="Reimbursement only for the recorded claimant's personally funded expense. Verify receipt and payment evidence outside the financial ledger.">
  <div className="space-y-3"><PayJobLink className="text-sm text-primary hover:underline" job={expense.job_id}>Open job and receipt evidence</PayJobLink>
- <Field label="Verified financial segment"><select className={selectClass} value={segment} onChange={e=>{setReview(null);setSegment(e.target.value);}}><option value="">Select segment</option>{expense.segment_ids.map(id=><option value={id} key={id}>Linked segment · {id.slice(0,8)}</option>)}</select></Field>
+ <Field label="Verified financial segment"><select className={selectClass} value={segment} onChange={e=>{setReview(null);setSegment(e.target.value);}}><option value="">Select segment</option>{expense.segment_ids.map((id,index)=>{
+   const leg=lookup({kind:"segment",source_id:id});
+   return <option value={id} key={id}>{expense.job_reference || leg?.job_reference || "Job number unavailable"} · {leg?.segment_no ? "Segment "+leg.segment_no : "Linked option "+(index+1)}</option>;
+ })}</select></Field>
  <ActionButton busy={reading.busy} disabled={!segment} onClick={()=>void reading.run(JSON.stringify(args),async()=>{setReview(null);setReview(await payRpc("driver_pay_review_expense",args));},"Expense eligibility and receipt references reviewed.")}>Review eligibility</ActionButton><ActionFeedback action={reading}/>
  {review&&<div className="space-y-3 rounded-md border p-3"><div className="flex flex-wrap justify-between gap-2"><strong>Reimbursement {formatMinor(review)}</strong><span className="text-sm text-muted-foreground">{review.receipts.length} receipt reference(s)</span></div>
  {review.repaid_percent&&review.claimed_minor&&<p className="text-sm">The agreement repays {review.repaid_percent}% of the {formatMinor({...review,gross_minor:review.claimed_minor})} claimed.</p>}

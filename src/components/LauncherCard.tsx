@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Compact launcher card for My Jobs.
  * Three bands: recognition, context, action.
@@ -53,7 +54,7 @@ export function LauncherCard({ job, ctaLabel, ctaVariant = "default", onPrimaryA
             {statusStyle.label}
           </span>
           <span className="text-[10px] font-medium text-muted-foreground truncate">
-            {job.external_job_number || job.id.slice(0, 8)}
+            {displayJobNumber(job.external_job_number)}
           </span>
         </div>
         <UKPlate size="compact" reg={job.vehicle_reg} />

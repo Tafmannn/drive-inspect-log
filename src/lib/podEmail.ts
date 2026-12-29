@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import type { JobWithRelations } from "./types";
 import { FUEL_PERCENT_TO_LABEL } from "./types";
 
@@ -22,7 +23,7 @@ function safeDate(iso: string | null | undefined): string {
 export function generatePodEmailBody(
   job: JobWithRelations
 ): { subject: string; body: string } {
-  const ref = job.external_job_number || job.id.slice(0, 8).toUpperCase();
+  const ref = displayJobNumber(job.external_job_number);
   const subject = `POD Confirmation – AXENTRA – ${job.vehicle_reg} – ${ref}`;
 
   const pickup = job.inspections.find((i) => i.type === "pickup");

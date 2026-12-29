@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { savedDamageDescription, savedDamageLabel } from "@/features/damage/damageModel";
 import { useState, useEffect, type ComponentType, type ReactNode } from "react";
 import { resolveMediaUrlAsync } from "@/lib/mediaResolver";
@@ -529,7 +530,7 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
     );
   }
 
-  const ref = job.external_job_number || job.id.slice(0, 8).toUpperCase();
+  const ref = displayJobNumber(job.external_job_number);
   const statusStyle = getStatusStyle(job.status);
   const pickup = job.inspections.find((i) => i.type === "pickup");
   const delivery = job.inspections.find((i) => i.type === "delivery");

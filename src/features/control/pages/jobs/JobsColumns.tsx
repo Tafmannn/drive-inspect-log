@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { VehicleIdentity } from "@/components/ui-kit/VehicleIdentity";
 import { badgePilotEnabled } from "@/lib/vehicleBadges";
 /**
@@ -40,7 +41,7 @@ export function buildJobColumns(actions: JobsColumnActions): CompactColumn<JobCo
       className: "w-[100px]",
       render: (r) => (
         <span className="text-xs font-semibold text-foreground tabular-nums">
-          {r.external_job_number || r.id.slice(0, 8)}
+          {displayJobNumber(r.external_job_number)}
         </span>
       ),
     },

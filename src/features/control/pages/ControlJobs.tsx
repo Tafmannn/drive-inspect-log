@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Jobs — /control/jobs
  *
@@ -99,7 +100,7 @@ function TouchJobs() {
   const from = encodeURIComponent(jobsViewUrl(view, search));
 
   const openAssign = useCallback((r: { id: string; external_job_number: string | null; driver_id: string | null }) => {
-    setAssignTarget({ jobId: r.id, jobRef: r.external_job_number || r.id.slice(0, 8), driverId: r.driver_id ?? null });
+    setAssignTarget({ jobId: r.id, jobRef: displayJobNumber(r.external_job_number), driverId: r.driver_id ?? null });
   }, []);
   const [preview, setPreview] = useState<AdminJobRow | null>(null);
   const onView = useCallback((r: { id: string }) => navigate(`/jobs/${r.id}?from=${from}`), [navigate, from]);

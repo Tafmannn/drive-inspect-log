@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { resolveBackTarget } from "@/lib/navigationUtils";
 import { useAuth } from "@/context/AuthContext";
@@ -150,7 +151,7 @@ export function InvoiceGenerator() {
               <CardContent className="p-3 flex items-center gap-2 text-sm">
                 <Receipt className="w-4 h-4 text-primary shrink-0" />
                 <span className="text-muted-foreground">Generating invoice for job</span>
-                <Badge variant="secondary">{job.external_job_number || job.id.slice(0, 8)}</Badge>
+                <Badge variant="secondary">{displayJobNumber(job.external_job_number)}</Badge>
                 <span className="font-medium">{job.vehicle_reg}</span>
               </CardContent>
             </Card>

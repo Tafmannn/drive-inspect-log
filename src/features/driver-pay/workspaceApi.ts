@@ -146,6 +146,7 @@ interface Contracts {
   driver_pay_approve_final_settlement:[DriverScope & Requested & {p_last_service_date:string;p_fingerprint:string;p_review_reference:string},Json];
   driver_pay_list_final_reviews:[Scope,FinalHistory[]];
   driver_pay_list_automation:[Scope,AutomationSetting[]];
+  driver_pay_source_jobs:[Scope & {p_sources:{kind:string;source_id:string}[]},{kind:string;source_id:string;job_reference:string|null;segment_no:number|null}[]];
   driver_pay_review_inbox:[Scope,ReviewTask[]];
   driver_pay_configure_automation:[DriverScope & Requested & {p_enabled:boolean;p_cycle:string;p_first_starts_on:string;p_overdue_days:number},Json];
   driver_pay_review_settlement_lock: [Scope & { p_draft_id: string }, LockReview];
