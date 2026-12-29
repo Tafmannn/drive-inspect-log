@@ -22,10 +22,13 @@ BEGIN
   RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.guard_cancelled_job_billing() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_invoices_cancelled_job ON public.invoices;
 CREATE TRIGGER trg_invoices_cancelled_job BEFORE INSERT OR UPDATE OF job_id,status,document_type ON public.invoices
   FOR EACH ROW EXECUTE FUNCTION public.guard_cancelled_job_billing();
+DROP TRIGGER IF EXISTS trg_items_cancelled_job ON public.invoice_items;
 CREATE TRIGGER trg_items_cancelled_job BEFORE INSERT OR UPDATE OF job_id,invoice_id,voided ON public.invoice_items
   FOR EACH ROW EXECUTE FUNCTION public.guard_cancelled_job_billing();
+DROP TRIGGER IF EXISTS trg_expenses_cancelled_job ON public.invoice_expenses;
 CREATE TRIGGER trg_expenses_cancelled_job BEFORE INSERT OR UPDATE OF job_id,expense_id,invoice_id,voided ON public.invoice_expenses
   FOR EACH ROW EXECUTE FUNCTION public.guard_cancelled_job_billing();
 
@@ -72,5 +75,6 @@ BEGIN
   RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.guard_job_cancellation() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_jobs_guard_cancellation ON public.jobs;
 CREATE TRIGGER trg_jobs_guard_cancellation BEFORE UPDATE OF status ON public.jobs
   FOR EACH ROW EXECUTE FUNCTION public.guard_job_cancellation();

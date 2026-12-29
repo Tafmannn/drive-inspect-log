@@ -1,4 +1,3 @@
-import { customerCharge } from "@/lib/statusConfig";
 import { useState, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,7 +19,7 @@ import {
 import { Search, Filter, ChevronRight, Archive, RotateCcw, ArrowUp, ArrowDown } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import type { Job } from "@/lib/types";
-import { JOB_STATUS } from "@/lib/statusConfig";
+import { JOB_STATUS, customerCharge } from "@/lib/statusConfig";
 import { useJobMaster } from "@/hooks/useJobMaster";
 import { TONE_CLASS, jobStatusTone } from "@/lib/statusTones";
 

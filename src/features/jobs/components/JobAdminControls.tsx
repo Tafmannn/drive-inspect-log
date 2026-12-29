@@ -44,7 +44,7 @@ export function JobAdminControls({
   onChangeStatus,
   onDelete,
   onAbort,
-}: JobAdminControlsProps) {
+}: Readonly<JobAdminControlsProps>) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { pathname, search } = useLocation();
@@ -128,7 +128,7 @@ export function JobAdminControls({
                   </label>
                 ))}
               </div>
-              <label className="block">Reason (optional)
+              <label className="block"><span>Reason (optional)</span>
                 <textarea className="mt-1 block w-full rounded-lg border bg-background p-2 text-base"
                   maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} />
               </label>

@@ -457,7 +457,10 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
   const gone = !jobId || isJobGone(jobError);
 
   if (Desk && (isLoading || !job || job.status === "cancelled" || job.status === "aborted")) {
-    return <Desk jobId={jobId ?? ""} state={isLoading ? "loading" : job ? job.status === "cancelled" ? "cancelled" : "aborted" : gone ? "gone" : "failed"} retry={() => refetchJob()} />;
+    let state: "loading" | "cancelled" | "aborted" | "gone" | "failed" = "loading";
+    if (!isLoading && !job) state = gone ? "gone" : "failed";
+    if (!isLoading && job) state = job.status === "cancelled" ? "cancelled" : "aborted";
+    return <Desk jobId={jobId ?? ""} state={state} retry={() => refetchJob()} />;
   }
 
   if (isLoading) {

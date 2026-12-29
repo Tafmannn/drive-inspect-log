@@ -252,8 +252,8 @@ SELECT pg_temp.evidence('END5', 'valid', 'allowed', (now() AT TIME ZONE 'Europe/
 SELECT public.refresh_mot_compliance_alerts();
 SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='ending') AND kind = 'cover_ending' AND resolved_at IS NULL) = 1, 'recurrence re-alerts');
 SELECT pg_temp.check((SELECT count(*) FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='ending') AND kind = 'cover_ending') = 2, 'resolved alert kept as history');
--- Completed jobs leave active alerts.
-UPDATE public.jobs SET status = 'cancelled' WHERE id = (SELECT v FROM ids WHERE k='none');
+-- Cancelled bookings leave active alerts.
+UPDATE public.jobs SET status = 'cancelled', cancellation_reason = 'Cancelled by Axentra' WHERE id = (SELECT v FROM ids WHERE k='none');
 SELECT public.refresh_mot_compliance_alerts();
 SELECT pg_temp.check((SELECT resolution FROM public.mot_compliance_alerts WHERE job_id = (SELECT v FROM ids WHERE k='none') AND kind = 'decision') = 'job_closed', 'closed job alerts resolved');
 
