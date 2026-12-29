@@ -61,9 +61,15 @@ export function isNonMovement(status: string): boolean {
   return status === JOB_STATUS.CANCELLED || status === JOB_STATUS.ABORTED;
 }
 
-/** Preserve the booking quote. Only the displayed/exported customer charge is zero. */
-export function customerCharge(job: { status: string; total_price?: number | null }): number | null {
-  return job.status === JOB_STATUS.CANCELLED ? 0 : job.total_price ?? null;
+/**
+ * What the customer pays, for lists and exports. The booking quote itself is never changed.
+ * Cancelled is £0. Aborted is the approved Abort fee, or null until one is approved: load it with
+ * `withAbortFees` (src/features/abort/api/abortApi.ts). Never fall back to the quote for an aborted job.
+ */
+export function customerCharge(job: { status: string; total_price?: number | null; abort_fee?: number | null }): number | null {
+  if (job.status === JOB_STATUS.CANCELLED) return 0;
+  if (job.status === JOB_STATUS.ABORTED) return job.abort_fee ?? null;
+  return job.total_price ?? null;
 }
 
 /** True when the driver has nothing left to do on the job and it is not live work. */

@@ -1,4 +1,5 @@
 import { customerCharge } from "@/lib/statusConfig";
+import { withAbortFees } from "@/features/abort/api/abortApi";
 /**
  * SQL-first export queries.
  * Org-scoped via RLS (no manual org filter needed — RLS enforces it).
@@ -39,7 +40,7 @@ export async function fetchJobsForExport(filters: ExportFilters) {
   q = q.order("created_at", { ascending: false }).limit(10000);
   const { data, error } = await q;
   if (error) throw error;
-  return withPricing(data ?? []);
+  return withAbortFees(await withPricing(data ?? []));
 }
 
 export async function exportJobsCsvSql(filters: ExportFilters): Promise<number> {

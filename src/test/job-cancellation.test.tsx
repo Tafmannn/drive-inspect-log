@@ -76,3 +76,11 @@ it("keeps the original quote while displaying a zero customer charge", () => {
   setup(job.status);
   expect(screen.queryByText("Edit Job")).toBeNull();
 });
+
+it("charges an aborted job its approved fee, never the original quote", () => {
+  expect(customerCharge({ status: "aborted", total_price: 240, abort_fee: 60 })).toBe(60);
+  expect(customerCharge({ status: "aborted", total_price: 240, abort_fee: 0 })).toBe(0);
+  expect(customerCharge({ status: "aborted", total_price: 240, abort_fee: null })).toBeNull();
+  expect(customerCharge({ status: "aborted", total_price: 240 })).toBeNull();
+  expect(customerCharge({ status: "completed", total_price: 240, abort_fee: 60 })).toBe(240);
+});

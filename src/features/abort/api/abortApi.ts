@@ -7,6 +7,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { kickCustomerNotifications } from "@/lib/customerNotifyApi";
+import { PRICING_CHUNK_SIZE } from "@/lib/jobPricingApi";
 import { notifyAbortRequested } from "@/lib/pushApi";
 import type { AbortFinanceStatus, AbortRequestStatus } from "../lib/abortRules";
 
@@ -454,4 +455,20 @@ export async function getCurrentAbortsForJobs(jobIds: string[]): Promise<Map<str
   if (error) throw new Error(`Could not load Abort fees: ${error.message}`);
   for (const r of ((data ?? []) as unknown as Record<string, unknown>[]).map(toAbort)) out.set(r.job_id, r);
   return out;
+}
+
+/**
+ * Put the approved fee of the current Abort onto each aborted job, for `customerCharge`. Any other job
+ * gets null, as does an Abort whose fee is awaiting review or was turned down. A failed read throws.
+ */
+export async function withAbortFees<T extends { id: string; status?: string | null }>(
+  jobs: T[],
+): Promise<Array<T & { abort_fee: number | null }>> {
+  const ids = jobs.filter((j) => j.status === "aborted").map((j) => j.id);
+  const fees = new Map<string, number | null>();
+  for (let i = 0; i < ids.length; i += PRICING_CHUNK_SIZE) {
+    const aborts = await getCurrentAbortsForJobs(ids.slice(i, i + PRICING_CHUNK_SIZE));
+    for (const [id, a] of aborts) fees.set(id, a.finance_status === "approved" ? a.approved_amount : null);
+  }
+  return jobs.map((j) => ({ ...j, abort_fee: fees.get(j.id) ?? null }));
 }
