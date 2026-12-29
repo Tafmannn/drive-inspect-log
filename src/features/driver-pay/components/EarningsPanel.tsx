@@ -1,3 +1,4 @@
+import { PayJobLink } from "./PayJobLink";
 import { WaitingJobsPanel } from "./WaitingJobsPanel";
 import { PaidOutsideForm, PaidOutsideList } from "./PaidOutside";
 import { UnsignedNote } from "./UnsignedDelivery";
@@ -5,10 +6,10 @@ import { Notice } from "./PayShared";
 import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { PaySummary } from "./PaySummary";
+import { usePayMemory } from "../usePayMemory";
 import { useAction } from "../usePayAction";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Input } from "@/components/ui/input";
 import type { Json } from "@/integrations/supabase/types";
@@ -61,7 +62,7 @@ function RecordReview({org,segment,refresh,jobRef}:Readonly<{jobRef:string;org:s
 const jobOption=(j:JobCost)=><option key={j.id} value={j.id}>{j.reference} · {ukDate(j.job_date)??"No date"}</option>;
 /** `waiting` is every finished job still to review, whatever its date. It is undefined until it loads, or if it can't. */
 function WorkReview({org,waiting,dated,refresh}:Readonly<{org:string;waiting?:JobCost[];dated:JobCost[];refresh:()=>void}>) {
- const [picked,setPicked]=useState<JobCost>(),[segmentId,setSegment]=useState("");
+ const [picked,setPicked]=usePayMemory<JobCost|undefined>("review-job",undefined),[segmentId,setSegment]=usePayMemory("review-leg","");
  const listed=[...waiting??[],...dated];
  // Recording an older job takes it off both lists: keep it open so its result can be read.
  const job=listed.find(j=>j.id===picked?.id)??picked;
@@ -72,7 +73,7 @@ function WorkReview({org,waiting,dated,refresh}:Readonly<{org:string;waiting?:Jo
  </select></Field>
  <Field label="Segment"><select className={selectClass} value={segmentId} onChange={e=>setSegment(e.target.value)}><option value="">Select leg</option>{job?.segments.map(s=><option key={s.id} value={s.id}>Leg {s.segment_no} · {s.planned_miles==null?"?":Number(s.planned_miles).toLocaleString("en-GB",{maximumFractionDigits:4})} mi</option>)}</select></Field></div>
  {waiting&&!waiting.length&&<p className="mt-3 text-sm text-muted-foreground">Nothing is waiting for review. A finished job appears here once it's in driver pay.</p>}
- {job&&<Link className="mt-3 inline-block text-sm text-primary hover:underline" to={`/jobs/${job.id}?from=/control/driver-pay`}>Open job evidence before approval</Link>}
+ {job&&<PayJobLink className="mt-3 inline-block text-sm text-primary hover:underline" job={job.id}>Open job evidence before approval</PayJobLink>}
  {job&&job.segments.some(s=>s.id===segmentId)&&<div className="space-y-3 mt-3" key={segmentId}>{job&&job.segment_count>1&&<><LegEvidence org={org} segment={segmentId} refresh={refresh}/><SplitLegCheck org={org} jobId={job.id} segmentId={segmentId} refresh={refresh}/></>}<RecordReview jobRef={job.reference} org={org} segment={segmentId} refresh={refresh}/></div>}
  </ControlSection>;
 }
@@ -87,7 +88,7 @@ function AdditionalEvidence({org,work,refresh}:Readonly<{org:string;work:Work;re
    <ActionButton busy={review.isFetching} disabled={action.busy} onClick={()=>void review.refetch()}>Check additions</ActionButton>
    <LoadState loading={false} error={review.error}/>
    {delta&&!review.isError&&<><p>Added · {delta.photos} photos, {delta.damage} damage entries, {delta.other} other items</p>
-   <Link to={`/jobs/${work.job_id}?from=/control/driver-pay`} className="text-primary">Inspect job evidence</Link>
+   <PayJobLink job={work.job_id} className="text-primary">Inspect job evidence</PayJobLink>
    <TextInput label="Why does the additional evidence leave pay unchanged?" value={reason} onChange={setReason}/>
    <ActionButton busy={action.busy} disabled={reason.trim().length<5||review.isFetching} onClick={()=>void action.run(JSON.stringify([delta.fingerprint,reason]),id=>payRpc("driver_pay_review_additions",{...args,p_reason:reason,p_request_id:id,p_expected:delta.fingerprint}),"Additional evidence reviewed. No new earning posted.")}>Confirm unchanged pay</ActionButton></>}
    <ActionFeedback action={action}/>
@@ -157,7 +158,7 @@ function ledgerState(e:Earning) {
  return e.settled?"settled":"before_first_pay_date";
 }
 export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drivers:Driver[];jobs:JobCost[];range?:{from:string;to:string};refresh:()=>void}) {
- const [driver,setDriver]=useState("");
+ const [driver,setDriver]=usePayMemory("driver","");
  const args={p_org_id:org,p_driver_profile_id:driver||null,...(range&&{p_from:range.from,p_to:range.to})};
  const work=useQuery({queryKey:["driver-pay",org,"work",driver,range?.from,range?.to],queryFn:()=>payRpc("driver_pay_list_work_records",args)});
  const earnings=useQuery({queryKey:["driver-pay",org,"earnings",driver,range?.from,range?.to],queryFn:()=>payRpc("driver_pay_list_earnings",args)});
@@ -181,7 +182,7 @@ export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drive
  <PaidOutsideList org={org} drivers={drivers} refresh={refresh}/>
  <WorkReview org={org} waiting={waiting} dated={dated} refresh={refresh}/>
  <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
- <ControlSection title="Pending and approved work" description={range&&"Approved work in the selected dates. Work waiting for approval is always listed."}><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Job","Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell><Link to={`/jobs/${w.job_id}?from=/control/driver-pay`}>{w.job_reference||jobs.find(j=>j.id===w.job_id)?.reference||"Open job"}</Link></Cell><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="approved"&&w.source_state==="held:DRIVER_PAY_EVIDENCE_CHANGED"?<AdditionalEvidence org={org} work={w} refresh={refresh}/>:workAction(w)}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
+ <ControlSection title="Pending and approved work" description={range&&"Approved work in the selected dates. Work waiting for approval is always listed."}><DriverSelect drivers={drivers} value={driver} onChange={setDriver} all/><LoadState loading={work.isLoading} error={work.error}/><div className="mt-3">{work.data?.length?<Table headers={["Job","Driver","Date","Review","Source","Action"]}>{work.data.map(w=><tr key={w.id}><Cell><PayJobLink job={w.job_id}>{w.job_reference||jobs.find(j=>j.id===w.job_id)?.reference||"Open job"}</PayJobLink></Cell><Cell>{driverName(drivers,w.driver_profile_id)}</Cell><Cell>{ukDate(w.work_date)}</Cell><Cell><Status value={w.review_state}/></Cell><Cell><Status value={w.source_state}/></Cell><Cell>{w.review_state==="approved"&&w.source_state==="held:DRIVER_PAY_EVIDENCE_CHANGED"?<AdditionalEvidence org={org} work={w} refresh={refresh}/>:workAction(w)}</Cell></tr>)}</Table>:!work.isLoading&&!work.error&&<Empty>No recorded work.</Empty>}</div></ControlSection>
  <ControlSection title="Earnings ledger" description={range&&"Earnings in the selected dates. Pay not yet settled is always listed."}><LoadState loading={earnings.isLoading} error={earnings.error}/>{earnings.data?.length?<Table headers={["Job","Driver","Period","Type","Gross","Eligibility","Action"]}>{earnings.data.map(e=><tr key={e.id}><Cell>{e.job_reference??"—"}</Cell><Cell>{driverName(drivers,e.driver_profile_id)}</Cell><Cell>{ukDate(e.period_start)}{e.period_end!==e.period_start&&" – "+ukDate(e.period_end)}</Cell><Cell>{e.event_kind}</Cell><Cell>{formatMinor(e)}</Cell><Cell><Status value={ledgerState(e)}/></Cell><Cell><EarningAction org={org} earning={e} refresh={refresh}/></Cell></tr>)}</Table>:!earnings.isLoading&&!earnings.error&&<Empty>No earnings.</Empty>}</ControlSection>
  </div>;
 }

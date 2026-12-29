@@ -18,11 +18,11 @@ const isDay = (value: string | null): value is string =>
 
 export function usePayPlace() {
   const [params, setParams] = useSearchParams();
-  const put = useCallback((changed: Record<string, string | null>) => setParams((now) => {
+  const put = useCallback((changed: Record<string, string | null>, step = false) => setParams((now) => {
     const next = new URLSearchParams(now);
     for (const [key, value] of Object.entries(changed)) if (value !== null) next.set(key, value); else next.delete(key);
     return next;
-  }, { replace: true }), [setParams]);
+  }, { replace: !step }), [setParams]);
 
   const from = params.get("from"), to = params.get("to"), section = params.get("section");
   return {
@@ -32,7 +32,8 @@ export function usePayPlace() {
     to: to === "" || isDay(to) ? to : londonDate(),
     /** Another organisation starts at its own overview, on the usual dates. */
     setOrg: (org: string) => put({ org, section: null, from: null, to: null }),
-    setTab: (tab: Tab) => put({ section: tab === "Overview" ? null : wordFor(SECTIONS.find((s) => s.tab === tab)!) }),
+    /** Back returns to the section before, not out of Driver Pay. Tapping the open section changes nothing. */
+    setTab: (tab: Tab) => { const word = tab === "Overview" ? null : wordFor(SECTIONS.find((s) => s.tab === tab)!); if (word !== section) put({ section: word }, true); },
     // Each navigation replaces the current URL. Commit both shortcut dates together.
     setRange: (start: string, end: string) => put({ from: start, to: end }),
     setFrom: (day: string) => put({ from: day }),

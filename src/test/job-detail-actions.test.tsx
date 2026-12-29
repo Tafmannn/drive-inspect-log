@@ -313,3 +313,29 @@ describe("JobDetail — add missing photo", () => {
     expect(screen.queryByRole("button", { name: "Add missing photo" })).toBeNull();
   });
 });
+
+describe("JobDetail — opened from Driver Pay", () => {
+  const JOB = `/jobs/job-1?from=${encodeURIComponent("/control/driver-pay?section=earnings")}`;
+  function Where() { const [params] = useSearchParams(); return <output>{params.get("from")}</output>; }
+  const show = () => render(<MemoryRouter initialEntries={[JOB]}><Routes><Route path="/jobs/:jobId" element={<JobDetail />} /><Route path="*" element={<Where />} /></Routes></MemoryRouter>);
+  beforeEach(() => { mockJob = makeJob({ status: "pod_ready", has_pickup_inspection: true, has_delivery_inspection: true }); mockActiveJobs = []; role.isAdmin = false; role.isSuperAdmin = false; });
+
+  it("sends the POD back to this job, not straight to Driver Pay", () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /view pod/i }));
+    expect(screen.getByRole("status")).toHaveTextContent(JOB);
+  });
+  it("sends an inspection back to this job as well, which keeps its own way back", () => {
+    mockJob = makeJob();
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /start pickup/i }));
+    expect(screen.getByRole("status")).toHaveTextContent("/control/driver-pay?section=earnings");
+  });
+  it("sends corrections back to this job", async () => {
+    role.isSuperAdmin = true; role.isAdmin = true;
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /actions/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Advanced administration/ }));
+    expect(screen.getByRole("status")).toHaveTextContent(JOB);
+  });
+});

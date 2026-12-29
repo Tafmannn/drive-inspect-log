@@ -989,7 +989,8 @@ function BookingEditor({ Desk, restart }: Readonly<{ Desk?: ComponentType<JobDes
         toast({ title: `Job ${updRef} updated.` });
         hapticSuccess();
         await clearBackLayers();
-        void navigate(withFrom(`/jobs/${jobId}`, searchParams), { replace: true });
+        // Opened from the job itself: its own address knows where that was opened from.
+        void navigate(backTarget.startsWith(`/jobs/${jobId}`) ? backTarget : withFrom(`/jobs/${jobId}`, searchParams), { replace: true });
       } else {
         const job = await createMutation.mutateAsync({ ...payload, client_id: selectedClientId, oneOffJob, finalReviewConfirmed: true });
         clearSavedDraft();

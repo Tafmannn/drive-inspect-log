@@ -36,7 +36,10 @@ import {
   CheckCircle,
   MoreVertical,
 } from "lucide-react";
-import { completeJobRpc } from "@/lib/api";
+import { completeJobRpc, completeJobWithOverride } from "@/lib/api";
+import { MIN_REASON_LENGTH } from "@/lib/jobStatusOverride";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { preparePodPdfFile, emailPodPdf, emailPocPdf } from "@/lib/podPdf";
 import { FUEL_PERCENT_TO_LABEL } from "@/lib/types";
 import { evaluatePodReadiness } from "@/lib/podReadiness";
@@ -148,6 +151,8 @@ export interface PodDeskProps {
     needsClosing: boolean;
     closing: boolean;
     onClose: () => void;
+    /** Set when closing needs a reason, because evidence is missing and was acknowledged. */
+    reason: { value: string; set: (reason: string) => void; ok: boolean } | null;
     preparing: boolean;
     sending: boolean;
     onEmail: () => void;
@@ -190,15 +195,21 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
   const canConfirmReview = (isAdmin || isSuperAdmin) && job &&
     ["pod_ready", "delivery_complete"].includes(job.status);
 
-  const handleConfirmReview = async () => {
-    if (!job || confirmingReview) return;
+  const [closeReason, setCloseReason] = useState("");
+  const reasonOk = closeReason.trim().length >= MIN_REASON_LENGTH;
+
+  const handleConfirmReview = async (withOverride: boolean) => {
+    if (!job || confirmingReview || (withOverride && !reasonOk)) return;
     setConfirmingReview(true);
     try {
       // Centralized validated completion path — writes activity log
       // and enforces transition. Direct status updates are forbidden.
-      await completeJobRpc(job.id, "Confirmed via POD report");
+      const paid = withOverride
+        ? (await completeJobWithOverride(job.id, closeReason)).deliveryConfirmed
+        : (await completeJobRpc(job.id, "Confirmed via POD report"), false);
+      setCloseReason("");
       invalidateForEvent(qc, "pod_approved", [["job", job.id]]);
-      toast({ title: "Review confirmed — job completed", variant: "success" });
+      toast({ title: "Review confirmed — job completed", description: paid ? "Your reason stands in for the missing signatures. The driver's pay can now be approved." : undefined, variant: "success" });
     } catch (e: any) {
       toast({ title: "Failed to confirm", description: e.message, variant: "destructive" });
     } finally {
@@ -577,6 +588,8 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
   const effectiveSafeToApprove =
     podReadiness.safeToApprove || overrideActive;
 
+  const closingWithOverride = overrideActive && !podReadiness.safeToApprove;
+
   const DetailRow = ({ label, value }: { label: string; value: string }) => (
     <div className="flex justify-between py-1">
       <span className="text-xs text-muted-foreground">{label}</span>
@@ -695,10 +708,18 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
                   has explicitly acknowledged every blocker). */}
               {!Desk && canConfirmReview && (
                 <div className="print:hidden">
+                  {closingWithOverride && (
+                    <div className="mb-3 space-y-1.5">
+                      <Label htmlFor="close-reason" className="text-xs">Why is this being closed with evidence missing?</Label>
+                      <Textarea id="close-reason" value={closeReason} onChange={(e) => setCloseReason(e.target.value)} maxLength={500}
+                        placeholder="e.g. Customer confirmed delivery by phone on 21 Dec" className="min-h-[72px] bg-card" />
+                      <p className="text-[11px] text-muted-foreground">Kept on the job. If signatures are missing, driver pay accepts this in place of them.</p>
+                    </div>
+                  )}
                   <Button
                     className="w-full min-h-[48px] text-sm font-semibold gap-2"
-                    onClick={handleConfirmReview}
-                    disabled={confirmingReview || !effectiveSafeToApprove}
+                    onClick={() => void handleConfirmReview(closingWithOverride)}
+                    disabled={confirmingReview || !effectiveSafeToApprove || (closingWithOverride && !reasonOk)}
                     title={
                       !effectiveSafeToApprove
                         ? "Resolve or acknowledge evidence blockers before approving"
@@ -713,7 +734,7 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
                       <CheckCircle className="h-4 w-4" />
                     )}
                     Confirm Review — Mark Complete
-                    {overrideActive && !podReadiness.safeToApprove && (
+                    {closingWithOverride && (
                       <span className="ml-1 text-[10px] font-normal opacity-80">
                         (override)
                       </span>
@@ -1026,7 +1047,7 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
 
   if (Desk) return (
     <Desk jobId={job.id} state="ready" retry={() => refetchJob()} ready={{
-      job, paper, dialogs, canClose: effectiveSafeToApprove, needsClosing: !!canConfirmReview, closing: confirmingReview, onClose: () => void handleConfirmReview(),
+      job, paper, dialogs, canClose: effectiveSafeToApprove, needsClosing: !!canConfirmReview, closing: confirmingReview, onClose: () => void handleConfirmReview(closingWithOverride), reason: closingWithOverride ? { value: closeReason, set: setCloseReason, ok: reasonOk } : null,
       preparing: pdfLoading, sending: sendingEmail, onEmail: handleEmailPdf, onEmailCollection: pickup ? handleEmailPoc : null, onDownload: () => void handlePreparePdf("download"), overrides: evidenceOverrides,
     }} />
   );

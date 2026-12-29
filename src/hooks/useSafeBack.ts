@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { useNavigate } from "react-router-dom";
-import { resolveBackTarget } from "@/lib/navigationUtils";
+import { useLocation, useNavigate } from "react-router-dom";
+import { cameFrom, resolveBackTarget } from "@/lib/navigationUtils";
 
 /**
  * Safe back navigation with fallback.
@@ -21,12 +21,15 @@ import { resolveBackTarget } from "@/lib/navigationUtils";
  */
 export function useSafeBack(fallback: string, searchParams?: URLSearchParams) {
   const navigate = useNavigate();
+  const { state } = useLocation();
 
   return useCallback(() => {
     if (searchParams) {
       const fromTarget = resolveBackTarget(searchParams, fallback);
       if (fromTarget !== fallback) {
-        navigate(fromTarget);
+        // That page is the one just left: go back to it, not to a new copy of it.
+        if (cameFrom(state, fromTarget)) void navigate(-1);
+        else void navigate(fromTarget);
         return;
       }
     }
@@ -41,5 +44,5 @@ export function useSafeBack(fallback: string, searchParams?: URLSearchParams) {
     } else {
       navigate(fallback, { replace: true });
     }
-  }, [navigate, fallback, searchParams]);
+  }, [navigate, fallback, searchParams, state]);
 }

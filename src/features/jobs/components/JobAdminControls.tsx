@@ -8,7 +8,7 @@
  * Behaviour preserved 1:1 from JobDetail.tsx pre-extraction.
  */
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Edit, RefreshCw, Trash2, Loader2, OctagonX,
 } from "lucide-react";
@@ -22,7 +22,7 @@ import {
   AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { ADMIN_ALLOWED_TRANSITIONS } from "@/lib/statusConfig";
-import { withFrom } from "@/lib/navigationUtils";
+import { childLink } from "@/lib/navigationUtils";
 
 interface JobAdminControlsProps {
   jobId: string;
@@ -45,6 +45,7 @@ export function JobAdminControls({
 }: JobAdminControlsProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { pathname, search } = useLocation();
   const [selectedStatus, setSelectedStatus] = useState<string>("");
   const [changingStatus, setChangingStatus] = useState(false);
 
@@ -66,7 +67,7 @@ export function JobAdminControls({
       <Button
         variant="outline"
         className="w-full min-h-[44px] rounded-lg"
-        onClick={() => navigate(withFrom(`/jobs/${jobId}/edit`, searchParams))}
+        onClick={() => navigate(childLink(`/jobs/${jobId}/edit`, searchParams, pathname + search).to)}
       >
         <Edit className="h-4 w-4 mr-1.5" /> Edit Job
       </Button>

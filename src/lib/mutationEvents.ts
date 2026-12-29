@@ -68,6 +68,10 @@ const ADMIN_OPERATIONAL_KEYS: QueryKey[] = [
   ["jobs"],
   ["job"],
   ["dashboard-counts"],
+  // Pay waits for a job to be delivered, signed and closed
+  ["driver-pay"],
+  ["driver-job-costs"],
+  ["control-profitability"],
 ];
 
 const EVENT_INVALIDATIONS: Record<EventClass, QueryKey[]> = {

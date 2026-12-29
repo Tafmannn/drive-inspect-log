@@ -1,11 +1,12 @@
+import { PayJobLink } from "./PayJobLink";
 import { useId, useState } from "react";
-import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ukDate } from "@/lib/formatDisplay";
 import { downloadFinanceCsv, moneyTotals } from "../financeFormat";
+import { usePayMemory } from "../usePayMemory";
 import { useAction } from "../usePayAction";
 import { driverName, formatMinor, londonDate, monthStart, payRpc, type Driver, type PaidItem, type PaidOutside } from "../workspaceApi";
 import { ActionButton, ActionFeedback, Cell, Field, LoadState, Notice, selectClass, StillNeeded, Table, TextInput, tooShort } from "./PayShared";
@@ -58,7 +59,7 @@ export function PaidOutsideList({ org, drivers, refresh }: Readonly<{ org: strin
   return <ControlSection title={`Already paid (${list.data.length})`} description="Paid outside Axentra and kept out of settlements. The Driver Pay accountant export leaves these out too, so keep your own payment record.">
     {message && <div className="mb-3"><Notice>{message}</Notice></div>}
     <Table headers={["Job", "Driver", "Job date", "Paid", "Approved pay", "Note", "Action"]}>{list.data.map(p => <tr key={p.id}>
-      <Cell><Link className="font-medium text-primary" to={`/jobs/${p.job_id}?from=/control/driver-pay`}>{p.reference}</Link></Cell>
+      <Cell><PayJobLink className="font-medium text-primary" job={p.job_id}>{p.reference}</PayJobLink></Cell>
       <Cell>{driverName(drivers, p.driver_profile_id)}</Cell><Cell>{ukDate(p.job_date) ?? "No date"}</Cell>
       <Cell>{ukDate(p.paid_on)} · {methods[p.method] ?? p.method}</Cell><Cell>{p.amount ? formatMinor(p.amount) : "Not approved yet"}</Cell>
       <Cell>{p.reason}{p.reopened && <span className="mt-1 block text-warning">Reopened since. Any new pay for this job is held until you mark it as already paid again, or undo this.</span>}</Cell><Cell><Undo org={org} entry={p} onDone={done}/></Cell></tr>)}</Table>
@@ -67,7 +68,7 @@ export function PaidOutsideList({ org, drivers, refresh }: Readonly<{ org: strin
 
 /** The same jobs for the accounts: what was paid outside Axentra, which no settlement or accounting total includes. */
 export function PaidOutsideReport({ org, drivers }: Readonly<{ org: string; drivers: Driver[] }>) {
-  const [from, setFrom] = useState(() => monthStart(londonDate())), [to, setTo] = useState(londonDate);
+  const [from, setFrom] = usePayMemory("paid-from", monthStart(londonDate())), [to, setTo] = usePayMemory("paid-to", londonDate());
   const list = useQuery({ queryKey: ["driver-pay", org, "paid-outside"], queryFn: () => payRpc("driver_pay_list_paid_outside", { p_org_id: org }) });
   const rows = (list.data ?? []).filter(p => p.paid_on >= from && p.paid_on <= to);
   const known = rows.flatMap(p => p.amount ? [p.amount] : []), unknown = rows.length - known.length;

@@ -1,3 +1,4 @@
+import { PayJobLink } from "./PayJobLink";
 import { ukDate } from "@/lib/formatDisplay";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -130,7 +131,7 @@ export function VerifiedEarningCorrection({ org, settlement, refresh, resolveDay
     }, "Current recalculation review retrieved.")}>Load earning correction</ActionButton>
     <ActionFeedback action={reading} />
     {data && <>
-      <Link className="text-sm text-primary underline" to={`/jobs/${data.job_id}?from=/control/driver-pay`}>Open job evidence before recording or approving</Link>
+      <PayJobLink className="text-sm text-primary underline" job={data.job_id}>Open job evidence before recording or approving</PayJobLink>
       {data.unlocked_day && <Notice>The daily amount for {ukDate(data.unlocked_day.date)} is awaiting a settlement lock. If this correction changes the top-up, review the original draft first and reload this earning after approval.
         {resolveDay && <button type="button" className="block underline min-h-11" onClick={() => { if (data.unlocked_day) resolveDay(data.unlocked_day.id); }}>Find original settlement draft</button>}
       </Notice>}
