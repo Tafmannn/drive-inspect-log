@@ -95,9 +95,11 @@ END $$;
 SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000d1');
 SELECT public.report_queue_health(auth.uid(),3,2,1,1);
 SELECT pg_temp.expect_error('SELECT public.read_operational_health()','insufficient_privilege|insufficient privilege');
+SELECT pg_temp.expect_error('SELECT * FROM public.health_evidence_jobs()','insufficient_privilege|insufficient privilege');
 SELECT pg_temp.expect_error('SELECT public.report_queue_health(gen_random_uuid(),0,0,0,0)','insufficient_privilege|insufficient privilege');
 SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000a1');
 SELECT pg_temp.expect_error('SELECT public.read_operational_health()','insufficient_privilege|insufficient privilege');
+SELECT pg_temp.expect_error('SELECT * FROM public.health_evidence_jobs()','insufficient_privilege|insufficient privilege');
 SELECT pg_temp.as_user('d0d50000-0000-0000-0000-0000000000f1');
 DO $$ DECLARE result jsonb:=public.read_operational_health(); BEGIN
  ASSERT (result->>'readErrors')::int=1;
@@ -110,6 +112,8 @@ DO $$ DECLARE result jsonb:=public.read_operational_health(); BEGIN
  ASSERT (result->'finance'->>'unbalanced')::int=6;
  ASSERT (result->>'capacity')::int>0 AND (result->>'connections')::int>0;
  ASSERT result::text NOT LIKE '%d0d50000%' AND result::text NOT LIKE '%BANK%';
+ ASSERT (SELECT count(*) FROM public.health_evidence_jobs())=(result->>'missing')::int;
+ ASSERT NOT has_function_privilege('anon','public.health_evidence_jobs()','EXECUTE');
  ASSERT NOT has_function_privilege('anon','public.read_operational_health()','EXECUTE');
 END $$;
 RESET ROLE;
