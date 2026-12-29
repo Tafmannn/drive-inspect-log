@@ -298,10 +298,11 @@ describe("money", () => {
 });
 
 describe("a cancelled job", () => {
-  it("can still be priced and have its evidence completed, as on a phone", async () => {
+  it("shows zero charge without pricing or new evidence actions", async () => {
     await open({ ...ROAD, status: "cancelled" });
-    expect(screen.getByRole("button", { name: "Edit price" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Add damage" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit price" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Add damage" })).toBeNull();
+    expect(screen.getByText("£0.00")).toBeTruthy();
     expect(screen.queryByText("On track")).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { customerCharge } from "@/lib/statusConfig";
 /**
  * SQL-first export queries.
  * Org-scoped via RLS (no manual org filter needed — RLS enforces it).
@@ -49,7 +50,7 @@ export async function exportJobsCsvSql(filters: ExportFilters): Promise<number> 
     j.client_name, j.client_company,
     j.pickup_contact_name, j.pickup_contact_phone, j.pickup_company, j.pickup_address_line1, j.pickup_city, j.pickup_postcode,
     j.delivery_contact_name, j.delivery_contact_phone, j.delivery_company, j.delivery_address_line1, j.delivery_city, j.delivery_postcode,
-    j.driver_name, j.distance_miles, j.rate_per_mile, j.total_price,
+    j.driver_name, j.distance_miles, j.rate_per_mile, customerCharge(j),
     j.has_pickup_inspection, j.has_delivery_inspection,
   ]);
   downloadCsv(buildCsv(JOB_HEADERS, rows), `axentra-jobs-${new Date().toISOString().slice(0, 10)}.csv`);

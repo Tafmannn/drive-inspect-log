@@ -60,7 +60,7 @@ describe("driverPerformance — counts and aggregates", () => {
     expect(calculateDriverPerformance("d2", jobs).totalJobs).toBe(1);
   });
 
-  it("computes completion rate from completed/(completed+cancelled)", () => {
+  it("excludes cancellations from completion rate but counts failures", () => {
     const jobs: DriverPerfJob[] = [
       baseJob({ status: "completed" }),
       baseJob({ status: "completed" }),
@@ -68,7 +68,10 @@ describe("driverPerformance — counts and aggregates", () => {
       baseJob({ status: "cancelled" }),
     ];
     const p = calculateDriverPerformance("d1", jobs);
-    expect(p.completionRate).toBeCloseTo(0.75);
+    expect(p.completionRate).toBe(1);
+    const failed = calculateDriverPerformance("d1", [...jobs, baseJob({ status: "failed" })]);
+    expect(failed.completionRate).toBeCloseTo(0.75);
+    expect(failed.cancelledJobs).toBe(1);
   });
 });
 

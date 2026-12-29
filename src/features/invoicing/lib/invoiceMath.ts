@@ -21,6 +21,7 @@ export function round2(n: number): number {
 }
 
 export interface InvoiceJob {
+  status?: string | null;
   id: string;
   external_job_number: string | null;
   vehicle_reg: string;
@@ -229,7 +230,7 @@ export function buildInvoiceDraft(input: {
   vatRate?: number;
 }): InvoiceDraft {
   const vatRate = input.vatRegistered ? Math.max(0, Number(input.vatRate ?? DEFAULT_VAT_RATE)) : 0;
-  const jobs = [...input.jobs].sort((a, b) => jobSortKey(a).localeCompare(jobSortKey(b)));
+  const jobs = input.jobs.filter(job => job.status !== "cancelled").sort((a, b) => jobSortKey(a).localeCompare(jobSortKey(b)));
   const byJob = new Map<string, BillableExpense[]>();
   for (const e of input.expenses) {
     const list = byJob.get(e.job_id) ?? [];

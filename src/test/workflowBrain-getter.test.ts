@@ -163,7 +163,10 @@ describe("getWorkflowBrain — Stage 1 spec scenarios", () => {
   });
 
   it("cancelled → no driver action, no admin action, no invoice", () => {
-    const b = getWorkflowBrain({ job: mkJob({ status: "cancelled" }) });
+    const b = getWorkflowBrain({ job: mkJob({ status: "cancelled" }), pendingUploads: { failedCount: 2 } });
+    expect(b.riskLevel).toBe("none");
+    expect(b.invoiceReadiness.blockers).toHaveLength(1);
+    expect(b.invoiceReadiness.blockers[0]).toMatch(/no customer charge/);
     expect(b.phase).toBe("cancelled");
     expect(b.driverNextAction).toBeNull();
     expect(b.adminNextAction).toBeNull();

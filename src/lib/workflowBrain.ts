@@ -650,17 +650,19 @@ export function getWorkflowBrain(input: BrainInput): WorkflowBrain {
       invoiceBlockerMessages.push(
         "Job is awaiting admin review. It must be closed before invoicing.",
       );
+    } else if (rawStatus === JOB_STATUS.CANCELLED) {
+      invoiceBlockerMessages.push("Cancelled jobs have no customer charge and cannot be invoiced.");
     } else if (rawStatus === JOB_STATUS.ABORTED) {
       invoiceBlockerMessages.push("Abort invoicing requires a separately approved fee in Jobs → Aborts.");
     } else {
       invoiceBlockerMessages.push("Job must be completed before invoicing.");
     }
   }
-  if (!pricingPresent(job)) {
+  if (rawStatus !== JOB_STATUS.CANCELLED && !pricingPresent(job)) {
     invoiceBlockerCodes.push("missing_price");
     invoiceBlockerMessages.push("Job has no agreed price or admin rate.");
   }
-  if (!clientPresent(job)) {
+  if (rawStatus !== JOB_STATUS.CANCELLED && !clientPresent(job)) {
     invoiceBlockerCodes.push("missing_client");
     invoiceBlockerMessages.push("Job has no billable client on record.");
   }
@@ -772,8 +774,8 @@ export function getWorkflowBrain(input: BrainInput): WorkflowBrain {
 
   // ── Risk level ────────────────────────────────────────────────────
   let riskLevel: RiskLevel = "none";
-  // Abort is closed, so do not assess missing-delivery or upload risk.
-  if (rawStatus !== JOB_STATUS.ABORTED) {
+  // Neither outcome requires delivery or upload risk scoring.
+  if (rawStatus !== JOB_STATUS.CANCELLED && rawStatus !== JOB_STATUS.ABORTED) {
     if (lock) riskLevel = "high";
   else if (
     rawStatus === JOB_STATUS.FAILED ||
@@ -790,8 +792,6 @@ export function getWorkflowBrain(input: BrainInput): WorkflowBrain {
   } else if (
     !job.driver_id &&
     rawStatus !== JOB_STATUS.DRAFT &&
-    rawStatus !== JOB_STATUS.CANCELLED &&
-    rawStatus !== JOB_STATUS.ABORTED &&
     rawStatus !== JOB_STATUS.COMPLETED
   ) {
     riskLevel = "low";

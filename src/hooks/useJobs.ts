@@ -149,8 +149,8 @@ export function useDeleteJob() {
 export function useAdminChangeStatus() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ jobId, newStatus, notes }: { jobId: string; newStatus: string; notes?: string }) =>
-      api.adminChangeStatus(jobId, newStatus, notes),
+    mutationFn: ({ jobId, newStatus, notes, expectedUpdatedAt }: { jobId: string; newStatus: string; notes?: string; expectedUpdatedAt?: string }) =>
+      api.adminChangeStatus(jobId, newStatus, notes, expectedUpdatedAt),
     onSuccess: (_data, vars) => {
       invalidateForEvent(qc, "job_status_changed", [["job", vars.jobId]]);
     },

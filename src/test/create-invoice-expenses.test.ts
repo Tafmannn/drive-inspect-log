@@ -110,6 +110,10 @@ beforeEach(() => {
 });
 
 describe("createMultiJobInvoice", () => {
+  it("refuses a mixed invoice with a cancelled job before any writes", async () => {
+    await expect(createMultiJobInvoice({ ...base, jobs: [jobs[0], { ...jobs[1], status: "cancelled" }] })).rejects.toThrow(/cancelled jobs/);
+    expect(db.inserts).toHaveLength(0);
+  });
   it("writes the header with no VAT while the business is not VAT registered", async () => {
     const result = await createMultiJobInvoice({
       ...base,

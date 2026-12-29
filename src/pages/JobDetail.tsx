@@ -222,7 +222,7 @@ const TouchJobDetail = () => {
   const handleChangeStatus = async (newStatus: string, notes?: string) => {
     if (!jobId || !newStatus) return;
     try {
-      await changeStatus.mutateAsync({ jobId, newStatus, ...(notes ? { notes } : {}) });
+      await changeStatus.mutateAsync({ jobId, newStatus, ...(notes ? { notes, expectedUpdatedAt: job?.updated_at } : {}) });
       toast({ title: `Status changed to ${newStatus.replace(/_/g, " ")}` });
     } catch (e) {
       toast({ title: "Status change failed", description: abortErrorMessage(e), variant: "destructive" });
@@ -332,6 +332,7 @@ const TouchJobDetail = () => {
   const primaryCtaOpensPod = isReviewOnly || primaryCta.route(job.id).endsWith("/pod");
   const showPrimaryCta = !isBlocked && (canViewPod || !primaryCtaOpensPod);
 
+  const isCancelled = job.status === JOB_STATUS.CANCELLED;
   const isAborted = job.status === JOB_STATUS.ABORTED;
   const abortEligible = isAbortEligible(job);
 
@@ -386,7 +387,7 @@ const TouchJobDetail = () => {
           client={job.client_company || job.client_name}
           compact
           clientEmail={job.client_email}
-          rightSlot={<EvidenceStatusBadges jobId={job.id} />}
+          rightSlot={!isCancelled && <EvidenceStatusBadges jobId={job.id} />}
         >
           {dayLabel(job.job_date) && (
             <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
@@ -394,7 +395,7 @@ const TouchJobDetail = () => {
             </p>
           )}
           {/* Workflow progress */}
-          {activeStep && (
+          {!isCancelled && activeStep && (
             <div className="flex items-center gap-1 mt-2">
               {WORKFLOW_STEPS.map((step) => {
                 const complete = isStepComplete(step, job.status);
@@ -429,6 +430,9 @@ const TouchJobDetail = () => {
           <VehicleComplianceCard compact allowDetails={canAdmin} autoCheck key={complianceKey} detailsOpen={detailsOpen}
             onDetailsChange={open => setDetailsFor(open ? complianceKey : null)} jobId={job.id} onResult={() => setMotRefresh(n => n + 1)} registration={job.vehicle_reg || ""} earliestDelivery={job.earliest_delivery_date} />
         )}
+        {isCancelled && <Section><SectionLabel>Cancelled · Customer charge £0</SectionLabel>
+          <p className="text-sm break-words">{job.cancellation_reason || "This booking was cancelled."}</p>
+        </Section>}
         {canAdmin && MOT_ACTIVE_STATUSES.has(job.status) && (
           <JobMotCompliancePanel key={`mot:${job.id}:${job.vehicle_reg}`} jobId={job.id} refreshKey={motRefresh} collapseClear={compactCompliance && !detailsOpen} />
         )}
@@ -454,7 +458,7 @@ const TouchJobDetail = () => {
         )}
 
         {/* ── NEXT STEP — the primary action, surfaced at the top ── */}
-        {!isAborted && (
+        {!isCancelled && !isAborted && (
         <div className="space-y-2">
           {(isBlocked || isReviewOnly || !showPrimaryCta) && <div className="flex items-center gap-2 text-xs">
             {isBlocked ? (
@@ -529,16 +533,16 @@ const TouchJobDetail = () => {
 
           </div>
         </Section>
-        {canAdmin && !isAborted && evidenceHealth.level !== "green" && <Button variant="outline" className="w-full min-h-11 justify-between text-warning border-warning/30" onClick={() => setTab("evidence")}><span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Evidence needs attention</span><ChevronRight className="h-4 w-4" /></Button>}
+        {canAdmin && !isCancelled && !isAborted && evidenceHealth.level !== "green" && <Button variant="outline" className="w-full min-h-11 justify-between text-warning border-warning/30" onClick={() => setTab("evidence")}><span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Evidence needs attention</span><ChevronRight className="h-4 w-4" /></Button>}
         {job.job_notes && <DriverNote label="Job notes" icon={StickyNote} className="shadow-sm">{job.job_notes}</DriverNote>}
         <Button variant="outline" className="w-full min-h-11" onClick={() => openPage(`/expenses?jobId=${job.id}`)}><ReceiptPoundSterling className="h-4 w-4 mr-2" />Expenses{jobExpenses?.length ? ` (${jobExpenses.length})` : ""}</Button>
-        {showPrimaryCta && !isAborted && <div aria-hidden className="h-[65px]" />}
+        {showPrimaryCta && !isCancelled && !isAborted && <div aria-hidden className="h-[65px]" />}
         </TabsContent>
         <TabsContent value="evidence" className="space-y-3">
         {/* ── INSPECTIONS (status only — action lives in Overview) ── */}
         <Section>
           <SectionLabel>Inspections</SectionLabel>
-          {isAborted ? (
+          {isCancelled ? <p className="text-sm">No inspections or POD required. Existing records are preserved.</p> : isAborted ? (
             <output className="block text-xs text-muted-foreground rounded-lg bg-muted/50 px-3 py-2">
               Not required — collection aborted before handover. Existing inspection records remain preserved.
             </output>
@@ -571,7 +575,7 @@ const TouchJobDetail = () => {
                     </span>
                   ) : (
                     <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold border border-border text-muted-foreground">
-                      Pending
+                      {isCancelled ? "Expired" : "Pending"}
                     </span>
                   )}
                 </div>
@@ -581,7 +585,7 @@ const TouchJobDetail = () => {
         </Section>
         )}
 
-        {!isAborted && canViewPod && (job.has_pickup_inspection || job.has_delivery_inspection) && (
+        {!isCancelled && !isAborted && canViewPod && (job.has_pickup_inspection || job.has_delivery_inspection) && (
           <Button variant="outline" className="w-full min-h-11" onClick={() => openPage(`/jobs/${job.id}/pod`)}><FileText className="h-4 w-4 mr-2" /> POD Report</Button>
         )}
         <RoleScope admin>
@@ -591,7 +595,7 @@ const TouchJobDetail = () => {
                 <p>No pickup or delivery inspection is required for an aborted collection. Existing evidence stays on record; any Abort fee is reviewed separately.</p>
               </output>
             )}
-            {!isAborted && (
+            {!isCancelled && !isAborted && (
               <EvidenceHealthBanner
                 level={evidenceHealth.level}
                 title="Evidence Health"
@@ -655,13 +659,13 @@ const TouchJobDetail = () => {
               />
             </Section>
           )}
-          {!isAborted && findMissingPhotos(job).length > 0 && (
+          {!isCancelled && !isAborted && findMissingPhotos(job).length > 0 && (
             <Section>
               <SectionLabel icon={Images}>Missing photos</SectionLabel>
               <AddMissingPhoto key={job.id} job={job} />
             </Section>
           )}
-          {!isAborted && submittedStages(job).map((s, _, all) => (
+          {!isCancelled && !isAborted && submittedStages(job).map((s, _, all) => (
             <Button key={s.type} variant="outline" className="w-full min-h-11" onClick={() => openPage(`/jobs/${job.id}/damage/${s.type}`)}>
               <CarFront className="h-4 w-4 mr-2" /> {all.length > 1 ? `Add ${s.label.toLowerCase()} damage` : "Add damage"}
             </Button>
@@ -670,7 +674,7 @@ const TouchJobDetail = () => {
         </TabsContent>
         {canAdmin && <TabsContent value="finance" className="space-y-3">
           <RoleScope admin>
-            {!isAborted ? <>
+            {isCancelled ? <Section><SectionLabel>Customer charge</SectionLabel><p className="text-xl font-semibold">£0.00</p><p>Cancelled jobs cannot be invoiced.</p></Section> : !isAborted ? <>
               <Section>
                 <div className="flex items-center justify-between"><SectionLabel>Saved job price</SectionLabel><span className="text-xs text-muted-foreground">Admin only</span></div>
                 <p className="text-2xl font-semibold tabular-nums">{typeof job.total_price === "number" ? `£${job.total_price.toFixed(2)}` : "Not set"}</p>
@@ -701,7 +705,7 @@ const TouchJobDetail = () => {
             </> : <Section><SectionLabel>Abort fee</SectionLabel><p className="text-sm text-muted-foreground">An aborted movement is priced through the approved abort workflow.</p><Button variant="outline" onClick={() => setTab("overview")}>Review abort details</Button></Section>}
             <Button variant="outline" className="w-full min-h-11 justify-between" onClick={() => openPage(`/expenses?jobId=${job.id}`)}>Expenses <ChevronRight className="h-4 w-4" /></Button>
             <details className="group"><summary className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl border border-border bg-card px-3 text-sm font-medium list-none">Pricing history <ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary><div className="pt-2"><PricingAuditTimeline key={`${job.id}:${pricingRevision}`} jobId={job.id} /></div></details>
-            <Button variant="outline" className="w-full min-h-11 justify-between" onClick={() => navigate("/control/invoice-prep")}>Invoice preparation <ChevronRight className="h-4 w-4" /></Button>
+            {!isCancelled && <Button variant="outline" className="w-full min-h-11 justify-between" onClick={() => navigate("/control/invoice-prep")}>Invoice preparation <ChevronRight className="h-4 w-4" /></Button>}
           </RoleScope>
         </TabsContent>}
         </Tabs>
@@ -730,7 +734,7 @@ const TouchJobDetail = () => {
       {canAdmin && <Dialog open={actionsOpen} onOpenChange={setActionsOpen}>
         <DialogContent className="max-w-sm max-h-[85dvh] overflow-y-auto">
           <DialogHeader><DialogTitle>Job actions</DialogTitle></DialogHeader>
-          <JobAdminControls jobId={job.id} jobStatus={job.status} onChangeStatus={handleChangeStatus} onDelete={handleDeleteJob} onAbort={abortEligible ? () => { setActionsOpen(false); setAbortDialog({ open: true }); } : undefined} />
+          <JobAdminControls key={job.id + job.updated_at} hasInspection={job.has_pickup_inspection || job.has_delivery_inspection} jobId={job.id} jobStatus={job.status} onChangeStatus={handleChangeStatus} onDelete={handleDeleteJob} onAbort={abortEligible ? () => { setActionsOpen(false); setAbortDialog({ open: true }); } : undefined} />
           <details className="group"><summary className="flex items-center justify-between min-h-11 cursor-pointer list-none border border-border rounded-lg px-3 text-sm">Activity history <ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary>
             <ul className="space-y-2 pt-2 text-xs text-muted-foreground">{(job.activity_log ?? []).length ? [...job.activity_log].reverse().map(event => <li key={event.id} className="rounded-lg border border-border p-2 break-words"><p className="font-medium text-foreground">{event.action.replace(/_/g, " ")}</p><p>{new Date(event.created_at).toLocaleString("en-GB")}</p>{event.from_status && event.to_status && <p>{event.from_status.replace(/_/g, " ")} → {event.to_status.replace(/_/g, " ")}</p>}{event.notes && <p className="whitespace-pre-wrap">{event.notes}</p>}</li>) : <li>No activity records available.</li>}</ul>
           </details>

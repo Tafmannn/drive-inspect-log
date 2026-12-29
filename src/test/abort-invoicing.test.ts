@@ -19,6 +19,14 @@ function aborted(abort: InvoiceReadinessJob["abort"], extra: Partial<InvoiceRead
 }
 
 describe("Abort invoice readiness", () => {
+  it("ignores both a saved quote and stale approved fee for a cancellation", () => {
+    const job = aborted({ finance_status: "approved", approved_amount: 250 }, { status: "cancelled" });
+    const result = evaluateInvoiceReadiness({ job, alreadyInvoiced: false });
+    expect(result.ready).toBe(false);
+    expect(result.evidenceLevel).toBe("not_applicable");
+    expect(result.primaryReason).toMatch(/no customer charge/);
+    expect(invoiceableAmount(job)).toBe(0);
+  });
   it("an unapproved Abort is not invoice-ready", () => {
     const r = evaluateInvoiceReadiness({ job: aborted({ finance_status: "pending_review", approved_amount: null }), alreadyInvoiced: false });
     expect(r.ready).toBe(false);

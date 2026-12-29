@@ -73,6 +73,7 @@ export function overrideWarnings(from: string, to: string): string[] {
   if (to === JOB_STATUS.DELIVERY_IN_PROGRESS && DONE_STATUSES.has(from)) {
     out.push("The delivery inspection can be sent again, for example with new signatures. It keeps its original delivery date. Driver pay waits until the job is closed again.");
   }
+  if (to === JOB_STATUS.CANCELLED) out.push("Customer charge £0. Use Abort Job if the driver arrived but could not collect. The original quote stays on record.");
   if (to === JOB_STATUS.CANCELLED || to === JOB_STATUS.ARCHIVED || to === JOB_STATUS.FAILED) {
     out.push("Drivers lose access to the job, and it drops out of live and billing lists.");
   }

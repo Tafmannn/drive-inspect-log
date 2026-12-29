@@ -5,7 +5,7 @@
  * passed in as props so the parent retains ownership of dialog/mutation
  * lifecycles. Render INSIDE <RoleScope admin> at the call site.
  *
- * Behaviour preserved 1:1 from JobDetail.tsx pre-extraction.
+ * Cancellation requires explicit confirmation and never goes through the generic picker.
  */
 import { useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -27,6 +27,7 @@ import { childLink } from "@/lib/navigationUtils";
 interface JobAdminControlsProps {
   jobId: string;
   jobStatus: string;
+  hasInspection?: boolean;
   onChangeStatus: (newStatus: string, notes?: string) => Promise<void> | void;
   onDelete: () => Promise<void> | void;
   /**
@@ -39,6 +40,7 @@ interface JobAdminControlsProps {
 export function JobAdminControls({
   jobId,
   jobStatus,
+  hasInspection,
   onChangeStatus,
   onDelete,
   onAbort,
@@ -50,6 +52,7 @@ export function JobAdminControls({
   const [changingStatus, setChangingStatus] = useState(false);
 
   const allowed = ADMIN_ALLOWED_TRANSITIONS[jobStatus] ?? [];
+  const canCancel = !hasInspection && allowed.includes(JOB_STATUS.CANCELLED);
   const transitions = allowed.filter((status) => status !== JOB_STATUS.CANCELLED);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [party, setParty] = useState("");
@@ -63,7 +66,7 @@ export function JobAdminControls({
   }
 
   async function confirmCancellation() {
-    if (changingStatus || !party || !allowed.includes(JOB_STATUS.CANCELLED)) return;
+    if (changingStatus || !party || !canCancel) return;
     setChangingStatus(true);
     try {
       const detail = reason.trim() ? " — " + reason.trim() : "";
@@ -83,6 +86,8 @@ export function JobAdminControls({
     try {
       await onChangeStatus(selectedStatus);
       setSelectedStatus("");
+    } catch {
+      // The parent displays the error.
     } finally {
       setChangingStatus(false);
     }
@@ -90,15 +95,15 @@ export function JobAdminControls({
 
   return (
     <div className="space-y-2">
-      <Button
+      {jobStatus !== JOB_STATUS.CANCELLED && <Button
         variant="outline"
         className="w-full min-h-[44px] rounded-lg"
         onClick={() => navigate(childLink(`/jobs/${jobId}/edit`, searchParams, pathname + search).to)}
       >
         <Edit className="h-4 w-4 mr-1.5" /> Edit Job
-      </Button>
+      </Button>}
 
-      {allowed.includes(JOB_STATUS.CANCELLED) && (
+      {canCancel && (
         <AlertDialog open={cancelOpen} onOpenChange={toggleCancellation}>
           <AlertDialogTrigger asChild>
             <Button variant="outline" disabled={changingStatus} className="w-full min-h-[44px] rounded-lg">

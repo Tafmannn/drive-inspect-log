@@ -31,5 +31,6 @@ export function isJobLockedForDriver(
 export function lockedJobHeading(status: string | null | undefined): string {
   if (status === JOB_STATUS.COMPLETED) return "Job completed";
   if (status === JOB_STATUS.ABORTED) return "Job aborted";
+  if (status === JOB_STATUS.CANCELLED) return "Job cancelled";
   return "Job closed";
 }

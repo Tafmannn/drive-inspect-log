@@ -118,7 +118,7 @@ function JobPage({ job, onRetry }: { job: DeskJob; onRetry: () => void }) {
 
   const records = <><VehicleCard facts={facts} marks={marks} photos={photos} /><HandoverCard facts={facts} /><PhotosCard facts={facts} photos={photos} here={here} /></>;
   const journey = <JourneyCard facts={facts} />;
-  const about = <>{/* An aborted job is priced by its own approved fee, in the abort panel. */}{job.status !== JOB_STATUS.ABORTED && <MoneyCard job={job} stage={stage} money={money} here={here} />}<DetailsCard facts={facts} /></>;
+  const about = <>{/* An aborted job is priced by its own approved fee, in the abort panel. */}{job.status === JOB_STATUS.CANCELLED ? <Card title="Customer charge"><p className="text-xl font-semibold">£0.00</p><p>Cancelled jobs cannot be invoiced.</p></Card> : job.status !== JOB_STATUS.ABORTED && <MoneyCard job={job} stage={stage} money={money} here={here} />}<DetailsCard facts={facts} /></>;
   // Nothing recorded yet, so the main column has room for the price and the details.
   const early = !delivered && stage !== "stopped" && !facts.pickup;
 
@@ -130,7 +130,7 @@ function JobPage({ job, onRetry }: { job: DeskJob; onRetry: () => void }) {
         <div className="min-w-0 flex-1">
           <h1 className="max-w-[52ch] text-balance text-[26px] font-semibold leading-[33px] tracking-[-0.022em]"><span className="sr-only">{job.vehicle_reg}. </span>{headline(facts, checks, money.billing)}</h1>
           <div className="mt-1 flex items-center gap-2"><MakeLogo make={job.vehicle_make} /><p className="min-w-0 break-words text-sm text-muted-foreground">{subline(facts)}</p></div>
-          <EvidenceStatusBadges jobId={job.id} className="mt-2" />
+          {job.status !== JOB_STATUS.CANCELLED && <EvidenceStatusBadges jobId={job.id} className="mt-2" />}
         </div>
         <JobActions job={job} here={here} editHref={editHref} podHref={podHref} backTo={resolveBackTarget(params, HOME)} onAbort={() => setAbort({ open: true })} />
       </header>

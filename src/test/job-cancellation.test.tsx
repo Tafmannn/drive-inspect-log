@@ -2,16 +2,17 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { customerCharge } from "@/lib/statusConfig";
 import { JobAdminControls } from "@/features/jobs/components/JobAdminControls";
 
 vi.mock("@/hooks/useBackLayer", () => ({ BackClosesDialog: () => null }));
 afterEach(cleanup);
 
-function setup(status = "assigned") {
+function setup(status = "assigned", hasInspection = false) {
   const change = vi.fn();
   const abort = vi.fn();
   const remove = vi.fn();
-  render(<MemoryRouter><JobAdminControls jobId="job" jobStatus={status}
+  render(<MemoryRouter><JobAdminControls jobId="job" jobStatus={status} hasInspection={hasInspection}
     onChangeStatus={change} onDelete={remove} onAbort={status === "assigned" ? abort : undefined} /></MemoryRouter>);
   return { change, abort, remove };
 }
@@ -56,7 +57,22 @@ it("keeps the selection on failure and permits retry", async () => {
   expect(change).toHaveBeenCalledTimes(2);
 });
 
-it.each(["cancelled", "completed", "aborted"])("hides cancellation for %s", status => {
+it.each(["cancelled", "completed", "aborted", "pickup_complete", "in_transit", "delivery_in_progress", "delivery_complete", "pod_ready"])("hides cancellation for %s", status => {
   setup(status);
   expect(screen.queryByText("Cancel Job")).toBeNull();
+});
+
+it("does not offer routine cancellation when a pickup is already recorded", () => {
+  setup("assigned", true);
+  expect(screen.queryByText("Cancel Job")).toBeNull();
+});
+
+it("keeps the original quote while displaying a zero customer charge", () => {
+  const job = { status: "cancelled", total_price: 240 };
+  expect(customerCharge(job)).toBe(0);
+  expect(customerCharge({ ...job, status: "assigned" })).toBe(240);
+  expect(customerCharge({ status: "cancelled" })).toBe(0);
+  expect(customerCharge({ status: "assigned" })).toBeNull();
+  setup(job.status);
+  expect(screen.queryByText("Edit Job")).toBeNull();
 });

@@ -59,7 +59,7 @@ export function AbortPanel({ job, onAbort }: Props) {
     );
   }
   const s = state.data!;
-  const pending = !isAborted ? s.pendingRequest : null;
+  const pending = !isAborted && job.status !== JOB_STATUS.CANCELLED ? s.pendingRequest : null;
   const previous = s.history.filter((a) => a.reopened_at);
 
   if (!pending && !(isAborted && s.current) && previous.length === 0) return null;

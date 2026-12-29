@@ -177,6 +177,10 @@ export function abortErrorMessage(error: unknown): string {
   const map: [string, string][] = [
     ["CONTACT_NAME_REQUIRED", "Enter the name of the person confirming the Abort, or authorise without a name."],
     ["CONTACT_NAME_TOO_LONG", `Keep the name under ${CONTACT_NAME_MAX} characters.`],
+    ["CANCELLATION_AFTER_COLLECTION", "The vehicle may already be collected. Check the job before changing its status."],
+    ["CANCELLATION_SOURCE_REQUIRED", "Select who cancelled the booking."],
+    ["JOB_ON_LIVE_INVOICE", "This job is on an invoice. Resolve the invoice before cancelling the job."],
+    ["REOPEN_CANCELLED_JOB_FIRST", "This job was cancelled. Reopen it before starting work."],
     ["STALE_JOB_STATE", "This job has changed since you opened it. Check the latest status, then try again."],
     ["ABORT_NOT_ELIGIBLE", "Only a job that has not been collected can be aborted."],
     ["JOB_ALREADY_ABORTED", "This job has already been aborted."],
