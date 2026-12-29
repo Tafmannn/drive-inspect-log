@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Execution Ranking — Two-stage lattice system.
  *
@@ -81,7 +82,7 @@ export function evaluateExecutableState(
           s.driver_id === job.driver_id
       );
       if (blockingJob) {
-        const blockRef = blockingJob.external_job_number || blockingJob.id.slice(0, 8);
+        const blockRef = displayJobNumber(blockingJob.external_job_number);
         return {
           state: "blocked",
           reason: `Complete Job ${blockRef} first`,

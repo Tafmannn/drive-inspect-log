@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Touch-friendly POD review card (phones and tablets). The table on desktop
  * shows the same evidence cues and offers the same actions.
@@ -88,7 +89,7 @@ export function PodReviewCard({ row, actions }: { row: ClosureReviewRow; actions
             {s.label}
           </span>
           <span className="text-[10px] font-medium text-muted-foreground truncate">
-            {row.external_job_number || row.id.slice(0, 8)}
+            {displayJobNumber(row.external_job_number)}
           </span>
         </div>
         <UKPlate size="compact" reg={row.vehicle_reg} />

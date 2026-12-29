@@ -448,4 +448,29 @@ SET LOCAL pay_test.run='1';
 \ir driver_pay_17_part_period_retainers.sql
 \ir driver_pay_18_unsigned_deliveries.sql
 \ir driver_pay_19_overrides.sql
+\ir ../migrations/20261229110000_driver_pay_20_inbox_job_reference.sql
+\ir ../migrations/20261229110100_driver_pay_source_jobs.sql
+CREATE TEMP TABLE inbox20(task jsonb); GRANT INSERT ON inbox20 TO authenticated;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.as_user((SELECT id::text FROM super9));
+DO $$ BEGIN
+ ASSERT EXISTS (
+   SELECT FROM public.driver_pay_source_jobs(pg_temp.o9(),
+     jsonb_build_array(jsonb_build_object('kind','segment','source_id',pg_temp.seg19(1)))) x
+   WHERE x->>'kind'='segment' AND (x->>'segment_no')::int=1 AND x ? 'job_reference'
+ ), 'Segment lookup must return the actual job leg';
+END $$;
+INSERT INTO inbox20 SELECT x FROM public.driver_pay_review_inbox(pg_temp.o9()) x;
+RESET ROLE;
+DO $$ BEGIN
+ ASSERT EXISTS (SELECT FROM inbox20 WHERE task->>'kind' IN ('job','segment','expense'));
+ ASSERT NOT EXISTS (
+   SELECT FROM inbox20 i
+   LEFT JOIN driver_pay.job_segments s ON i.task->>'kind'='segment' AND s.id=(i.task->>'source_id')::uuid
+   LEFT JOIN public.expenses e ON i.task->>'kind'='expense' AND e.id=(i.task->>'source_id')::uuid
+   LEFT JOIN public.jobs j ON j.org_id=pg_temp.o9() AND j.id=coalesce(s.job_id,e.job_id,
+     CASE WHEN i.task->>'kind'='job' THEN (i.task->>'source_id')::uuid END)
+   WHERE (task->>'job_id')::uuid IS DISTINCT FROM j.id OR NOT (task ? 'job_reference') OR task->>'job_reference' IS DISTINCT FROM j.external_job_number
+ ), 'Review tasks must use the linked job number';
+END $$;
 ROLLBACK;

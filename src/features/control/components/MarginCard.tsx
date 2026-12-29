@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { Link } from "react-router-dom";
 import type { ProfitabilityRow } from "../hooks/useControlProfitabilityData";
 import { leftText } from "../desktop/money/profit";
@@ -17,7 +18,7 @@ export function MarginCard({ row, href }: Readonly<{ row: ProfitabilityRow; href
     <div className="flex flex-wrap justify-between gap-2 p-3">
       <div className="min-w-0 break-words">
         <Link className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary" to={href}>
-          {row.jobNumber || row.id.slice(0, 8)} · {row.vehicleReg}
+          {displayJobNumber(row.jobNumber, row.vehicleReg)} · {row.vehicleReg}
         </Link>
         <p className="text-sm">{row.clientName || "No client"}</p>
         <p className="text-xs text-muted-foreground">{row.driverName || "Driver unknown"} · {new Date(row.completedAt).toLocaleDateString("en-GB", { timeZone: "Europe/London" })}</p>

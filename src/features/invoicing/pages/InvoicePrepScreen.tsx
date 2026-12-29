@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Control Centre — Invoice Preparation
  *
@@ -138,7 +139,7 @@ export function InvoicePrepScreen() {
           type="button"
           size="sm"
           variant={isOverridden(job.id) ? "ghost" : "outline"}
-          className="h-7 px-2 text-[11px]"
+          className="relative z-10 h-7 px-2 text-[11px]"
           onClick={(e) => {
             e.stopPropagation();
             if (isOverridden(job.id)) {
@@ -154,8 +155,8 @@ export function InvoicePrepScreen() {
           }}
           aria-label={
             isOverridden(job.id)
-              ? `Remove override for job ${job.external_job_number || job.id.slice(0, 8)}`
-              : `Override readiness for job ${job.external_job_number || job.id.slice(0, 8)}`
+              ? `Remove override for job ${displayJobNumber(job.external_job_number)}`
+              : `Override readiness for job ${displayJobNumber(job.external_job_number)}`
           }
         >
           {isOverridden(job.id) ? "Undo override" : "Override"}
@@ -336,29 +337,25 @@ export function InvoicePrepScreen() {
                     return (
                       <li key={job.id}>
                         <div
-                          role="checkbox"
-                          aria-checked={checked}
-                          aria-disabled={!selectable}
-                          aria-label={`Select job ${job.external_job_number || job.id.slice(0, 8)}`}
-                          tabIndex={selectable ? 0 : -1}
-                          onClick={() => toggleJob(job.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === " " || e.key === "Enter") {
-                              e.preventDefault();
-                              toggleJob(job.id);
-                            }
-                          }}
                           className={cn(
-                            "flex gap-3 px-4 py-3 transition-colors",
+                            "relative flex gap-3 px-4 py-3 transition-colors focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary",
                             selectable ? "cursor-pointer active:bg-muted" : "opacity-60",
                             checked && "bg-primary/5",
                           )}
                         >
-                          <Checkbox checked={checked} disabled={!selectable} tabIndex={-1} aria-hidden className="mt-0.5 pointer-events-none" />
+                          <input type="checkbox" id={`invoice-select-${job.id}`} checked={checked} disabled={!selectable}
+                            className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                            aria-label={`Select job ${displayJobNumber(job.external_job_number)}`}
+                            onChange={() => toggleJob(job.id)}
+                            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); toggleJob(job.id); } }}
+                          />
+                          <label htmlFor={`invoice-select-${job.id}`} className="absolute inset-0 cursor-pointer">
+                            <span className="sr-only">Select job {displayJobNumber(job.external_job_number)}</span>
+                          </label>
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-start justify-between gap-2">
                               <span className="text-sm font-semibold text-foreground">
-                                {job.external_job_number || job.id.slice(0, 8)}
+                                {displayJobNumber(job.external_job_number)}
                               </span>
                               <span className="shrink-0 text-right">{renderPrice(job)}</span>
                             </div>
@@ -420,13 +417,13 @@ export function InvoicePrepScreen() {
                               checked={selectedJobIds.has(job.id)}
                               disabled={!isJobSelectable(job)}
                               onCheckedChange={() => toggleJob(job.id)}
-                              aria-label={`Select job ${job.external_job_number || job.id.slice(0, 8)}`}
+                              aria-label={`Select job ${displayJobNumber(job.external_job_number)}`}
                             />
                           </TableCell>
                           <TableCell>
                             <div className="min-w-0 flex items-center flex-wrap gap-1.5">
                               <span className="text-sm font-medium text-foreground">
-                                {job.external_job_number || job.id.slice(0, 8)}
+                                {displayJobNumber(job.external_job_number)}
                               </span>
                               {renderStatusBadge(job)}
                               {renderOverride(job)}

@@ -95,7 +95,7 @@ describe("job line formatting", () => {
     );
     expect(
       jobLineDescription(job({ id: "abcdef12-0000", pickup_city: null, pickup_postcode: null })),
-    ).toBe("ABCDEF12 | 02/11/2026 | AB12 CDE | Ford Transit");
+    ).toBe("Number unavailable | 02/11/2026 | AB12 CDE | Ford Transit");
   });
 
   it("formats date-only values without a timezone day shift", () => {

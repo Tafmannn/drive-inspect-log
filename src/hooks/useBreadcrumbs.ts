@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 
 export interface Crumb {
   label: string;
@@ -74,7 +74,6 @@ function getParentPath(pathname: string): string | null {
 
 export function useBreadcrumbs(): Crumb[] {
   const location = useLocation();
-  const params = useParams();
   const pathname = location.pathname;
 
   return useMemo(() => {
@@ -106,7 +105,7 @@ export function useBreadcrumbs(): Crumb[] {
         // Dynamic segment — try to identify it
         if (segments[i - 1] === "jobs" && !["new", "completed", "pending", "master"].includes(segments[i])) {
           // Job ID segment
-          label = params.jobId ? `Job` : segments[i].slice(0, 8);
+          label = "Job";
         } else if (segments[i] === "edit") {
           label = "Edit";
         } else if (segments[i] === "pod") {
@@ -159,5 +158,5 @@ export function useBreadcrumbs(): Crumb[] {
     }
 
     return crumbs;
-  }, [pathname, params.jobId]);
+  }, [pathname]);
 }

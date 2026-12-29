@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Admin Dashboard — Intervention-First Operational Surface
  *
@@ -104,7 +105,7 @@ function useNeedsActionItems() {
         queueType: "unassigned",
         queueLabel: "Unassigned",
         jobId: job.id,
-        jobRef: job.external_job_number || job.id.slice(0, 8),
+        jobRef: displayJobNumber(job.external_job_number),
         vehicleReg: job.vehicle_reg,
         route: `${job.pickup_postcode} → ${job.delivery_postcode}`,
         age: humanAge(job.updated_at),
@@ -128,7 +129,7 @@ function useNeedsActionItems() {
         queueType: "stale",
         queueLabel: "Stale",
         jobId: job.id,
-        jobRef: job.external_job_number || job.id.slice(0, 8),
+        jobRef: displayJobNumber(job.external_job_number),
         vehicleReg: job.vehicle_reg,
         route: `${job.pickup_postcode} → ${job.delivery_postcode}`,
         age: humanAge(job.updated_at),
@@ -169,7 +170,7 @@ function useNeedsActionItems() {
         queueType: "pod_review",
         queueLabel: "POD review",
         jobId: job.id,
-        jobRef: job.external_job_number || job.id.slice(0, 8),
+        jobRef: displayJobNumber(job.external_job_number),
         vehicleReg: job.vehicle_reg,
         route: `${job.pickup_postcode} → ${job.delivery_postcode}`,
         age: humanAge(job.updated_at),
@@ -616,7 +617,7 @@ function CompactJobRow({
             {sentenceCase(statusStyle.label)}
           </Chip>
           <span className="ah-num ah-ref min-w-0 truncate text-[13px] text-muted-foreground">
-            {job.external_job_number || job.id.slice(0, 8)}
+            {displayJobNumber(job.external_job_number)}
           </span>
           {stale && (
             <span className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-warning">
@@ -697,13 +698,15 @@ function QueuePreviewSection({
         action={{ label: "View all", onClick: onViewAll, ariaLabel: `View all: ${title}` }}
       />
 
-      {loading ? (
+      {loading && (
         <div className="space-y-2 px-4 pb-4 sm:px-5">
           {[1, 2].map(i => <Skeleton key={i} className="h-[72px] w-full rounded-xl" />)}
         </div>
-      ) : items.length === 0 ? (
+      )}
+      {!loading && items.length === 0 && (
         <EmptyLine>{emptyText}</EmptyLine>
-      ) : (
+      )}
+      {!loading && items.length > 0 && (
         <ul className="ah-divide pb-1">
           {items.slice(0, 3).map(job => (
             <CompactJobRow
@@ -712,7 +715,7 @@ function QueuePreviewSection({
               onView={() => navigate(`/jobs/${job.id}`)}
               onAssign={() => setAssignTarget({
                 jobId: job.id,
-                jobRef: job.external_job_number || job.id.slice(0, 8),
+                jobRef: displayJobNumber(job.external_job_number),
                 driverId: job.driver_id,
               })}
             />
@@ -758,13 +761,15 @@ function RecentActivity() {
         title="Recently updated"
         action={{ label: "All jobs", onClick: () => navigate("/control/jobs"), ariaLabel: "Open the full jobs queue" }}
       />
-      {isLoading ? (
+      {isLoading && (
         <div className="space-y-2 px-4 pb-4 sm:px-5">
           {[1, 2].map(i => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
         </div>
-      ) : rows.length === 0 ? (
+      )}
+      {!isLoading && rows.length === 0 && (
         <EmptyLine>No recent job updates.</EmptyLine>
-      ) : (
+      )}
+      {!isLoading && rows.length > 0 && (
         <ul className="ah-divide pb-1">
           {rows.map((job) => {
             const st = getStatusStyle(job.status);
@@ -782,7 +787,7 @@ function RecentActivity() {
                       <span className="ah-num ml-auto shrink-0 text-[13px] text-muted-foreground">{humanAge(job.updated_at)}</span>
                     </span>
                     <span className="ah-num block truncate text-[13px] leading-[18px] text-muted-foreground">
-                      {job.external_job_number || job.id.slice(0, 8)} · {job.vehicle_reg} · {job.pickup_postcode} → {job.delivery_postcode}
+                      {displayJobNumber(job.external_job_number)} · {job.vehicle_reg} · {job.pickup_postcode} → {job.delivery_postcode}
                     </span>
                   </span>
                   <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground/70" strokeWidth={2} />

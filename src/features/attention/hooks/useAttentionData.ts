@@ -315,6 +315,19 @@ export function useAttentionData({ scope, filters }: UseAttentionDataOpts) {
         ...deriveMotComplianceExceptions(motAlerts, orgLookup),
       ]);
 
+      // Log alerts carry a job ID only. Older jobs may be outside the dashboard window.
+      const numbers = new Map([...activeJobs, ...completedJobs].map(j => [j.id, j.external_job_number]));
+      const missing = [...new Set(allExceptions.flatMap(e =>
+        e.jobId && !e.jobNumber && !numbers.has(e.jobId) ? [e.jobId] : []))];
+      for (let i = 0; i < missing.length; i += 100) {
+        const { data } = await supabase.from("jobs").select("id,external_job_number")
+          .eq("is_hidden", false).in("id", missing.slice(i, i + 100));
+        for (const j of data ?? []) numbers.set(j.id, j.external_job_number);
+      }
+      for (const e of allExceptions) {
+        if (e.jobId && !e.jobNumber) e.jobNumber = numbers.get(e.jobId)?.trim() || "Number unavailable";
+      }
+
       const { activeExceptions, acknowledgedExceptions, ackMap } = partitionAttentionExceptions(allExceptions, acknowledgements, now);
 
       const exceptions = filterExceptions(activeExceptions, filters, scope);

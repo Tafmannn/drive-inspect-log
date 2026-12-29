@@ -49,7 +49,16 @@ const responses:Record<string,unknown>={
  driver_pay_list_final_reviews:[{id:"final-review",driver_profile_id:driver.id,last_service_date:"2026-12-16",approved_at:"2026-12-18T12:00:00Z",settlement_id:"locked-final"}],
  driver_pay_list_automation:[{id:"setting",driver_profile_id:driver.id,enabled:true,cycle:"weekly",first_starts_on:"2026-12-07",overdue_days:7,health:{status:"prepared",code:"draft_exceptions",checked_at:"2026-12-18T12:00:00Z"}}],
  driver_pay_finance_alerts:[],
- driver_pay_review_inbox:[{kind:"segment",source_id:"segment-1",driver_profile_id:driver.id,service_date:"2026-12-10",code:"evidence_review_required"}],
+ driver_pay_source_jobs:[
+  {kind:"expense",source_id:"expense-2",job_reference:"AX0422",segment_no:null},
+  {kind:"segment",source_id:"segment-1",job_reference:"AX0423",segment_no:3},
+ ],
+ driver_pay_review_inbox:[
+  {kind:"segment",source_id:"1d1cbdbb-1",job_id:"job-109",job_reference:"AX0109",driver_profile_id:driver.id,service_date:"2026-12-10",code:"evidence_review_required"},
+  {kind:"expense",source_id:"7ae768db-2",job_id:"job-110",job_reference:"AX0110",driver_profile_id:driver.id,service_date:"2026-12-10",code:"expense_approval_required"},
+  {kind:"job",source_id:"deadbeef-3",job_reference:"AX0111",driver_profile_id:driver.id,service_date:"2026-12-10",code:"financial_plan_required"},
+  {kind:"job",source_id:"fade1234-4",driver_profile_id:driver.id,service_date:null,code:"financial_plan_required"},
+ ],
  driver_pay_configure_automation:{id:"setting"},
  driver_pay_list_opening_balances:[{id:"opening-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,signed_minor:"0",cutoff:"2026-12-01",reference:"Verified opening"}],
  driver_pay_list_locked_settlements:[locked],driver_pay_review_settlement_lock:{fingerprint:"lock-hash",snapshot,total:earning,credit:{available_minor:"1000",offset_minor:"1000"}},driver_pay_approve_settlement:{id:locked.id},
@@ -204,7 +213,9 @@ describe("driver pay workspace",()=>{
  });
  it("shows nonreimbursable expenses and requires explicit review before approving",async()=>{
   renderWorkspace();await openTab("Expenses");await screen.findByText("company card");
-  click("Review");click("Review eligibility");await screen.findByText("Reimbursement £12.34");
+  click("Review");
+  expect(await screen.findByRole("option",{name:"AX0423 · Segment 3"})).toHaveValue("segment-1");
+  click("Review eligibility");await screen.findByText("Reimbursement £12.34");
   change("Reason","Paid personally");change("Evidence / agreement reference","Receipt R1");
   click("Approve reimbursement");await called("driver_pay_approve_expense");
   expect(mock.rpc).toHaveBeenCalledWith("driver_pay_approve_expense",expect.objectContaining({p_fingerprint:"expense-hash",p_expense_id:expense.id}));
@@ -236,6 +247,7 @@ describe("driver pay workspace",()=>{
   const section=screen.getByText("Prepare settlement draft").closest("section")!;
   fireEvent.change(within(section).getByLabelText("Driver"),{target:{value:driver.id}});
   change("Period start","2026-12-07");click("Review draft");await screen.findByText("Draft source set reviewed.");
+  expect(await within(section).findByText("AX0422")).toBeInTheDocument();
   expect(screen.getByText("Review exceptions (1)")).toBeInTheDocument();fireEvent.change(within(section).getByLabelText("Reason"),{target:{value:"Reviewed draft"}});click("Save draft revision");await called("driver_pay_prepare_settlement_draft");
   click("Inspect snapshot");expect(screen.getByText(/Saved revision 1/)).toBeInTheDocument();
   click("Payment History");expect(screen.getByText("Record an external bank transfer")).toBeInTheDocument();
@@ -376,6 +388,12 @@ describe("Batch 03 draft automation",()=>{
  it("shows pending review tasks and scheduler health without an admin activation control",async()=>{
   renderWorkspace();await openTab("Review inbox");
   expect(await screen.findByText("evidence review required")).toBeInTheDocument();
+  expect(screen.getByRole("link",{name:"AX0109 · segment"}).getAttribute("href")).toMatch(/^\/jobs\/job-109\?/);
+  expect(screen.getByRole("link",{name:"AX0110 · expense"}).getAttribute("href")).toMatch(/^\/jobs\/job-110\?/);
+  expect(screen.getByText("AX0110 · expense")).toBeInTheDocument();
+  expect(screen.getByText("AX0111")).toBeInTheDocument();
+  expect(screen.getByText("Job number unavailable")).toBeInTheDocument();
+  expect(screen.queryByText(/1d1cbdbb|7ae768db|deadbeef|fade1234/)).not.toBeInTheDocument();
   expect(await screen.findByText("prepared")).toBeInTheDocument();
   expect(screen.queryByText("Configure automatic drafts")).not.toBeInTheDocument();
   expect(screen.queryByText("Unusual finance activity")).not.toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { readReports } from "../etaApi";
 /**
  * Loads today's work for the desktop Command Center and turns it into a plan.
@@ -75,7 +76,7 @@ function recordedAt(row: PlanRow, type: string, times: InspectionTime[]): string
 export function toPlanJob(row: PlanRow, times: InspectionTime[]): PlanJob {
   return {
     id: row.id,
-    ref: row.external_job_number || row.id.slice(0, 8),
+    ref: displayJobNumber(row.external_job_number),
     reg: row.vehicle_reg,
     vehicle: [row.vehicle_make, row.vehicle_model].filter(Boolean).join(" "),
     status: row.status,

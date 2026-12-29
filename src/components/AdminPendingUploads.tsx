@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -100,7 +101,7 @@ export function AdminPendingUploads() {
             {groups.map((g) => (
               <TableRow key={g.jobId}>
                 <TableCell className="text-sm font-medium">
-                  {g.jobNumber || g.jobId.slice(0, 8)}
+                  {displayJobNumber(g.jobNumber, g.vehicleReg)}
                 </TableCell>
                 <TableCell className="text-sm">{g.vehicleReg || "—"}</TableCell>
                 <TableCell className="text-sm">{g.pendingCount}</TableCell>

@@ -131,7 +131,7 @@ describe("queue stages and finance", () => {
     expect(abortInvoiceDescription({ id: "abcdef12-0000", external_job_number: "JOB-1042", vehicle_reg: "ab12 cde" }))
       .toBe("Abort at Collection — JOB-1042 — AB12 CDE");
     expect(abortInvoiceDescription({ id: "abcdef12-0000", external_job_number: null, vehicle_reg: "AB12CDE" }))
-      .toBe("Abort at Collection — ABCDEF12 — AB12CDE");
+      .toBe("Abort at Collection — Number unavailable — AB12CDE");
   });
 
   it("never auto-approves: confirmation always opens a pending_review claim", () => {

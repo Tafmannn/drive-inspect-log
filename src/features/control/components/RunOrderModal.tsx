@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * Run Order — admin-only reordering of a driver's active job list.
  *
@@ -173,15 +174,17 @@ export function RunOrderModal({
 
         {driverId && (
           <div className="space-y-2 max-h-[45vh] overflow-y-auto">
-            {jobsLoading ? (
+            {jobsLoading && (
               <div className="flex justify-center py-6">
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
-            ) : ordered.length === 0 ? (
+            )}
+      {!jobsLoading && ordered.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-6">
                 No active jobs assigned to this driver.
               </p>
-            ) : (
+            )}
+      {!jobsLoading && ordered.length > 0 && (
               ordered.map((job, i) => (
                 <div
                   key={job.id}
@@ -193,7 +196,7 @@ export function RunOrderModal({
                   <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-foreground truncate">
-                      {job.external_job_number || job.id.slice(0, 8)} · {job.vehicle_reg}
+                      {displayJobNumber(job.external_job_number)} · {job.vehicle_reg}
                     </p>
                     <p className="text-xs text-muted-foreground truncate">
                       {dayLabel(job.job_date) ?? "No collection date"} · {job.pickup_city} → {job.delivery_city}
@@ -206,7 +209,7 @@ export function RunOrderModal({
                       className="h-7 w-7"
                       disabled={!canMove(i, -1)}
                       onClick={() => move(i, -1)}
-                      aria-label={`Move job ${job.external_job_number || job.id.slice(0, 8)} up`}
+                      aria-label={`Move job ${displayJobNumber(job.external_job_number)} up`}
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </Button>
@@ -216,7 +219,7 @@ export function RunOrderModal({
                       className="h-7 w-7"
                       disabled={!canMove(i, 1)}
                       onClick={() => move(i, 1)}
-                      aria-label={`Move job ${job.external_job_number || job.id.slice(0, 8)} down`}
+                      aria-label={`Move job ${displayJobNumber(job.external_job_number)} down`}
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </Button>

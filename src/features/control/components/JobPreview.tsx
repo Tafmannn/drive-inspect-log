@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import type { AdminJobRow } from "@/components/AdminJobCard";
@@ -17,7 +18,7 @@ export function JobPreview({ job, close, view, pod, assign }: Props) {
   const review = canReviewPod(job);
   return <Sheet open onOpenChange={open => { if (!open) close(); }}>
     <SheetContent side="bottom" className="mx-auto max-h-[92dvh] max-w-xl rounded-t-2xl pb-[max(1.5rem,env(safe-area-inset-bottom))] motion-reduce:!animate-none [&>button]:min-h-11 [&>button]:min-w-11">
-      <SheetTitle className="pr-10">{job.vehicle_reg} · {job.external_job_number || job.id.slice(0, 8)}</SheetTitle>
+      <SheetTitle className="pr-10">{job.vehicle_reg} · {displayJobNumber(job.external_job_number)}</SheetTitle>
       <SheetDescription>{dispatchStatus(job).label} · {job.resolvedDriverName || job.driver_name || "No driver"}</SheetDescription>
       <div className="my-4 grid gap-3 rounded-xl bg-muted p-4 text-sm sm:grid-cols-2">
         <p><span className="block text-xs text-muted-foreground">Collection</span>{job.pickup_city} · {job.pickup_postcode}</p>

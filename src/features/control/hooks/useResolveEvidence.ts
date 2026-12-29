@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * "Mark resolved" for a job in the missing evidence queue: asks first, records
  * the admin acknowledgement, and refreshes the queues. It does not change the
@@ -16,8 +17,8 @@ export function useResolveEvidence() {
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   const resolveEvidence = useCallback(
-    async (job: { id: string; external_job_number: string | null }) => {
-      const ref = job.external_job_number || `Job ${job.id.slice(0, 8)}`;
+    async (job: { id: string; external_job_number: string | null; vehicle_reg?: string | null }) => {
+      const ref = displayJobNumber(job.external_job_number, job.vehicle_reg);
       const ok = await confirm({
         title: `Remove ${ref} from Missing Evidence queue?`,
         description:

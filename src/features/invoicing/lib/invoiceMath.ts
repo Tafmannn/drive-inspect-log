@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * invoiceMath — pure calculations for multi-job invoices with rechargeable
  * expenses. No I/O, so every rule here is unit-tested directly.
@@ -76,7 +77,7 @@ export function chargeForExpense(e: Pick<BillableExpense, "amount" | "vat_amount
 }
 
 export function jobRef(job: Pick<InvoiceJob, "id" | "external_job_number">): string {
-  return job.external_job_number?.trim() || job.id.slice(0, 8).toUpperCase();
+  return displayJobNumber(job.external_job_number);
 }
 
 /** "LS11" from "LS11 5AB" / "ls115ab". */
@@ -206,7 +207,7 @@ export function jobsHeaderSubtitle(days: (string | null | undefined)[], jobCount
 }
 
 function jobSortKey(j: InvoiceJob): string {
-  return `${jobDay(j) || "9999"}|${jobRef(j)}`;
+  return `${jobDay(j) || "9999"}|${j.external_job_number?.trim() || j.id}`;
 }
 
 export function formatRef(n: number): string {

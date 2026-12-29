@@ -97,7 +97,7 @@ export interface AutomationSetting {
 /** A retainer approved before the driver's first pay date changed. The new approval takes its place. */
 export interface ReplacedRetainer { gross_minor: string; currency: string; currency_exponent: number; adjustments_minor: string | null }
 export interface PeriodAgreement { version_no: number; starts_on: string; pays_period: boolean; jobs: number; currency: string; rates: { kind: string; unit: string; rate: string }[] | null }
-export interface ReviewTask {kind:string;source_id:string;driver_profile_id:string|null;service_date:string|null;code:string}
+export interface ReviewTask {kind:string;job_id?:string|null;job_reference?:string|null;source_id:string;driver_profile_id:string|null;service_date:string|null;code:string}
 export interface FinalReview {
  fingerprint:string;last_service_date:string;items:DraftItem[];exceptions:DraftSnapshot["exceptions"];totals:Money[];credit:CreditPreview|null;prior_balances:Reconciliation[];
 }
@@ -146,6 +146,7 @@ interface Contracts {
   driver_pay_approve_final_settlement:[DriverScope & Requested & {p_last_service_date:string;p_fingerprint:string;p_review_reference:string},Json];
   driver_pay_list_final_reviews:[Scope,FinalHistory[]];
   driver_pay_list_automation:[Scope,AutomationSetting[]];
+  driver_pay_source_jobs:[Scope & {p_sources:{kind:string;source_id:string}[]},{kind:string;source_id:string;job_reference:string|null;segment_no:number|null}[]];
   driver_pay_review_inbox:[Scope,ReviewTask[]];
   driver_pay_configure_automation:[DriverScope & Requested & {p_enabled:boolean;p_cycle:string;p_first_starts_on:string;p_overdue_days:number},Json];
   driver_pay_review_settlement_lock: [Scope & { p_draft_id: string }, LockReview];

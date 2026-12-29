@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 import { useState, useEffect } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
@@ -205,7 +206,7 @@ export const PendingUploads = () => {
               <div className="flex items-center justify-between">
                 <div className="min-w-0 flex-1">
                   <p className="text-base font-medium text-foreground truncate">
-                    {job.jobNumber || job.jobId.slice(0, 8)}
+                    {displayJobNumber(job.jobNumber, job.vehicleReg)}
                   </p>
                   {job.vehicleReg && (
                     <p className="text-sm text-muted-foreground">{job.vehicleReg}</p>

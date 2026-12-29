@@ -1,3 +1,4 @@
+import { displayJobNumber } from "@/lib/displayJobNumber";
 /**
  * POD Review — /control/pod-review
  *
@@ -53,7 +54,7 @@ function buildColumns(a: PodReviewActions): CompactColumn<ClosureReviewRow>[] {
       key: "ref",
       header: "Ref",
       className: "w-[100px]",
-      render: (r) => <span className="text-xs font-semibold text-foreground">{r.external_job_number || r.id.slice(0, 8)}</span>,
+      render: (r) => <span className="text-xs font-semibold text-foreground">{displayJobNumber(r.external_job_number)}</span>,
     },
     {
       key: "vehicle",
