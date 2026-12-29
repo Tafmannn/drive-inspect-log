@@ -65,7 +65,7 @@ describe("aborted state integration", () => {
     const detail = readFileSync(resolve(process.cwd(), "src/pages/JobDetail.tsx"), "utf8");
     const podAbortGuard = pod.indexOf('if (job.status === "aborted")');
     expect(podAbortGuard).toBeGreaterThan(0);
-    expect(podAbortGuard).toBeLessThan(pod.indexOf("const ref = job.external_job_number"));
+    expect(podAbortGuard).toBeLessThan(pod.indexOf("const ref = displayJobNumber(job.external_job_number)"));
     expect(pod).toContain("POD not applicable — collection aborted");
     expect(detail).toContain("Evidence Health — Not applicable (Aborted)");
     expect(detail).toContain("Not required — collection aborted before handover");
