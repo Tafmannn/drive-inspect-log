@@ -147,7 +147,7 @@ describe("finished jobs to check", () => {
     expect(screen.getByLabelText("Tick AX5")).toBeDisabled();
     expect(screen.getByLabelText("Tick AX6")).toBeDisabled();
     await tick("AX7");
-    fireEvent.click(screen.getByLabelText(/^Not paid yet/));
+    expect(screen.getByLabelText(/^Not paid yet/)).toBeDisabled();
     expect(screen.queryByRole("button", { name: /^Approve \d/ })).toBeNull();
   });
 
@@ -263,8 +263,8 @@ describe("jobs already paid", () => {
   });
 
   it("doesn't count them as owed, and marks pay approved earlier from the ledger", async () => {
-    open({ driver_pay_list_earnings: [earning, { ...earning, id: "e2", segment_id: "ax8-leg", paid_outside: true, gross_minor: "4702", job_reference: "AX8" }] });
-    expect(await screen.findByText(/1 payable · not yet settled, any date · 1 already paid, not counted/)).toBeInTheDocument();
+    open({ driver_pay_list_paid_outside: [mark, { ...mark, id: "m2", job_id: "older", reference: "OLDER", amount: null }], driver_pay_list_earnings: [earning, { ...earning, id: "e2", segment_id: "ax8-leg", paid_outside: true, gross_minor: "4702", job_reference: "AX8" }] });
+    expect(await screen.findByText(/1 payable · not yet settled, any date · 2 already-paid records \(all dates\), excluded/)).toBeInTheDocument();
     expect(screen.getByText("Payable earnings").closest("div")).toHaveTextContent("£64.12");
     const ledger = section(/Earnings ledger/), [, owed, handed] = ledger.getAllByRole("row");
     expect(handed).toHaveTextContent("already paid");
