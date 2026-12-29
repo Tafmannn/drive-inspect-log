@@ -7,9 +7,10 @@ import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
 import { usePayMemory } from "../usePayMemory";
 import { useAction } from "../usePayAction";
-import { driverName, formatMinor, payRpc, readableState, type Driver, type JobCost, type Money, type PaidItem, type StandardReview, type UnsignedDelivery } from "../workspaceApi";
+import { driverName, formatMinor, payRpc, readableState, type Driver, type JobCost, type Money, type PaidItem, type StandardReview, type UnsignedDelivery, type Cutoff } from "../workspaceApi";
 import { ActionButton, ActionFeedback, Field, LoadState, Notice, selectClass, StillNeeded, TextInput, tooShort } from "./PayShared";
 import { PaidOutsideForm } from "./PaidOutside";
+import { CutoffForm } from "./SettlementsPanel";
 import { UnsignedDeliveryForm, UnsignedNote } from "./UnsignedDelivery";
 
 const PAGE = 50;
@@ -24,18 +25,20 @@ const issues: Record<string, string> = {
 };
 interface Row { job: JobCost; item: PaidItem; amount?: Money; note?: string; locked: boolean; unsigned?: boolean; proof?: UnsignedDelivery | null }
 /** What can be done with a waiting job from this list. `review` is undefined until its pay has been worked out. */
-function toRow(job: JobCost, review?: StandardReview[]): Row {
+function toRow(job: JobCost, review?: StandardReview[], cutoffs?: Cutoff[]): Row {
   const segment = job.segments[0]?.id ?? "", found = review?.find(r => r.segment === segment);
   const bare = { job, item: { segment }, unsigned: found?.issue === UNSIGNED, proof: found?.unsigned_delivery };
   if (job.segment_count !== 1) return { ...bare, locked: true, note: "Split job. Use Evidence review below for each leg." };
   if (!review) return { ...bare, locked: true };
   if (found?.amount && found.fingerprint && !found.issue) return { ...bare, item: { segment, fingerprint: found.fingerprint, amount: found.amount }, amount: found.amount, locked: false };
   if (!job.segments[0].agreement_version_id) return { ...bare, locked: true, note: "No agreement covers this job." };
-  return { ...bare, locked: false, note: found?.issue ? `Can't be approved yet. ${issues[found.issue] ?? readableState(found.issue)}` : "Needs its own check in Evidence review below." };
+  const cutoff = cutoffs?.find(c => c.driver_profile_id === payee(job));
+  const issue = found?.issue === "Outside settlement eligibility" && cutoffs ? cutoff ? `Service date is before the first pay date (${ukDate(cutoff.starts_on)}).` : "No first pay date is configured." : found?.issue ? issues[found.issue] ?? readableState(found.issue) : undefined;
+  return { ...bare, locked: false, note: issue ? `Can't be approved yet. ${issue}` : "Needs its own check in Evidence review below." };
 }
 
 /** Every finished job still waiting, with one question for the ones ticked: has the driver been paid? */
-export function WaitingJobsPanel({ org, drivers, jobs, refresh }: Readonly<{ org: string; drivers: Driver[]; jobs: JobCost[]; refresh: () => void }>) {
+export function WaitingJobsPanel({ org, drivers, jobs, refresh, isSuperAdmin = false }: Readonly<{ org: string; drivers: Driver[]; jobs: JobCost[]; refresh: () => void; isSuperAdmin?: boolean }>) {
   const [picked, setPicked] = usePayMemory("payee", ""), [turned, setTurned] = usePayMemory("page", 0), [ticked, setTicked] = usePayMemory<Record<string, string>>("ticks", {});
   const [paid, setPaid] = usePayMemory<boolean | undefined>("paid", undefined), [message, setMessage] = useState(""), question = useRef<HTMLFieldSetElement>(null);
   const payees = [...new Set(jobs.map(payee))], driver = payees.includes(picked) ? picked : payees[0] ?? "";
@@ -45,10 +48,12 @@ export function WaitingJobsPanel({ org, drivers, jobs, refresh }: Readonly<{ org
   const ids = shown.filter(j => j.segment_count === 1 && finished.includes(j.status)).map(j => j.segments[0].id);
   const review = useQuery({ queryKey: ["driver-pay", org, "standard", driver, ids], enabled: !!driver && !!ids.length, retry: false, refetchOnWindowFocus: false,
     queryFn: () => payRpc("driver_pay_standard_review", { p_org_id: org, p_driver_profile_id: driver, p_segments: ids }) });
-  const rows = shown.map(j => toRow(j, driver ? ids.length ? review.data : [] : undefined));
+  const cutoffs = useQuery({queryKey:["driver-pay",org,"cutoffs"],enabled:!!driver,queryFn:()=>payRpc("driver_pay_workspace_cutoffs",{p_org_id:org})});
+  const rows = shown.map(j => toRow(j, driver ? ids.length ? (review.isError ? undefined : review.data) : [] : undefined, cutoffs.isError ? undefined : cutoffs.data));
+  const cutoffBlocked = review.data?.some(r => r.issue === "Outside settlement eligibility");
   // A tick counts only for the pay it was given for. If the amount or evidence changes, the job must be ticked again.
   const open = rows.filter(r => !r.locked), chosen = open.filter(r => ticked[r.item.segment] === JSON.stringify(r.item));
-  const tick = (list: Row[], on: boolean) => { setMessage(""); setTicked(old => ({ ...old, ...Object.fromEntries(list.map(r => [r.item.segment, on ? JSON.stringify(r.item) : ""])) })); };
+  const tick = (list: Row[], on: boolean) => { setMessage(""); setPaid(undefined); setTicked(old => ({ ...old, ...Object.fromEntries(list.map(r => [r.item.segment, on ? JSON.stringify(r.item) : ""])) })); };
   const reset = () => { setTicked({}); setPaid(undefined); setMessage(""); };
   const done = (text: string) => { reset(); setMessage(text); refresh(); };
   if (!jobs.length) return message ? <Notice>{message}</Notice> : null;
@@ -57,16 +62,18 @@ export function WaitingJobsPanel({ org, drivers, jobs, refresh }: Readonly<{ org
     <div className="space-y-3">
       {payees.length > 1 && <Field label="Whose jobs"><select className={selectClass} value={driver} onChange={e => { setPicked(e.target.value); setTurned(0); reset(); }}>{payees.map(id => <option key={id} value={id}>{driverName(drivers, id)} ({jobs.filter(j => payee(j) === id).length})</option>)}</select></Field>}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{who} · {plural(own.length)}</span>
-        {open.length > 1 && <Button type="button" variant="outline" className="min-h-11" onClick={() => tick(open, chosen.length < open.length)}>{chosen.length < open.length ? `Tick all ${open.length}` : "Clear ticks"}</Button>}</div>
+        {open.length > 1 && <Button type="button" variant="outline" className="min-h-11" onClick={() => tick(open, chosen.length < open.length)}>{chosen.length < open.length ? `Tick all ${open.length}${open.some(r=>r.amount) ? "" : " for prior payment"}` : "Clear ticks"}</Button>}</div>
       <LoadState loading={review.isLoading} error={review.error}/>
+      {cutoffBlocked && (isSuperAdmin && cutoffs.data && !cutoffs.isError ? <CutoffForm key={driver} org={org} drivers={drivers.filter(d=>d.id===driver)} refresh={refresh} cutoffs={cutoffs.data} initialDriver={driver}/> : <Notice>Ask a super admin to verify the first pay date in Settlements. Already-paid jobs may still be marked to avoid paying twice.</Notice>)}
+      {open.length > 0 && !open.some(r=>r.amount) && <Notice>None of the selectable jobs can be approved yet. Tick only to record a verified prior payment.</Notice>}
       <ul className="divide-y rounded-md border">{rows.map(r => <WaitingRow key={r.job.id} row={r} org={org} checked={chosen.includes(r)} onTick={on => tick([r], on)} onDone={text => { setMessage(text); refresh(); }}/>)}</ul>
       {/* The question sits under a long list, so a tick near the top says where to go next. */}
       {!!chosen.length && paid === undefined && <Button type="button" className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 min-h-11 w-full shadow-lg" onClick={() => { question.current?.scrollIntoView({ block: "center" }); question.current?.focus({ preventScroll: true }); }}>{plural(chosen.length)} ticked · Paid or not paid?</Button>}
       {last > 0 && <div className="flex items-center gap-3 text-sm"><Button type="button" variant="outline" disabled={!page} onClick={() => setTurned(page - 1)}>Previous</Button><span>Page {page + 1} of {last + 1}</span><Button type="button" variant="outline" disabled={page === last} onClick={() => setTurned(page + 1)}>Next</Button></div>}
       {!!chosen.length && <fieldset ref={question} tabIndex={-1} className="scroll-mt-32 space-y-3 rounded-md border p-3"><legend className="float-left mb-3 w-full text-sm font-medium">Has {who} already been paid for {chosen.length === 1 ? "this job" : `these ${chosen.length} jobs`}?</legend>
         <div className="clear-both grid gap-2 sm:grid-cols-2">{([[false, "Not paid yet", "Approve the pay so it goes into the next settlement"], [true, "Already paid", "Keep it out of settlements so it isn't paid twice"]] as const).map(([value, title, text]) =>
-          <label key={title} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5"><input type="radio" name="already-paid" className="mt-0.5 h-5 w-5 shrink-0 accent-primary" checked={paid === value} onChange={() => setPaid(value)}/><span className="font-medium">{title}<span className="block font-normal text-muted-foreground">{text}</span></span></label>)}</div>
-        {paid === false && <Approve org={org} driver={driver} rows={chosen} onDone={done} onRefused={() => void review.refetch()}/>}
+          <label key={title} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5"><input type="radio" name="already-paid" className="mt-0.5 h-5 w-5 shrink-0 accent-primary" checked={paid === value} disabled={!value && !chosen.some(r=>r.amount)} onChange={() => setPaid(value)}/><span className="font-medium">{title}<span className="block font-normal text-muted-foreground">{text}</span></span></label>)}</div>
+        {paid === false && chosen.some(r=>r.amount) && <Approve org={org} driver={driver} rows={chosen} onDone={done} onRefused={() => void review.refetch()}/>}
         {paid && <AlreadyPaid org={org} driver={driver} rows={chosen} onDone={done} onRefused={() => void review.refetch()}/>}</fieldset>}
       {message && <Notice>{message}</Notice>}
     </div>
