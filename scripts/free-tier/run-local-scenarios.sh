@@ -55,3 +55,6 @@ if ls supabase/migrations/*_digital_id_v2.sql >/dev/null 2>&1; then
 else
   echo "NOT_APPLICABLE: Digital ID migration not in this branch"
 fi
+
+# Last scenario, on this dedicated disposable runner only.
+python3 scripts/free-tier/pay200.py
