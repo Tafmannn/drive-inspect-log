@@ -24,6 +24,14 @@ export const INSPECTION_RESUBMIT_BLOCKING_STATUSES: JobStatusValue[] = [
   JOB_STATUS.COMPLETED,
 ];
 
+/**
+ * A super admin put the job back to this step after its inspection was sent, usually to add missing signatures.
+ * The app never leaves a sent inspection in progress, so it may be sent again. submit_inspection has the same rule.
+ */
+export function isReopenedInspection(type: InspectionType, status: string): boolean {
+  return status === (type === "pickup" ? JOB_STATUS.PICKUP_IN_PROGRESS : JOB_STATUS.DELIVERY_IN_PROGRESS);
+}
+
 export function nextStatusForInspection(
   type: InspectionType,
   hasPickupInspection: boolean,

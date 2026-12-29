@@ -565,6 +565,23 @@ export async function completeJobRpc(jobId: string, notes?: string): Promise<Job
   return data as Job;
 }
 
+/**
+ * Close a job after POD review although some evidence is missing. The reason is kept on the job. If the
+ * delivery signatures are missing it also stands in for them in Driver Pay, which `deliveryConfirmed` reports.
+ */
+export async function completeJobWithOverride(jobId: string, reason: string): Promise<{ deliveryConfirmed: boolean }> {
+  // The generated types do not know this function yet (the same cast the status override uses).
+  const { data, error } = await supabase.rpc('complete_job_with_override' as never, { p_job_id: jobId, p_reason: reason.trim() } as never);
+  if (error) {
+    const text = error.message ?? '';
+    if (text.includes('INVALID_COMPLETION_TRANSITION')) throw new Error('This job cannot be completed from its current status.');
+    if (text.includes('ADMIN_OR_SUPER_ADMIN_ONLY')) throw new Error('Only an admin or super-admin can complete this job.');
+    if (text.includes('REASON_REQUIRED')) throw new Error('Enter a reason of at least 5 characters.');
+    throw error;
+  }
+  return { deliveryConfirmed: (data as { deliveryConfirmed?: boolean } | null)?.deliveryConfirmed === true };
+}
+
 // ─── Activity Log ────────────────────────────────────────────────────
 
 export async function logJobActivity(

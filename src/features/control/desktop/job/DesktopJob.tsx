@@ -22,7 +22,7 @@ import { deliveryRestrictions, MOT_ACTIVE_STATUSES } from "@/features/jobs/lib/j
 import { useEvidenceOverrides } from "@/hooks/useEvidenceOverrides";
 import { useJob } from "@/hooks/useJobs";
 import { useSafeBack } from "@/hooks/useSafeBack";
-import { resolveBackTarget, withFrom } from "@/lib/navigationUtils";
+import { cameFrom, childLink, resolveBackTarget } from "@/lib/navigationUtils";
 import { JOB_STATUS } from "@/lib/statusConfig";
 import { cn } from "@/lib/utils";
 import { DesktopFrame } from "../DesktopFrame";
@@ -45,17 +45,18 @@ import { VehicleCard } from "./VehicleCard";
 import { MakeLogo } from "../records/MakeLogo";
 
 const HOME = "/control/jobs";
-const PLACES: [RegExp, string][] = [[/^\/control\/?($|\?)/, "Command Center"], [/^\/control\/jobs/, "jobs"], [/^\/jobs\/master/, "all jobs"], [/^\/control\/pod-review/, "POD review"], [/^\/super-admin\/jobs/, "job corrections"], [/^\/super-admin\/(errors|attention)/, "problems"], [/^\/super-admin\/audit/, "changes"], [/^\/(control\/)?super-admin/, "Super Admin"]];
+const PLACES: [RegExp, string][] = [[/^\/control\/?($|\?)/, "Command Center"], [/^\/control\/jobs/, "jobs"], [/^\/control\/driver-pay/, "Driver Pay"], [/^\/jobs\/master/, "all jobs"], [/^\/control\/pod-review/, "POD review"], [/^\/super-admin\/jobs/, "job corrections"], [/^\/super-admin\/(errors|attention)/, "problems"], [/^\/super-admin\/audit/, "changes"], [/^\/(control\/)?super-admin/, "Super Admin"]];
 
 function Back() {
   const [params] = useSearchParams();
   const target = resolveBackTarget(params, "");
   const goBack = useSafeBack(HOME, params);
+  const { state } = useLocation();
   const look = "inline-flex items-center gap-1.5 text-[13px] font-semibold leading-[18px] text-primary hover:underline";
   const name = PLACES.find(([where]) => where.test(target))?.[1];
   // With nowhere named, Back is wherever the person was, so it only says "Back".
   return target
-    ? <Link to={target} className={look}><ArrowLeft aria-hidden className="h-3.5 w-3.5" /> Back{name ? ` to ${name}` : ""}</Link>
+    ? <Link to={target} className={look} onClick={(e) => { if (cameFrom(state, target) && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); goBack(); } }}><ArrowLeft aria-hidden className="h-3.5 w-3.5" /> Back{name ? ` to ${name}` : ""}</Link>
     : <button type="button" onClick={goBack} className={look}><ArrowLeft aria-hidden className="h-3.5 w-3.5" /> Back</button>;
 }
 
@@ -112,7 +113,7 @@ function JobPage({ job, onRetry }: { job: DeskJob; onRetry: () => void }) {
   const checks = delivered ? closingChecks(facts, marks, overrides.acknowledgedCodes) : [];
   const restrictions = delivered || stage === "stopped" ? [] : deliveryRestrictions(job);
   const ref = job.external_job_number?.trim();
-  const editHref = withFrom(`/jobs/${job.id}/edit`, params);
+  const editHref = childLink(`/jobs/${job.id}/edit`, params, here).to;
   const podHref = `/jobs/${job.id}/pod?from=${encodeURIComponent(here)}`;
 
   const records = <><VehicleCard facts={facts} marks={marks} photos={photos} /><HandoverCard facts={facts} /><PhotosCard facts={facts} photos={photos} here={here} /></>;

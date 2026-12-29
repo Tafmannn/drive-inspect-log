@@ -138,6 +138,14 @@ describe("delivery submission from a restored review", () => {
     await waitFor(() => expect(mocks.rollback).toHaveBeenCalled());
   });
 
+  it("sends new signatures for a delivery that was reopened", async () => {
+    mocks.getJob.mockResolvedValue(job({ status: "delivery_in_progress", has_pickup_inspection: true, has_delivery_inspection: true }));
+    await confirmDelivery();
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({
+      type: "delivery", inspectionPayload: expect.objectContaining({ driver_signature_url: "driver", customer_signature_url: "customer" }),
+    })));
+  });
+
   it("does not upload again if the server has the delivery", async () => {
     mocks.getJob.mockResolvedValue(job({ has_delivery_inspection: true }));
     await confirmDelivery();

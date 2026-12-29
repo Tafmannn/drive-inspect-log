@@ -15,6 +15,8 @@ export interface StatusOverrideResult {
   toStatus: string;
   /** Customer notifications the status change queued and the function removed. */
   removedNotifications: number;
+  /** The reason was passed to Driver Pay in place of missing delivery signatures. */
+  deliveryConfirmed: boolean;
 }
 
 export async function superAdminOverrideStatus(
@@ -39,5 +41,6 @@ export async function superAdminOverrideStatus(
     fromStatus: row.fromStatus ?? "",
     toStatus: row.toStatus ?? newStatus,
     removedNotifications: row.removedNotifications ?? 0,
+    deliveryConfirmed: row.deliveryConfirmed === true,
   };
 }

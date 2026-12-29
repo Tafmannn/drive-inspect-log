@@ -50,6 +50,7 @@ import {
   MessageSquareText,
 } from "lucide-react";
 import { useJob, useSubmitInspection } from "@/hooks/useJobs";
+import { isReopenedInspection } from "@/lib/inspectionTransitions";
 import { claimJob } from "@/features/inspection/claimJob";
 import { uploadInspectionSignatures } from "@/lib/uploadInspectionSignatures";
 import {
@@ -873,7 +874,7 @@ export const InspectionFlow = () => {
           const alreadySubmitted =
             (type === "pickup" && fresh.has_pickup_inspection === true) ||
             (type === "delivery" && fresh.has_delivery_inspection === true);
-          if (alreadySubmitted) {
+          if (alreadySubmitted && !isReopenedInspection(type, fresh.status)) {
             toast({
               title: `${type === "pickup" ? "Pickup" : "Delivery"} already submitted.`,
               description: "Returning you to the job.",

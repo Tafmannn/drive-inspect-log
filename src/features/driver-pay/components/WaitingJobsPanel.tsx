@@ -1,10 +1,11 @@
+import { PayJobLink } from "./PayJobLink";
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Button } from "@/components/ui/button";
 import { ukDate } from "@/lib/formatDisplay";
 import { moneyTotals } from "../financeFormat";
+import { usePayMemory } from "../usePayMemory";
 import { useAction } from "../usePayAction";
 import { driverName, formatMinor, payRpc, readableState, type Driver, type JobCost, type Money, type PaidItem, type StandardReview, type UnsignedDelivery } from "../workspaceApi";
 import { ActionButton, ActionFeedback, Field, LoadState, Notice, selectClass, StillNeeded, TextInput, tooShort } from "./PayShared";
@@ -35,8 +36,8 @@ function toRow(job: JobCost, review?: StandardReview[]): Row {
 
 /** Every finished job still waiting, with one question for the ones ticked: has the driver been paid? */
 export function WaitingJobsPanel({ org, drivers, jobs, refresh }: Readonly<{ org: string; drivers: Driver[]; jobs: JobCost[]; refresh: () => void }>) {
-  const [picked, setPicked] = useState(""), [turned, setTurned] = useState(0), [ticked, setTicked] = useState<Record<string, string>>({});
-  const [paid, setPaid] = useState<boolean>(), [message, setMessage] = useState(""), question = useRef<HTMLFieldSetElement>(null);
+  const [picked, setPicked] = usePayMemory("payee", ""), [turned, setTurned] = usePayMemory("page", 0), [ticked, setTicked] = usePayMemory<Record<string, string>>("ticks", {});
+  const [paid, setPaid] = usePayMemory<boolean | undefined>("paid", undefined), [message, setMessage] = useState(""), question = useRef<HTMLFieldSetElement>(null);
   const payees = [...new Set(jobs.map(payee))], driver = payees.includes(picked) ? picked : payees[0] ?? "";
   const own = jobs.filter(j => payee(j) === driver);
   // Finished jobs leave the list, so the page last opened may no longer exist.
@@ -76,7 +77,7 @@ function WaitingRow({ org, row: { job, item, amount, note, locked, unsigned, pro
   const miles = job.planned_miles == null ? "Miles unknown" : `${Number(job.planned_miles).toLocaleString("en-GB", { maximumFractionDigits: 1 })} mi`;
   return <li className="flex items-start gap-1 pr-3">
     <label className="grid h-14 w-12 shrink-0 cursor-pointer place-items-center"><input type="checkbox" className="h-5 w-5 accent-primary" aria-label={`Tick ${job.reference}`} disabled={locked} checked={checked} onChange={e => onTick(e.target.checked)}/></label>
-    <div className="min-w-0 flex-1 py-2 text-sm"><div className="flex items-baseline justify-between gap-3"><span className="min-w-0"><Link to={`/jobs/${job.id}?from=/control/driver-pay`} target="_blank" rel="noopener" className="font-medium text-primary">{job.reference}</Link>{job.vehicle_reg !== job.reference && <span className="ml-2">{job.vehicle_reg}</span>}</span>{amount && <strong className="shrink-0">{formatMinor(amount)}</strong>}</div>
+    <div className="min-w-0 flex-1 py-2 text-sm"><div className="flex items-baseline justify-between gap-3"><span className="min-w-0"><PayJobLink job={job.id} className="font-medium text-primary">{job.reference}</PayJobLink>{job.vehicle_reg !== job.reference && <span className="ml-2">{job.vehicle_reg}</span>}</span>{amount && <strong className="shrink-0">{formatMinor(amount)}</strong>}</div>
       <p className="text-muted-foreground">{ukDate(job.job_date) ?? "No date"} · {miles}</p>{note && <p>{note}</p>}
       {proof && <UnsignedNote value={proof}/>}
       {(unsigned || proof) && <UnsignedDeliveryForm key={proof?.id ?? "none"} org={org} segment={item.segment} reference={job.reference} confirmed={!!proof} onDone={onDone}/>}</div>

@@ -295,6 +295,9 @@ export const PAY_FLAGS = [["bank_holiday","Bank holiday"],["urgent","Urgent job"
 const needed = (label: string) => `This agreement needs “${label}”. Review the evidence again, fill it in under Additional verified pay facts and record the work, then approve it.`;
 const DAY_FRACTION = "Enter a day fraction above 0 and up to 1, such as 0.5. If the agreement only pays full days, enter 1.";
 
+const OVERRIDDEN = "This job's status was changed by a super admin and it hasn't been closed since. Open the job, review its POD and close it, then approve the pay.";
+const NOT_DELIVERED = "This job isn't marked as delivered. Finish the delivery, or close the job, then approve the pay.";
+
 const explainedStates: Record<string, string> = {
   DRIVER_PAY_PAID_OUTSIDE_INVALID: "Enter the date paid, how it was paid and a note of at least 5 characters.",
   DRIVER_PAY_PAID_OUTSIDE_SPLIT: "A split job can't be marked as already paid. Review each leg instead.",
@@ -303,6 +306,8 @@ const explainedStates: Record<string, string> = {
   DRIVER_PAY_PAID_OUTSIDE_SETTLED: "This job is already in an approved settlement. Record the payment under Payments. If the driver was already paid another way, reverse its line under Settlements first, then mark it here.",
   DRIVER_PAY_SETTLED_BEFORE_REOPEN: "This job was paid in a settlement before it was reopened. Reverse its line in that settlement under Settlements, then settle this pay.",
   DRIVER_PAY_PAID_OUTSIDE_CHANGED: "This job's paid status has changed. Refresh and check the list.",
+  DRIVER_PAY_STATUS_OVERRIDE_REVIEW_REQUIRED: OVERRIDDEN, "held:DRIVER_PAY_STATUS_OVERRIDE_REVIEW_REQUIRED": OVERRIDDEN,
+  DRIVER_PAY_WORK_NOT_PERFORMED: NOT_DELIVERED, "held:DRIVER_PAY_WORK_NOT_PERFORMED": NOT_DELIVERED,
   DRIVER_PAY_UNSIGNED_INVALID: "Choose the proof you have and write a note of at least 5 characters.",
   DRIVER_PAY_UNSIGNED_NOT_FOUND: "This job has changed or has more than one leg, so its delivery can't be confirmed here. Refresh and check the job.",
   DRIVER_PAY_UNSIGNED_CHANGED: "This delivery has been signed, confirmed or undone since you opened it. Refresh and check the list.",

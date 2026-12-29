@@ -447,4 +447,5 @@ SET LOCAL pay_test.run='1';
 \ir driver_pay_16_unsettled_earnings.sql
 \ir driver_pay_17_part_period_retainers.sql
 \ir driver_pay_18_unsigned_deliveries.sql
+\ir driver_pay_19_overrides.sql
 ROLLBACK;

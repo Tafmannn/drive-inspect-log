@@ -48,8 +48,8 @@ export function SuperAdminStatusOverride({ jobId, jobStatus }: Props) {
 
   const submit = async () => {
     try {
-      await override.mutateAsync({ jobId, newStatus: target, reason });
-      toast({ title: `Status changed to ${overrideStatusLabel(target)}` });
+      const done = await override.mutateAsync({ jobId, newStatus: target, reason });
+      toast({ title: `Status changed to ${overrideStatusLabel(target)}`, description: done?.deliveryConfirmed ? "Your reason stands in for the missing signatures. The driver's pay can now be approved." : undefined });
       setTarget("");
       setReason("");
     } catch (e) {

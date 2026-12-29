@@ -1,11 +1,12 @@
+import { PayJobLink } from "./PayJobLink";
 import { ukDate } from "@/lib/formatDisplay";
 import { RecordFilter, RecordToggle } from "./RecordTools";
 import { PaySummary } from "./PaySummary";
+import { usePayMemory } from "../usePayMemory";
 import { useAction } from "../usePayAction";
 import { useState } from "react";
 import { UKPlate } from "@/components/UKPlate";
 import { Search } from "lucide-react";
-import { Link } from "react-router-dom";
 import { ControlSection } from "@/features/control/components/shared/ControlShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,7 @@ function CostCheck({job}:Readonly<{job:JobCost}>) {
 
 function MileageTable({ jobs, drivers,choose }: {jobs:JobCost[];drivers:Driver[];choose:(j:JobCost)=>void}) {
  return <div className="pay-mileage"><Table headers={["Job","Driver","Planned road mi","Odometer mi","Variance","Direct earnings","Logged expenses","Financial plan"]}>
-  {jobs.map(j=><tr key={j.id}><Cell><Link className="font-medium text-primary hover:underline" to={`/jobs/${j.id}?from=/control/driver-pay`}>{j.reference}</Link><div className="text-xs text-muted-foreground">{ukDate(j.job_date??"No date")}</div><UKPlate reg={j.vehicle_reg} size="table"/></Cell>
+  {jobs.map(j=><tr key={j.id}><Cell><PayJobLink className="font-medium text-primary hover:underline" job={j.id}>{j.reference}</PayJobLink><div className="text-xs text-muted-foreground">{ukDate(j.job_date??"No date")}</div><UKPlate reg={j.vehicle_reg} size="table"/></Cell>
    <Cell>{driverName(drivers,j.driver_profile_id)}</Cell><Cell>{j.planned_miles==null?"—":Number(j.planned_miles)}<div className="text-xs text-muted-foreground">{plannedLabel[j.planned_source]??"Unknown"}</div></Cell>
    <Cell>{j.odometer_miles??"—"}</Cell><Cell>{mileageVariance(j.planned_miles,j.odometer_miles)}</Cell>
    <Cell secondary>{j.direct_earnings.length?j.direct_earnings.map(m=><div key={m.currency+":"+m.currency_exponent}>{formatMinor(m)}</div>):"—"}</Cell>
@@ -70,9 +71,9 @@ export function PlanReview({org,job,drivers,refresh}:{org:string;job:JobCost;dri
  </ControlSection>;
 }
 export function OverviewPanel({org,drivers,jobs,refresh}:Props) {
- const [selected,setSelected]=useState(""),[search,setSearch]=useState("");
+ const [selected,setSelected]=usePayMemory("plan",""),[search,setSearch]=usePayMemory("search","");
 
- const [filter,setFilter]=useState("All");
+ const [filter,setFilter]=usePayMemory("filter","All");
  const results=jobs.filter(j=>{
    if(filter==="Needs plan" && j.segment_count) return false;
    if(filter==="Planned" && !j.segment_count) return false;

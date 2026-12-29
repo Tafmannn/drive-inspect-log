@@ -24,7 +24,7 @@ import { useJobActionChoices } from "@/components/JobActionChoices";
  */
 
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { withFrom } from "@/lib/navigationUtils";
+import { childLink, withFrom } from "@/lib/navigationUtils";
 import { useSafeBack } from "@/hooks/useSafeBack";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
@@ -118,6 +118,12 @@ const TouchJobDetail = () => {
   const [pricingRevision, setPricingRevision] = useState(0);
   const [tab, setTab] = useState("overview");
   const location = useLocation();
+  const here = location.pathname + location.search;
+  /** Open a page of this job. Back from it returns here first. */
+  const openPage = (path: string) => {
+    const { to, state } = childLink(path, searchParams, here);
+    if (state) void navigate(to, { state }); else void navigate(to);
+  };
   const [expenseCheck, setExpenseCheck] = useState<string | null>(null);
   useEffect(() => {
     if (!jobId || location.state?.checkExpensesFor !== jobId) return;
@@ -475,11 +481,11 @@ const TouchJobDetail = () => {
             <Button
               className="w-full min-h-[48px] rounded-lg text-base"
               variant={isReviewOnly ? "outline" : "default"}
-              onClick={() => navigate(
-                isReviewOnly
-                  ? withFrom(`/jobs/${job.id}/pod`, searchParams)
-                  : withFrom(primaryCta.route(job.id), searchParams)
-              )}
+              onClick={() => {
+                const route = primaryCta.route(job.id);
+                if (route.startsWith("/inspection/") && !isReviewOnly) void navigate(withFrom(route, searchParams));
+                else openPage(`/jobs/${job.id}/pod`);
+              }}
             >
               {isReviewOnly ? "View POD" : primaryCta.label === "Start Pickup" ? "Start pickup inspection" : primaryCta.label}
               <ChevronRight className="ml-1 h-5 w-5" />
@@ -525,7 +531,7 @@ const TouchJobDetail = () => {
         </Section>
         {canAdmin && !isAborted && evidenceHealth.level !== "green" && <Button variant="outline" className="w-full min-h-11 justify-between text-warning border-warning/30" onClick={() => setTab("evidence")}><span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Evidence needs attention</span><ChevronRight className="h-4 w-4" /></Button>}
         {job.job_notes && <DriverNote label="Job notes" icon={StickyNote} className="shadow-sm">{job.job_notes}</DriverNote>}
-        <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams))}><ReceiptPoundSterling className="h-4 w-4 mr-2" />Expenses{jobExpenses?.length ? ` (${jobExpenses.length})` : ""}</Button>
+        <Button variant="outline" className="w-full min-h-11" onClick={() => openPage(`/expenses?jobId=${job.id}`)}><ReceiptPoundSterling className="h-4 w-4 mr-2" />Expenses{jobExpenses?.length ? ` (${jobExpenses.length})` : ""}</Button>
         {showPrimaryCta && !isAborted && <div aria-hidden className="h-[65px]" />}
         </TabsContent>
         <TabsContent value="evidence" className="space-y-3">
@@ -576,7 +582,7 @@ const TouchJobDetail = () => {
         )}
 
         {!isAborted && canViewPod && (job.has_pickup_inspection || job.has_delivery_inspection) && (
-          <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(withFrom(`/jobs/${job.id}/pod`, searchParams))}><FileText className="h-4 w-4 mr-2" /> POD Report</Button>
+          <Button variant="outline" className="w-full min-h-11" onClick={() => openPage(`/jobs/${job.id}/pod`)}><FileText className="h-4 w-4 mr-2" /> POD Report</Button>
         )}
         <RoleScope admin>
             {isAborted && (
@@ -656,7 +662,7 @@ const TouchJobDetail = () => {
             </Section>
           )}
           {!isAborted && submittedStages(job).map((s, _, all) => (
-            <Button key={s.type} variant="outline" className="w-full min-h-11" onClick={() => navigate(withFrom(`/jobs/${job.id}/damage/${s.type}`, searchParams))}>
+            <Button key={s.type} variant="outline" className="w-full min-h-11" onClick={() => openPage(`/jobs/${job.id}/damage/${s.type}`)}>
               <CarFront className="h-4 w-4 mr-2" /> {all.length > 1 ? `Add ${s.label.toLowerCase()} damage` : "Add damage"}
             </Button>
           ))}
@@ -693,7 +699,7 @@ const TouchJobDetail = () => {
               }}
             />
             </> : <Section><SectionLabel>Abort fee</SectionLabel><p className="text-sm text-muted-foreground">An aborted movement is priced through the approved abort workflow.</p><Button variant="outline" onClick={() => setTab("overview")}>Review abort details</Button></Section>}
-            <Button variant="outline" className="w-full min-h-11 justify-between" onClick={() => navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams))}>Expenses <ChevronRight className="h-4 w-4" /></Button>
+            <Button variant="outline" className="w-full min-h-11 justify-between" onClick={() => openPage(`/expenses?jobId=${job.id}`)}>Expenses <ChevronRight className="h-4 w-4" /></Button>
             <details className="group"><summary className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl border border-border bg-card px-3 text-sm font-medium list-none">Pricing history <ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary><div className="pt-2"><PricingAuditTimeline key={`${job.id}:${pricingRevision}`} jobId={job.id} /></div></details>
             <Button variant="outline" className="w-full min-h-11 justify-between" onClick={() => navigate("/control/invoice-prep")}>Invoice preparation <ChevronRight className="h-4 w-4" /></Button>
           </RoleScope>
@@ -716,7 +722,7 @@ const TouchJobDetail = () => {
             </Button>
             <Button className="min-h-11" variant="outline" onClick={() => {
               setExpenseCheck(null);
-              navigate(withFrom(`/expenses?jobId=${job.id}`, searchParams));
+              openPage(`/expenses?jobId=${job.id}`);
             }}>Add missing expenses</Button>
           </DialogContent>
         </Dialog>
@@ -728,7 +734,7 @@ const TouchJobDetail = () => {
           <details className="group"><summary className="flex items-center justify-between min-h-11 cursor-pointer list-none border border-border rounded-lg px-3 text-sm">Activity history <ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary>
             <ul className="space-y-2 pt-2 text-xs text-muted-foreground">{(job.activity_log ?? []).length ? [...job.activity_log].reverse().map(event => <li key={event.id} className="rounded-lg border border-border p-2 break-words"><p className="font-medium text-foreground">{event.action.replace(/_/g, " ")}</p><p>{new Date(event.created_at).toLocaleString("en-GB")}</p>{event.from_status && event.to_status && <p>{event.from_status.replace(/_/g, " ")} → {event.to_status.replace(/_/g, " ")}</p>}{event.notes && <p className="whitespace-pre-wrap">{event.notes}</p>}</li>) : <li>No activity records available.</li>}</ul>
           </details>
-          {isSuperAdmin && canOverrideFrom(job.status) && <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(`/super-admin/jobs/${job.id}/corrections`)}><ShieldAlert className="h-4 w-4 mr-2" /> Advanced administration</Button>}
+          {isSuperAdmin && canOverrideFrom(job.status) && <Button variant="outline" className="w-full min-h-11" onClick={() => navigate(`/super-admin/jobs/${job.id}/corrections?from=${encodeURIComponent(here)}`, { state: { backTo: here } })}><ShieldAlert className="h-4 w-4 mr-2" /> Advanced administration</Button>}
         </DialogContent>
       </Dialog>}
 

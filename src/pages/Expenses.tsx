@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { resolveBackTarget } from "@/lib/navigationUtils";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { cameFrom, childLink, resolveBackTarget } from "@/lib/navigationUtils";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/ui/button";
@@ -81,10 +81,14 @@ export const Expenses = () => {
   const jobRef = scopedJob?.external_job_number?.trim() || "Ref pending";
   const pageTitle = isScoped ? "Job expenses" : "Expenses";
 
+  const { pathname, search, state } = useLocation();
+  /** The form comes back to this list, which still knows the way back to the job. */
+  const formLink = (path: string) => childLink(path, new URLSearchParams(isScoped ? searchParams : undefined), pathname + search).to;
   const handleBack = () => {
     const fromParam = resolveBackTarget(searchParams, "");
     if (fromParam) {
-      navigate(fromParam);
+      if (cameFrom(state, fromParam)) void navigate(-1);
+      else void navigate(fromParam);
     } else if (isScoped) {
       navigate(`/jobs/${scopedJobId}`);
     } else {
@@ -124,7 +128,7 @@ export const Expenses = () => {
                 variant="ghost"
                 size="sm"
                 className="text-xs min-h-11 px-2 text-muted-foreground"
-                onClick={() => navigate(`/jobs/${scopedJobId}`)}
+                onClick={() => { if (resolveBackTarget(searchParams, "").startsWith(`/jobs/${scopedJobId}`)) handleBack(); else void navigate(`/jobs/${scopedJobId}`); }}
               >
                 <ArrowLeft className="h-3 w-3 mr-1" /> Back to job
               </Button>
@@ -142,7 +146,7 @@ export const Expenses = () => {
           </section>
         )}
         {isScoped && (
-          <Button className="min-h-12 w-full gap-2" onClick={() => navigate(`/expenses/new?jobId=${scopedJobId}`)}>
+          <Button className="min-h-12 w-full gap-2" onClick={() => void navigate(formLink(`/expenses/new?jobId=${scopedJobId}`))}>
             <Plus className="h-5 w-5" />Add expense
           </Button>
         )}
@@ -240,11 +244,11 @@ export const Expenses = () => {
                   role="button"
                   tabIndex={0}
                   className="p-3 rounded-xl bg-card border border-border shadow-sm space-y-1.5 cursor-pointer active:bg-muted/50 transition-colors"
-                  onClick={() => navigate(`/expenses/${e.id}/edit${isScoped ? `?jobId=${scopedJobId}` : ""}`)}
+                  onClick={() => void navigate(isScoped ? formLink(`/expenses/${e.id}/edit?jobId=${scopedJobId}`) : `/expenses/${e.id}/edit`)}
                   onKeyDown={(ev) => {
                     if (ev.key === "Enter" || ev.key === " ") {
                       ev.preventDefault();
-                      navigate(`/expenses/${e.id}/edit${isScoped ? `?jobId=${scopedJobId}` : ""}`);
+                      void navigate(isScoped ? formLink(`/expenses/${e.id}/edit?jobId=${scopedJobId}`) : `/expenses/${e.id}/edit`);
                     }
                   }}
                 >
