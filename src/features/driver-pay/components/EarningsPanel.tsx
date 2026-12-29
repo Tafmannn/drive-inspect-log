@@ -157,7 +157,7 @@ function ledgerState(e:Earning) {
  if(e.eligibility!=="payable"||e.to_settle!==false)return e.eligibility;
  return e.settled?"settled":"before_first_pay_date";
 }
-export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drivers:Driver[];jobs:JobCost[];range?:{from:string;to:string};refresh:()=>void}) {
+export function EarningsPanel({org,drivers,jobs,range,refresh,isSuperAdmin=false}:{org:string;drivers:Driver[];jobs:JobCost[];range?:{from:string;to:string};refresh:()=>void;isSuperAdmin?:boolean}) {
  const [driver,setDriver]=usePayMemory("driver","");
  const args={p_org_id:org,p_driver_profile_id:driver||null,...(range&&{p_from:range.from,p_to:range.to})};
  const work=useQuery({queryKey:["driver-pay",org,"work",driver,range?.from,range?.to],queryFn:()=>payRpc("driver_pay_list_work_records",args)});
@@ -170,15 +170,16 @@ export function EarningsPanel({org,drivers,jobs,range,refresh}:{org:string;drive
  }
  // The list is the selected dates plus all pay still to settle, so only the latter can be counted as payable.
  const payable=earnings.data?.filter(e=>e.eligibility==="payable"&&!e.paid_outside&&e.to_settle!==false);
- const settledOutside=earnings.data?.filter(e=>e.paid_outside).length;
+ const outside=useQuery({queryKey:["driver-pay",org,"paid-outside"],queryFn:()=>payRpc("driver_pay_list_paid_outside",{p_org_id:org})});
+ const settledOutside=outside.data?.length;
  return <div className="space-y-4">
  {payable&&<PaySummary kind="earnings" label="Payable earnings" value={moneyTotals(payable)}>
-   {payable.length} payable · not yet settled, any date{!!settledOutside&&` · ${settledOutside} already paid, not counted`}
+   {payable.length} payable · not yet settled, any date{!!settledOutside&&` · ${settledOutside} already-paid records (all dates), excluded`}
  </PaySummary>}
  {toReview.isError&&!waiting&&<Notice error>Finished jobs waiting for pay couldn't be loaded. Refresh to try again, or choose a job's date at the top of this page and use Evidence review.</Notice>}
  {/* Only the server knows which jobs are finished and unpaid, so nothing stands in for its list. */}
  <LoadState loading={toReview.isLoading} error={null}/>
- {waiting&&<WaitingJobsPanel key={org} org={org} drivers={drivers} jobs={waiting} refresh={refresh}/>}
+ {waiting&&<WaitingJobsPanel key={org} org={org} drivers={drivers} jobs={waiting} refresh={refresh} isSuperAdmin={isSuperAdmin}/>}
  <PaidOutsideList org={org} drivers={drivers} refresh={refresh}/>
  <WorkReview org={org} waiting={waiting} dated={dated} refresh={refresh}/>
  <AggregateApproval org={org} drivers={drivers} refresh={refresh}/>
