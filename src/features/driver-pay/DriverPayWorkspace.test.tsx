@@ -49,7 +49,12 @@ const responses:Record<string,unknown>={
  driver_pay_list_final_reviews:[{id:"final-review",driver_profile_id:driver.id,last_service_date:"2026-12-16",approved_at:"2026-12-18T12:00:00Z",settlement_id:"locked-final"}],
  driver_pay_list_automation:[{id:"setting",driver_profile_id:driver.id,enabled:true,cycle:"weekly",first_starts_on:"2026-12-07",overdue_days:7,health:{status:"prepared",code:"draft_exceptions",checked_at:"2026-12-18T12:00:00Z"}}],
  driver_pay_finance_alerts:[],
- driver_pay_review_inbox:[{kind:"segment",source_id:"segment-1",driver_profile_id:driver.id,service_date:"2026-12-10",code:"evidence_review_required"}],
+ driver_pay_review_inbox:[
+  {kind:"segment",source_id:"1d1cbdbb-1",job_reference:"AX0109",driver_profile_id:driver.id,service_date:"2026-12-10",code:"evidence_review_required"},
+  {kind:"expense",source_id:"7ae768db-2",job_reference:"AX0110",driver_profile_id:driver.id,service_date:"2026-12-10",code:"expense_approval_required"},
+  {kind:"job",source_id:"deadbeef-3",job_reference:"AX0111",driver_profile_id:driver.id,service_date:"2026-12-10",code:"financial_plan_required"},
+  {kind:"job",source_id:"fade1234-4",driver_profile_id:driver.id,service_date:null,code:"financial_plan_required"},
+ ],
  driver_pay_configure_automation:{id:"setting"},
  driver_pay_list_opening_balances:[{id:"opening-1",driver_profile_id:driver.id,currency:"GBP",currency_exponent:2,signed_minor:"0",cutoff:"2026-12-01",reference:"Verified opening"}],
  driver_pay_list_locked_settlements:[locked],driver_pay_review_settlement_lock:{fingerprint:"lock-hash",snapshot,total:earning,credit:{available_minor:"1000",offset_minor:"1000"}},driver_pay_approve_settlement:{id:locked.id},
@@ -376,6 +381,11 @@ describe("Batch 03 draft automation",()=>{
  it("shows pending review tasks and scheduler health without an admin activation control",async()=>{
   renderWorkspace();await openTab("Review inbox");
   expect(await screen.findByText("evidence review required")).toBeInTheDocument();
+  expect(screen.getByText("AX0109 · segment")).toBeInTheDocument();
+  expect(screen.getByText("AX0110 · expense")).toBeInTheDocument();
+  expect(screen.getByText("AX0111")).toBeInTheDocument();
+  expect(screen.getByText("Job number unavailable")).toBeInTheDocument();
+  expect(screen.queryByText(/1d1cbdbb|7ae768db|deadbeef|fade1234/)).not.toBeInTheDocument();
   expect(await screen.findByText("prepared")).toBeInTheDocument();
   expect(screen.queryByText("Configure automatic drafts")).not.toBeInTheDocument();
   expect(screen.queryByText("Unusual finance activity")).not.toBeInTheDocument();
