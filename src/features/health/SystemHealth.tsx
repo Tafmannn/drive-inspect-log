@@ -16,7 +16,7 @@ async function loadHealth(): Promise<Snapshot> {
 
 const tone = {
   critical: "border-destructive-border bg-destructive/5 text-destructive-strong",
-  review: "border-indigo-300/60 bg-indigo-500/5 text-indigo-800 dark:text-indigo-300",
+  review: "border-info-border bg-info-soft text-info-strong",
   normal: "border-border bg-card text-success-strong",
   unknown: "border-border bg-muted/50 text-muted-foreground",
 };
