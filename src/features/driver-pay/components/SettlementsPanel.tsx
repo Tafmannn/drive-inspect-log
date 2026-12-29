@@ -21,15 +21,15 @@ function DraftPreview({snapshot}:{snapshot:DraftSnapshot}) {
  {snapshot.exceptions.length>0&&<div className="rounded-md border border-warning/30 bg-warning-soft p-3 space-y-2"><strong className="text-sm">Review exceptions ({snapshot.exceptions.length})</strong>{snapshot.exceptions.map((x,i)=><div key={x.kind+x.source_id+i} className="flex gap-2 flex-wrap items-center text-sm"><Status value={x.exception}/><span className="font-mono text-xs">{x.source_id.slice(0,8)}</span></div>)}</div>}
  </div>;
 }
-function CutoffForm({org,drivers,refresh,cutoffs}:Readonly<{cutoffs:Cutoff[];org:string;drivers:Driver[];refresh:()=>void}>) {
- const [driver,setDriver]=useState(""),[date,setDate]=useState(londonDate()),[reason,setReason]=useState(""),[reference,setReference]=useState("");
+export function CutoffForm({org,drivers,refresh,cutoffs,initialDriver}:Readonly<{cutoffs:Cutoff[];org:string;drivers:Driver[];refresh:()=>void;initialDriver?:string}>) {
+ const [driver,setDriver]=useState(initialDriver??""),[date,setDate]=useState(initialDriver ? cutoffs.find(c=>c.driver_profile_id===initialDriver)?.starts_on??"" : londonDate()),[reason,setReason]=useState(""),[reference,setReference]=useState("");
  const existing=cutoffs.find(c=>c.driver_profile_id===driver);
  const [confirmed,setConfirmed]=useState("");
  const decision=JSON.stringify([driver,date,existing?.request_id,reason,reference]);
  const action=useAction(refresh);
  return <details className="rounded-md border p-3 space-y-3"><summary className="cursor-pointer text-sm font-medium">Set the first pay date (super admin)</summary>
  <p className="text-xs text-muted-foreground">Settlements include work done from this date, which can be up to a year ago. Work before it is never settled here, so choose the first day you have not already paid for, or the day a new driver started. If it falls part-way through a retainer's week or month, the driver gets a share of the retainer for the days from it. Corrections are available only before any balance, settlement or automation has been set up.</p>
- <div className="grid sm:grid-cols-2 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={id=>{setDriver(id);setDate(cutoffs.find(c=>c.driver_profile_id===id)?.starts_on??londonDate());setReference("");setReason("");setConfirmed("");}}/><Field label="First eligible service date"><Input type="date" min={londonDate(new Date(Date.now()-365*86400000))} value={date} onChange={e=>setDate(e.target.value)}/></Field></div>
+ <div className="grid sm:grid-cols-2 gap-3"><DriverSelect drivers={drivers} value={driver} onChange={id=>{setDriver(id);setDate(cutoffs.find(c=>c.driver_profile_id===id)?.starts_on??(initialDriver?"":londonDate()));setReference("");setReason("");setConfirmed("");}}/><Field label="First eligible service date"><Input type="date" min={londonDate(new Date(Date.now()-365*86400000))} value={date} onChange={e=>setDate(e.target.value)}/></Field></div>
  <ReasonFields reason={reason} setReason={setReason} reference={reference} setReference={setReference}/>
  {existing&&<div className="space-y-2 text-sm"><p>Saved first service date · {ukDate(existing.starts_on)}</p>
  {existing.starts_on!==date&&date&&<label className="flex items-start gap-2"><input type="checkbox" checked={confirmed===decision} onChange={e=>setConfirmed(e.target.checked?decision:"")}/>I checked external payments for the work {date<existing.starts_on?"becoming eligible":"being excluded"} from {ukDate(date<existing.starts_on?date:existing.starts_on)} up to but excluding {ukDate(date<existing.starts_on?existing.starts_on:date)}. This changes settlement eligibility only.</label>}</div>}
