@@ -123,6 +123,8 @@ function contextText(context: unknown, key: string): string | undefined {
 }
 
 export interface InspectionRow {
+  type?: string;
+  run_id?: string | null;
   id: string;
   job_id: string;
   org_id: string;
@@ -161,31 +163,36 @@ export function deriveEvidenceExceptions(
   for (const j of completedJobs) {
     const orgName = orgLookup?.get(j.org_id) ?? undefined;
     const base = { jobId: j.id, jobNumber: displayJobNumber(j.external_job_number, j.vehicle_reg), orgId: j.org_id, orgName };
-    const insps = inspByJob.get(j.id) ?? [];
+    const insps = (inspByJob.get(j.id) ?? []).filter(i =>
+      !j.current_run_id || !i.run_id || j.current_run_id === i.run_id);
+    if (!insps.length) continue;
 
-    // Skip jobs with no inspections at all
-    if (insps.length === 0) continue;
+    // A signed collection cannot satisfy a delivery. For duplicates within
+    // the same stage, keep the existing rule that any signed copy suffices.
+    const missing = (field: "driver_signature_url" | "customer_signature_url") =>
+      [...new Set(insps.map(i => i.type))].filter(stage =>
+        !insps.some(i => i.type === stage && i[field]?.trim()))
+        .map(stage => {
+          if (stage === "pickup") return "Collection";
+          return stage === "delivery" ? "Delivery" : "Inspection";
+        });
+    const driver = missing("driver_signature_url");
+    const customer = missing("customer_signature_url");
 
-    // Issue #2: Only raise when ALL inspections for the job lack the signature.
-    // Previously used .some() which caused false positives when only one of
-    // multiple inspections was unsigned.
-    const allMissingDriver = insps.every(i => !i.driver_signature_url);
-    const allMissingCustomer = insps.every(i => !i.customer_signature_url);
-
-    if (allMissingDriver) {
+    if (driver.length) {
       out.push(exc({
         ...base, severity: "high", category: "evidence",
         title: "Missing driver signature",
-        detail: `All ${insps.length} inspection(s) lack driver signature`,
+        detail: `${driver.join(" and ")} · missing driver signature`,
         createdAt: j.completed_at ?? j.updated_at,
         actionLabel: "Review inspection", actionRoute: `/jobs/${j.id}`,
       }, "missing-driver-signature"));
     }
-    if (allMissingCustomer) {
+    if (customer.length) {
       out.push(exc({
         ...base, severity: "medium", category: "evidence",
         title: "Missing customer signature",
-        detail: `All ${insps.length} inspection(s) lack customer signature`,
+        detail: `${customer.join(" and ")} · missing customer signature`,
         createdAt: j.completed_at ?? j.updated_at,
         actionLabel: "Review inspection", actionRoute: `/jobs/${j.id}`,
       }, "missing-customer-signature"));

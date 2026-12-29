@@ -89,7 +89,7 @@ export async function loadInspections(completedJobs: JobRow[]) {
     const results = await Promise.all(
       chunks.map(chunk =>
         supabase.from("inspections")
-          .select("id, job_id, org_id, driver_signature_url, customer_signature_url")
+          .select("id, job_id, org_id, type, run_id, driver_signature_url, customer_signature_url")
           .in("job_id", chunk)
           .is("archived_at", null)
       )

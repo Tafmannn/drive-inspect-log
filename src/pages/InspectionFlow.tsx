@@ -50,6 +50,7 @@ import {
   MessageSquareText,
 } from "lucide-react";
 import { useJob, useSubmitInspection } from "@/hooks/useJobs";
+import { correctionEvidence, prefillCorrection } from "@/features/inspection/correction";
 import { isReopenedInspection } from "@/lib/inspectionTransitions";
 import { claimJob } from "@/features/inspection/claimJob";
 import { uploadInspectionSignatures } from "@/lib/uploadInspectionSignatures";
@@ -368,6 +369,14 @@ export const InspectionFlow = () => {
   const [darkPhotoKeys, setDarkPhotoKeys] = useState<Set<string>>(() => new Set());
 
   const totalSteps = getTotalSteps(type);
+  const saved = useMemo(() => correctionEvidence(job, type), [job, type]);
+  const savedDamageCount = saved?.damages.length ?? 0;
+  const filledInspection = useRef<string>();
+  useEffect(() => {
+    if (!saved || filledInspection.current === saved.inspection.id) return;
+    filledInspection.current = saved.inspection.id;
+    setFormState(prev => prefillCorrection(prev, saved));
+  }, [saved]);
 
   // Diagram family: manual choice (this draft) → job's recorded body type →
   // trusted catalogue entry → ask. Never defaults to "saloon"; the job record
@@ -833,10 +842,10 @@ export const InspectionFlow = () => {
   // ───────────────── PER-STEP VALIDATION ─────────────────
 
   const validateStep = (step: number): string[] =>
-    validateInspectionStep(type, step, { formState, driverSigned, customerSigned });
+    validateInspectionStep(type, step, { formState, driverSigned, customerSigned, savedPhotos: saved?.keys, savedDamageCount });
 
   const validateBeforeSubmit = (): string[] =>
-    validateBeforeSubmitPure(type, { formState, driverSigned, customerSigned });
+    validateBeforeSubmitPure(type, { formState, driverSigned, customerSigned, savedPhotos: saved?.keys, savedDamageCount });
 
   // Hard single-flight mutex. React state updates are async and can be
   // outraced by a second tap before re-render. This ref blocks reentry the
@@ -1083,6 +1092,8 @@ export const InspectionFlow = () => {
         driverSignatureUrl: driverSigUrl,
         customerSignatureUrl: customerSigUrl,
       });
+
+      if (savedDamageCount) inspPayload.damage_declaration = "recorded";
 
       // Helper to durably enqueue this submission for the offline queue
       // drainer. Photos remain in IndexedDB under the same
@@ -1645,6 +1656,7 @@ export const InspectionFlow = () => {
     ]} />
     <DamageInspector
       inspectionType={type}
+      alreadyRecorded={savedDamageCount ? saved?.damages : undefined}
       damages={formState.damages}
       onDamagesChange={(updater) => {
         setFormState((prev) => ({ ...prev, damages: updater(prev.damages) }));
@@ -1685,7 +1697,7 @@ export const InspectionFlow = () => {
             Clear photos at {type === "pickup" ? "collection" : "delivery"} protect you and the customer.
           </p>
           <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold tabular-nums" aria-live="polite">
-            {photoTypes.filter((pt) => formState.standardPhotoUrls[pt.key]).length} of {photoTypes.length}
+            {photoTypes.filter((pt) => formState.standardPhotoUrls[pt.key] || saved?.keys.has(pt.key)).length} of {photoTypes.length}
           </span>
         </div>
 
@@ -1695,6 +1707,7 @@ export const InspectionFlow = () => {
               <p className="flex items-center gap-1 text-sm font-medium">
                 {formState.standardPhotoUrls[pt.key] && <CheckCircle2 className="h-4 w-4 text-success" aria-label="Captured" />}
                 {pt.label}
+                {saved?.keys.has(pt.key) && <span className="text-success">Saved</span>}
               </p>
               {formState.standardPhotoUrls[pt.key] ? (
                 <div className="relative">
@@ -1884,11 +1897,11 @@ export const InspectionFlow = () => {
   );
 
   const renderReviewStep = () => {
-    const photoCount = Object.values(formState.standardPhotos).filter(
-      Boolean
+    const photoCount = PHOTO_TYPES_BY_INSPECTION[type].filter(
+      pt => formState.standardPhotos[pt.key] || saved?.keys.has(pt.key)
     ).length;
-    const additionalCount = formState.additionalPhotos.length;
-    const missingPhotos = missingStandardPhotos(type, formState);
+    const additionalCount = formState.additionalPhotos.length + (saved?.photos.filter(p => p.type === type + "_other").length ?? 0);
+    const missingPhotos = missingStandardPhotos(type, formState, saved?.keys);
     const jobRef = job?.external_job_number?.trim() || "ref pending";
 
     // Determine "Collected" status – pickup inspection is complete if job already has one,
@@ -1976,8 +1989,8 @@ export const InspectionFlow = () => {
             <div className="flex justify-between">
               <span className="text-muted-foreground">Damages:</span>
               <span>
-                {formState.damages.length > 0
-                  ? formState.damages.length
+                {savedDamageCount + formState.damages.length > 0
+                  ? savedDamageCount + formState.damages.length
                   : formState.damageDeclaration === "none_found"
                     ? "None found (confirmed)"
                     : "Not stated"}
@@ -2396,6 +2409,10 @@ export const InspectionFlow = () => {
       {/* Bottom padding clears the home indicator so Next/Submit is never
           under it when scrolled to the end (env() is 0 elsewhere). */}
       <div className={`pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] ${currentStep === signatureStepNumber ? "px-2 sm:px-4" : "px-4"}`}>
+        {saved && <p className="mb-3 rounded-xl border bg-card p-3 text-sm" role="status">
+          Reopened inspection · Saved photos ({saved.photos.length}) and damage records ({savedDamageCount}) will be kept.
+          Review the details and sign again.
+        </p>}
         {/*
           Early-warning surface (non-review steps only). Uses the same
           canonical card so the driver sees one consistent UX from the
@@ -2490,9 +2507,9 @@ export const InspectionFlow = () => {
               <strong>{formState.customerName || "Customer"}</strong> have
               reviewed all details.
             </p>
-            {missingStandardPhotos(type, formState).length > 0 && (
+            {missingStandardPhotos(type, formState, saved?.keys).length > 0 && (
               <p className="text-sm font-medium">
-                Submitting without: {missingStandardPhotos(type, formState).join(", ")}.
+                Submitting without: {missingStandardPhotos(type, formState, saved?.keys).join(", ")}.
               </p>
             )}
             <p className="text-sm text-destructive font-medium">

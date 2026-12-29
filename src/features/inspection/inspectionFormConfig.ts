@@ -157,9 +157,10 @@ export const PHOTO_TYPES_BY_INSPECTION: Record<
 export function missingStandardPhotos(
   type: InspectionType,
   formState: Pick<InspectionFormState, "standardPhotos">,
+  saved?: ReadonlySet<string>,
 ): string[] {
   return PHOTO_TYPES_BY_INSPECTION[type]
-    .filter((p) => !formState.standardPhotos[p.key])
+    .filter((p) => !formState.standardPhotos[p.key] && !saved?.has(p.key))
     .map((p) => p.label);
 }
 
@@ -217,6 +218,8 @@ export const SAVED_PICKUP_FIELDS = [
 // ── Per-step validation ──────────────────────────────────────────────
 
 export interface ValidationContext {
+  savedPhotos?: ReadonlySet<string>;
+  savedDamageCount?: number;
   formState: InspectionFormState;
   driverSigned: boolean;
   customerSigned: boolean;
@@ -250,10 +253,11 @@ export function validateInspectionStep(
         if (!formState.numberOfKeys) missing.push("Number of keys");
         break;
       case 4: // Damage – record damage OR explicitly confirm none found
-        if (!hasDamageAnswer(formState)) missing.push("Record damage or confirm no damage found");
+        if (!ctx.savedDamageCount && !hasDamageAnswer(formState)) missing.push("Record damage or confirm no damage found");
         break;
       case 3: {
         const hasPhotos =
+          PHOTO_TYPES_BY_INSPECTION[type].some(p => ctx.savedPhotos?.has(p.key)) ||
           Object.values(formState.standardPhotos).filter(Boolean).length > 0;
         if (!hasPhotos) missing.push("At least one pickup photo");
         break;
@@ -272,12 +276,13 @@ export function validateInspectionStep(
         if (!formState.fuelLevel) missing.push("Fuel level");
         break;
       case 3: // Damage – record damage OR explicitly confirm none found
-        if (!hasDamageAnswer(formState)) missing.push("Record damage or confirm no damage found");
+        if (!ctx.savedDamageCount && !hasDamageAnswer(formState)) missing.push("Record damage or confirm no damage found");
         break;
       case 2: {
         const hasPhotos =
+          PHOTO_TYPES_BY_INSPECTION[type].some(p => ctx.savedPhotos?.has(p.key)) ||
           Object.values(formState.standardPhotos).filter(Boolean).length > 0 ||
-          formState.additionalPhotos.length > 0;
+          ctx.savedPhotos?.has("delivery_other") || formState.additionalPhotos.length > 0;
         if (!hasPhotos) missing.push("At least one delivery photo");
         break;
       }
