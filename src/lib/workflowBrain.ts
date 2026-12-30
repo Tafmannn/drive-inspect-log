@@ -291,8 +291,7 @@ export function deriveWorkflowState(input: WorkflowInput): WorkflowState {
   // catches the inspection-side leak.
   if (
     currentRunId &&
-    deliveryInspection &&
-    deliveryInspection.run_id != null &&
+    deliveryInspection?.run_id != null &&
     deliveryInspection.run_id !== currentRunId
   ) {
     podBlockers.push({

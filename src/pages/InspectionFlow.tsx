@@ -260,6 +260,22 @@ function InspectionVehicleHeader({ step, registration, make, model }: Readonly<{
   );
 }
 
+function inspectionDraftKeys(type: InspectionType, jobId?: string) {
+  if (!jobId) return { dk: "", driverSignatureKey: undefined, customerSignatureKey: undefined };
+  return {
+    dk: draftKey(type, jobId),
+    driverSignatureKey: signatureDraftKey(type, jobId, "driver"),
+    customerSignatureKey: signatureDraftKey(type, jobId, "customer"),
+  };
+}
+
+function inspectionCamera(canUseGallery: boolean) {
+  return {
+    captureAttr: canUseGallery ? undefined : ("environment" as const),
+    source: canUseGallery ? "Gallery" as const : "Phone camera" as const,
+  };
+}
+
 export const InspectionFlow = () => {
   const navigate = useNavigate();
   const { canUseGallery, user, isAdmin, isSuperAdmin } = useAuth();
@@ -273,9 +289,9 @@ export const InspectionFlow = () => {
     (inspectionType as InspectionType) === "delivery" ? "delivery" : "pickup";
 
   // Role-based: only admin can pick from gallery; drivers get camera only
-  const captureAttr = canUseGallery ? undefined : ("environment" as const);
+  const { captureAttr, source } = inspectionCamera(canUseGallery);
   // Android can kill the page while its camera app is open, losing the photo.
-  const { intercept: interceptCamera, camera } = useInAppCamera(canUseGallery ? "Gallery" : "Phone camera");
+  const { intercept: interceptCamera, camera } = useInAppCamera(source);
 
   // ─── Memoized derived data ─────────────────────────────────────────
 
@@ -329,8 +345,7 @@ export const InspectionFlow = () => {
   const [showPhotoLabelModal, setShowPhotoLabelModal] = useState(false);
 
   // Confirmed vectors outlive the editor and inspection step, even if storage is full.
-  const driverSignatureKey = jobId ? signatureDraftKey(type, jobId, "driver") : undefined;
-  const customerSignatureKey = jobId ? signatureDraftKey(type, jobId, "customer") : undefined;
+  const { dk, driverSignatureKey, customerSignatureKey } = inspectionDraftKeys(type, jobId);
   const [driverSignature, setDriverSignature] = useState<SignatureStrokeData | null>(null);
   const [customerSignature, setCustomerSignature] = useState<SignatureStrokeData | null>(null);
   const driverSigned = Boolean(driverSignature);
@@ -440,7 +455,7 @@ export const InspectionFlow = () => {
   const canSaveInspection = !!job && !isNonMovement(inspectionStatus);
 
   // ─── AUTOSAVE: save draft on every form change ───
-  const dk = jobId ? draftKey(type, jobId) : "";
+
 
   /** Restored JSON damages + any close-ups already re-attached from IndexedDB. */
   const mergeRestoredDamages = (current: DamageItemDraft[], raw: unknown): DamageItemDraft[] => {
@@ -1426,135 +1441,144 @@ export const InspectionFlow = () => {
     void handleFinalSubmit();
   }, [retryingStaging, submitting]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Only show full-screen spinner on initial load (no cached data).
-  // On rotation remounts, staleTime keeps the cached data so we skip the spinner.
-  if (jobLoading && !job) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+  function jobAccessMessage() {
+    // Only show full-screen spinner on initial load (no cached data).
+    // On rotation remounts, staleTime keeps the cached data so we skip the spinner.
+    if (jobLoading && !job) {
+      return (
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      );
+    }
+
+    // UI-002: useJob's query throws for an invalid/inaccessible job id rather
+    // than resolving to null (Supabase .single() with 0 matching rows). Every
+    // field below is read via `job?.`, so without this check the driver would
+    // sail through the entire multi-step flow — odometer, checklist, damage
+    // capture with photos, signatures — against a job that doesn't exist or
+    // isn't theirs, discovering the problem only at the final submit. Fail
+    // fast instead, before any evidence is captured.
+    // A failed load or refresh is not that: it offers a retry, and never interrupts
+    // an inspection already under way.
+    const gone = !jobId || isJobGone(jobError);
+    if (!job && !gone) {
+      return (
+        <div className="min-h-screen bg-background">
+          <AppHeader title={type === "pickup" ? "Pickup" : "Delivery"} showBack onBack={() => navigate("/jobs")} />
+          <ListLoadError noun={online ? "this job" : "job"} online={online} onRetry={refetchJob} />
+        </div>
+      );
+    }
+    if (!job || gone) {
+      return (
+        <div className="min-h-screen bg-background">
+          <AppHeader title={type === "pickup" ? "Pickup" : "Delivery"} showBack onBack={() => navigate("/jobs")} />
+          <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
+            <AlertTriangle className="w-10 h-10 text-muted-foreground" />
+            <p className="text-sm font-medium text-foreground">Job not found</p>
+            <p className="text-[13px] text-muted-foreground max-w-xs">
+              This job doesn't exist or you don't have access to it.
+            </p>
+            <Button variant="outline" className="min-h-[44px] rounded-lg mt-2" onClick={() => navigate("/jobs")}>
+              Back to Jobs
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    // Direct navigation must not reopen inspection capture after the office has
+    // confirmed an Abort. This applies to admins too; the submit RPC also locks it.
+    if (isNonMovement(job.status)) {
+      return (
+        <div className="min-h-screen bg-background">
+          <AppHeader title="Inspection unavailable" showBack onBack={() => navigate(`/jobs/${jobId}`)} />
+          <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
+            <AlertTriangle className="w-10 h-10 text-muted-foreground" />
+            <p className="text-sm font-medium text-foreground">{job.status === JOB_STATUS.CANCELLED ? "Job cancelled" : "Collection aborted"}</p>
+            <p className="text-[13px] text-muted-foreground max-w-xs">
+              This job is closed. Pickup and delivery inspections cannot be started or submitted.
+            </p>
+            <Button variant="outline" className="min-h-[44px] rounded-lg mt-2" onClick={() => navigate(`/jobs/${jobId}`)}>
+              Back to Job
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return null;
   }
 
-  // UI-002: useJob's query throws for an invalid/inaccessible job id rather
-  // than resolving to null (Supabase .single() with 0 matching rows). Every
-  // field below is read via `job?.`, so without this check the driver would
-  // sail through the entire multi-step flow — odometer, checklist, damage
-  // capture with photos, signatures — against a job that doesn't exist or
-  // isn't theirs, discovering the problem only at the final submit. Fail
-  // fast instead, before any evidence is captured.
-  // A failed load or refresh is not that: it offers a retry, and never interrupts
-  // an inspection already under way.
-  const gone = !jobId || isJobGone(jobError);
-  if (!job && !gone) {
-    return (
-      <div className="min-h-screen bg-background">
-        <AppHeader title={type === "pickup" ? "Pickup" : "Delivery"} showBack onBack={() => navigate("/jobs")} />
-        <ListLoadError noun={online ? "this job" : "job"} online={online} onRetry={refetchJob} />
-      </div>
-    );
-  }
-  if (!job || gone) {
-    return (
-      <div className="min-h-screen bg-background">
-        <AppHeader title={type === "pickup" ? "Pickup" : "Delivery"} showBack onBack={() => navigate("/jobs")} />
-        <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
-          <AlertTriangle className="w-10 h-10 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">Job not found</p>
-          <p className="text-[13px] text-muted-foreground max-w-xs">
-            This job doesn't exist or you don't have access to it.
-          </p>
-          <Button variant="outline" className="min-h-[44px] rounded-lg mt-2" onClick={() => navigate("/jobs")}>
-            Back to Jobs
-          </Button>
+  function driverAccessMessage() {
+    // WORKFLOW-003: nothing previously checked that the current driver is the
+    // job's *assigned* driver before allowing inspection actions — confirmed
+    // server-side too (submit_inspection reads driver_id only to check for a
+    // *different* active job lock, never to authorise the caller). Any active
+    // driver in the org could open any other driver's job and submit a full
+    // inspection against it. This is a client-side fail-fast mirror of the
+    // server-side check added in the same fix (see
+    // supabase/migrations/*_submit_inspection_assigned_driver_only.sql) — admins
+    // are unaffected (useDriverGate reports isDriverOnly: false for them).
+    if (driverGate.isDriverOnly && driverGate.status === "loading") {
+      return (
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
-      </div>
-    );
+      );
+    }
+    if (driverGate.isDriverOnly && job.driver_id !== driverGate.driverProfileId) {
+      return (
+        <div className="min-h-screen bg-background">
+          <AppHeader title={type === "pickup" ? "Pickup" : "Delivery"} showBack onBack={() => navigate("/jobs")} />
+          <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
+            <AlertTriangle className="w-10 h-10 text-muted-foreground" />
+            <p className="text-sm font-medium text-foreground">Not your job</p>
+            <p className="text-[13px] text-muted-foreground max-w-xs">
+              This job isn't assigned to you. Contact your admin if you believe this is a mistake.
+            </p>
+            <Button variant="outline" className="min-h-[44px] rounded-lg mt-2" onClick={() => navigate("/jobs")}>
+              Back to Jobs
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    // WORKFLOW-004: derivePrimaryCta (JobDetail.tsx) always routes to "Start
+    // Pickup" while has_pickup_inspection is false, so "Start Delivery" is
+    // unreachable through any UI affordance — but nothing stops a driver
+    // navigating straight to /inspection/:jobId/delivery (the same bypass
+    // vector as WORKFLOW-003) for a job that was never picked up. Mirrors the
+    // server-side check added in the same fix (see
+    // supabase/migrations/*_delivery_requires_pickup_complete.sql); admins may
+    // still force a delivery-only completion.
+    if (driverGate.isDriverOnly && type === "delivery" && !job.has_pickup_inspection) {
+      return (
+        <div className="min-h-screen bg-background">
+          <AppHeader title="Delivery" showBack onBack={() => navigate(`/jobs/${jobId}${window.location.search}`)} />
+          <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
+            <AlertTriangle className="w-10 h-10 text-muted-foreground" />
+            <p className="text-sm font-medium text-foreground">Pickup not complete</p>
+            <p className="text-[13px] text-muted-foreground max-w-xs">
+              Complete the pickup inspection before starting delivery.
+            </p>
+            <Button
+              variant="outline"
+              className="min-h-[44px] rounded-lg mt-2"
+              onClick={() => navigate(`/inspection/${jobId}/pickup${window.location.search}`)}
+            >
+              Start Pickup
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return null;
   }
 
-  // Direct navigation must not reopen inspection capture after the office has
-  // confirmed an Abort. This applies to admins too; the submit RPC also locks it.
-  if (isNonMovement(job.status)) {
-    return (
-      <div className="min-h-screen bg-background">
-        <AppHeader title="Inspection unavailable" showBack onBack={() => navigate(`/jobs/${jobId}`)} />
-        <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
-          <AlertTriangle className="w-10 h-10 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">{job.status === JOB_STATUS.CANCELLED ? "Job cancelled" : "Collection aborted"}</p>
-          <p className="text-[13px] text-muted-foreground max-w-xs">
-            This job is closed. Pickup and delivery inspections cannot be started or submitted.
-          </p>
-          <Button variant="outline" className="min-h-[44px] rounded-lg mt-2" onClick={() => navigate(`/jobs/${jobId}`)}>
-            Back to Job
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  // WORKFLOW-003: nothing previously checked that the current driver is the
-  // job's *assigned* driver before allowing inspection actions — confirmed
-  // server-side too (submit_inspection reads driver_id only to check for a
-  // *different* active job lock, never to authorise the caller). Any active
-  // driver in the org could open any other driver's job and submit a full
-  // inspection against it. This is a client-side fail-fast mirror of the
-  // server-side check added in the same fix (see
-  // supabase/migrations/*_submit_inspection_assigned_driver_only.sql) — admins
-  // are unaffected (useDriverGate reports isDriverOnly: false for them).
-  if (driverGate.isDriverOnly && driverGate.status === "loading") {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-  if (driverGate.isDriverOnly && job.driver_id !== driverGate.driverProfileId) {
-    return (
-      <div className="min-h-screen bg-background">
-        <AppHeader title={type === "pickup" ? "Pickup" : "Delivery"} showBack onBack={() => navigate("/jobs")} />
-        <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
-          <AlertTriangle className="w-10 h-10 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">Not your job</p>
-          <p className="text-[13px] text-muted-foreground max-w-xs">
-            This job isn't assigned to you. Contact your admin if you believe this is a mistake.
-          </p>
-          <Button variant="outline" className="min-h-[44px] rounded-lg mt-2" onClick={() => navigate("/jobs")}>
-            Back to Jobs
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  // WORKFLOW-004: derivePrimaryCta (JobDetail.tsx) always routes to "Start
-  // Pickup" while has_pickup_inspection is false, so "Start Delivery" is
-  // unreachable through any UI affordance — but nothing stops a driver
-  // navigating straight to /inspection/:jobId/delivery (the same bypass
-  // vector as WORKFLOW-003) for a job that was never picked up. Mirrors the
-  // server-side check added in the same fix (see
-  // supabase/migrations/*_delivery_requires_pickup_complete.sql); admins may
-  // still force a delivery-only completion.
-  if (driverGate.isDriverOnly && type === "delivery" && !job.has_pickup_inspection) {
-    return (
-      <div className="min-h-screen bg-background">
-        <AppHeader title="Delivery" showBack onBack={() => navigate(`/jobs/${jobId}${window.location.search}`)} />
-        <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
-          <AlertTriangle className="w-10 h-10 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">Pickup not complete</p>
-          <p className="text-[13px] text-muted-foreground max-w-xs">
-            Complete the pickup inspection before starting delivery.
-          </p>
-          <Button
-            variant="outline"
-            className="min-h-[44px] rounded-lg mt-2"
-            onClick={() => navigate(`/inspection/${jobId}/pickup${window.location.search}`)}
-          >
-            Start Pickup
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  const accessMessage = jobAccessMessage() ?? driverAccessMessage();
+  if (accessMessage) return accessMessage;
 
   // Determine which step is the signature step
   const signatureStepNumber = getSignatureStepNumber(type);

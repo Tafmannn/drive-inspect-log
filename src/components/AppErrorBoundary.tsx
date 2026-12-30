@@ -23,7 +23,7 @@ export class AppErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    logClientEvent("error_boundary_caught", "error", {
+    void logClientEvent("error_boundary_caught", "error", {
       message: error instanceof Error ? error.message : String(error),
       source: "ui",
       type: "unknown",

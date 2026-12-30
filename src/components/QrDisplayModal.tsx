@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -15,28 +15,19 @@ interface QrDisplayModalProps {
 export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDisplayModalProps) {
   const [copied, setCopied] = useState(false);
 
+  const linkRef = useRef<HTMLParagraphElement>(null);
+  const [manualCopy, setManualCopy] = useState(false);
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(url);
+      setManualCopy(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback: select text in a temporary textarea
-      const ta = document.createElement("textarea");
-      ta.value = url;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        const ok = document.execCommand("copy");
-        setCopied(ok);
-        if (ok) setTimeout(() => setCopied(false), 2000);
-      } catch {
-        setCopied(false);
-      } finally {
-        ta.remove();
-      }
+      setCopied(false);
+      setManualCopy(true);
+      if (linkRef.current) window.getSelection()?.selectAllChildren(linkRef.current);
     }
   };
 
@@ -77,7 +68,8 @@ export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDi
               className="w-56 h-56 rounded border bg-white p-2"
             />
           </div>
-          <p className="text-xs text-muted-foreground break-all">{url}</p>
+          <p ref={linkRef} className="text-xs text-muted-foreground break-all select-all">{url}</p>
+          {manualCopy && <p role="status">Copy the link above using your device’s controls.</p>}
           <div className="flex gap-2">
             <Button className="flex-1" variant="outline" onClick={handleCopy}>
               {copied ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}

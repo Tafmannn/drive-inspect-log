@@ -80,6 +80,10 @@ function PayerField({office,funding,setFunding}:Readonly<{
             </div>;
 }
 
+function needsJobPicker(isEdit: boolean, initialJobId: string) {
+  return !isEdit && !initialJobId;
+}
+
 function ExpenseFormPage() {
   const navigate = useNavigate();
   const { canUseGallery, user, isAdmin, isSuperAdmin } = useAuth();
@@ -91,6 +95,7 @@ function ExpenseFormPage() {
   const [jobId, setJobId] = useState(initialJobId);
 
   const isEdit = Boolean(expenseId);
+  const showJobPicker = needsJobPicker(isEdit, initialJobId);
   const legacyDraftKey = draftKey("expense", initialJobId);
   const DRAFT_KEY = draftKey("expense", (user?.id ?? "local") + ":" + initialJobId);
 
@@ -117,7 +122,7 @@ function ExpenseFormPage() {
   const [loadingExpense, setLoadingExpense] = useState(isEdit);
   const [loadError, setLoadError] = useState(false);
   const [jobs, setJobs] = useState<Pick<Job, "id" | "external_job_number" | "vehicle_reg">[]>([]);
-  const [jobsLoading, setJobsLoading] = useState(!isEdit && !initialJobId);
+  const [jobsLoading, setJobsLoading] = useState(showJobPicker);
   const [jobsError, setJobsError] = useState(false);
   const [jobSearch, setJobSearch] = useState("");
   const jobSearchVersion = useRef(0);
@@ -543,7 +548,7 @@ function ExpenseFormPage() {
             <p>Unable to load this expense. No changes have been saved.</p>
             <Button type="button" variant="outline" onClick={() => window.location.reload()}>Try again</Button>
           </Card>}
-          {!isEdit && !initialJobId && (
+          {showJobPicker && (
             <Card className="p-4 space-y-2">
               <Label htmlFor="expense-job-search">Find a job</Label>
               <Input id="expense-job-search" value={jobSearch} onChange={e => setJobSearch(e.target.value)} placeholder="Search reference or registration" disabled={!!createdExpenseId || saving} />
@@ -694,7 +699,7 @@ function ExpenseFormPage() {
             {saveError && <InlineError>{saveError}</InlineError>}
             <div className="flex gap-3">
               <Button type="button" variant="outline" className="flex-1 min-h-[44px]" onClick={handleBack}>Cancel</Button>
-              <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving || loadError || (!initialJobId && !isEdit && (jobsLoading || jobsError))}>
+              <Button type="submit" className="flex-1 min-h-[44px]" disabled={saving || loadError || (showJobPicker && (jobsLoading || jobsError))}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                 {saving ? "Saving…" : saveError ? "Retry" : isEdit ? "Update" : "Save"}
               </Button>

@@ -157,9 +157,11 @@ export async function uploadOnboardingDoc(
     .createSignedUrl(path, 60 * 60 * 24 * 365);
   if (signErr || !signedData?.signedUrl) throw new Error("Failed to generate URL");
 
-  const fields = docType === "headshot" ? { headshot_url: signedData.signedUrl }
-    : docType === "licence_front" ? { licence_front_url: signedData.signedUrl }
-    : { licence_back_url: signedData.signedUrl };
+  const fields = {
+    headshot: { headshot_url: signedData.signedUrl },
+    licence_front: { licence_front_url: signedData.signedUrl },
+    licence_back: { licence_back_url: signedData.signedUrl },
+  }[docType];
   const { error: saveError } = await supabase.from("driver_onboarding").update(fields).eq("id", onboardingId);
   if (saveError) throw new Error("Document uploaded but the link could not be saved: " + saveError.message);
 
