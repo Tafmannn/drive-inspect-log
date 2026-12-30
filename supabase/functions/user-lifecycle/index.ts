@@ -6,7 +6,6 @@
  *
  * Auth: JWT verified in code. Caller must be admin (org-scoped) or super_admin (global).
  */
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2";
 import { findAuthUserByEmail, listAllAuthUsers } from "../_shared/adminUsers.ts";
 import { isSensitivePermissionBlockedForNonSuperAdmin } from "../_shared/permissionEscalation.ts";
@@ -122,7 +121,7 @@ async function loadDriverProfilesForUsers(admin: SupabaseClient, userIds: string
   }, {});
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

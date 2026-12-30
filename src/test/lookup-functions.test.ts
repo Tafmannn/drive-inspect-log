@@ -10,13 +10,6 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite
 type Handler = (req: Request) => Promise<Response>;
 const h = vi.hoisted(() => ({ handlers: {} as Record<string, Handler>, current: "" }));
 
-// The functions run on Deno: stub the std server (captures the handler) and the
-// staff gate (this test is about lookup behaviour, not who may call it).
-vi.mock("https://deno.land/std@0.168.0/http/server.ts", () => ({
-  serve: (fn: Handler) => {
-    h.handlers[h.current] = fn;
-  },
-}));
 vi.mock("../../supabase/functions/_shared/staffAuth.ts", () => ({ checkStaff: async () => null }));
 
 // ── A fake world: which Google / free-service calls succeed ─────────────────
@@ -124,7 +117,10 @@ const call = async (fn: "postcode-lookup" | "business-search", body: unknown) =>
 const loadFunction = (name: string) => import(/* @vite-ignore */ `../../supabase/functions/${name}/index.ts`);
 
 beforeAll(async () => {
-  vi.stubGlobal("Deno", { env: { get: (k: string) => (k === "GOOGLE_PLACES_API_KEY" ? "test-key" : undefined) } });
+  vi.stubGlobal("Deno", {
+    serve: (fn: Handler) => { h.handlers[h.current] = fn; },
+    env: { get: (k: string) => (k === "GOOGLE_PLACES_API_KEY" ? "test-key" : undefined) },
+  });
   h.current = "postcode-lookup";
   await loadFunction("postcode-lookup");
   h.current = "business-search";
