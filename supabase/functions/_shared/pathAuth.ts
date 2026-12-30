@@ -10,14 +10,30 @@
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Characters no stored evidence path uses and that URL parsing rewrites, strips
+// or treats as a delimiter: controls, backslash, `%`, `?` and `#`.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHARS_RE = /[\u0000-\u001f\u007f\\%?#]/;
+
+/**
+ * True when the path is canonical: no empty, `.` or `..` segments and no
+ * characters that URL parsing changes. Everything else is refused.
+ */
+export function isCanonicalObjectPath(objectPath: string): boolean {
+  if (UNSAFE_CHARS_RE.test(objectPath)) return false;
+  return objectPath.split("/").every((s) => s !== "" && s !== "." && s !== "..");
+}
+
 /**
  * Extract the job UUID from a storage object path of the form
- * `jobs/<jobId>/...`. Returns null when the path has no valid job segment.
+ * `jobs/<jobId>/...` (one leading slash is tolerated). Returns null when the
+ * path does not start with a valid job segment or is not canonical.
  */
 export function extractJobIdFromPath(objectPath: string): string | null {
   if (!objectPath || typeof objectPath !== "string") return null;
-  const match = objectPath.match(/(?:^|\/)jobs\/([^/]+)\//);
-  const jobId = match?.[1];
-  if (!jobId || !UUID_RE.test(jobId)) return null;
+  const path = objectPath.replace(/^\//, "");
+  if (!isCanonicalObjectPath(path)) return null;
+  const [root, jobId, ...rest] = path.split("/");
+  if (root !== "jobs" || rest.length === 0 || !UUID_RE.test(jobId)) return null;
   return jobId;
 }
