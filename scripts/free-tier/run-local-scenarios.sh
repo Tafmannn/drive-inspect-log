@@ -45,6 +45,8 @@ echo "MOT Compliance V2 gate, resolution, visibility and alerts SQL (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/mot_compliance_v2.sql
 echo "Abort fees and authorization SQL scenario (rollback)"
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_abort_workflow.sql
+echo "Job cancellation and billing guards (rollback)"
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/job_cancellation.sql
 if ls supabase/migrations/*_digital_id_v2.sql >/dev/null 2>&1; then
   if [[ ! -f supabase/tests/digital_id_v2.integration.sql ]]; then
     echo "BLOCKED: Digital ID SQL integration tests missing" >&2
