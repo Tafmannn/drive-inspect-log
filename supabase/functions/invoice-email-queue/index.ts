@@ -8,7 +8,7 @@ import { invoiceEmailSubject, renderInvoiceEmailHtml, renderInvoiceEmailText } f
 import { emailDeliveryGate } from "../_shared/deliveryGuard.ts";
 import { resolveReplyTo, senderFor } from "../_shared/emailSender.ts";
 import { invoiceEmailIdempotencyKey } from "../_shared/invoiceDelivery.ts";
-import { queueRecipients, queuePackPath, queueProviderOutcome, queueDispatchEnabled } from "../_shared/invoiceEmailQueue.ts";
+import { readQueueRequest, queueRecipients, queuePackPath, queueProviderOutcome, queueDispatchEnabled } from "../_shared/invoiceEmailQueue.ts";
 
 const publicColumns = "id,invoice_id,status,recipient,error_code,created_at,updated_at";
 type QueueRow = {
@@ -160,7 +160,8 @@ serve(async req => {
   if (req.method === "OPTIONS") return new Response(null,{ headers: corsHeaders });
   if (req.method !== "POST") return jsonRes({ error: "METHOD_NOT_ALLOWED" },405);
   try {
-    const body = await req.json();
+    const body = await readQueueRequest(req);
+    if (!body) return jsonRes({ error: "INVALID_REQUEST" },400);
     // Private, read-only staging readiness probe: never returns secret values,
     // performs provider requests, or claims a queue row.
     if (body?.action === "health") {
