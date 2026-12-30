@@ -47,6 +47,7 @@ vi.mock("@/components/ui/select", () => ({
   ),
 }));
 
+import { toast } from "@/hooks/use-toast";
 import { ClientFormModal } from "@/features/clients/components/ClientFormModal";
 import type { Client } from "@/lib/clientApi";
 
@@ -159,4 +160,23 @@ describe("Invoicing (self-billing) setting on the client form", () => {
     await waitFor(() => expect(h.update).toHaveBeenCalledTimes(1));
     expect(h.update.mock.calls[0][0].input).not.toHaveProperty("billing_method");
   });
+});
+
+it.each([
+  [null, "Unable to save client."],
+  ["unexpected rejection", "Unable to save client."],
+  [{}, "Unable to save client."],
+  [{ message: { code: "invalid" } }, "Unable to save client."],
+  [{ message: "Client already exists" }, "Client already exists"],
+  [{ message: "column billing_method missing" }, "Self-billing isn't switched on"],
+] as const)("keeps the client editor open on save failure %j", async (error, expected) => {
+  vi.mocked(toast).mockClear();
+  h.update.mockRejectedValueOnce(error);
+  const close = vi.fn();
+  render(<ClientFormModal open onOpenChange={close} client={client()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({
+    title: "Save failed", description: expect.stringContaining(expected), variant: "destructive",
+  })));
+  expect(close).not.toHaveBeenCalled();
 });

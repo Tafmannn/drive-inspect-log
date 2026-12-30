@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { logClientEvent } from "@/lib/logger";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { claimAutoRecovery, isPageInsteadOfAsset, isStaleAssetError } from "@/lib/staleAssets";
@@ -50,4 +51,14 @@ describe("screens that can't load after a release", () => {
     expect(stale.recoverFromStaleAssets).not.toHaveBeenCalled();
     expect(screen.getByText("Something went wrong")).toBeTruthy();
   });
+});
+
+it("records plain-text rendering failures without requiring an Error stack", () => {
+  const boundary = new AppErrorBoundary({ children: null });
+  const state = AppErrorBoundary.getDerivedStateFromError("Could not display job");
+  expect(state).toMatchObject({ hasError: true, message: "Could not display job" });
+  boundary.componentDidCatch("Could not display job", { componentStack: null });
+  expect(logClientEvent).toHaveBeenCalledWith("error_boundary_caught", "error", expect.objectContaining({
+    message: "Could not display job", context: { stack: undefined, componentStack: undefined },
+  }));
 });

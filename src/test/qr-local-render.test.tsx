@@ -34,3 +34,23 @@ it("selects the link for manual copying when clipboard access is denied", async 
     else Reflect.deleteProperty(navigator, "clipboard");
   }
 });
+
+it("copies the exact confirmation link after a successful clipboard write", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+  render(<QrDisplayModal isOpen onClose={vi.fn()} url={link} eventType="delivery" jobRef="TEST" />);
+  fireEvent.click(screen.getByRole("button", { name: "Copy Link" }));
+  expect(await screen.findByText("Copied!")).toBeInTheDocument();
+  expect(writeText).toHaveBeenCalledWith(link);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it.each(["AbortError", "NotAllowedError"])("keeps the confirmation usable after share reports %s", async name => {
+  const share = vi.fn().mockRejectedValue(Object.assign(new Error("Unavailable"), { name }));
+  vi.stubGlobal("navigator", Object.create(navigator, { share: { value: share } }));
+  render(<QrDisplayModal isOpen onClose={vi.fn()} url={link} eventType="pickup" jobRef="TEST" />);
+  fireEvent.click(screen.getByRole("button", { name: "Share" }));
+  expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: link, title: "Axentra pickup confirmation – TEST" }));
+  expect(await screen.findByRole("button", { name: "Copy Link" })).toBeEnabled();
+  expect(screen.getByText(link)).toBeVisible();
+});

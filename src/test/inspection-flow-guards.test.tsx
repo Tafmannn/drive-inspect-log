@@ -61,6 +61,8 @@ function renderFlow(type: "pickup" | "delivery" = "pickup") {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[`/inspection/job-1/${type}`]}>
         <Routes>
+          <Route path="/jobs" element={<p>Jobs destination</p>} />
+          <Route path="/jobs/:jobId" element={<p>Job destination</p>} />
           <Route path="/inspection/:jobId/:inspectionType" element={<InspectionFlow />} />
         </Routes>
       </MemoryRouter>
@@ -73,6 +75,24 @@ describe("InspectionFlow guards", () => {
     mockUseAuth.mockReturnValue({ canUseGallery: false, user: { id: "u1" } });
   });
 
+  it("returns from a cancelled delivery to its job without opening capture", () => {
+    mockUseJob.mockReturnValue({ data: job({ status: "cancelled" }), isLoading: false });
+    mockUseDriverGate.mockReturnValue({ isDriverOnly: false });
+    renderFlow("delivery");
+    expect(screen.getByText("Job cancelled")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Back to Job"));
+    expect(screen.getByText("Job destination")).toBeInTheDocument();
+  });
+
+  it.each(["job", "driver"])("waits for the %s before allowing inspection", pending => {
+    mockUseJob.mockReturnValue({ data: pending === "job" ? undefined : job(), isLoading: pending === "job" });
+    mockUseDriverGate.mockReturnValue({ isDriverOnly: true, status: "loading" });
+    const page = renderFlow();
+    expect(page.container.querySelector(".animate-spin")).toBeTruthy();
+    expect(screen.queryByText("Not your job")).toBeNull();
+    expect(screen.queryByText(/Odometer/i)).toBeNull();
+  });
+
   it('shows "Job not found" for an invalid/inaccessible job id, not an eternal spinner', () => {
     mockUseJob.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: { code: "PGRST116" } });
     mockUseDriverGate.mockReturnValue({
@@ -80,6 +100,8 @@ describe("InspectionFlow guards", () => {
     });
     renderFlow();
     expect(screen.getByText("Job not found")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Back to Jobs"));
+    expect(screen.getByText("Jobs destination")).toBeInTheDocument();
   });
 
   describe("when the job can't be read", () => {
@@ -115,6 +137,8 @@ describe("InspectionFlow guards", () => {
     renderFlow();
     expect(screen.getByText("Not your job")).toBeInTheDocument();
     expect(screen.queryByText(/Odometer/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Back to Jobs"));
+    expect(screen.getByText("Jobs destination")).toBeInTheDocument();
   });
 
   it("blocks a driver from an unassigned job", () => {
@@ -124,6 +148,8 @@ describe("InspectionFlow guards", () => {
     });
     renderFlow();
     expect(screen.getByText("Not your job")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Back to Jobs"));
+    expect(screen.getByText("Jobs destination")).toBeInTheDocument();
   });
 
   it.each(["pickup", "delivery"] as const)("shows the vehicle and plate on the first %s step", (kind) => {
