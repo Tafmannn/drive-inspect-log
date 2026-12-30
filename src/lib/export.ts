@@ -51,7 +51,7 @@ export async function exportInspectionsCsv(): Promise<void> {
   const { data: jobs, error: jErr } = await supabase.from('jobs').select('*').order('created_at', { ascending: false });
   if (jErr) throw jErr;
   // Active inspections only — archived rows belong to prior runs of reopened jobs.
-  const { data: inspections, error: iErr } = await (supabase.from('inspections').select('*') as any).is('archived_at', null);
+  const { data: inspections, error: iErr } = await (supabase.from('inspections').select('*')).is('archived_at', null);
   if (iErr) throw iErr;
 
   const headers = [
@@ -61,7 +61,7 @@ export async function exportInspectionsCsv(): Promise<void> {
 
   const rows: string[] = [];
   for (const insp of (inspections ?? []) as Inspection[]) {
-    const job = (jobs ?? []).find((j: any) => j.id === insp.job_id);
+    const job = (jobs ?? []).find((j) => j.id === insp.job_id);
     rows.push(toCsvRow([
       job?.external_job_number ?? '', job?.vehicle_reg ?? '', insp.type,
       insp.odometer != null ? String(insp.odometer) : '',

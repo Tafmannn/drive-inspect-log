@@ -7,7 +7,7 @@ import {
 const JOB = "5c859237-0a3a-4645-a2a2-0740ff155291";
 const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
-const log = (event: string, context: any = {}, created_at = minsAgo(5)) => ({
+const log = (event: string, context: unknown = {}, created_at = minsAgo(5)) => ({
   event,
   job_id: JOB,
   created_at,

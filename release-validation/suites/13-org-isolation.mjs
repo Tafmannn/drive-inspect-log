@@ -39,25 +39,20 @@ export default {
     if (!r.ok)
       return { checks: [fail("psql execution", (r.stderr || r.error || "").slice(0, 800))] };
 
-    const checks = [];
-    for (const line of r.stdout.split("\n")) {
-      const [name, result, detail] = line.split("|");
-      if (!name || !["PASS", "FAIL", "NOT_EXECUTED"].includes(result?.trim())) continue;
-      checks.push(
-        result.trim() === "PASS"
-          ? pass(name.trim(), detail?.trim() || "PASS")
-          : result.trim() === "NOT_EXECUTED"
-            ? notExecuted(name.trim(), detail?.trim() || "Fixture missing")
-            : fail(name.trim(), `${result.trim()} ${detail?.trim() || ""}`),
-      );
-    }
-    if (!checks.length)
-      checks.push(
-        notExecuted(
-          "Org isolation checks",
-          "no rows — staging DB likely has no seeded driver/org data",
-        ),
-      );
-    return { checks };
+    return { checks: parseIsolationChecks(r.stdout) };
   },
 };
+
+export function parseIsolationChecks(stdout) {
+  const expected = ["driver_rls_context", "driver_sees_only_own_org", "driver_no_cross_org_receipts"];
+  const rows = stdout.split("\n").map(line => line.split("|"));
+  return expected.map(name => {
+    const matches = rows.filter(row => row[0] === name);
+    if (!matches.length) return notExecuted(name, "No result returned by staging");
+    if (matches.length !== 1) return fail(name, "Ambiguous staging results");
+    const [, status, detail] = matches[0];
+    if (status === "PASS") return pass(name, detail);
+    if (status === "NOT_EXECUTED") return notExecuted(name, detail || "Fixture missing");
+    return fail(name, detail || "Invalid or failed staging result");
+  });
+}

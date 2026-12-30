@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import type { GeocodeHit, NominatimHit, PlaceHit } from "../_shared/mapProviderTypes.ts";
 import { checkStaff } from "../_shared/staffAuth.ts";
 import { createIpRateLimiter } from "../_shared/rateLimit.ts";
 import { geocodeRefused, placesRefused } from "../_shared/lookupFallback.ts";
@@ -13,10 +13,10 @@ const rateLimiter = createIpRateLimiter(corsHeaders);
 
 const UK_POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
 
-function parseGeocodeAddress(result: any, fallbackPostcode = "") {
+function parseGeocodeAddress(result: GeocodeHit, fallbackPostcode = "") {
   const components = result?.address_components || [];
   const getComp = (type: string) =>
-    components.find((c: any) => c.types?.includes(type))?.long_name || "";
+    components.find((c) => c.types?.includes(type))?.long_name || "";
   const streetNum = getComp("street_number");
   const route = getComp("route");
   const premise = getComp("premise");
@@ -29,7 +29,7 @@ function parseGeocodeAddress(result: any, fallbackPostcode = "") {
   return { line1, city: postalTown, postcode };
 }
 
-function parseNominatimAddress(item: any, fallbackPostcode = "") {
+function parseNominatimAddress(item: NominatimHit, fallbackPostcode = "") {
   const address = item?.address || {};
   const house = address.house_number || address.house_name || address.building || "";
   const street = address.road || address.pedestrian || address.footway || address.suburb || "";
@@ -84,13 +84,13 @@ async function searchNominatim(query: string, postcode?: string) {
   const data = await resp.json();
   if (!Array.isArray(data)) return [];
   const sorted = postcodeCoords
-    ? [...data].sort((a: any, b: any) => {
+    ? [...data].sort((a: NominatimHit, b: NominatimHit) => {
         const da = Math.hypot(Number(a.lat) - postcodeCoords.lat, Number(a.lon) - postcodeCoords.lon);
         const db = Math.hypot(Number(b.lat) - postcodeCoords.lat, Number(b.lon) - postcodeCoords.lon);
         return da - db;
       })
     : data;
-  return sorted.map((item: any, i: number) => {
+  return sorted.map((item: NominatimHit, i: number) => {
     const parsed = parseNominatimAddress(item, postcode || "");
     const osmType = item.osm_type === "way" ? "W" : item.osm_type === "relation" ? "R" : "N";
     return {
@@ -105,7 +105,7 @@ async function searchNominatim(query: string, postcode?: string) {
   });
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -147,7 +147,7 @@ serve(async (req) => {
     let degraded = false;
 
     // If postcode provided, geocode it first for location bias
-    let locationBias: any = {
+    let locationBias: Record<string, unknown> = {
       rectangle: {
         low: { latitude: 49.9, longitude: -8.2 },
         high: { latitude: 60.9, longitude: 1.8 },
@@ -226,7 +226,7 @@ serve(async (req) => {
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
-      const geocodeResults = geoData.results.slice(0, 8).map((r: any, i: number) => {
+      const geocodeResults = geoData.results.slice(0, 8).map((r: GeocodeHit, i: number) => {
         const parsed = parseGeocodeAddress(r, postcode || "");
         return {
           placeId: r.place_id ? `geocode:${r.place_id}` : `geocode-${i}`,
@@ -244,7 +244,7 @@ serve(async (req) => {
       );
     }
 
-    const results = placesData.places.map((p: any) => ({
+    const results = placesData.places.map((p: PlaceHit) => ({
       placeId: p.id,
       name: p.displayName?.text || "",
       address: p.formattedAddress || "",

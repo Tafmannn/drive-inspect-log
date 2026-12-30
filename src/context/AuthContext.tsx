@@ -186,7 +186,7 @@ function RealAuthProvider({ children }: { children: ReactNode }) {
       // SECURITY: user_profiles is the SOLE authoritative source for ADMIN/SUPERADMIN.
       // Never trust JWT metadata for privileged roles — it can be stale or tampered.
       try {
-        const { data, error } = await (supabase as any)
+        const { data, error } = await supabase
           .from("user_profiles")
           .select("account_status, role, display_name, first_name, full_name")
           .eq("auth_user_id", session.user.id)

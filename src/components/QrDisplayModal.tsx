@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Copy, Check, ExternalLink } from "lucide-react";
@@ -14,21 +15,19 @@ interface QrDisplayModalProps {
 export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDisplayModalProps) {
   const [copied, setCopied] = useState(false);
 
+  const linkRef = useRef<HTMLParagraphElement>(null);
+  const [manualCopy, setManualCopy] = useState(false);
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(url);
+      setManualCopy(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback: select text in a temporary textarea
-      const ta = document.createElement("textarea");
-      ta.value = url;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand("copy"); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
-      document.body.removeChild(ta);
+      setCopied(false);
+      setManualCopy(true);
+      if (linkRef.current) window.getSelection()?.selectAllChildren(linkRef.current);
     }
   };
 
@@ -48,9 +47,6 @@ export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDi
     }
   };
 
-  // Generate a simple QR code using a public API (no dependency needed)
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(url)}`;
-
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-sm">
@@ -62,13 +58,18 @@ export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDi
             Show this QR code to the customer, or share the link.
           </p>
           <div className="flex justify-center">
-            <img
-              src={qrImageUrl}
-              alt="QR Code"
+            <QRCodeSVG
+              value={url}
+              size={224}
+              marginSize={4}
+              level="M"
+              role="img"
+              aria-label="QR Code"
               className="w-56 h-56 rounded border bg-white p-2"
             />
           </div>
-          <p className="text-xs text-muted-foreground break-all">{url}</p>
+          <p ref={linkRef} className="text-xs text-muted-foreground break-all select-all">{url}</p>
+          {manualCopy && <output className="block">Copy the link above using your device’s controls.</output>}
           <div className="flex gap-2">
             <Button className="flex-1" variant="outline" onClick={handleCopy}>
               {copied ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}

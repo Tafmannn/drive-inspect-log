@@ -26,7 +26,6 @@ export function useRefetchOnFocus(keys: QueryKey[]) {
   useEffect(() => {
     const refetch = (reason: string) => {
       if (isDev) {
-        // eslint-disable-next-line no-console
         console.debug(
           `[useRefetchOnFocus] ${reason} → refetching ${keys.length} key(s)`,
         );

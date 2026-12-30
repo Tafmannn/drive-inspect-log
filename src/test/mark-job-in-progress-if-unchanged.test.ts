@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const state = { eqArgs: [] as unknown[][] };
 
 function makeQuery(result: { data: unknown; error: unknown }) {
-  const query: any = {
+  const query = {
     eq: vi.fn((...args: unknown[]) => {
       state.eqArgs.push(args);
       return query;

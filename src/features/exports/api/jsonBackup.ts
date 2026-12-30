@@ -44,7 +44,7 @@ export async function exportJsonBackup(): Promise<BackupResult> {
     supabase.from("expense_receipts").select("*").limit(50000),
     supabase.from("invoice_expenses").select("*").limit(50000),
     // Job prices live in their own admin-only table; without it a backup has no prices.
-    supabase.from("job_pricing" as any).select("*").limit(20000),
+    supabase.from("job_pricing").select("*").limit(20000),
   ]);
 
   const errors = [

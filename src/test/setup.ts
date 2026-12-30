@@ -7,7 +7,6 @@ import "fake-indexeddb/auto";
 // so they survive the WebKit IndexedDB 0-byte bug — the tests must exercise that
 // path, so polyfill it here via FileReader.
 if (typeof Blob !== "undefined" && typeof Blob.prototype.arrayBuffer !== "function") {
-  // eslint-disable-next-line no-extend-native
   Blob.prototype.arrayBuffer = function (this: Blob): Promise<ArrayBuffer> {
     return new Promise((resolve, reject) => {
       const fr = new FileReader();

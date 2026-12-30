@@ -286,5 +286,4 @@ export function emptyDriverPerformance(driverId: string): DriverPerformance {
 
 export const __test_helpers__ = { isLate };
 
-/* eslint-disable @typescript-eslint/no-unused-vars */
 type _StatusGuard = JobStatusValue;

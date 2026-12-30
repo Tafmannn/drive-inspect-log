@@ -41,7 +41,7 @@ export async function logDeviation(params: {
     notes: params.notes ?? null,
     driver_id: params.driverId ?? null,
     org_id: orgId,
-  } as any);
+  });
   if (error) throw error;
 }
 

@@ -6,8 +6,7 @@
  *
  * Auth: JWT verified in code. Caller must be admin (org-scoped) or super_admin (global).
  */
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2";
 import { findAuthUserByEmail, listAllAuthUsers } from "../_shared/adminUsers.ts";
 import { isSensitivePermissionBlockedForNonSuperAdmin } from "../_shared/permissionEscalation.ts";
 import { inactiveAccountError } from "../_shared/profileAuthz.ts";
@@ -36,19 +35,19 @@ function roleLevel(role: string): number {
 // Authoritative caller org. After the caller's profile is loaded in the handler,
 // caller.app_metadata.org_id is overwritten with the user_profiles value, so this
 // reads only trusted data.
-function callerOrgId(user: any): string | null {
+function callerOrgId(user: User): string | null {
   return user.app_metadata?.org_id ?? null;
 }
 
 async function writeAudit(
-  admin: any,
-  caller: any,
+  admin: SupabaseClient,
+  caller: User,
   action: string,
   opts: {
     target_user_id?: string;
     target_org_id?: string;
-    before_state?: any;
-    after_state?: any;
+    before_state?: unknown;
+    after_state?: unknown;
   } = {}
 ) {
   try {
@@ -74,7 +73,7 @@ async function writeAudit(
 // configured for send-pod-email. If Resend is not configured we fall back to
 // Supabase's built-in email so invites never silently stop working.
 
-function welcomeRedirectUrl(req: Request): string | undefined {
+function welcomeRedirectUrl(req: Request): string {
   return resolveRedirectUrl(req, "/welcome");
 }
 
@@ -103,7 +102,7 @@ async function sendInviteEmail(opts: {
   });
 }
 
-async function loadDriverProfilesForUsers(admin: any, userIds: string[]) {
+async function loadDriverProfilesForUsers(admin: SupabaseClient, userIds: string[]) {
   if (!userIds.length) return {};
 
   const { data, error } = await admin
@@ -115,14 +114,14 @@ async function loadDriverProfilesForUsers(admin: any, userIds: string[]) {
 
   if (error) throw new Error(error.message);
 
-  return (data ?? []).reduce((acc: Record<string, any[]>, row: any) => {
+  return (data ?? []).reduce((acc: Record<string, NonNullable<typeof data>>, row) => {
     if (!acc[row.user_id]) acc[row.user_id] = [];
     acc[row.user_id].push(row);
     return acc;
   }, {});
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -215,12 +214,12 @@ serve(async (req) => {
       if (error) return json({ error: error.message }, 500);
 
       const userIds = (profiles ?? [])
-        .map((p: any) => p.auth_user_id)
+        .map((p) => p.auth_user_id)
         .filter(Boolean);
 
       const driverProfilesByUserId = await loadDriverProfilesForUsers(admin, userIds);
 
-      const users = (profiles ?? []).map((profile: any) => ({
+      const users = (profiles ?? []).map((profile) => ({
         ...profile,
         driver_profiles: driverProfilesByUserId[profile.auth_user_id] ?? [],
       }));
@@ -531,7 +530,7 @@ serve(async (req) => {
         "profile_photo_path",
       ];
 
-      const updates: Record<string, any> = {};
+      const updates: Record<string, unknown> = {};
       for (const k of allowed) {
         if (k in fields && k !== "_action" && k !== "user_id") {
           updates[k] = fields[k];
@@ -591,7 +590,7 @@ serve(async (req) => {
       ];
 
       const dateFields = new Set(["licence_expiry", "date_of_birth", "start_date"]);
-      const updates: Record<string, any> = {};
+      const updates: Record<string, unknown> = {};
       for (const k of allowed) {
         if (k in fields && k !== "_action" && k !== "user_id") {
           // Convert empty strings to null for date columns
@@ -663,11 +662,11 @@ serve(async (req) => {
       return json({
         role: targetProfile.role,
         catalog: catalog ?? [],
-        role_defaults: (roleDefaults ?? []).reduce((acc: Record<string, boolean>, r: any) => {
+        role_defaults: (roleDefaults ?? []).reduce((acc: Record<string, boolean>, r) => {
           acc[r.permission_key] = r.is_allowed;
           return acc;
         }, {}),
-        overrides: (overrides ?? []).reduce((acc: Record<string, any>, r: any) => {
+        overrides: (overrides ?? []).reduce((acc: Record<string, unknown>, r) => {
           acc[r.permission_key] = r;
           return acc;
         }, {}),
@@ -1237,11 +1236,11 @@ serve(async (req) => {
         .from("user_profiles")
         .select("auth_user_id");
 
-      const existingIds = new Set((existing ?? []).map((r: any) => r.auth_user_id));
+      const existingIds = new Set((existing ?? []).map((r) => r.auth_user_id));
 
       const toInsert = allAuthUsers
-        .filter((u: any) => !existingIds.has(u.id))
-        .map((u: any) => ({
+        .filter((u) => !existingIds.has(u.id))
+        .map((u) => ({
           auth_user_id: u.id,
           email: (u.email ?? "").toLowerCase(),
           first_name: u.user_metadata?.full_name?.split(" ")[0] ?? null,

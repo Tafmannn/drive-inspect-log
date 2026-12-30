@@ -525,10 +525,12 @@ function BookingEditor({ Desk, restart }: Readonly<{ Desk?: ComponentType<JobDes
   }, [mapsEnabled]);
 
   useEffect(() => {
+    const generationRef = routeGeneration;
+    const timerRef = routeDebounce;
     triggerRouteCalc(snapshot.pickup_postcode ?? "", snapshot.delivery_postcode ?? "");
     return () => {
-      ++routeGeneration.current;
-      if (routeDebounce.current) clearTimeout(routeDebounce.current);
+      ++generationRef.current;
+      if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, [snapshot.pickup_postcode, snapshot.delivery_postcode, triggerRouteCalc]);
 

@@ -183,7 +183,7 @@ function sanitize(val: string | null | undefined, fb = ""): string {
     .replace(/[\u2018\u2019]/g, "'")               // smart quotes
     .replace(/[\u201C\u201D]/g, '"')               // smart double quotes
     .replace(/[\u2026]/g, "...")                    // ellipsis
-    .replace(/[^\x00-\x7F]/g, (ch) => {
+    .replace(/[\u0080-\uFFFF]/g, (ch) => {
       // Keep £ sign and common latin chars
       if (ch === "£" || ch === "€") return ch;
       return "";
@@ -355,7 +355,7 @@ function drawHeaderBanner(
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(...THEME.headerText);
-    var refLabel = "Ref: " + sanitize(data.jobRef);
+    const refLabel = "Ref: " + sanitize(data.jobRef);
     doc.text(refLabel, PAGE_W - MARGIN, centerY + 12, { align: "right" });
   } else if (data.lineItems.length > 1) {
     doc.setFont("helvetica", "normal");
@@ -572,13 +572,13 @@ function buildCombinedTable(doc: jsPDF, data: InvoiceData, y: number): number {
 
 function buildChargesTable(doc: jsPDF, data: InvoiceData, y: number): number {
   if (isCombined(data)) return buildCombinedTable(doc, data, y);
-  var items = data.lineItems;
-  var startPage = doc.getCurrentPageInfo().pageNumber;
-  var contentW = PAGE_W - MARGIN * 2;
-  var qtyW = 18;
-  var rateW = 26;
-  var totalW = 28;
-  var descW = contentW - qtyW - rateW - totalW;
+  const items = data.lineItems;
+  const startPage = doc.getCurrentPageInfo().pageNumber;
+  const contentW = PAGE_W - MARGIN * 2;
+  const qtyW = 18;
+  const rateW = 26;
+  const totalW = 28;
+  const descW = contentW - qtyW - rateW - totalW;
 
   autoTable(doc, {
     startY: y,
@@ -623,8 +623,8 @@ function buildChargesTable(doc: jsPDF, data: InvoiceData, y: number): number {
     showHead: "everyPage",
     head: [["DESCRIPTION", "QTY", "RATE", "TOTAL"]],
     body: (function() {
-      var rows: RowInput[] = [];
-      var current: string | undefined = undefined;
+      const rows: RowInput[] = [];
+      let current: string | undefined = undefined;
       items.forEach(function(item) {
         if (item.group && item.group !== current) {
           current = item.group;
@@ -641,8 +641,8 @@ function buildChargesTable(doc: jsPDF, data: InvoiceData, y: number): number {
             },
           }]);
         }
-        var qty = Number(item.quantity ?? 1);
-        var price = Number(item.unitPrice ?? 0);
+        const qty = Number(item.quantity ?? 1);
+        const price = Number(item.unitPrice ?? 0);
         rows.push([
           sanitize(item.description, "Line item"),
           String(qty),

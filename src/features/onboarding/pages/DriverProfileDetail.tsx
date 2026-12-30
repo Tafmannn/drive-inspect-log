@@ -1,3 +1,4 @@
+import type { Tables } from "@/integrations/supabase/types";
 /**
  * DriverProfileDetail — read-only operational summary for a single driver.
  *
@@ -35,8 +36,8 @@ export default function DriverProfileDetail() {
   const { userId = "" } = useParams<{ userId: string }>();
 
   const [loading, setLoading] = useState(true);
-  const [driver, setDriver] = useState<any | null>(null);
-  const [profile, setProfile] = useState<any | null>(null);
+  const [driver, setDriver] = useState<Tables<"driver_profiles"> & { payout_terms: string | null } | null>(null);
+  const [profile, setProfile] = useState<Tables<"user_profiles"> | null>(null);
   const [docs, setDocs] = useState<DocRow[]>([]);
 
   const load = useCallback(async () => {

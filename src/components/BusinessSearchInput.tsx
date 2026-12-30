@@ -41,7 +41,7 @@ export function BusinessSearchInput({
 
   // Sync defaultValue changes (e.g. draft restore)
   useEffect(() => {
-    if (defaultValue && !query) setQuery(defaultValue);
+    if (defaultValue) setQuery(current => current || defaultValue);
   }, [defaultValue]);
 
   const handleChange = useCallback(

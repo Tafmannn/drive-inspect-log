@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import type { GeocodeHit, NominatimHit } from "../_shared/mapProviderTypes.ts";
 import { checkStaff } from "../_shared/staffAuth.ts";
 import { createIpRateLimiter } from "../_shared/rateLimit.ts";
 
@@ -10,10 +10,10 @@ const corsHeaders = {
 // Staff-only + billed third-party API — see rateLimit.ts.
 const rateLimiter = createIpRateLimiter(corsHeaders);
 
-function parsedDetailsFromGeocodeResult(result: any) {
+function parsedDetailsFromGeocodeResult(result: GeocodeHit) {
   const components = result?.address_components || [];
   const getComp = (type: string): string =>
-    components.find((c: any) => c.types?.includes(type))?.long_name || "";
+    components.find((c) => c.types?.includes(type))?.long_name || "";
 
   const subpremise = getComp("subpremise");
   const premise = getComp("premise");
@@ -33,7 +33,7 @@ function parsedDetailsFromGeocodeResult(result: any) {
   };
 }
 
-function parsedDetailsFromNominatim(item: any) {
+function parsedDetailsFromNominatim(item: NominatimHit) {
   const address = item?.address || {};
   const house = [address.house_name, address.house_number].filter(Boolean).join(" ");
   const street = address.road || address.pedestrian || address.footway || "";
@@ -48,7 +48,7 @@ function parsedDetailsFromNominatim(item: any) {
   };
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -154,7 +154,7 @@ serve(async (req) => {
 
     const components = place.addressComponents || [];
     const getComp = (type: string): string =>
-      components.find((c: any) => c.types?.includes(type))?.longText || "";
+      components.find((c: { types?: string[]; longText?: string }) => c.types?.includes(type))?.longText || "";
 
     const subpremise = getComp("subpremise");
     const premise = getComp("premise");

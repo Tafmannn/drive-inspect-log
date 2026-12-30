@@ -42,7 +42,7 @@ function addDays(date: Date, days: number): Date {
 // counter under a row lock), replacing the old read-max-then-add-one
 // approach that raced under concurrency and produced duplicate numbers.
 async function getNextInvoiceNumber(orgId: string): Promise<string> {
-  const { data, error } = await (supabase as any).rpc("allocate_invoice_number", {
+  const { data, error } = await supabase.rpc("allocate_invoice_number", {
     p_org_id: orgId,
   });
   if (error || !data) {
@@ -276,12 +276,12 @@ export function useSingleInvoice(jobId: string | undefined) {
         issue_date: inv.issueDate,
         due_date: inv.dueDate || null,
         payment_terms: inv.paymentTerms || "Net 30",
-        line_items: inv.lineItems as any,
+        line_items: inv.lineItems.map(item => ({ ...item })),
         subtotal, vat_rate: vatRate, vat_amount: vat, total,
         vat_registered: vatRegistered,
         notes: inv.notes || null,
         status: "draft",
-      } as any);
+      });
 
       if (isAlreadyInvoicedError(error)) {
         toast({ title: "Already invoiced", description: "This job was just invoiced elsewhere. Nothing was saved.", variant: "destructive" });

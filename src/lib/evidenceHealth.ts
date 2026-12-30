@@ -349,13 +349,9 @@ export function evaluateEvidenceHealth(
   }
   // Inspection-side stale-run check (inspection rows can carry run_id too).
   if (currentRunId) {
-    const staleInspection =
-      (deliveryInspection &&
-        (deliveryInspection as any).run_id != null &&
-        (deliveryInspection as any).run_id !== currentRunId) ||
-      (pickupInspection &&
-        (pickupInspection as any).run_id != null &&
-        (pickupInspection as any).run_id !== currentRunId);
+    const staleInspection = [deliveryInspection, pickupInspection].some(
+      (inspection) => inspection?.run_id != null && inspection.run_id !== currentRunId,
+    );
     if (staleInspection) {
       blockers.push({
         code: "evidence_mismatch",

@@ -33,7 +33,7 @@ import React from "react";
 // invalidation event.
 
 type ServerState = {
-  jobs: any[];
+  jobs: Record<string, unknown>[];
   podReviewCount: number;
 };
 
@@ -43,7 +43,7 @@ function makeBuilder() {
   let isHead = false;
   let isList = false;
   let podReviewQuery = false;
-  const builder: any = {
+  const builder = {
     select: vi.fn((_: string, opts?: { head?: boolean }) => {
       if (opts?.head) isHead = true;
       return builder;
@@ -66,8 +66,8 @@ function makeBuilder() {
       isList = true;
       return builder;
     }),
-    then: (onFulfilled: (v: any) => unknown) => {
-      let resp: any;
+    then: (onFulfilled: (v: unknown) => unknown) => {
+      let resp: { data?: ServerState["jobs"]; count?: number; error: null };
       if (isList) {
         resp = { data: serverState.jobs, error: null };
       } else if (podReviewQuery) {

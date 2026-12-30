@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import type { GeocodeHit, NominatimHit, PlaceHit } from "../_shared/mapProviderTypes.ts";
 import { checkStaff } from "../_shared/staffAuth.ts";
 import { createIpRateLimiter } from "../_shared/rateLimit.ts";
 import {
@@ -18,7 +18,7 @@ const rateLimiter = createIpRateLimiter(corsHeaders);
 
 const UK_POSTCODE_RE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
 
-function parseNominatimAddress(item: any, fallbackPostcode: string, index: number) {
+function parseNominatimAddress(item: NominatimHit, fallbackPostcode: string, index: number) {
   const address = item?.address || {};
   const house = address.house_number || address.house_name || address.building || "";
   const street = address.road || address.pedestrian || address.footway || address.suburb || "";
@@ -53,7 +53,7 @@ async function lookupPostcodeWithNominatim(postcode: string) {
     if (!resp.ok) return [];
     const data = await resp.json();
     if (!Array.isArray(data)) return [];
-    return data.map((item: any, i: number) => parseNominatimAddress(item, postcode, i));
+    return data.map((item: NominatimHit, i: number) => parseNominatimAddress(item, postcode, i));
   } catch (e) {
     console.warn("postcode-lookup: OpenStreetMap fallback failed:", e instanceof Error ? e.message : e);
     return [];
@@ -76,7 +76,7 @@ async function lookupPostcodeWithPostcodesIo(postcode: string) {
   }
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -180,14 +180,14 @@ serve(async (req) => {
         );
       }
 
-      const results = geoData.results.map((r: any, i: number) => {
+      const results = geoData.results.map((r: GeocodeHit, i: number) => {
         const c = r.address_components || [];
-        const streetNum = c.find((x: any) => x.types?.includes("street_number"))?.long_name || "";
-        const route = c.find((x: any) => x.types?.includes("route"))?.long_name || "";
+        const streetNum = c.find((x) => x.types?.includes("street_number"))?.long_name || "";
+        const route = c.find((x) => x.types?.includes("route"))?.long_name || "";
         const line1 = [streetNum, route].filter(Boolean).join(" ") || r.formatted_address?.split(",")[0] || "";
-        const town = c.find((x: any) => x.types?.includes("postal_town"))?.long_name
-          || c.find((x: any) => x.types?.includes("locality"))?.long_name || "";
-        const pc = c.find((x: any) => x.types?.includes("postal_code"))?.long_name || normalised;
+        const town = c.find((x) => x.types?.includes("postal_town"))?.long_name
+          || c.find((x) => x.types?.includes("locality"))?.long_name || "";
+        const pc = c.find((x) => x.types?.includes("postal_code"))?.long_name || normalised;
 
         return { id: `geo-${i}`, label: r.formatted_address, line1, town, postcode: pc };
       });
@@ -198,10 +198,10 @@ serve(async (req) => {
       );
     }
 
-    const results = data.places.map((place: any, i: number) => {
+    const results = data.places.map((place: PlaceHit, i: number) => {
       const components = place.addressComponents || [];
       const getComp = (type: string) =>
-        components.find((c: any) => c.types?.includes(type))?.longText || "";
+        components.find((c) => c.types?.includes(type))?.longText || "";
 
       const streetNum = getComp("street_number");
       const route = getComp("route");

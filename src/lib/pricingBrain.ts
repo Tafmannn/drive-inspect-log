@@ -265,7 +265,7 @@ export function suggestJobPrice(inputs: PricingInputs): PricingSuggestion {
     reasons.push(`Urgency ${urgency} ×${multiplier.toFixed(2)}`);
   }
 
-  let raw = (distancePrice + addOns) * multiplier;
+  const raw = (distancePrice + addOns) * multiplier;
 
   // ── Minimum charge floor ──────────────────────────────────────────
   let suggested = raw;

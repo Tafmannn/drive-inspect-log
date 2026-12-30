@@ -14,7 +14,7 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/control/hooks/useControlComplianceData", async (orig) => {
-  const actual: any = await orig();
+  const actual = await orig<typeof import("@/features/control/hooks/useControlComplianceData")>();
   const q = (data: unknown) => ({ data, isLoading: false, isError: false, isFetching: false });
   return {
     ...actual,

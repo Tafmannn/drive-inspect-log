@@ -79,7 +79,7 @@ export function withLegacyFields(d: DamageItemDraft): DamageItemDraft {
  * Unknown/legacy drafts keep their old fields and send NULL V2 fields; older
  * servers simply ignore the extra keys.
  */
-export function buildDamagePayloadItem(d: DamageItemDraft): Record<string, unknown> {
+export function buildDamagePayloadItem(d: DamageItemDraft) {
   const v2 = !!d.panelId;
   const hasPos = typeof d.panelU === "number" && typeof d.panelV === "number";
   return {

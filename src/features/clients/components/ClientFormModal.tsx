@@ -73,6 +73,16 @@ function rateFields(rc: ClientRateCardRow | null): RateFields {
   };
 }
 
+function clientSaveError(err: unknown) {
+  if (!err || typeof err !== "object" || !("message" in err) || typeof err.message !== "string") {
+    return "Unable to save client.";
+  }
+  const message = err.message;
+  return /billing_method/.test(message)
+    ? "Self-billing isn't switched on in the database yet. Save without it for now, or ask for the database update to be released."
+    : message;
+}
+
 export function ClientFormModal({ open, onOpenChange, client, initialCompany, onCreated }: Props) {
   const isEdit = !!client;
   const navigate = useNavigate();
@@ -115,8 +125,8 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
         ...f,
         name: client.name,
         company: client.company ?? "",
-        billing_email: (client as any).billing_email ?? "",
-        client_type: (client as any).client_type ?? "",
+        billing_email: client.billing_email ?? "",
+        client_type: client.client_type ?? "",
         email: client.email ?? "",
         phone: client.phone ?? "",
         address: client.address ?? "",
@@ -171,9 +181,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
 
   const similarClients = findSimilarClients(form.company.trim() || form.name.trim(), existingClients ?? [], client?.id);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const validatedPayload = () => {
     const trimmedCompany = form.company.trim();
     const trimmedBillingEmail = form.billing_email.trim();
     const trimmedClientType = form.client_type.trim();
@@ -199,7 +207,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
     }
 
     // Default contact name to company name when blank, so legacy contact-name field is satisfied.
-    const payload: Record<string, unknown> = {
+    return {
       name: trimmedName || trimmedCompany,
       company: trimmedCompany || null,
       billing_email: trimmedBillingEmail || null,
@@ -219,32 +227,43 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
       // Editing leaves an archived client archived. Restoring is its own action.
       ...(isEdit ? {} : { is_active: true }),
     };
+  };
+
+  const saveRates = async (savedClientId: string) => {
+    // Rate card lives in a separate admin-only table. Only attempt write
+    // when the actor is admin/super_admin — RLS will reject anyone else. When editing,
+    // only write rates that loaded and were then changed.
+    const ratesChanged = rates === "ready" && RATE_KEYS.some((k) => form[k] !== savedRates[k]);
+    if (canEditRateCard && savedClientId && (!isEdit || ratesChanged)) {
+      await upsertClientRateCard(savedClientId, {
+        rate_card_active: form.rate_card_active,
+        rate_per_mile: parseNum(form.rate_per_mile),
+        minimum_charge: parseNum(form.minimum_charge),
+        agreed_price: parseNum(form.agreed_price),
+        waiting_rate_per_hour: parseNum(form.waiting_rate_per_hour),
+        rate_card_notes: form.rate_card_notes.trim() || null,
+      });
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const payload = validatedPayload();
+    if (!payload) return;
 
     try {
       let savedClientId: string;
       let createdClient: Client | null = null;
       if (isEdit && client) {
-        await updateMutation.mutateAsync({ id: client.id, input: payload as any });
+        await updateMutation.mutateAsync({ id: client.id, input: payload });
         savedClientId = client.id;
       } else {
-        createdClient = (await createMutation.mutateAsync(payload as any)) as Client;
+        createdClient = (await createMutation.mutateAsync({ ...payload, is_active: true })) as Client;
         savedClientId = createdClient?.id;
       }
 
-      // Rate card lives in a separate admin-only table. Only attempt write
-      // when the actor is admin/super_admin — RLS will reject anyone else. When editing,
-      // only write rates that loaded and were then changed.
-      const ratesChanged = rates === "ready" && RATE_KEYS.some((k) => form[k] !== savedRates[k]);
-      if (canEditRateCard && savedClientId && (!isEdit || ratesChanged)) {
-        await upsertClientRateCard(savedClientId, {
-          rate_card_active: form.rate_card_active,
-          rate_per_mile: parseNum(form.rate_per_mile),
-          minimum_charge: parseNum(form.minimum_charge),
-          agreed_price: parseNum(form.agreed_price),
-          waiting_rate_per_hour: parseNum(form.waiting_rate_per_hour),
-          rate_card_notes: form.rate_card_notes.trim() || null,
-        });
-      }
+      await saveRates(savedClientId);
 
       toast({ title: isEdit ? "Client updated" : "Client created" });
       onOpenChange(false);
@@ -255,12 +274,10 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
         if (onCreated && createdClient) onCreated(createdClient);
         else navigate(`/control/clients/${savedClientId}/complete?created=1`);
       }
-    } catch (err: any) {
+    } catch (err) {
       toast({
         title: "Save failed",
-        description: /billing_method/.test(String(err?.message))
-          ? "Self-billing isn't switched on in the database yet. Save without it for now, or ask for the database update to be released."
-          : err.message,
+        description: clientSaveError(err),
         variant: "destructive",
       });
     }

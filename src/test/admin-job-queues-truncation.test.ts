@@ -11,10 +11,10 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 
-let mockJobs: any[] = [];
+let mockJobs: ReturnType<typeof job>[] = [];
 
 function makeBuilder() {
-  const builder: any = {
+  const builder = {
     select: vi.fn(() => builder),
     eq: vi.fn(() => builder),
     in: vi.fn(() => builder),
@@ -27,7 +27,7 @@ function makeBuilder() {
     like: vi.fn(() => builder),
     order: vi.fn(() => builder),
     limit: vi.fn(() => builder),
-    then: (onFulfilled: (v: any) => unknown) =>
+    then: (onFulfilled: (v: unknown) => unknown) =>
       Promise.resolve({ data: mockJobs, error: null }).then(onFulfilled),
   };
   return builder;
@@ -39,7 +39,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 import { useAdminJobQueues } from "@/hooks/useAdminJobQueues";
 
-function job(i: number): any {
+function job(i: number) {
   return {
     id: `job-${i}`,
     external_job_number: `AX${i}`,

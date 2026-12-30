@@ -57,7 +57,7 @@ class GcsStorageService implements StorageService {
 
     return {
       url: data.url,
-      backend: 'googleCloud' as any,
+      backend: 'googleCloud',
       backendRef: data.backendRef,
     };
   }

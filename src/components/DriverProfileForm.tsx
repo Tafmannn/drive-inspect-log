@@ -105,7 +105,7 @@ export function DriverProfileForm({ userId, orgId }: { userId: string; orgId: st
           date_of_birth: p.date_of_birth || null,
           licence_expiry: p.licence_expiry || null,
           start_date: p.start_date || null,
-        } as any,
+        },
         { onConflict: "user_id,org_id" }
       );
       if (error) throw error;

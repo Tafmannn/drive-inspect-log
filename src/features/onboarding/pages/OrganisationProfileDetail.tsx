@@ -1,3 +1,4 @@
+import type { Tables } from "@/integrations/supabase/types";
 /**
  * OrganisationProfileDetail — read-only summary for a single organisation (super admin).
  */
@@ -27,8 +28,8 @@ export default function OrganisationProfileDetail() {
   const { orgId = "" } = useParams<{ orgId: string }>();
 
   const [loading, setLoading] = useState(true);
-  const [org, setOrg] = useState<any | null>(null);
-  const [docs, setDocs] = useState<any[]>([]);
+  const [org, setOrg] = useState<Tables<"organisations"> | null>(null);
+  const [docs, setDocs] = useState<Pick<Tables<"onboarding_documents">, "id" | "document_type" | "file_name" | "expires_at">[]>([]);
   const [savingVat, setSavingVat] = useState(false);
   const queryClient = useQueryClient();
 
@@ -36,7 +37,7 @@ export default function OrganisationProfileDetail() {
     setSavingVat(true);
     try {
       await saveVatRegistered(orgId, next);
-      setOrg((prev: any) => (prev ? { ...prev, vat_registered: next } : prev));
+      setOrg((prev) => (prev ? { ...prev, vat_registered: next } : prev));
       void queryClient.invalidateQueries({ queryKey: ["invoicing", "org-settings"] });
       toast(vatSavedText(next));
     } catch (e) {
@@ -168,7 +169,7 @@ export default function OrganisationProfileDetail() {
           <OrgPaymentSettings
             orgId={orgId}
             org={org ?? {}}
-            onSaved={(changed) => setOrg((prev: any) => (prev ? { ...prev, ...changed } : prev))}
+            onSaved={(changed) => setOrg((prev) => (prev ? { ...prev, ...changed } : prev))}
           />
         </SectionCard>
 

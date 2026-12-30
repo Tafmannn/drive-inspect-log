@@ -45,7 +45,7 @@ export async function fetchJobsForExport(filters: ExportFilters) {
 
 export async function exportJobsCsvSql(filters: ExportFilters): Promise<number> {
   const jobs = await fetchJobsForExport(filters);
-  const rows = jobs.map((j: any) => [
+  const rows = jobs.map((j) => [
     j.external_job_number, j.status, j.job_date, j.created_at, j.completed_at,
     j.vehicle_reg, j.vehicle_make, j.vehicle_model, j.vehicle_colour, j.vehicle_year,
     j.client_name, j.client_company,
@@ -68,14 +68,14 @@ const INSPECTION_HEADERS = [
 export async function exportInspectionsCsvSql(filters: ExportFilters): Promise<number> {
   // Active operational export — exclude archived inspections from prior runs.
   // (A separate audit export can be added if/when historical evidence is needed.)
-  let q = (supabase.from("inspections").select("*") as any).is("archived_at", null);
+  let q = (supabase.from("inspections").select("*")).is("archived_at", null);
   const { from, to } = isoRange(filters.dateFrom, filters.dateTo);
   if (from) q = q.gte("created_at", from);
   if (to) q = q.lte("created_at", to);
   q = q.order("created_at", { ascending: false }).limit(10000);
   const { data, error } = await q;
   if (error) throw error;
-  const rows = (data ?? []).map((i: any) => [
+  const rows = (data ?? []).map((i) => [
     i.id, i.job_id, i.type, i.inspected_at, i.inspected_by_name,
     i.customer_name, i.odometer, i.fuel_level_percent, i.vehicle_condition, i.has_damage, i.notes,
   ]);
@@ -98,7 +98,7 @@ export async function exportExpensesCsvSql(filters: ExportFilters): Promise<numb
   q = q.order("date", { ascending: false }).limit(10000);
   const { data, error } = await q;
   if (error) throw error;
-  const rows = (data ?? []).map((e: any) => [
+  const rows = (data ?? []).map((e) => [
     e.id, e.job_id, e.date, e.time, e.category, e.label,
     e.amount, e.currency, e.notes, e.driver_id, e.billable_on_pod,
   ]);

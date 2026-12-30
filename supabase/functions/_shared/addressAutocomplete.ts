@@ -21,7 +21,7 @@ export function parseAutocomplete(json: unknown): AddressPrediction[] {
 
   const out: AddressPrediction[] = [];
   for (const s of suggestions) {
-    const p = (s as { placePrediction?: Record<string, any> } | null)?.placePrediction;
+    const p = (s as { placePrediction?: { placeId?: string; text?: { text?: string }; structuredFormat?: { mainText?: { text?: string }; secondaryText?: { text?: string } } } } | null)?.placePrediction;
     if (!p || typeof p.placeId !== "string" || !p.placeId) continue;
     const text = typeof p.text?.text === "string" ? p.text.text : "";
     const main = typeof p.structuredFormat?.mainText?.text === "string" ? p.structuredFormat.mainText.text : text;

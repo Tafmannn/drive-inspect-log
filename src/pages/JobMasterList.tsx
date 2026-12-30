@@ -82,13 +82,13 @@ export function JobMasterList() {
     const b = jobs[swapIdx];
 
     // Swap sort_order values
-    const aOrder = (a as any).sort_order ?? 0;
-    const bOrder = (b as any).sort_order ?? 0;
+    const aOrder = a.sort_order ?? 0;
+    const bOrder = b.sort_order ?? 0;
 
     try {
       const results = await Promise.all([
-        supabase.from("jobs").update({ sort_order: bOrder } as any).eq("id", a.id),
-        supabase.from("jobs").update({ sort_order: aOrder } as any).eq("id", b.id),
+        supabase.from("jobs").update({ sort_order: bOrder }).eq("id", a.id),
+        supabase.from("jobs").update({ sort_order: aOrder }).eq("id", b.id),
       ]);
       const failed = results.find(r => r.error)?.error;
       if (failed) throw failed;
@@ -120,7 +120,7 @@ export function JobMasterList() {
     }
     // Sort: sort_order first, then date+priority
     result.sort((a, b) => {
-      const so = ((a as any).sort_order ?? 0) - ((b as any).sort_order ?? 0);
+      const so = (a.sort_order ?? 0) - (b.sort_order ?? 0);
       if (so !== 0) return so;
       const dateA = a.job_date || a.created_at;
       const dateB = b.job_date || b.created_at;

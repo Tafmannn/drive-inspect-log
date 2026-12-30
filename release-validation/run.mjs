@@ -18,7 +18,7 @@ import { readdirSync } from "node:fs";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { STATUS, ICON, rollup, fail as failCheck } from "./lib/types.mjs";
+import { STATUS, ICON, rollup, overallStatus, fail as failCheck } from "./lib/types.mjs";
 import { run as sh } from "./lib/exec.mjs";
 import { liveEnv } from "./lib/env.mjs";
 import { toHtml, toMarkdown } from "./lib/report.mjs";
@@ -113,8 +113,7 @@ async function main() {
   const blocking = results.filter(
     (r) => r.critical && r.checks.some((c) => c.status === STATUS.FAIL),
   );
-  const anyWarn = results.some((r) => r.checks.some((c) => c.status === STATUS.WARNING));
-  const overall = blocking.length ? STATUS.FAIL : anyWarn ? STATUS.WARNING : STATUS.PASS;
+  const overall = overallStatus(results);
 
   const result = {
     overall,

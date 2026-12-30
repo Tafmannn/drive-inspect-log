@@ -134,8 +134,8 @@ const fixtures: Record<string, Record<string, unknown> | null> = {
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 const fx = fixtures[fixture];
 if (fx) {
-  // Far-future updatedAt: the seeded data is never stale, so hooks never refetch.
-  const opts = { updatedAt: now + 1e10 };
+  // Keep fixtures fresh for a day without overflowing the 32-bit timer used by query observers.
+  const opts = { updatedAt: now + 86_400_000 };
   const filters = { severity: "all", category: "all", orgId: "all", dateFrom: "", dateTo: "" };
   client.setQueryData(["jobs", "admin", "queues"], fx.queues, opts);
   client.setQueryData(["jobs", "admin", "queue-kpis"], fx.kpis, opts);

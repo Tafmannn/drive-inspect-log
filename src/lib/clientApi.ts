@@ -6,6 +6,7 @@ import { normaliseFuelPolicy, type FuelPolicy } from "./fuelPolicy";
 import type { BillingMethod } from "./billingMethod";
 
 export interface Client {
+  client_type?: string | null;
   id: string;
   org_id: string;
   name: string;
@@ -74,7 +75,7 @@ export async function getActiveClientRateCard(
   clientId: string
 ): Promise<ClientRateCard | null> {
   if (!clientId) return null;
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("client_rate_cards")
     .select(
       "rate_card_active, rate_per_mile, minimum_charge, agreed_price, waiting_rate_per_hour, rate_card_notes"
@@ -124,7 +125,7 @@ export async function getClientRateCardRow(
   clientId: string
 ): Promise<ClientRateCardRow | null> {
   if (!clientId) return null;
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("client_rate_cards")
     .select("*")
     .eq("client_id", clientId)
@@ -141,7 +142,7 @@ export async function upsertClientRateCard(
   input: ClientRateCardInput
 ): Promise<void> {
   const orgId = await getOrgId();
-  const { error } = await (supabase as any)
+  const { error } = await supabase
     .from("client_rate_cards")
     .upsert(
       {
@@ -202,7 +203,7 @@ export async function createClient(input: ClientInsert): Promise<Client> {
   const orgId = await getOrgId();
   const { data, error } = await supabase
     .from("clients")
-    .insert({ ...tidyClientNames(input), org_id: orgId } as any)
+    .insert({ ...tidyClientNames(input), org_id: orgId })
     .select()
     .single();
   if (error) throw error;
@@ -215,7 +216,7 @@ export async function updateClient(
 ): Promise<Client> {
   const { data, error } = await supabase
     .from("clients")
-    .update(tidyClientNames(input) as any)
+    .update(tidyClientNames(input))
     .eq("id", clientId)
     .select()
     .single();
@@ -226,7 +227,7 @@ export async function updateClient(
 export async function archiveClient(clientId: string): Promise<void> {
   const { error } = await supabase
     .from("clients")
-    .update({ is_active: false } as any)
+    .update({ is_active: false })
     .eq("id", clientId);
   if (error) throw error;
 }
@@ -234,7 +235,7 @@ export async function archiveClient(clientId: string): Promise<void> {
 export async function restoreClient(clientId: string): Promise<void> {
   const { error } = await supabase
     .from("clients")
-    .update({ is_active: true } as any)
+    .update({ is_active: true })
     .eq("id", clientId);
   if (error) throw error;
 }
@@ -250,7 +251,7 @@ export async function linkJobToClient(
   // knows the link didn't fully take (previously silently discarded here).
   const { error: invoiceError } = await supabase
     .from("invoices")
-    .update({ client_id: clientId } as any)
+    .update({ client_id: clientId })
     .eq("job_id", jobId);
   if (invoiceError && invoiceError.code !== "PGRST116") {
     throw invoiceError;
@@ -276,7 +277,7 @@ export async function linkJobToClient(
         client_company: client.company || client.name,
         client_name: client.name,
         client_email: client.email,
-      } as any)
+      })
       .eq("id", jobId);
     if (jobError) throw jobError;
   } else {
@@ -284,7 +285,7 @@ export async function linkJobToClient(
     // job alone, so this sticks even if the job's text still names a client.
     const { error: jobError } = await supabase
       .from("jobs")
-      .update({ client_id: null } as any)
+      .update({ client_id: null })
       .eq("id", jobId);
     if (jobError) throw jobError;
   }

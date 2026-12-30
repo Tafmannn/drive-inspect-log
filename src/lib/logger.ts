@@ -77,9 +77,9 @@ export async function logClientEvent(
         app_built_at: APP_BUILD.builtAt,
         app_env: APP_BUILD.env,
         // Phone, system and browser, so a fault on one kind of phone shows up.
-        device,
+        device: device ? { ...device } : null,
       },
-    } as any);
+    });
   } catch {
     // best-effort only — never break the app for logging
   }

@@ -209,6 +209,7 @@ export type Database = {
           address: string | null
           billing_address: string | null
           billing_email: string | null
+          billing_method: string
           client_type: string | null
           company: string | null
           company_number: string | null
@@ -245,6 +246,7 @@ export type Database = {
           address?: string | null
           billing_address?: string | null
           billing_email?: string | null
+          billing_method?: string
           client_type?: string | null
           company?: string | null
           company_number?: string | null
@@ -281,6 +283,7 @@ export type Database = {
           address?: string | null
           billing_address?: string | null
           billing_email?: string | null
+          billing_method?: string
           client_type?: string | null
           company?: string | null
           company_number?: string | null

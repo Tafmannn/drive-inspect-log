@@ -210,8 +210,8 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
       setCloseReason("");
       invalidateForEvent(qc, "pod_approved", [["job", job.id]]);
       toast({ title: "Review confirmed — job completed", description: paid ? "Your reason stands in for the missing signatures. The driver's pay can now be approved." : undefined, variant: "success" });
-    } catch (e: any) {
-      toast({ title: "Failed to confirm", description: e.message, variant: "destructive" });
+    } catch (e) {
+      toast({ title: "Failed to confirm", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" });
     } finally {
       setConfirmingReview(false);
     }
@@ -551,7 +551,7 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
   // and stops legacy null-run photos flooding a reopened job's POD.
   const canonicalPhotos = canonicalisePhotos(
     job.photos,
-    (job as any).current_run_id ?? null,
+    job.current_run_id ?? null,
   );
   const pickupPhotos = canonicalPhotos.filter((p) => p.type.startsWith("pickup_"));
   const deliveryPhotos = canonicalPhotos.filter((p) => p.type.startsWith("delivery_"));
@@ -562,7 +562,7 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
   // surfaces blockers/warnings to admins so duplicate/stale-run issues
   // are visible at a glance. RED/CRITICAL are still rendered as a banner.
   const evidenceHealth = evaluateEvidenceHealth({
-    currentRunId: (job as any).current_run_id ?? null,
+    currentRunId: job.current_run_id ?? null,
     photos: job.photos,
     inspections: job.inspections,
     pendingUploads: null,
@@ -574,7 +574,7 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
   // Stage 4 — POD operational readiness. Pure, no IO. Used for the
   // advisory banner AND to gate the "Confirm Review" completion button.
   const podReadiness = evaluatePodReadiness({
-    currentRunId: (job as any).current_run_id ?? null,
+    currentRunId: job.current_run_id ?? null,
     photos: job.photos,
     inspections: job.inspections,
   });
