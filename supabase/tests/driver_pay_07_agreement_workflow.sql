@@ -149,7 +149,8 @@ BEGIN
  v:=pg_temp.pay(mile,'2099-07-13 00:00');
  -- Cancelling the version between the weekly retainer and this one is refused until the later one is gone.
  v:=pg_temp.pay(mile,'2099-07-15 09:00');
- SELECT (x->>'id')::uuid INTO bad FROM jsonb_array_elements(public.driver_pay_agreement_history(pg_temp.org(),'d0100000-0000-0000-0000-00000000dd02')->'versions') x WHERE x->>'effective_from' LIKE '2099-07-12%';
+ SELECT (x->>'id')::uuid INTO bad FROM jsonb_array_elements(public.driver_pay_agreement_history(pg_temp.org(),'d0100000-0000-0000-0000-00000000dd02')->'versions') x WHERE (x->>'effective_from')::timestamptz = TIMESTAMP '2099-07-13 00:00' AT TIME ZONE 'Europe/London';
+ ASSERT bad IS NOT NULL, 'Missing UK midnight agreement version';
  PERFORM pg_temp.expect_error(format('SELECT public.driver_pay_cancel_agreement_version(pg_temp.org(),%L,%L,gen_random_uuid())',bad,'x'),'DRIVER_PAY_CANCEL_LATER_VERSION_FIRST');
  PERFORM public.driver_pay_cancel_agreement_version(pg_temp.org(),(v->>'id')::uuid,'x',gen_random_uuid());
  PERFORM public.driver_pay_cancel_agreement_version(pg_temp.org(),bad::uuid,'x',gen_random_uuid());

@@ -242,7 +242,7 @@ describe("workflowBrain", () => {
 
   it("stale-run delivery inspection is flagged", () => {
     const job = mkJob({ status: "pod_ready" });
-    const insp = { ...mkInspection(), run_id: RUN_B } as any;
+    const insp = { ...mkInspection(), run_id: RUN_B };
     const s = deriveWorkflowState({
       job,
       inspections: [insp],

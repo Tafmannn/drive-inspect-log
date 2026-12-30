@@ -255,7 +255,6 @@ describe("evidenceHealth", () => {
       ],
       inspections: [
         inspection({ type: "pickup" }),
-        // @ts-expect-error run_id may not be in the Inspection type yet
         inspection({ type: "delivery", run_id: "R1" }),
       ],
     });

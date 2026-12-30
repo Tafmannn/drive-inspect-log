@@ -18,7 +18,7 @@ beforeAll(() => {
 const h = vi.hoisted(() => {
   type Result = { data: unknown; error: unknown };
   const state = {
-    jobSearch: [] as Result[],
+    jobSearch: [] as Array<Result | Promise<Result>>,
     jobSearchDefault: { data: [], error: null } as Result,
     selectedJob: { data: null, error: { message: "not found" } } as Result,
     expense: { data: null, error: null } as Result,
@@ -133,7 +133,14 @@ describe("ExpenseForm job picker (global add route)", () => {
   });
 
   it("an empty result says no jobs are available", async () => {
+    let finish!: () => void;
+    h.state.jobSearch = [new Promise(resolve => {
+      finish = () => resolve({ data: [], error: null });
+    })];
     renderForm();
+    expect(await screen.findByText("Loading jobs…")).toBeInTheDocument();
+    expect(screen.queryByText("No jobs are available.")).toBeNull();
+    finish();
     expect(await screen.findByText("No jobs are available.")).toBeInTheDocument();
   });
 

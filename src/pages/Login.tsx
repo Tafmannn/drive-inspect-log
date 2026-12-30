@@ -27,7 +27,7 @@ export const Login = () => {
     if (authEnabled && user) {
       navigate(next ?? "/", { replace: true });
     }
-  }, [authEnabled, user, navigate]);
+  }, [authEnabled, user, navigate, next]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,3 +1,4 @@
+import type { Tables } from "@/integrations/supabase/types";
 /**
  * DriverDigitalId — a driver's badge-style digital ID.
  *
@@ -28,8 +29,8 @@ export default function DriverDigitalId() {
   const isAdminView = !!paramUserId;
 
   const [loading, setLoading] = useState(true);
-  const [driver, setDriver] = useState<any | null>(null);
-  const [profile, setProfile] = useState<any | null>(null);
+  const [driver, setDriver] = useState<Tables<"driver_profiles"> | null>(null);
+  const [profile, setProfile] = useState<Tables<"user_profiles"> | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) {

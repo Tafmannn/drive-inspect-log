@@ -62,7 +62,14 @@ function joinHuman(items: string[]): string {
 }
 
 export function assessAddressValidation(json: unknown, input: AddressInput): AddressCheckResult {
-  const result = (json as { result?: Record<string, any> } | null)?.result;
+  const result = (json as { result?: {
+    verdict?: { addressComplete?: boolean; hasUnconfirmedComponents?: boolean };
+    address?: {
+      missingComponentTypes?: string[];
+      unconfirmedComponentTypes?: string[];
+      postalAddress?: { addressLines?: string[]; postalCode?: string; locality?: string };
+    };
+  } } | null)?.result;
   const verdict = result?.verdict;
   const address = result?.address;
   if (!result || !verdict || !address) {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Copy, Check, ExternalLink } from "lucide-react";
@@ -27,8 +28,15 @@ export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDi
       ta.style.opacity = "0";
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand("copy"); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
-      document.body.removeChild(ta);
+      try {
+        const ok = document.execCommand("copy");
+        setCopied(ok);
+        if (ok) setTimeout(() => setCopied(false), 2000);
+      } catch {
+        setCopied(false);
+      } finally {
+        ta.remove();
+      }
     }
   };
 
@@ -48,9 +56,6 @@ export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDi
     }
   };
 
-  // Generate a simple QR code using a public API (no dependency needed)
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(url)}`;
-
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-sm">
@@ -62,9 +67,13 @@ export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDi
             Show this QR code to the customer, or share the link.
           </p>
           <div className="flex justify-center">
-            <img
-              src={qrImageUrl}
-              alt="QR Code"
+            <QRCodeSVG
+              value={url}
+              size={224}
+              marginSize={4}
+              level="M"
+              role="img"
+              aria-label="QR Code"
               className="w-56 h-56 rounded border bg-white p-2"
             />
           </div>

@@ -117,7 +117,7 @@ function ExpenseFormPage() {
   const [loadingExpense, setLoadingExpense] = useState(isEdit);
   const [loadError, setLoadError] = useState(false);
   const [jobs, setJobs] = useState<Pick<Job, "id" | "external_job_number" | "vehicle_reg">[]>([]);
-  const [jobsLoading, setJobsLoading] = useState(false);
+  const [jobsLoading, setJobsLoading] = useState(!isEdit && !initialJobId);
   const [jobsError, setJobsError] = useState(false);
   const [jobSearch, setJobSearch] = useState("");
   const jobSearchVersion = useRef(0);
@@ -249,8 +249,12 @@ function ExpenseFormPage() {
   }, []);
   useEffect(() => {
     if (isEdit || initialJobId) return;
+    // The debounce is part of the search. An empty list is only final after a response.
+    setJobsLoading(true);
+    setJobsError(false);
+    const versionRef = jobSearchVersion;
     const timer = window.setTimeout(() => void searchJobs(jobSearch), 250);
-    return () => { clearTimeout(timer); ++jobSearchVersion.current; };
+    return () => { clearTimeout(timer); ++versionRef.current; };
   }, [isEdit, initialJobId, searchJobs, jobSearch]);
 
   useEffect(() => {

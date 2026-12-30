@@ -119,13 +119,13 @@ export async function createOnboarding(fields: {
     licence_expiry: input.licence_expiry ?? null,
     notes: input.notes ?? null,
     status: "draft",
-  } as any).select().single();
+  }).select().single();
   if (error) throw error;
   return data as OnboardingRecord;
 }
 
 export async function updateOnboarding(id: string, fields: Partial<OnboardingRecord>): Promise<OnboardingRecord> {
-  const { data, error } = await supabase.from("driver_onboarding").update(tidy(fields) as any).eq("id", id).select().single();
+  const { data, error } = await supabase.from("driver_onboarding").update(tidy(fields)).eq("id", id).select().single();
   if (error) throw error;
   return data as OnboardingRecord;
 }
@@ -137,7 +137,7 @@ export async function reviewOnboarding(id: string, decision: "approved" | "rejec
     reviewed_by: user?.id ?? null,
     reviewed_at: new Date().toISOString(),
     review_notes: reviewNotes ?? null,
-  } as any).eq("id", id);
+  }).eq("id", id);
   if (error) throw error;
 }
 
@@ -157,8 +157,11 @@ export async function uploadOnboardingDoc(
     .createSignedUrl(path, 60 * 60 * 24 * 365);
   if (signErr || !signedData?.signedUrl) throw new Error("Failed to generate URL");
 
-  const urlField = `${docType}_url` as keyof OnboardingRecord;
-  await supabase.from("driver_onboarding").update({ [urlField]: signedData.signedUrl } as any).eq("id", onboardingId);
+  const fields = docType === "headshot" ? { headshot_url: signedData.signedUrl }
+    : docType === "licence_front" ? { licence_front_url: signedData.signedUrl }
+    : { licence_back_url: signedData.signedUrl };
+  const { error: saveError } = await supabase.from("driver_onboarding").update(fields).eq("id", onboardingId);
+  if (saveError) throw new Error("Document uploaded but the link could not be saved: " + saveError.message);
 
   return signedData.signedUrl;
 }

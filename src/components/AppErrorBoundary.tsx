@@ -1,4 +1,4 @@
-import { Component, ReactNode } from "react";
+import { Component, type ErrorInfo, ReactNode } from "react";
 import { logClientEvent } from "@/lib/logger";
 import { claimAutoRecovery, isStaleAssetError, recoverFromStaleAssets } from "@/lib/staleAssets";
 
@@ -22,14 +22,14 @@ export class AppErrorBoundary extends Component<Props, State> {
     };
   }
 
-  componentDidCatch(error: unknown, info: unknown) {
+  componentDidCatch(error: unknown, info: ErrorInfo) {
     logClientEvent("error_boundary_caught", "error", {
       message: error instanceof Error ? error.message : String(error),
       source: "ui",
       type: "unknown",
       context: {
         stack: error instanceof Error ? error.stack?.slice(0, 500) : undefined,
-        componentStack: (info as any)?.componentStack?.slice(0, 500),
+        componentStack: info?.componentStack?.slice(0, 500),
       },
     });
     // Left open across a release: the screen is already gone, so get the new version.

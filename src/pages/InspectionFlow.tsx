@@ -436,6 +436,9 @@ export const InspectionFlow = () => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }, [currentStep]);
 
+  const inspectionStatus = job?.status;
+  const canSaveInspection = !!job && !isNonMovement(inspectionStatus);
+
   // ─── AUTOSAVE: save draft on every form change ───
   const dk = jobId ? draftKey(type, jobId) : "";
 
@@ -450,7 +453,7 @@ export const InspectionFlow = () => {
   };
 
   useEffect(() => {
-    if (!dk || !sessionActive.current || !job || isNonMovement(job.status)) return;
+    if (!dk || !sessionActive.current || !canSaveInspection) return;
     // Only save serializable fields (exclude File objects)
     const { standardPhotos, additionalPhotos, damages, ...serializable } = formState;
     // Damage close-up Files live in IndexedDB (photoDraftStore); the JSON
@@ -458,7 +461,7 @@ export const InspectionFlow = () => {
     const draftPayload = { ...serializable, damages: serialiseDamagesForDraft(damages), _currentStep: currentStep, _stepOrderVersion: INSPECTION_STEP_ORDER_VERSION };
     const timer = setTimeout(() => saveDraft(dk, draftPayload), 500);
     return () => clearTimeout(timer);
-  }, [formState, currentStep, dk, job?.status]);
+  }, [formState, currentStep, dk, inspectionStatus, canSaveInspection]);
 
   // ─── INTERRUPTION MARKER ───
   // While this screen is open, remember it so that if Android closes the
@@ -469,12 +472,12 @@ export const InspectionFlow = () => {
   const location = useLocation();
   const inspectionPath = location.pathname;
   useEffect(() => {
-    if (!job || isNonMovement(job.status)) {
+    if (!canSaveInspection) {
       clearActiveInspection(inspectionPath);
       return;
     }
     markActiveInspection(inspectionPath, user?.id ?? null);
-  }, [inspectionPath, formState, currentStep, user?.id, job?.status]);
+  }, [inspectionPath, formState, currentStep, user?.id, inspectionStatus, canSaveInspection]);
   useEffect(() => () => clearActiveInspection(inspectionPath), [inspectionPath]);
   const resumedAfterRestart =
     (location.state as { resumeAfterRestart?: boolean } | null)?.resumeAfterRestart === true;
@@ -511,7 +514,7 @@ export const InspectionFlow = () => {
       if (restoredStep !== null) setCurrentStep(restoredStep);
     }
     markSessionActive();
-  }, [dk, driverSignatureKey, customerSignatureKey]);
+  }, [dk, driverSignatureKey, customerSignatureKey, markSessionActive, resumedAfterRestart, type]);
 
   const handleRestoreDraft = () => {
     if (!dk) return;
@@ -992,7 +995,7 @@ export const InspectionFlow = () => {
                       free / 1024 / 1024,
                     )} MB, need ~${Math.round(budget / 1024 / 1024)} MB)`,
                   );
-                  (err as any).name = "QuotaExceededError";
+                  err.name = "QuotaExceededError";
                   failPreflight(err, 0);
                   return false;
                 }
@@ -1005,7 +1008,7 @@ export const InspectionFlow = () => {
           };
           if (!(await checkStorageBudget())) return false;
 
-          const queueRunId: string | null = (job as any)?.current_run_id ?? null;
+          const queueRunId: string | null = job?.current_run_id ?? null;
 
 
           const stageDamagePhotos = async () => {
@@ -1103,9 +1106,9 @@ export const InspectionFlow = () => {
           jobNumber: job?.external_job_number ?? null,
           vehicleReg: job?.vehicle_reg ?? null,
           inspectionType: type,
-          runId: ((job as any)?.current_run_id ?? null) as string | null,
-          inspectionPayload: inspPayload as any,
-          damageItems: damageItemsPayload as any,
+          runId: job?.current_run_id ?? null,
+          inspectionPayload: inspPayload,
+          damageItems: damageItemsPayload,
           driverSignatureBlob: driverBlob,
           customerSignatureBlob: customerBlob,
           driverSignatureUrl: driverSigUrl,
@@ -1143,8 +1146,8 @@ export const InspectionFlow = () => {
           const submitResult = await submitMutation.mutateAsync({
             jobId,
             type,
-            inspectionPayload: inspPayload as any,
-            damageItems: damageItemsPayload as any,
+            inspectionPayload: inspPayload,
+            damageItems: damageItemsPayload,
             submissionSessionId,
           });
           submitResultTyped = submitResult as typeof submitResultTyped;
@@ -1194,9 +1197,9 @@ export const InspectionFlow = () => {
                 jobNumber: job?.external_job_number ?? null,
                 vehicleReg: job?.vehicle_reg ?? null,
                 inspectionType: type,
-                runId: ((job as any)?.current_run_id ?? null) as string | null,
-                inspectionPayload: inspPayload as any,
-                damageItems: damageItemsPayload as any,
+                runId: job?.current_run_id ?? null,
+                inspectionPayload: inspPayload,
+                damageItems: damageItemsPayload,
                 driverSignatureBlob: driverBlob,
                 customerSignatureBlob: customerBlob,
                 driverSignatureUrl: driverSigUrl,

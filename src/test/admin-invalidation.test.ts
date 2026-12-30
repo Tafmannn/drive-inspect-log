@@ -28,7 +28,7 @@ const REQUIRED_ADMIN_KEYS: string[][] = [
 function trackInvalidations(qc: QueryClient): string[] {
   const calls: string[] = [];
   const orig = qc.invalidateQueries.bind(qc);
-  vi.spyOn(qc, "invalidateQueries").mockImplementation((arg: any) => {
+  vi.spyOn(qc, "invalidateQueries").mockImplementation((arg) => {
     calls.push(JSON.stringify(arg?.queryKey ?? arg));
     return orig(arg);
   });

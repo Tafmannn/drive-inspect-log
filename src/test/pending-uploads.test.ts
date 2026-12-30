@@ -485,7 +485,6 @@ describe("pendingUploads — misc operations", () => {
     });
 
     for (let i = 0; i < 6; i++) {
-      // eslint-disable-next-line no-await-in-loop
       await retryUpload(item.id);
     }
 

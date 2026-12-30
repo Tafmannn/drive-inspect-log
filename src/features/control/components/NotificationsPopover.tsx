@@ -10,7 +10,7 @@
  *   badge clears once viewed and only reappears when something new fires.
  *   Exceptions stay listed until they are actually resolved/acknowledged.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,7 @@ export function NotificationsPopover({ triggerClassName, iconClassName = "h-4 w-
     filters: DEFAULT_FILTERS,
   });
 
-  const exceptions = data?.exceptions ?? [];
+  const exceptions = useMemo(() => data?.exceptions ?? [], [data?.exceptions]);
   const activeCount = exceptions.length;
   const unseenCount = exceptions.filter((ex) => !seenIds.has(ex.id)).length;
   const top5 = exceptions.slice(0, 5);

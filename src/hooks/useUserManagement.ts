@@ -79,7 +79,7 @@ export function useUpdateProfile() {
 export function useUpdateDriverProfile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { userId: string; fields: Record<string, any> }) =>
+    mutationFn: (vars: { userId: string; fields: Record<string, unknown> }) =>
       updateDriverProfile(vars.userId, vars.fields),
     onSuccess: () => onSuccess(qc, "Driver profile updated"),
     onError,

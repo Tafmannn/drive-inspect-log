@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useSearchParams } from "react-router-dom";
 
 // ── Mocks: keep the test on JobDetail's own layout logic, not data plumbing.
-let mockJob: any;
+let mockJob: ReturnType<typeof makeJob>;
 let mockActiveJobs: Array<Record<string, unknown>> = [];
 vi.mock("@/hooks/useJobs", () => ({
   useJob: () => ({ data: mockJob, isLoading: false, isError: false }),

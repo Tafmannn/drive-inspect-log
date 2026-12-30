@@ -141,8 +141,8 @@ function parseReceipt(text: string): ReceiptResult {
   }
 
   const datePatterns = [
-    /(\d{2})[\/\-](\d{2})[\/\-](\d{4})/,
-    /(\d{4})[\/\-](\d{2})[\/\-](\d{2})/,
+    /(\d{2})[/-](\d{2})[/-](\d{4})/,
+    /(\d{4})[/-](\d{2})[/-](\d{2})/,
   ];
   for (const pat of datePatterns) {
     const m = text.match(pat);

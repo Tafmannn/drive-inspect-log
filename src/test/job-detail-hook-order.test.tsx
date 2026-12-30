@@ -16,7 +16,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // ── Hoisted state for the mocked useJob hook ────────────────────────
-const jobState: { data: any; isLoading: boolean } = {
+const jobState: { data: unknown; isLoading: boolean } = {
   data: null,
   isLoading: true,
 };

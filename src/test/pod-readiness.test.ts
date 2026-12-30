@@ -162,8 +162,8 @@ describe("podReadiness — Stage 4 gating", () => {
     const r2 = evaluatePodReadiness(cleanInputs());
     expect(r1).toEqual(r2);
     // No invoice-trigger field exists on the result by design.
-    expect((r1 as any).autoInvoice).toBeUndefined();
-    expect((r1 as any).autoComplete).toBeUndefined();
+    expect(Reflect.get(r1, "autoInvoice")).toBeUndefined();
+    expect(Reflect.get(r1, "autoComplete")).toBeUndefined();
   });
 
   it("POD approval can unlock completion when all conditions are met", () => {

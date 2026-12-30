@@ -115,8 +115,8 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
         ...f,
         name: client.name,
         company: client.company ?? "",
-        billing_email: (client as any).billing_email ?? "",
-        client_type: (client as any).client_type ?? "",
+        billing_email: client.billing_email ?? "",
+        client_type: client.client_type ?? "",
         email: client.email ?? "",
         phone: client.phone ?? "",
         address: client.address ?? "",
@@ -199,7 +199,7 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
     }
 
     // Default contact name to company name when blank, so legacy contact-name field is satisfied.
-    const payload: Record<string, unknown> = {
+    const payload = {
       name: trimmedName || trimmedCompany,
       company: trimmedCompany || null,
       billing_email: trimmedBillingEmail || null,
@@ -224,10 +224,10 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
       let savedClientId: string;
       let createdClient: Client | null = null;
       if (isEdit && client) {
-        await updateMutation.mutateAsync({ id: client.id, input: payload as any });
+        await updateMutation.mutateAsync({ id: client.id, input: payload });
         savedClientId = client.id;
       } else {
-        createdClient = (await createMutation.mutateAsync(payload as any)) as Client;
+        createdClient = (await createMutation.mutateAsync({ ...payload, is_active: true })) as Client;
         savedClientId = createdClient?.id;
       }
 
@@ -255,12 +255,13 @@ export function ClientFormModal({ open, onOpenChange, client, initialCompany, on
         if (onCreated && createdClient) onCreated(createdClient);
         else navigate(`/control/clients/${savedClientId}/complete?created=1`);
       }
-    } catch (err: any) {
+    } catch (err) {
+      const message = err && typeof err === "object" && "message" in err ? String(err.message) : "Unable to save client.";
       toast({
         title: "Save failed",
-        description: /billing_method/.test(String(err?.message))
+        description: /billing_method/.test(message)
           ? "Self-billing isn't switched on in the database yet. Save without it for now, or ask for the database update to be released."
-          : err.message,
+          : message,
         variant: "destructive",
       });
     }

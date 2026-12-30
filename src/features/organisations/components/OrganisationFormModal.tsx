@@ -35,16 +35,16 @@ export function OrganisationFormModal({ open, onOpenChange }: Props) {
 
   const createMutation = useMutation({
     mutationFn: async (input: { name: string; contactEmail: string; contactName?: string }) => {
-      const payload: Record<string, unknown> = {
+      const payload = {
         name: input.name,
         main_contact_email: input.contactEmail,
         status: "active",
+        ...(input.contactName ? { main_contact_name: input.contactName } : {}),
       };
-      if (input.contactName) payload.main_contact_name = input.contactName;
 
       const { data, error } = await supabase
         .from("organisations")
-        .insert(payload as any)
+        .insert(payload)
         .select("id")
         .single();
       if (error) throw error;

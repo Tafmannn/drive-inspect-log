@@ -63,7 +63,7 @@ export async function subscribeToPush(
     const json = sub.toJSON();
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return "error";
 
-    const { error } = await supabase.from("push_subscriptions" as any).upsert(
+    const { error } = await supabase.from("push_subscriptions").upsert(
       {
         user_id: userId,
         endpoint: json.endpoint,
@@ -76,7 +76,7 @@ export async function subscribeToPush(
             ? "android"
             : "other",
         updated_at: new Date().toISOString(),
-      } as any,
+      },
       { onConflict: "endpoint" },
     );
     if (error) return "error";
@@ -93,7 +93,7 @@ export async function unsubscribeFromPush(): Promise<void> {
     if (!sub) return;
     const endpoint = sub.endpoint;
     await sub.unsubscribe();
-    await supabase.from("push_subscriptions" as any).delete().eq("endpoint", endpoint);
+    await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
   } catch {
     // Best-effort — an orphaned row is pruned server-side on first 410.
   }

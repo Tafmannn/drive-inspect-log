@@ -75,7 +75,7 @@ describe("insertPhoto idempotency", () => {
       thumbnail_url: null,
       label: null,
       damage_item_id: null,
-    } as any);
+    });
 
     expect(state.upsertArgs).toHaveLength(1);
     expect(state.insertArgs).toHaveLength(0);
@@ -95,7 +95,7 @@ describe("insertPhoto idempotency", () => {
       thumbnail_url: null,
       label: null,
       damage_item_id: null,
-    } as any;
+    };
 
     await insertPhoto(payload);
     await insertPhoto(payload); // simulates retryUpload firing again after a lost ack
@@ -122,7 +122,7 @@ describe("insertPhoto idempotency", () => {
       thumbnail_url: null,
       label: null,
       damage_item_id: null,
-    } as any);
+    });
 
     expect(state.insertArgs).toHaveLength(1);
     expect(state.upsertArgs).toHaveLength(0);

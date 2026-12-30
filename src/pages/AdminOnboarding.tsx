@@ -65,7 +65,7 @@ function OnboardingList({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
+        <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
           <SelectTrigger className="w-[140px] h-9 text-xs">
             <SelectValue />
           </SelectTrigger>
@@ -192,7 +192,7 @@ function OnboardingDetail({
     setSaving(true);
     try {
       if (recordId && record) {
-        await updateOnboarding(recordId, form as any);
+        await updateOnboarding(recordId, form);
         toast({ title: "Updated" });
       } else {
         await createOnboarding(form);
@@ -211,7 +211,7 @@ function OnboardingDetail({
     if (!recordId) return;
     setSaving(true);
     try {
-      await updateOnboarding(recordId, { status: "pending_review" } as any);
+      await updateOnboarding(recordId, { status: "pending_review" });
       invalidateOnboarding();
       toast({ title: "Submitted for review", variant: "success" });
       onBack();

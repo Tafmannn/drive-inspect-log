@@ -52,7 +52,7 @@ export function AttentionFilters({ filters, onChange, onRefresh, refreshing, sho
       </div>
 
       {/* Category dropdown */}
-      <Select value={filters.category} onValueChange={v => set({ category: v as any })}>
+      <Select value={filters.category} onValueChange={v => set({ category: v as AttentionFiltersState["category"] })}>
         <SelectTrigger className="w-[120px] h-8 text-xs">
           <SelectValue placeholder="Category" />
         </SelectTrigger>

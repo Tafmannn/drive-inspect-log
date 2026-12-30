@@ -127,7 +127,6 @@ const EVENT_INVALIDATIONS: Record<EventClass, QueryKey[]> = {
 
 function logInvalidation(event: EventClass, keys: QueryKey[]) {
   if (!isDev) return;
-  // eslint-disable-next-line no-console
   console.debug(
     `[mutationEvents] event=${event} invalidating ${keys.length} key(s)`,
     keys,
@@ -183,7 +182,6 @@ export function invalidateAdminOperationalQueues(
     qc.invalidateQueries({ queryKey: ["invoice-readiness", jobId] });
   }
   if (isDev) {
-    // eslint-disable-next-line no-console
     console.debug(
       `[mutationEvents] invalidateAdminOperationalQueues jobId=${jobId ?? "—"}`,
     );

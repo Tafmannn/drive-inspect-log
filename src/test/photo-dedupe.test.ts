@@ -27,7 +27,7 @@ const p = (over: Partial<Photo>): Photo => ({
 describe("photoDedupe", () => {
   it("identity prefers id, then backend_ref, then inspection+type+url", () => {
     expect(photoIdentity(p({ id: "A", backend_ref: "B" }))).toBe("id:A");
-    expect(photoIdentity(p({ id: "", backend_ref: "B" } as any))).toBe("ref:B");
+    expect(photoIdentity(p({ id: "", backend_ref: "B" }))).toBe("ref:B");
   });
 
   it("excludeArchived drops archived rows", () => {

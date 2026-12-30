@@ -273,7 +273,7 @@ function isTransientUploadFailure(message: string): boolean {
  * uploaded/failed is treated as "ready" so existing in-flight queues
  * keep working after the upgrade.
  */
-function normaliseRow(raw: any): PendingUpload {
+function normaliseRow(raw: PendingUpload): PendingUpload {
   if (!raw) return raw;
   if (raw.state) {
     const row = raw as PendingUpload;
@@ -969,7 +969,7 @@ export async function purgeStaleRunUploads(): Promise<number> {
   }
   const currentRunByJob = new Map<string, string | null>();
   for (const row of data ?? [])
-    currentRunByJob.set(row.id, (row as any).current_run_id ?? null);
+    currentRunByJob.set(row.id, row.current_run_id ?? null);
 
   const survivors: PendingUpload[] = [];
   let purged = 0;
@@ -1070,7 +1070,7 @@ export async function retryUpload(
           .eq("id", candidate.jobId)
           .maybeSingle();
         if (error) throw error;
-        currentRun = (data as any)?.current_run_id ?? null;
+        currentRun = data?.current_run_id ?? null;
         // Job not visible / no run: can't prove staleness — keep the photo.
         if (classifyRunCheck(candidate.runId, data as { current_run_id?: string | null } | null) === "unverifiable") {
           verifyFailed = true;
@@ -1166,7 +1166,7 @@ export async function retryUpload(
     // error. Lookup errors (network, RLS) are swallowed so we don't
     // turn a transient blip into a permanently-stuck item — the real
     // upload attempt below will still classify those correctly.
-    try {
+    {
       const { supabase: sb } = await import("@/integrations/supabase/client");
 
       if (existing.inspectionId) {
@@ -1211,8 +1211,6 @@ export async function retryUpload(
           // swallow lookup error — fall through to real upload
         }
       }
-    } catch (preflightErr) {
-      throw preflightErr;
     }
 
     if (!existing.fileBlob || existing.fileBlob.size === 0) {
@@ -1236,7 +1234,7 @@ export async function retryUpload(
     // we omit the field and let insertPhoto resolve it server-side; that
     // resolution path now fails-safe with RUN_UNVERIFIED if the job has
     // no current_run_id.
-    const photoPayload: any = {
+    const photoPayload: Parameters<typeof insertPhoto>[0] = {
       job_id: existing.jobId,
       inspection_id: existing.inspectionId ?? null,
       type: existing.photoType,
@@ -1343,7 +1341,6 @@ export async function retryAllPending(options?: {
   let failed = 0;
 
   for (const u of targets) {
-    // eslint-disable-next-line no-await-in-loop
     const ok = await retryUpload(u.id, options);
     if (ok) succeeded++;
     else failed++;
@@ -1475,7 +1472,6 @@ export async function retryJobUploads(
   let failed = 0;
 
   for (const u of targets) {
-    // eslint-disable-next-line no-await-in-loop
     const ok = await retryUpload(u.id);
     if (ok) succeeded++;
     else failed++;

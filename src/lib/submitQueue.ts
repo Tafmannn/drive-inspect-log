@@ -547,11 +547,11 @@ async function drainOne(entry: QueuedSubmission): Promise<void> {
     throw new Error("Missing driver or customer signature. Inspection retained for review.");
   }
 
-  const { data, error } = await (supabase as any).rpc("submit_inspection", {
+  const { data, error } = await supabase.rpc("submit_inspection", {
     p_job_id: entry.jobId,
     p_type: entry.inspectionType,
-    p_inspection: inspectionPayload as any,
-    p_damage_items: entry.damageItems as any,
+    p_inspection: inspectionPayload,
+    p_damage_items: entry.damageItems,
     p_submission_session_id: entry.submissionSessionId,
   });
 

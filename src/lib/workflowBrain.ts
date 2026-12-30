@@ -292,8 +292,8 @@ export function deriveWorkflowState(input: WorkflowInput): WorkflowState {
   if (
     currentRunId &&
     deliveryInspection &&
-    (deliveryInspection as any).run_id != null &&
-    (deliveryInspection as any).run_id !== currentRunId
+    deliveryInspection.run_id != null &&
+    deliveryInspection.run_id !== currentRunId
   ) {
     podBlockers.push({
       code: "stale_run_evidence",

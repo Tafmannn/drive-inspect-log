@@ -17,7 +17,7 @@ export interface UserProfile {
   is_protected: boolean;
   internal_notes: string | null;
   profile_photo_path: string | null;
-  permissions: Record<string, any>;
+  permissions: Record<string, unknown>;
   activated_at: string | null;
   activated_by: string | null;
   suspended_at: string | null;
@@ -51,7 +51,7 @@ export interface UserProfile {
     restored_at?: string | null;
     restored_by?: string | null;
     restore_note?: string | null;
-    [key: string]: any;
+    [key: string]: unknown;
   }>;
 }
 
@@ -118,7 +118,7 @@ export async function updateProfile(
 
 export async function updateDriverProfile(
   userId: string,
-  fields: Record<string, any>
+  fields: Record<string, unknown>
 ): Promise<void> {
   await invoke({ _action: "update_driver_profile", user_id: userId, ...fields });
 }

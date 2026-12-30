@@ -45,6 +45,8 @@ export type PhotoType =
 export type StorageBackend = 'internal' | 'googleCloud';
 
 export interface Job {
+  current_run_id?: string | null;
+  sort_order?: number | null;
   id: string;
   external_job_number: string | null;
   sheet_job_id: string | null;
@@ -124,6 +126,7 @@ export interface Job {
 }
 
 export interface Inspection {
+  run_id?: string | null;
   id: string;
   job_id: string;
   type: InspectionType;

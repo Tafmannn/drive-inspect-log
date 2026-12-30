@@ -376,6 +376,6 @@ export function buildInspectionPayload(
 /** Maps form damage drafts to the API damage_items payload (without photo URL). */
 export function buildDamageItemsPayload(
   damages: DamageItemDraft[],
-): Array<Record<string, unknown>> {
+) {
   return damages.map(buildDamagePayloadItem);
 }

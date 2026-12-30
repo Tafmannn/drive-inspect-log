@@ -85,7 +85,7 @@ describe("Dashboard role-aware home", () => {
 
   it("shows the operational body to an admin, not the driver launcher", async () => {
     mockAuth = { user: { name: "Amy Admin" }, isAdmin: true, isSuperAdmin: false };
-    mockGate = { isDriverOnly: false, status: "ungated", driverProfileId: null } as any;
+    mockGate = { isDriverOnly: false, status: "ungated", driverProfileId: null };
     renderDashboard();
     expect(await screen.findByText("OPERATIONAL_BODY")).toBeTruthy();
     expect(screen.queryByText("Expenses")).toBeNull();
@@ -93,7 +93,7 @@ describe("Dashboard role-aware home", () => {
 
   it("shows the operational body to a super-admin", async () => {
     mockAuth = { user: { name: "Sam Super" }, isAdmin: true, isSuperAdmin: true };
-    mockGate = { isDriverOnly: false, status: "ungated", driverProfileId: null } as any;
+    mockGate = { isDriverOnly: false, status: "ungated", driverProfileId: null };
     renderDashboard();
     expect(await screen.findByText("OPERATIONAL_BODY")).toBeTruthy();
   });

@@ -124,7 +124,7 @@ describe("subscribeToPush", () => {
   });
 
   it("returns denied (and stores nothing) when permission is refused", async () => {
-    (window.Notification as any).requestPermission = vi.fn().mockResolvedValue("denied");
+    (window.Notification).requestPermission = vi.fn().mockResolvedValue("denied");
     const result = await subscribeToPush("user-1");
     expect(result).toBe("denied");
     expect(upsert).not.toHaveBeenCalled();

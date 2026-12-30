@@ -1,3 +1,4 @@
+import type { Tables } from "@/integrations/supabase/types";
 /**
  * ClientProfileDetail — read-only summary for a single client (admin).
  */
@@ -22,8 +23,8 @@ export default function ClientProfileDetail() {
   const { clientId = "" } = useParams<{ clientId: string }>();
 
   const [loading, setLoading] = useState(true);
-  const [client, setClient] = useState<any | null>(null);
-  const [docs, setDocs] = useState<any[]>([]);
+  const [client, setClient] = useState<Tables<"clients"> | null>(null);
+  const [docs, setDocs] = useState<Pick<Tables<"onboarding_documents">, "id" | "document_type" | "file_name" | "expires_at">[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);

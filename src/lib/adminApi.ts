@@ -41,7 +41,7 @@ export async function getOrgUsers(targetOrgId?: string): Promise<OrgUser[]> {
 // reads from `user_profiles`, those role/create actions were a silent no-op.
 // `user-lifecycle` authorizes from `user_profiles` and writes it authoritatively.
 
-async function userLifecycleAction(body: Record<string, unknown>): Promise<any> {
+async function userLifecycleAction(body: Record<string, unknown>): Promise<{ org?: OrgRecord; users?: { auth_user_id: string; email?: string; role?: string; org_id?: string; account_status?: string }[] }> {
   const { data, error } = await supabase.functions.invoke("user-lifecycle", { body });
   if (error) throw new Error(error.message ?? "Action failed");
   if (data?.error) throw new Error(data.error);
@@ -60,7 +60,7 @@ export async function listAllUsers(): Promise<OrgUser[]> {
   const result = await userLifecycleAction({ _action: "list" });
   // Adapt user_profiles rows → the OrgUser shape the SuperAdmin UI expects.
   // `account_status` is the authoritative active/suspended signal.
-  return (result.users ?? []).map((p: Record<string, any>) => ({
+  return (result.users ?? []).map((p) => ({
     id: p.auth_user_id,
     email: p.email ?? "",
     role: p.role ?? "driver",
