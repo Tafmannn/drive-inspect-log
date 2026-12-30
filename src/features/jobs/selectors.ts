@@ -100,6 +100,11 @@ export function isMissingEvidence(row: DispatchJob): boolean {
   return !row.has_pickup_inspection || !row.has_delivery_inspection;
 }
 
+function needsEvidenceReview(row: DispatchJob, pending: boolean, cutoff: number): boolean {
+  if (!pending && row.status !== JOB_STATUS.COMPLETED) return false;
+  return isMissingEvidence(row) && new Date(row.updated_at).getTime() > cutoff;
+}
+
 /**
  * Group jobs into the operational buckets used by the Jobs screen queues.
  * Pure — accepts any row that satisfies DispatchJob.
@@ -132,21 +137,15 @@ export function groupJobsByQueue<T extends DispatchJob>(
     const active = isActive(row.status) || row.status === "assigned";
     const pending = isPending(row.status);
     const terminal = isTerminal(row.status);
-    const unassigned = isUnassigned(row);
-    const stale = isJobStale(row);
-
-    if (active && (stale || unassigned)) out.needsAttention.push(row);
-    if (active && unassigned) out.unassigned.push(row);
-    if (active && !unassigned) out.inProgress.push(row);
+    if (active) {
+      const unassigned = isUnassigned(row);
+      if (unassigned || isJobStale(row)) out.needsAttention.push(row);
+      const queue = unassigned ? out.unassigned : out.inProgress;
+      queue.push(row);
+    }
     if (pending) out.review.push(row);
     if (terminal) out.completed.push(row);
-    if (
-      (row.status === JOB_STATUS.COMPLETED || pending) &&
-      isMissingEvidence(row) &&
-      new Date(row.updated_at).getTime() > evidenceCutoff
-    ) {
-      out.missingEvidence.push(row);
-    }
+    if (needsEvidenceReview(row, pending, evidenceCutoff)) out.missingEvidence.push(row);
   }
 
   return out;

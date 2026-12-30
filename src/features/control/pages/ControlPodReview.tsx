@@ -28,6 +28,7 @@ import {
   useClosureKpis,
   selectClosureRows,
   type ClosureReviewRow,
+  type ClosureReviewData,
   type ClosureStatusFilter,
 } from "../hooks/useClosureReview";
 import { useConfirmReview } from "../hooks/useConfirmReview";
@@ -196,9 +197,6 @@ export function ControlPodReview() {
   const columns = useMemo(() => buildColumns(actions), [actions]);
   const renderCard = useCallback((r: ClosureReviewRow) => <PodReviewCard row={r} actions={actions} />, [actions]);
 
-  const rowsFor = (f: ClosureStatusFilter) => selectClosureRows(data, f, search);
-  const filteredRows = view === "all" ? [] : rowsFor(view);
-  const pickupOnly = rowsFor("all").filter(row => row.evidence === "complete" && row.missingPickupInspection);
   const missingSignatures = data?.signaturesUnknown ? undefined : data?.queue.filter((r) => r.evidence === "missing_signatures").length;
   const ready = data?.signaturesUnknown ? undefined : data?.queue.filter(isReadyForClosure).length;
 
@@ -210,8 +208,6 @@ export function ControlPodReview() {
     { label: "POD ready", value: kpis?.podReady, icon: FileCheck, variant: "info" as const, loading: kpisLoading, onClick: () => setView("pod_ready") },
     { label: "Delivery complete", value: kpis?.deliveryComplete, icon: Truck, variant: "default" as const, loading: kpisLoading, onClick: () => setView("delivery_complete") },
   ];
-
-  const viewLabel = POD_VIEWS.find((v) => v.value === view)?.label ?? "Review queue";
 
   return (
     <ControlShell>
@@ -238,52 +234,86 @@ export function ControlPodReview() {
         Signatures could not be verified. Refresh before confirming a delivery.
         <Button type="button" className="min-h-11" variant="link" onClick={() => void refetch()}>Retry signature check</Button>
       </div>}
-      {error ? (
-        <ControlSection>
-          <div className="py-6 text-center">
-            <p className="text-sm text-destructive mb-2">
-              Failed to load: {error instanceof Error ? error.message : "Unknown error"}
-            </p>
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
-          </div>
-        </ControlSection>
-      ) : view === "all" ? (
-        <>
-          <Group title="Missing delivery inspection" icon={ClipboardList} iconClass="text-destructive"
-            rows={rowsFor("missing_delivery_inspection")} loading={isLoading}
-            emptyText={search ? "No matching jobs." : "All closure jobs have a delivery inspection."} columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
-          {data?.signaturesUnknown ? <Group title="Signatures unverified" icon={PenTool} iconClass="text-warning"
-            rows={rowsFor("all").filter(row => !row.missingDeliveryInspection)} loading={isLoading}
-            emptyText="No matching jobs." columns={columns} onRowClick={actions.onView} renderCard={renderCard} /> :
-          <Group title="Missing signatures" icon={PenTool} iconClass="text-warning"
-            rows={rowsFor("missing_signatures")} loading={isLoading}
-            emptyText={search ? "No matching jobs." : "All inspected jobs have both signatures."} columns={columns} onRowClick={actions.onView} renderCard={renderCard} />}
-          {!!pickupOnly.length && <Group title="Missing collection inspection" icon={ClipboardList} iconClass="text-warning"
-            rows={pickupOnly} loading={isLoading} emptyText="No matching jobs." columns={columns} onRowClick={actions.onView} renderCard={renderCard} />}
-          <Group title="Ready to confirm" icon={FileCheck} iconClass="text-primary"
-            rows={rowsFor("ready")} loading={isLoading}
-            emptyText="No jobs with complete evidence waiting." columns={columns} onRowClick={actions.onView} renderCard={renderCard} />
-          <Group title="Recently completed (7d)" icon={CheckCircle} iconClass="text-success"
-            rows={rowsFor("recently_completed")} loading={isLoading}
-            emptyText="No recently completed jobs." columns={columns} onRowClick={actions.onView} renderCard={renderCard} collapsible />
-        </>
-      ) : (
-        <ControlSection
-          title={viewLabel}
-          description={filteredJobCount(filteredRows.length, isLoading)}
-          flush
-        >
-          <ResponsiveList<ClosureReviewRow>
-            rows={filteredRows}
-            columns={columns}
-            loading={isLoading}
-            emptyMessage={data?.signaturesUnknown && (view === "ready" || view === "missing_signatures") ? "Waiting for signature checks." : "No jobs in this view."}
-            onRowClick={actions.onView}
-            renderCard={renderCard}
-          />
-        </ControlSection>
-      )}
+      <ReviewResults
+        view={view} search={search} data={data} isLoading={isLoading}
+        error={error} refetch={refetch} columns={columns} onRowClick={actions.onView} renderCard={renderCard}
+      />
     </ControlShell>
+  );
+}
+
+function ReviewResults({
+  view, search, data, isLoading, error, refetch, columns, onRowClick, renderCard,
+}: Readonly<{
+  view: ClosureStatusFilter;
+  search: string;
+  data: ClosureReviewData | undefined;
+  isLoading: boolean;
+  error: unknown;
+  refetch: () => Promise<unknown>;
+  columns: CompactColumn<ClosureReviewRow>[];
+  onRowClick: PodReviewActions["onView"];
+  renderCard: (row: ClosureReviewRow) => React.ReactNode;
+}>) {
+  if (error) {
+    return (
+      <ControlSection>
+        <div className="py-6 text-center">
+          <p className="text-sm text-destructive mb-2">
+            Failed to load: {error instanceof Error ? error.message : "Unknown error"}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+        </div>
+      </ControlSection>
+    );
+  }
+
+  const rowsFor = (filter: ClosureStatusFilter) => selectClosureRows(data, filter, search);
+  if (view !== "all") {
+    const filteredRows = rowsFor(view);
+    const viewLabel = POD_VIEWS.find(v => v.value === view)?.label ?? "Review queue";
+    const waiting = data?.signaturesUnknown && (view === "ready" || view === "missing_signatures");
+    return (
+      <ControlSection
+        title={viewLabel}
+        description={filteredJobCount(filteredRows.length, isLoading)}
+        flush
+      >
+        <ResponsiveList<ClosureReviewRow>
+          rows={filteredRows}
+          columns={columns}
+          loading={isLoading}
+          emptyMessage={waiting ? "Waiting for signature checks." : "No jobs in this view."}
+          onRowClick={onRowClick}
+          renderCard={renderCard}
+        />
+      </ControlSection>
+    );
+  }
+
+  const allRows = rowsFor("all");
+  const pickupOnly = allRows.filter(row => row.evidence === "complete" && row.missingPickupInspection);
+  const listProps = { loading: isLoading, columns, onRowClick, renderCard };
+  return (
+    <>
+      <Group title="Missing delivery inspection" icon={ClipboardList} iconClass="text-destructive"
+        rows={rowsFor("missing_delivery_inspection")} {...listProps}
+        emptyText={search ? "No matching jobs." : "All closure jobs have a delivery inspection."} />
+      {data?.signaturesUnknown ? <Group title="Signatures unverified" icon={PenTool} iconClass="text-warning"
+        rows={allRows.filter(row => !row.missingDeliveryInspection)} {...listProps}
+        emptyText="No matching jobs." /> :
+      <Group title="Missing signatures" icon={PenTool} iconClass="text-warning"
+        rows={rowsFor("missing_signatures")} {...listProps}
+        emptyText={search ? "No matching jobs." : "All inspected jobs have both signatures."} />}
+      {!!pickupOnly.length && <Group title="Missing collection inspection" icon={ClipboardList} iconClass="text-warning"
+        rows={pickupOnly} {...listProps} emptyText="No matching jobs." />}
+      <Group title="Ready to confirm" icon={FileCheck} iconClass="text-primary"
+        rows={rowsFor("ready")} {...listProps}
+        emptyText="No jobs with complete evidence waiting." />
+      <Group title="Recently completed (7d)" icon={CheckCircle} iconClass="text-success"
+        rows={rowsFor("recently_completed")} {...listProps}
+        emptyText="No recently completed jobs." collapsible />
+    </>
   );
 }
 
