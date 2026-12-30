@@ -1,0 +1,12 @@
+# Reviewed 2026-12-30: public Supabase anon/publishable keys, local-storage key names and a
+# local load-test variable. None are secrets.
+f6ee20bbff28d6134ce6612c24a0113ef4e32395:.github/workflows/supabase-keepalive.yml:generic-api-key:29
+d2ecaea61dbe34c3f8f0a6de2d88740a972b16fb:src/features/control/components/NotificationsPopover.tsx:generic-api-key:34
+af7aa3a229b685476ed5d23c2d7ff030498d3f34:.env:jwt:2
+bc5c1d0e47dec5d37d72df336aa5dc787c997434:src/lib/pendingUploads.ts:generic-api-key:34
+005556c15660f1a01bf1f82d15eb52bf779a639f:.env:jwt:2
+7035602e106d92e761f34d37b5f6003a890a648c:src/integrations/supabase/client.ts:jwt:6
+f730fd65d6c545b03d1bd8e09b4420e980c4e7a0:scripts/free-tier/driver-load.py:generic-api-key:134
+4d5bc7a84fde46959dd991261b1dc8af58472cfd:scripts/free-tier/driver-load.py:generic-api-key:134
+7f2b827e1b2ebab17d49ed131e84328a62de59e6:.github/workflows/_tmp-load-drill.yml:generic-api-key:15
+7f2b827e1b2ebab17d49ed131e84328a62de59e6:.github/workflows/_tmp-load-drill.yml:generic-api-key:34

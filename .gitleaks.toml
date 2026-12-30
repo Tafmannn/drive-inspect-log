@@ -1,0 +1,9 @@
+# Gitleaks: default rules, minus one false positive.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "curl-auth-user"
+  [[rules.allowlists]]
+  description = "curl --user with a shell variable, not a literal credential"
+  regexes = ['''\$\{?[A-Z_]+\}?:''']
