@@ -30,6 +30,7 @@ import { fetchLegacyPayTerms } from "@/lib/driverPayLegacyTerms";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { subDays, subMonths } from "date-fns";
+import { includedWithJobId } from "@/features/movex/lib/movexMoney";
 import { withPricing } from "@/lib/jobPricingApi";
 
 export type ProfitabilityPeriod = "30d" | "90d" | "12m" | "all";
@@ -154,6 +155,37 @@ export function computeJobMargin(input: {
   return { revenue, driverCost, cost, margin, marginPct, costIncomplete };
 }
 
+/**
+ * One price covers both cars of a Movex job. The return car's costs belong with
+ * that price, so the two are shown as one row instead of one looking like a loss.
+ */
+export function foldReturnCars(rows: ProfitabilityRow[], includedWith: ReadonlyMap<string, string>): ProfitabilityRow[] {
+  const byId = new Map(rows.map((r) => [r.jobId, r]));
+  const out: ProfitabilityRow[] = [];
+  const add = new Map<string, ProfitabilityRow[]>();
+  for (const r of rows) {
+    const home = includedWith.get(r.jobId);
+    // The outbound car may be outside the period: then the row stays, rather than its costs vanishing.
+    if (home && home !== r.jobId && byId.has(home) && !includedWith.has(home)) add.set(home, [...(add.get(home) ?? []), r]);
+    else out.push(r);
+  }
+  return out.map((r) => (add.get(r.jobId) ?? []).reduce((a, b) => {
+    const revenue = a.revenue + b.revenue, cost = a.cost + b.cost, margin = revenue - cost;
+    return {
+      ...a, revenue, cost, margin,
+      vehicleReg: `${a.vehicleReg} and ${b.vehicleReg}`,
+      jobNumber: [a.jobNumber, b.jobNumber].filter(Boolean).join(" and ") || null,
+      driverName: a.driverName === b.driverName ? a.driverName : [a.driverName, b.driverName].filter(Boolean).join(" and ") || null,
+      rechargedRevenue: a.rechargedRevenue + b.rechargedRevenue,
+      loggedExpenses: a.loggedExpenses + b.loggedExpenses,
+      driverCost: a.driverCost == null || b.driverCost == null ? null : a.driverCost + b.driverCost,
+      costIncomplete: a.costIncomplete || b.costIncomplete,
+      costReason: a.costReason ?? b.costReason,
+      marginPct: a.marginPct == null || b.costIncomplete || revenue <= 0 ? null : (margin / revenue) * 100,
+    };
+  }, r));
+}
+
 export function costReason(ledger: Map<string, JobAmounts> | null, amounts?: JobAmounts) {
   if (!ledger) return "Pay records unavailable. Check costs before relying on this margin.";
   if (!amounts) return "No pay record for this job. Costs may include a legacy estimate.";
@@ -222,7 +254,9 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
         driverById.set(id, { pay_rate: t.payRate, pay_basis: t.payBasis });
       }
 
-      const rows: ProfitabilityRow[] = (jobs ?? []).map((j) => {
+      const includedWith = new Map<string, string>();
+      for (const j of jobs) { const home = includedWithJobId(j); if (home) includedWith.set(j.id, home); }
+      const rows: ProfitabilityRow[] = foldReturnCars((jobs ?? []).map((j) => {
         const driver = j.driver_id ? driverById.get(j.driver_id) : undefined;
         const amounts = ledger?.get(j.id);
         const loggedExpenses = amounts?.expenses ?? expensesByJob.get(j.id) ?? 0;
@@ -255,7 +289,7 @@ export function useProfitabilityData(period: ProfitabilityPeriod) {
           priceMissing: j.total_price == null,
           driverId: j.driver_id,
         };
-      });
+      }), includedWith);
 
       // Worst margin first. A job with no price has no margin to rank, so it goes last.
       rows.sort((a, b) => Number(a.priceMissing) - Number(b.priceMissing) || a.margin - b.margin);

@@ -111,6 +111,10 @@ describe("fetchAccountsData", () => {
       ["expenses", "eq:is_test", false],
       ["expenses", "gte:date", "2026-11-01"],
       ["expenses", "lte:date", "2026-11-30"],
+      // Movex keeps its fee from what it pays, so recorded fees are a cost of the period.
+      ["movex_invoices", "eq:status", "recorded"],
+      ["movex_invoices", "gte:invoice_date", "2026-11-01"],
+      ["movex_invoices", "lte:invoice_date", "2026-11-30"],
     ]);
   });
 

@@ -12,6 +12,7 @@ import { ArrowUpDown, ListOrdered, Search } from "lucide-react";
 import { ListLoadError } from "@/components/ListLoadError";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MovexToFinish } from "@/features/movex/components/MovexToFinish";
 import { AbortQueueSection } from "@/features/abort/components/AbortQueueSection";
 import { useEvidenceAckRealtime } from "@/hooks/useEvidenceAckRealtime";
 import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
@@ -223,6 +224,7 @@ export function DesktopJobs() {
       <div className="min-w-0 flex-1 space-y-4 px-6 pb-8 pt-[22px]">
         {header}
         {rail && <JobsViewsRow />}
+        {view === "queues" && <MovexToFinish />}
         {def.source === "aborts" ? <AbortQueueSection search={search} /> : (
           <>
             {notes.map(({ text: note, retry }) => (

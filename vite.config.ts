@@ -79,6 +79,8 @@ export default defineConfig(({ mode, command, isPreview }) => {
       manifest: false,
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,woff2}"],
+        // The Movex screenshot reader (7 MB) is fetched only by the office page that uses it.
+        globIgnores: ["**/tesseract*", "**/worker.min*"],
         // The jspdf/report chunks are ~400 kB; keep them precachable.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },

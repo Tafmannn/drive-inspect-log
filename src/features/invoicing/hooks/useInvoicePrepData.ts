@@ -27,6 +27,7 @@ import {
 import { getCurrentAbortsForJobs } from "@/features/abort/api/abortApi";
 import type { Inspection, Photo } from "@/lib/types";
 import { findAlreadyInvoicedJobs } from "../api/createInvoice";
+import { includedWithJobId } from "@/features/movex/lib/movexMoney";
 import { withPricing } from "@/lib/jobPricingApi";
 
 export interface EligibleJob {
@@ -152,6 +153,8 @@ export function useEligibleJobs(
       //    exactly that client, whatever its free-text name says; only an
       //    unlinked legacy job falls back to matching by name or company.
       const clientJobs = (jobs as EligibleJob[]).filter((j) => {
+        // A Movex return car is covered by the outbound job's price: nothing to bill.
+        if (includedWithJobId(j)) return false;
         if (j.client_id) return j.client_id === client.id;
         const jClient = (j.client_company || j.client_name || "").toLowerCase();
         const cName = client.name.toLowerCase();

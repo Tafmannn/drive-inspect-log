@@ -90,3 +90,7 @@ verify_jwt = false
 
 [functions.driver-statement]
 verify_jwt = false
+
+# Called by the owner's Gmail script with an organisation intake key, checked in code.
+[functions.movex-intake]
+verify_jwt = false

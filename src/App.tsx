@@ -120,6 +120,8 @@ const ControlFinance = lazyNamed(() => import("@/features/control/pages/ControlF
 const DriverPayRoute = lazyNamed(() => import("@/features/driver-pay/DriverPayRoute"), "DriverPayRoute");
 const ControlProfitability = lazyNamed(() => import("@/features/control/pages/ControlProfitability"), "ControlProfitability");
 const ControlClients = lazyNamed(() => import("@/features/control/pages/ControlClients"), "ControlClients");
+const MovexPage = lazy(() => import("@/features/movex/pages/MovexPage"));
+const MovexJobPage = lazy(() => import("@/features/movex/pages/MovexJobPage"));
 const InvoicePrepScreen = lazyNamed(() => import("@/features/invoicing/pages/InvoicePrepScreen"), "InvoicePrepScreen");
 const LinkJobsToClients = lazy(() => import("@/features/clients/pages/LinkJobsToClients"));
 const ControlAdmin = lazyNamed(() => import("@/features/control/pages/ControlAdmin"), "ControlAdmin");
@@ -468,6 +470,8 @@ const App = () => {
                   <Route path="clients" element={<BySize touch={<ControlClients />} desktop={<DesktopClients />} />} />
                   <Route path="clients/link-jobs" element={<BySize touch={<LinkJobsToClients />} desktop={<DesktopLinkJobs />} />} />
                   <Route path="clients/:clientId" element={<BySize touch={<ClientProfileDetail />} desktop={<DesktopClient />} />} />
+                  <Route path="movex" element={<BySize touch={<MovexPage />} desktop={<MovexPage />} />} />
+                  <Route path="movex/:movexId" element={<BySize touch={<MovexJobPage />} desktop={<MovexJobPage />} />} />
                   <Route path="invoice-prep" element={<BySize touch={<InvoicePrepScreen />} desktop={<DesktopInvoices />} />} />
                   <Route path="admin" element={<BySize touch={<ControlAdmin />} desktop={<AdminHome />} />} />
                   <Route path="exports" element={<BySize touch={<ExportsPage />} desktop={<DesktopExports />} />} />

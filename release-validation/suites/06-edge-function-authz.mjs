@@ -20,6 +20,7 @@ const PRIVILEGED = new Set([
   "gcs-proxy",
   "resolve-signature-url",
   "vision-ocr",
+  "movex-intake",
 ]);
 
 // Deliberately public endpoints: allowed without caller auth ONLY if they are
@@ -27,6 +28,10 @@ const PRIVILEGED = new Set([
 const PUBLIC_RATE_LIMITED = new Set([
   "request-password-reset", // forgot-password; enumeration-safe, 5/min/IP
 ]);
+
+// Called by a script, not a signed-in person. It must refuse a request without a
+// key, and find the organisation only by the hash of that key.
+const KEYED = new Set(["movex-intake"]);
 
 /** Classify one function's source. Exported for tests. */
 export function classify(fn, src) {
@@ -42,6 +47,10 @@ export function classify(fn, src) {
   if (/status:\s*410/.test(src) && !/fetch\s*\(|createClient|Deno\.env/.test(src)) return { kind: "retired", note: "retired stub (HTTP 410, no data access)" };
   if (PUBLIC_RATE_LIMITED.has(fn) && /createIpRateLimiter\s*\(/.test(src) && /rateLimiter\.check\s*\(/.test(src)) {
     return { kind: "public", note: "intentionally public, rate-limited in-code" };
+  }
+  if (KEYED.has(fn) && /if\s*\(!KEY\.test\(key\)\)\s*return reply\(\{ error: "UNAUTHENTICATED" \}, 401\)/.test(src) &&
+      /\.eq\("intake_key_hash", await sha256\(key\)\)/.test(src) && /if\s*\(!settings\)\s*return reply\(\{ error: "UNAUTHENTICATED" \}, 401\)/.test(src)) {
+    return { kind: "keyed", note: "organisation intake key, checked by hash in-code" };
   }
   return { kind: "none", note: "" };
 }

@@ -64,6 +64,36 @@ interface ExpenseRow {
   invoice_expenses: { voided: boolean; amount_charged: number; invoices: { invoice_number: string } | null }[] | null;
 }
 
+interface MovexFeeRow { id: string; invoice_number: string; invoice_date: string; regs: string[]; fee_amount: number; fee_vat_amount: number; pdf_path: string }
+
+/** Movex keeps its fee from each payment and invoices us for it, so it is a cost like any other. */
+export function movexFeeExpense(r: MovexFeeRow): AccountExpense {
+  return {
+    id: r.id, date: r.invoice_date, category: "Platform fees", supplier: "Movex Logistics Ltd", label: `Fee on invoice ${r.invoice_number}`,
+    notes: "Kept by Movex from the payment. The fee invoice is page 3 of their PDF.",
+    amount: Math.round((Number(r.fee_amount) + Number(r.fee_vat_amount)) * 100) / 100, vat_amount: Number(r.fee_vat_amount),
+    job_ref: null, vehicle_reg: r.regs.join(", "), driver_name: null, invoiced_on: null, amount_recharged: null,
+    receipt_count: 1,
+  };
+}
+
+async function fetchMovexFees(period: Pick<Period, "from" | "to">): Promise<{ expenses: AccountExpense[]; receipts: Map<string, ReceiptRef[]> }> {
+  const { data, error } = await supabase.from("movex_invoices" as never)
+    .select("id, invoice_number, invoice_date, regs, fee_amount, fee_vat_amount, pdf_path")
+    .eq("status", "recorded").gte("invoice_date", period.from).lte("invoice_date", period.to).order("invoice_date").limit(MAX_ROWS);
+  // Before the Movex import is installed there are no fees. Any other failure must not quietly drop a cost.
+  if (error?.code === "PGRST205" || error?.code === "42P01") return { expenses: [], receipts: new Map() };
+  if (error) throw new Error(`Could not load Movex fees: ${error.message}`);
+  const rows = ((data ?? []) as unknown as MovexFeeRow[]).filter((r) => Number(r.fee_amount) > 0);
+  const receipts = new Map<string, ReceiptRef[]>();
+  if (rows.length) {
+    const signed = await supabase.storage.from("invoice-pdfs").createSignedUrls(rows.map((r) => r.pdf_path), 60 * 60);
+    // An empty link is reported by the pack as a file it could not download, so a missing PDF is never silent.
+    rows.forEach((r, i) => receipts.set(r.id, [{ url: signed.data?.[i]?.signedUrl ?? "", backend: null, backend_ref: null }]));
+  }
+  return { expenses: rows.map(movexFeeExpense), receipts };
+}
+
 export async function fetchAccountsData(period: Pick<Period, "from" | "to">): Promise<AccountsData> {
   const [invoiceResult, expenseResult] = await Promise.all([
     supabase.from("invoices").select(INVOICE_LIST_COLUMNS).eq("is_test", false).order("issue_date", { ascending: true }).limit(MAX_ROWS),
@@ -84,6 +114,8 @@ export async function fetchAccountsData(period: Pick<Period, "from" | "to">): Pr
   ]);
   if (invoiceResult.error) throw new Error(`Could not load invoices: ${invoiceResult.error.message}`);
   if (expenseResult.error) throw new Error(`Could not load expenses: ${expenseResult.error.message}`);
+
+  const movex = await fetchMovexFees(period);
 
   const invoiceRecords = (invoiceResult.data ?? []) as unknown as InvoiceRecord[];
   const numbersById = new Map(invoiceRecords.map((r) => [r.id, r.invoice_number]));
@@ -114,10 +146,12 @@ export async function fetchAccountsData(period: Pick<Period, "from" | "to">): Pr
     };
   });
 
+  for (const [id, files] of movex.receipts) receipts.set(id, files);
+
   return {
     invoices: invoiceRecords.map((r) => toAccountInvoice(r, numbersById)),
     invoiceRecords,
-    expenses,
+    expenses: [...expenses, ...movex.expenses].sort((a, b) => a.date.localeCompare(b.date)),
     receipts,
   };
 }

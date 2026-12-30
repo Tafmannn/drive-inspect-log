@@ -33,6 +33,7 @@ import {
 } from "./jobs/jobsView";
 import { JobPreview } from "../components/JobPreview";
 import { AdminJobCard, type AdminJobRow } from "@/components/AdminJobCard";
+import { MovexToFinish } from "@/features/movex/components/MovexToFinish";
 import { AbortQueueSection } from "@/features/abort/components/AbortQueueSection";
 import { useAdminJobQueues } from "@/hooks/useAdminJobQueues";
 import { useRefetchOnFocus } from "@/hooks/useRefetchOnFocus";
@@ -260,6 +261,7 @@ function TouchJobs() {
               </p>
             </div>
           )}
+          {view === "queues" && <MovexToFinish />}
           {(view === "queues" || view === "attention") && (
             <QueueSection
               title="Needs attention"

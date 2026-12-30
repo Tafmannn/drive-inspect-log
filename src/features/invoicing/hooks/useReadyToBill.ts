@@ -9,6 +9,7 @@ import { fetchPricingByJobId } from "@/lib/jobPricingApi";
 import { getCurrentAbortsForJobs } from "@/features/abort/api/abortApi";
 import { invoicedAmong, ID_PAGE_SIZE } from "@/hooks/useAdminOperationsBuckets";
 import { fetchSelfBilledClientIds } from "@/lib/selfBilledClients";
+import { includedWithJobId } from "@/features/movex/lib/movexMoney";
 import { summariseReadyToBill, type BillableJobRow, type ReadyToBillSummary } from "../lib/readyToBill";
 
 export const READY_TO_BILL_KEY = ["invoicing", "ready-to-bill"] as const;
@@ -44,7 +45,9 @@ export async function loadReadyToBill(): Promise<ReadyToBillSummary> {
   ]);
   const priceByJob = new Map<string, number | null>();
   for (const [id, row] of pricing) priceByJob.set(id, row.total_price == null ? null : Number(row.total_price));
-  return summariseReadyToBill(rows, priceByJob, aborts, invoiced, selfBilled);
+  // A Movex return car is covered by the outbound job's price, so there is nothing to bill for it.
+  const included = new Set([...pricing].filter(([, row]) => includedWithJobId(row)).map(([id]) => id));
+  return summariseReadyToBill(rows.filter((r) => !included.has(r.id)), priceByJob, aborts, invoiced, selfBilled);
 }
 
 export function useReadyToBill() {
