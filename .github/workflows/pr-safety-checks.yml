@@ -1,0 +1,57 @@
+name: PR safety checks
+
+# Free, open-source checks on the commits in a pull request. No secrets, paid
+# services, database access or deployments.
+#  - Gitleaks BLOCKS: a real key in a public repo must be rotated, not merged.
+#  - Squawk ADVISES: it flags migration steps that can lock or break live
+#    tables. Its findings need judgement, so they never fail the check.
+# Suite 10 of release-validation scans current files only; Gitleaks also sees a
+# secret that was committed and then removed again within the same PR.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-safety-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  safety:
+    name: Secrets and migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Gitleaks (pinned, checksum verified)
+        env:
+          VERSION: "8.24.3"
+          SHA256: 9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+        run: |
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  ${RUNNER_TEMP}/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+
+      - name: Scan this PR's commits for secrets
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="${BASE_SHA}..${HEAD_SHA}" \
+            --redact=100 --no-banner --verbose
+
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: "22"
+
+      - name: Review changed migrations (advisory)
+        if: ${{ !cancelled() }}
+        run: bash scripts/check-migrations-squawk.sh "$BASE_SHA" "$HEAD_SHA"
