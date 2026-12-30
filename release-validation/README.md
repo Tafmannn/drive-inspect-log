@@ -59,7 +59,7 @@ Static suites run anywhere (laptop, CI, container). Live suites require a
 | 12 | RLS helpers — runtime proof | **live** | 🔒 | Forged-metadata super-admin returns false on the real DB |
 | 13 | Cross-tenant isolation | **live** | 🔒 | A driver sees zero cross-org jobs / receipts under RLS |
 | 14 | Storage IDOR path→org | **live** | 🔒 | `gcs-proxy` / `resolve-signature-url` return 403 cross-org |
-| 15 | Realtime reachability | **live** | | Realtime websocket upgrade accepted; e2e delivery flagged manual. Non-critical: known to fail from GitHub Actions runners even against a healthy, correctly-keyed project — see note below |
+| 15 | Realtime reachability | **live** | | Realtime websocket upgrade accepted; opt-in admin count verification below. Non-critical: known to fail from GitHub Actions runners even against a healthy, correctly-keyed project — see note below |
 
 ## Enabling the live suites (staging only)
 
@@ -117,3 +117,24 @@ only if the corresponding `STAGING_*` repository secrets are configured.
   `{ checks: [...], note? }`. The runner auto-discovers it by filename order.
 - The SQL the live DB suites execute lives in `release-validation/sql/` so it can
   also be run by hand during the gated staging rollout.
+
+### Protected staging sign-off
+
+Run the following separately from ordinary PR validation on a reviewed checkout
+with Node 22+ and dependencies installed. Use the fixed Axentra staging URL and
+publishable key. Provide STAGING_FIXTURE_PASSWORD for the synthetic A driver and
+STAGING_ADMIN_PASSWORD for the A admin through the trusted runner environment.
+Keep both credentials out of PR jobs, shell history, reports and source control.
+
+    STAGING_VERIFY_ACK=1 node release-validation/run.mjs --only=14,15
+
+Reserve staging SAMPLE-1 for the run. It must be recent, completed, visible,
+missing evidence and unacknowledged. The live test uses the admin dashboard
+hooks to observe the matching insert, count decrease, delete and count recovery.
+Cleanup targets only this run's tagged acknowledgement. Verify cleanup after
+any interruption. Ordinary CI keeps the live admin check unexecuted.
+
+Check each suite and require every check to PASS on the same revision.
+Suite 13 runs separately with the staging DB. Its automatic driver selection
+prefers an eligible organisation with a foreign test receipt. Explicit driver
+and organisation constraints still take precedence.

@@ -14,7 +14,13 @@ WITH candidate AS (
         AND j.org_id=u.org_id AND j.is_test=false
    )
    AND EXISTS (SELECT 1 FROM public.jobs j WHERE j.org_id<>u.org_id AND j.is_test=false)
- ORDER BY u.auth_user_id LIMIT 1
+ -- Prefer a complete fixture without overriding an explicitly pinned subject
+ -- or organisation. A missing receipt must still leave the jobs check runnable.
+ ORDER BY EXISTS (
+   SELECT 1 FROM storage.objects o
+   JOIN public.expenses e ON split_part(o.name,'/',1)=e.id::text
+   WHERE o.bucket_id='expense-receipts' AND e.org_id<>u.org_id
+ ) DESC, u.auth_user_id LIMIT 1
 )
 SELECT EXISTS(SELECT 1 FROM candidate) AS fixture_ok,
  coalesce((SELECT auth_user_id::text FROM candidate),'') AS fixture_sub,
