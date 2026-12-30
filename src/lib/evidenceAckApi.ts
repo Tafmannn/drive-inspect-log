@@ -18,6 +18,7 @@
  * Defense-in-depth: this is NOT an authorization gate. It only filters
  * the visibility of a job inside the missing-evidence bucket.
  */
+import { readPages } from "@/features/control/dispatchQueues";
 import { supabase } from "@/integrations/supabase/client";
 
 const EXCEPTION_PREFIX = "evidence:";
@@ -26,16 +27,15 @@ const exceptionId = (jobId: string) => `${EXCEPTION_PREFIX}${jobId}`;
 
 /** Fetch the set of jobIds whose missing-evidence blocker has been dismissed. */
 export async function listAcknowledgedEvidenceJobIds(): Promise<Set<string>> {
-  const { data, error } = await supabase
+  const data = await readPages((first, last) => supabase
     .from("attention_acknowledgements")
-    .select("exception_id, job_id, snoozed_until")
-    .like("exception_id", `${EXCEPTION_PREFIX}%`);
-
-  if (error) throw error;
+    .select("id, exception_id, job_id, snoozed_until", { count: "exact" })
+    .like("exception_id", `${EXCEPTION_PREFIX}%`)
+    .order("id").range(first, last));
 
   const now = Date.now();
   const ids = new Set<string>();
-  for (const row of data ?? []) {
+  for (const row of data) {
     // snoozed_until = null  → permanent ack
     // snoozed_until > now   → still snoozed
     // snoozed_until <= now  → expired, treat as not acknowledged

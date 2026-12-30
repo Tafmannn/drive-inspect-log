@@ -10,7 +10,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 import { normaliseBuild, APP_BUILD } from "@/lib/buildInfo";
-import { logClientEvent } from "@/lib/logger";
+import { installGlobalErrorHandlers, logClientEvent } from "@/lib/logger";
 
 describe("build info", () => {
   it("shortens the commit and keeps the build time and environment", () => {
@@ -47,4 +47,27 @@ describe("client log build stamp", () => {
     await logClientEvent("x", "warn", { context: { app_build: "spoofed" } });
     expect(h.insert.mock.calls[0][0].context.app_build).toBe(APP_BUILD.commit);
   });
+});
+
+it("persists layout notices as info while retaining app exceptions and promise failures", async () => {
+  h.insert.mockClear();
+  const subscribe = vi.spyOn(window, "addEventListener").mockImplementation(() => {});
+  try {
+    installGlobalErrorHandlers();
+    const listener = (name: string) => {
+      const handler = subscribe.mock.calls.find(([type]) => type === name)?.[1];
+      if (typeof handler !== "function") throw new Error("Missing listener " + name);
+      return (event: Event) => Reflect.apply(handler, window, [event]);
+    };
+    const message = "ResizeObserver loop limit exceeded";
+    listener("error")(new ErrorEvent("error", { message }));
+    listener("error")(new ErrorEvent("error", { message, error: new Error(message) }));
+    listener("unhandledrejection")(Object.assign(new Event("unhandledrejection"), { reason: new Error("upload failed") }));
+    await vi.waitFor(() => expect(h.insert).toHaveBeenCalledTimes(3));
+    expect(h.insert).toHaveBeenCalledWith(expect.objectContaining({ event: "uncaught_error", severity: "info", message }));
+    expect(h.insert).toHaveBeenCalledWith(expect.objectContaining({ event: "uncaught_error", severity: "error", message }));
+    expect(h.insert).toHaveBeenCalledWith(expect.objectContaining({ event: "unhandled_promise_rejection", severity: "error", message: "upload failed" }));
+  } finally {
+    subscribe.mockRestore();
+  }
 });

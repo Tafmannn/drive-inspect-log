@@ -18,6 +18,7 @@
  *   - `failed_uploads` is always `null` here: failed uploads are queued on
  *     each driver's device and are not recorded centrally.
  */
+import { countReadyForClosure, CLOSURE_REVIEW_STATUSES } from "@/features/control/hooks/useClosureReview";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ukToday } from "@/lib/collectionDate";
@@ -54,7 +55,7 @@ const DRIVER_STATUSES = [
   "in_transit",
   "delivery_in_progress",
 ];
-const ADMIN_REVIEW_STATUSES = ["pod_ready", "delivery_complete", "awaiting_review"];
+const ADMIN_REVIEW_STATUSES = [...CLOSURE_REVIEW_STATUSES];
 const TERMINAL_STATUSES = ["completed", "closed"];
 
 /** PostgREST returns at most this many rows per request on Supabase. */
@@ -194,6 +195,7 @@ export function useAdminOperationsBuckets() {
         needsDriver,
         needsReview,
         blockedEvidence,
+        readyToClose,
         readyToInvoice,
         completedNotInvoiced,
         cancelled,
@@ -245,6 +247,7 @@ export function useAdminOperationsBuckets() {
           }
           return ids.filter((id) => !dismissed.has(id)).length;
         }),
+        orNull("ready_to_close", countReadyForClosure),
         // Ready to invoice — completed/closed live jobs with a client, both
         // inspections and a price above zero, that are NOT already invoiced,
         // plus aborted jobs whose Abort fee is approved and not yet invoiced.
@@ -304,10 +307,6 @@ export function useAdminOperationsBuckets() {
             .or("status.eq.cancelled,is_hidden.eq.true"),
         ),
       ]);
-
-      // Ready to close = admin review minus those blocked by missing inspection.
-      const readyToClose =
-        needsReview === null || blockedEvidence === null ? null : Math.max(needsReview - blockedEvidence, 0);
 
       return {
         todays_active: todaysActive,

@@ -8,6 +8,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const h = vi.hoisted(() => ({
   listStatus: vi.fn(),
+  queueError: null as Error | null,
+  signaturesUnknown: false,
+  retryReview: vi.fn(),
   ack: vi.fn(async () => {}),
   confirm: vi.fn(async () => true),
   complete: vi.fn(async () => ({})),
@@ -83,11 +86,12 @@ vi.mock("@/features/control/hooks/useClosureReview", async (orig) => {
           closure("c", { vehicle_reg: "READY" }),
           closure("e", { vehicle_reg: "NOPICK", missingPickupInspection: true, has_pickup_inspection: false }),
         ],
+        signaturesUnknown: h.signaturesUnknown,
         recentlyCompleted: [closure("d", { vehicle_reg: "DONE", status: "completed", band: "recently_completed" })],
       },
       isLoading: false,
-      error: null,
-      refetch: vi.fn(),
+      error: h.queueError,
+      refetch: h.retryReview,
     }),
     useClosureKpis: () => ({
       data: { reviewQueue: 4, podReady: 3, deliveryComplete: 1, completedRecent: 1, missingDeliveryInspection: 1 },
@@ -199,6 +203,29 @@ describe("Jobs screen", () => {
 });
 
 describe("POD review screen", () => {
+  beforeEach(() => {
+    h.queueError = null;
+    h.signaturesUnknown = false;
+  });
+
+  it("offers a retry instead of displaying stale results after a failed read", () => {
+    h.queueError = new Error("Queue unavailable");
+    renderAt("/control/pod-review?view=ready", "/control/pod-review", <ControlPodReview />);
+    expect(screen.getByText(/Queue unavailable/)).toBeVisible();
+    expect(screen.queryByText("READY")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(h.retryReview).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a failed signature check distinct from an empty ready list", () => {
+    h.signaturesUnknown = true;
+    renderAt("/control/pod-review?view=ready", "/control/pod-review", <ControlPodReview />);
+    expect(screen.getByText("Waiting for signature checks.")).toBeVisible();
+    expect(screen.queryByText("READY")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry signature check" }));
+    expect(h.retryReview).toHaveBeenCalledOnce();
+  });
+
   it("search filters the queue and is kept in the URL", async () => {
     renderAt("/control/pod-review", "/control/pod-review", <ControlPodReview />);
     fireEvent.change(screen.getByRole("textbox", { name: /search/i }), { target: { value: "ready" } });
@@ -232,6 +259,7 @@ describe("POD review screen", () => {
 
   it("Confirm completes the job through the server RPC", async () => {
     renderAt("/control/pod-review?view=ready", "/control/pod-review", <ControlPodReview />);
+    expect(screen.getByText("1 job")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /^confirm$/i }));
     await waitFor(() => expect(h.complete).toHaveBeenCalledWith("c", "Confirmed via POD review"));
   });
