@@ -74,7 +74,10 @@ function rateFields(rc: ClientRateCardRow | null): RateFields {
 }
 
 function clientSaveError(err: unknown) {
-  const message = err && typeof err === "object" && "message" in err ? String(err.message) : "Unable to save client.";
+  if (!err || typeof err !== "object" || !("message" in err) || typeof err.message !== "string") {
+    return "Unable to save client.";
+  }
+  const message = err.message;
   return /billing_method/.test(message)
     ? "Self-billing isn't switched on in the database yet. Save without it for now, or ask for the database update to be released."
     : message;

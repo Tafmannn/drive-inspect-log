@@ -69,7 +69,7 @@ export function QrDisplayModal({ isOpen, onClose, url, eventType, jobRef }: QrDi
             />
           </div>
           <p ref={linkRef} className="text-xs text-muted-foreground break-all select-all">{url}</p>
-          {manualCopy && <p role="status">Copy the link above using your device’s controls.</p>}
+          {manualCopy && <output className="block">Copy the link above using your device’s controls.</output>}
           <div className="flex gap-2">
             <Button className="flex-1" variant="outline" onClick={handleCopy}>
               {copied ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}
