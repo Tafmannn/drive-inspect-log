@@ -40,3 +40,10 @@ export function queueProviderOutcome(status: number, providerId: unknown, previo
 export function queueDispatchEnabled(flag: string | undefined, secret: string | undefined) {
   return flag === "true" && !!secret && secret.length >= 32;
 }
+
+/** Reject malformed requests before they reach worker or user actions. */
+export async function readQueueRequest(req: Pick<Request, "json">): Promise<Record<string, unknown> | null> {
+  const value: unknown = await req.json().catch(() => null);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
