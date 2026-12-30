@@ -30,10 +30,21 @@ const SEVERITY = [
 
 export function rollup(statuses) {
   if (!statuses.length) return STATUS.NOT_EXECUTED;
+  // A partial run needs review even when every executed check passed.
+  if (statuses.includes(STATUS.PASS) && statuses.includes(STATUS.NOT_EXECUTED)
+      && !statuses.includes(STATUS.FAIL)) return STATUS.WARNING;
   return statuses.reduce(
     (worst, s) => (SEVERITY.indexOf(s) > SEVERITY.indexOf(worst) ? s : worst),
     STATUS.SKIPPED,
   );
+}
+
+// Filtered suites are outside the requested scope. Non-critical failures
+// remain visible as warnings without changing the critical-only exit policy.
+export function overallStatus(suites) {
+  return rollup(suites.map(({ status, critical }) =>
+    status === STATUS.FAIL && !critical ? STATUS.WARNING : status
+  ));
 }
 
 export function check(name, status, detail = "") {
