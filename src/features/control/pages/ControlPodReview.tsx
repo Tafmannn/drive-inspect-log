@@ -156,6 +156,11 @@ function buildColumns(a: PodReviewActions): CompactColumn<ClosureReviewRow>[] {
   ];
 }
 
+function filteredJobCount(count: number, loading: boolean) {
+  if (loading) return "Loading…";
+  return count === 1 ? "1 job" : `${count} jobs`;
+}
+
 export function ControlPodReview() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -265,7 +270,7 @@ export function ControlPodReview() {
       ) : (
         <ControlSection
           title={viewLabel}
-          description={isLoading ? "Loading…" : `${filteredRows.length} ${filteredRows.length === 1 ? "job" : "jobs"}`}
+          description={filteredJobCount(filteredRows.length, isLoading)}
           flush
         >
           <ResponsiveList<ClosureReviewRow>

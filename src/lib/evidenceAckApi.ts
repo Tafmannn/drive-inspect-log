@@ -35,7 +35,7 @@ export async function listAcknowledgedEvidenceJobIds(): Promise<Set<string>> {
 
   const now = Date.now();
   const ids = new Set<string>();
-  for (const row of data ?? []) {
+  for (const row of data) {
     // snoozed_until = null  → permanent ack
     // snoozed_until > now   → still snoozed
     // snoozed_until <= now  → expired, treat as not acknowledged

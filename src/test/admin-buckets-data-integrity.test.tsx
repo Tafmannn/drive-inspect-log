@@ -38,7 +38,11 @@ const h = vi.hoisted(() => {
   function builder(table: string) {
     const q: any = { table, head: false, isOr: false, inArgs: null as null | unknown[], range: null as null | [number, number] };
     const self: any = {
-      select: (cols: string, o?: { head?: boolean }) => ((q.head = !!o?.head), (q.cols = cols), self),
+      select: (cols: string, o?: { head?: boolean }) => {
+        q.head = !!o?.head;
+        q.cols = cols;
+        return self;
+      },
       eq: () => self, not: () => self, is: () => self, gte: () => self, lt: () => self, gt: () => self,
       order: () => self, limit: () => self,
       or: () => ((q.isOr = true), self),

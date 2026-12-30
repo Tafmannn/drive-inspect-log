@@ -21,7 +21,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 function countHook() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderHook(useAdminMissingEvidence, {
-    wrapper: ({ children }: { children: ReactNode }) =>
+    wrapper: ({ children }: { readonly children: ReactNode }) =>
       <QueryClientProvider client={client}>{children}</QueryClientProvider>,
   }).result;
 }
