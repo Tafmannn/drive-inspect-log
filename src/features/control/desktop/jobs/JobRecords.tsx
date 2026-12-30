@@ -1,3 +1,4 @@
+import { customerCharge } from "@/lib/statusConfig";
 /** Every job on record, including the archived ones, for finding an old job or putting one back. */
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,7 @@ function RecordPanel({ job, archived, from, busy, onMove }: { job: Job; archived
         <Facts>
           <Fact tone="none">{route(job)}</Fact>
           <Fact tone="none">{job.job_date ? `Collection ${ukDate(job.job_date)}` : "No collection date"}</Fact>
-          <Fact tone="none">{job.total_price == null ? "No price recorded" : formatGbp(job.total_price)}</Fact>
+          <Fact tone="none">{customerCharge(job) == null ? (job.status === "aborted" ? "Abort fee not approved" : "No price recorded") : formatGbp(customerCharge(job)!)}</Fact>
           {archived && <Fact tone="alert">Archived, so it is left out of lists, figures and exports</Fact>}
         </Facts>
         <div className="flex flex-wrap gap-2">
@@ -89,7 +90,7 @@ export function JobRecords() {
             { label: "Client and route", cell: (j) => <><span className="line-clamp-1 break-words font-semibold">{clientOf(j) ?? "No client"}</span><span className="line-clamp-1 break-words text-xs text-muted-foreground">{route(j)}</span></> },
             { label: "Collection", width: "w-[108px]", cell: (j) => j.job_date ? ukDate(j.job_date) : <span className="text-muted-foreground">No date</span> },
             { label: "State", width: "w-[19%]", cell: (j) => capital(statusWords(j.status)) },
-            { label: "Price", width: "w-[96px]", className: "cc-plat__org text-right", cell: (j) => <span className="tabular-nums">{j.total_price == null ? <span className="text-muted-foreground">Not set</span> : formatGbp(j.total_price)}</span> },
+            { label: "Price", width: "w-[96px]", className: "cc-plat__org text-right", cell: (j) => <span className="tabular-nums">{customerCharge(j) == null ? <span className="text-muted-foreground">{j.status === "aborted" ? "Not approved" : "Not set"}</span> : formatGbp(customerCharge(j)!)}</span> },
           ]}
         />
       )}

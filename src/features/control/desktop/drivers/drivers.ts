@@ -143,6 +143,7 @@ export function recentFacts(perf: DriverPerformance | undefined): OrgFact[] {
   add(perf.latePickupCount, "1 collection was late", `${perf.latePickupCount} collections were late`);
   add(perf.lateDeliveryCount, "1 delivery was late", `${perf.lateDeliveryCount} deliveries were late`);
   add(perf.missingSignatureCount, "1 signature is missing from a finished job", `${perf.missingSignatureCount} signatures are missing from finished jobs`);
+  if (perf.failedJobs) facts.push({ tone: "alert", text: `${plural(perf.failedJobs, "job")} failed` });
   if (perf.cancelledJobs) facts.push({ tone: "none", text: `${plural(perf.cancelledJobs, "job")} cancelled` });
   if (perf.abortedJobs) facts.push({ tone: "none", text: `${plural(perf.abortedJobs, "collection")} aborted, often not the driver's fault` });
   return facts;

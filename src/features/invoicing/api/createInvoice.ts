@@ -156,6 +156,7 @@ export async function createMultiJobInvoice(
   const expenses = (input.expenses ?? []).filter((e) => jobIdSet.has(e.job_id));
   const clientRef = input.clientRef?.trim() || null;
 
+  if (jobs.some((job) => job.status === "cancelled")) throw new Error("Remove cancelled jobs before invoicing. Their customer charge is £0.");
   if (!jobs.length) throw new Error("No jobs selected");
   if (client.po_required && !clientRef) {
     throw new Error(`${client.company || client.name} requires a PO / reference on every invoice.`);
@@ -250,6 +251,9 @@ export async function createMultiJobInvoice(
 
   if (itemsErr) {
     await rollback();
+    if (itemsErr.message?.includes("JOB_CANCELLED_NO_CHARGE")) {
+      throw new Error("A selected job was cancelled. Refresh and remove it before invoicing.");
+    }
     // 23505 = unique_violation on invoice_items.job_id: a concurrent invoice
     // claimed one of these jobs after our duplicate guard ran (TOCTOU). The
     // DB constraint is the real safety net; surface a clear message.

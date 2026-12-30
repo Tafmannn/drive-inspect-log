@@ -1046,6 +1046,14 @@ function BookingEditor({ Desk, restart }: Readonly<{ Desk?: ComponentType<JobDes
     </div>;
   }
 
+  if (isEdit && existingJob?.status === "cancelled") {
+    return <div className="mx-auto max-w-lg space-y-4 p-5">
+      <h1 className="text-xl font-semibold">Job cancelled</h1>
+      <p>Customer charge £0. Reopen this job before editing the booking.</p>
+      <Button onClick={() => navigate(`/jobs/${existingJob.id}`)}>Back to job</Button>
+    </div>;
+  }
+
   function setDvlaInputValue(name: string, value: string) {
     const el = formRef.current?.elements.namedItem(name);
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return;

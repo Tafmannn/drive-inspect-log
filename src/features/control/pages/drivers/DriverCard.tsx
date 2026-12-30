@@ -15,7 +15,7 @@ import {
   AlertOctagon, AlertTriangle, CheckCircle2, ChevronRight, Clock, CreditCard, Phone, ShieldAlert, Truck, User,
 } from "lucide-react";
 
-const finishedJobs = (perf: DriverPerformance) => perf.completedJobs + perf.cancelledJobs;
+const finishedJobs = (perf: DriverPerformance) => perf.completedJobs + (perf.failedJobs ?? 0);
 
 export function PerformanceStrip({ perf }: { perf: DriverPerformance | undefined }) {
   if (!perf || perf.totalJobs === 0) return null;

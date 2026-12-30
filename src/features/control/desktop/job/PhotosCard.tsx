@@ -3,7 +3,7 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import { AddMissingPhoto } from "@/features/jobs/components/AddMissingPhoto";
 import { submittedStages } from "@/features/jobs/lib/addedDamage";
 import { findMissingPhotos } from "@/features/jobs/lib/missingPhotos";
-import { JOB_STATUS } from "@/lib/statusConfig";
+import { isNonMovement } from "@/lib/statusConfig";
 import type { JobFacts } from "./jobFacts";
 import { Card, Go } from "./parts";
 import type { PhotoUrls } from "./usePhotoUrls";
@@ -12,9 +12,9 @@ const GROUPS = [["Pickup", "pickup_"], ["Delivery", "delivery_"], ["Damage close
 
 export function PhotosCard({ facts, photos, here }: { facts: JobFacts; photos: PhotoUrls; here: string }) {
   const { job } = facts;
-  const aborted = job.status === JOB_STATUS.ABORTED;
+  const stopped = isNonMovement(job.status);
   if (facts.notLoaded.includes("photos")) return <Card title="Photos"><p className="text-[13px]">The photos couldn't be loaded.</p></Card>;
-  const stages = aborted ? [] : submittedStages(job);
+  const stages = stopped ? [] : submittedStages(job);
   if (!job.photos.length && !stages.length) return null;
   const from = `from=${encodeURIComponent(here)}`;
   return (
@@ -30,7 +30,7 @@ export function PhotosCard({ facts, photos, here }: { facts: JobFacts; photos: P
           })}
         </div>
       ) : <p className="text-[13px] text-muted-foreground">No photos have been saved on this job.</p>}
-      {!aborted && findMissingPhotos(job).length > 0 && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-4 [&_button]:h-[34px] [&_button]:min-h-[34px] [&_button]:w-auto [&_button]:rounded-md [&_button]:px-3 [&_button]:text-[13px]"><AddMissingPhoto key={job.id} job={job} /></div>}
+      {!stopped && findMissingPhotos(job).length > 0 && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-4 [&_button]:h-[34px] [&_button]:min-h-[34px] [&_button]:w-auto [&_button]:rounded-md [&_button]:px-3 [&_button]:text-[13px]"><AddMissingPhoto key={job.id} job={job} /></div>}
     </Card>
   );
 }

@@ -57,6 +57,21 @@ export const NON_MOVEMENT_CLOSED_STATUSES: JobStatusValue[] = [
   JOB_STATUS.ABORTED,
 ];
 
+export function isNonMovement(status: string): boolean {
+  return status === JOB_STATUS.CANCELLED || status === JOB_STATUS.ABORTED;
+}
+
+/**
+ * What the customer pays, for lists and exports. The booking quote itself is never changed.
+ * Cancelled is £0. Aborted is the approved Abort fee, or null until one is approved: load it with
+ * `withAbortFees` (src/features/abort/api/abortApi.ts). Never fall back to the quote for an aborted job.
+ */
+export function customerCharge(job: { status: string; total_price?: number | null; abort_fee?: number | null }): number | null {
+  if (job.status === JOB_STATUS.CANCELLED) return 0;
+  if (job.status === JOB_STATUS.ABORTED) return job.abort_fee ?? null;
+  return job.total_price ?? null;
+}
+
 /** True when the driver has nothing left to do on the job and it is not live work. */
 export function isOperationallyClosed(status: string | null | undefined): boolean {
   if (!status) return false;
@@ -148,11 +163,11 @@ export const ADMIN_ALLOWED_TRANSITIONS: Record<string, JobStatusValue[]> = {
   [JOB_STATUS.READY_FOR_PICKUP]:       [JOB_STATUS.ASSIGNED, JOB_STATUS.CANCELLED],
   [JOB_STATUS.ASSIGNED]:               [JOB_STATUS.READY_FOR_PICKUP, JOB_STATUS.PICKUP_IN_PROGRESS, JOB_STATUS.CANCELLED],
   [JOB_STATUS.PICKUP_IN_PROGRESS]:     [JOB_STATUS.PICKUP_COMPLETE, JOB_STATUS.CANCELLED],
-  [JOB_STATUS.PICKUP_COMPLETE]:        [JOB_STATUS.IN_TRANSIT, JOB_STATUS.DELIVERY_IN_PROGRESS, JOB_STATUS.CANCELLED],
-  [JOB_STATUS.IN_TRANSIT]:             [JOB_STATUS.DELIVERY_IN_PROGRESS, JOB_STATUS.CANCELLED],
-  [JOB_STATUS.DELIVERY_IN_PROGRESS]:   [JOB_STATUS.DELIVERY_COMPLETE, JOB_STATUS.POD_READY, JOB_STATUS.CANCELLED],
-  [JOB_STATUS.DELIVERY_COMPLETE]:      [JOB_STATUS.POD_READY, JOB_STATUS.COMPLETED, JOB_STATUS.CANCELLED],
-  [JOB_STATUS.POD_READY]:              [JOB_STATUS.COMPLETED, JOB_STATUS.CANCELLED],
+  [JOB_STATUS.PICKUP_COMPLETE]:        [JOB_STATUS.IN_TRANSIT, JOB_STATUS.DELIVERY_IN_PROGRESS],
+  [JOB_STATUS.IN_TRANSIT]:             [JOB_STATUS.DELIVERY_IN_PROGRESS],
+  [JOB_STATUS.DELIVERY_IN_PROGRESS]:   [JOB_STATUS.DELIVERY_COMPLETE, JOB_STATUS.POD_READY],
+  [JOB_STATUS.DELIVERY_COMPLETE]:      [JOB_STATUS.POD_READY, JOB_STATUS.COMPLETED],
+  [JOB_STATUS.POD_READY]:              [JOB_STATUS.COMPLETED],
   [JOB_STATUS.COMPLETED]:              [JOB_STATUS.READY_FOR_PICKUP], // Re-open
   [JOB_STATUS.CANCELLED]:              [JOB_STATUS.READY_FOR_PICKUP], // Re-open
   // Aborted can only be reopened (reopen_job closes the Abort's claim). Nothing transitions

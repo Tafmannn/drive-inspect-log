@@ -38,7 +38,7 @@ export function AddDamage() {
   const [removing, setRemoving] = useState<DamageItem | null>(null);
   const inFlight = useRef(false);
 
-  const stage = job && job.status !== "aborted" ? submittedStages(job).find((s) => s.type === stageType) : undefined;
+  const stage = job && job.status !== "cancelled" && job.status !== "aborted" ? submittedStages(job).find((s) => s.type === stageType) : undefined;
   const title = stage ? `Add ${stage.label.toLowerCase()} damage` : "Add damage";
 
   const save = async (draft: DamageItemDraft) => {

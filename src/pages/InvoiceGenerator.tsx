@@ -156,7 +156,7 @@ export function InvoiceGenerator() {
             </Card>
           )}
 
-          {loadError && <InlineError>Invoice data could not be loaded. Go back and retry before saving.</InlineError>}
+          {loadError && <InlineError>{job?.status === "cancelled" ? "This job was cancelled. Customer charge £0. No invoice can be created." : "Invoice data could not be loaded. Go back and retry before saving."}</InlineError>}
           {savedInvoice && <output className="block text-sm text-muted-foreground">Draft saved. Download the saved PDF below.</output>}
           <fieldset disabled={!!savedInvoice || saving || loadError} className="space-y-4 min-w-0">
           <Card>

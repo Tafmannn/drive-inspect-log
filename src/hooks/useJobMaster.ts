@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { archiveJob, restoreJob } from "@/lib/api";
 import { withPricing } from "@/lib/jobPricingApi";
+import { withAbortFees } from "@/features/abort/api/abortApi";
 import type { Job } from "@/lib/types";
 
 export function useJobMaster(showArchived: boolean, onArchived?: () => void) {
@@ -21,7 +22,7 @@ export function useJobMaster(showArchived: boolean, onArchived?: () => void) {
         .order("created_at", { ascending: false });
       const { data, error } = await jobs;
       if (error) throw error;
-      return withPricing((data ?? []) as Job[]);
+      return withAbortFees(await withPricing((data ?? []) as Job[]));
     },
   });
 

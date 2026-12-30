@@ -69,6 +69,7 @@ export interface DriverPerformance {
   activeJobs: number;
   completedJobs: number;
   cancelledJobs: number;
+  failedJobs?: number;
   /**
    * Aborted collections. Reported separately and NOT counted against completion rate:
    * most Aborts are caused by the customer or the collection site, not the driver.
@@ -87,7 +88,7 @@ export interface DriverPerformance {
   podRejectionCount: number;
   adminInterventionCount: number;
 
-  completionRate: number; // completed / (completed+cancelled), 0..1
+  completionRate: number; // completed / (completed+failed), 0..1
   riskLevel: DriverRiskLevel;
   riskReasons: string[];
 }
@@ -153,6 +154,7 @@ export function calculateDriverPerformance(
   let activeJobs = 0;
   let completedJobs = 0;
   let cancelledJobs = 0;
+  let failedJobs = 0;
   let abortedJobs = 0;
   let latePickupCount = 0;
   let lateDeliveryCount = 0;
@@ -169,7 +171,12 @@ export function calculateDriverPerformance(
 
   for (const j of mine) {
     if (j.status === JOB_STATUS.COMPLETED) completedJobs += 1;
-    else if (j.status === JOB_STATUS.CANCELLED || j.status === JOB_STATUS.FAILED) cancelledJobs += 1;
+    else if (j.status === JOB_STATUS.CANCELLED) {
+      // The client or office withdrew the booking. No driver work was due.
+      cancelledJobs += 1;
+      continue;
+    }
+    else if (j.status === JOB_STATUS.FAILED) failedJobs += 1;
     else if (j.status === JOB_STATUS.ABORTED) abortedJobs += 1;
     else if (activeSet.has(j.status)) activeJobs += 1;
 
@@ -206,7 +213,7 @@ export function calculateDriverPerformance(
     }
   }
 
-  const finishedTotal = completedJobs + cancelledJobs;
+  const finishedTotal = completedJobs + failedJobs;
   const completionRate = finishedTotal === 0 ? 1 : completedJobs / finishedTotal;
   const averageEvidenceScore =
     healthEvaluatedCount === 0 ? 1 : healthScoreSum / healthEvaluatedCount;
@@ -242,6 +249,7 @@ export function calculateDriverPerformance(
     activeJobs,
     completedJobs,
     cancelledJobs,
+    failedJobs,
     abortedJobs,
     latePickupCount,
     lateDeliveryCount,

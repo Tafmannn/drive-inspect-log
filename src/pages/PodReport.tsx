@@ -139,7 +139,7 @@ const SignatureCard = ({
 
 /** What the wide-screen layout arranges for an admin. The document, its photos and sending all stay here. */
 export interface PodDeskProps {
-  state: "loading" | "failed" | "gone" | "aborted" | "ready";
+  state: "loading" | "failed" | "gone" | "cancelled" | "aborted" | "ready";
   jobId: string;
   retry: () => unknown;
   ready?: {
@@ -456,8 +456,11 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
   // included, is a failed read and says nothing about the job.
   const gone = !jobId || isJobGone(jobError);
 
-  if (Desk && (isLoading || !job || job.status === "aborted")) {
-    return <Desk jobId={jobId ?? ""} state={isLoading ? "loading" : job ? "aborted" : gone ? "gone" : "failed"} retry={() => refetchJob()} />;
+  if (Desk && (isLoading || !job || job.status === "cancelled" || job.status === "aborted")) {
+    let state: "loading" | "cancelled" | "aborted" | "gone" | "failed" = "loading";
+    if (!isLoading && !job) state = gone ? "gone" : "failed";
+    if (!isLoading && job) state = job.status === "cancelled" ? "cancelled" : "aborted";
+    return <Desk jobId={jobId ?? ""} state={state} retry={() => refetchJob()} />;
   }
 
   if (isLoading) {
@@ -495,6 +498,10 @@ export const PodReport = ({ Desk }: Readonly<{ Desk?: ComponentType<PodDeskProps
         </div>
       </div>
     );
+  }
+
+  if (job.status === "cancelled") {
+    return <DriverJobLocked title="POD Report" heading="Job cancelled" message="A cancelled job has no proof of delivery." backTo={`/jobs/${job.id}`} backLabel="Back to job" />;
   }
 
   // An aborted collection is not a delivery. Never offer a POD, PDF, or

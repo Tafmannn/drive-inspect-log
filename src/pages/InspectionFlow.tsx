@@ -98,7 +98,7 @@ import {
   type StorageFailure,
 } from "@/lib/storageDiagnostics";
 
-import { JOB_STATUS } from "@/lib/statusConfig";
+import { JOB_STATUS, isNonMovement } from "@/lib/statusConfig";
 import { useEvidenceCapture } from "@/hooks/useEvidenceCapture";
 import { useDriverGate } from "@/hooks/useDriverGate";
 import { parseLegacyType } from "@/lib/evidence/legacyAdapter";
@@ -450,7 +450,7 @@ export const InspectionFlow = () => {
   };
 
   useEffect(() => {
-    if (!dk || !sessionActive.current || !job || job.status === JOB_STATUS.ABORTED) return;
+    if (!dk || !sessionActive.current || !job || isNonMovement(job.status)) return;
     // Only save serializable fields (exclude File objects)
     const { standardPhotos, additionalPhotos, damages, ...serializable } = formState;
     // Damage close-up Files live in IndexedDB (photoDraftStore); the JSON
@@ -469,7 +469,7 @@ export const InspectionFlow = () => {
   const location = useLocation();
   const inspectionPath = location.pathname;
   useEffect(() => {
-    if (!job || job.status === JOB_STATUS.ABORTED) {
+    if (!job || isNonMovement(job.status)) {
       clearActiveInspection(inspectionPath);
       return;
     }
@@ -1471,13 +1471,13 @@ export const InspectionFlow = () => {
 
   // Direct navigation must not reopen inspection capture after the office has
   // confirmed an Abort. This applies to admins too; the submit RPC also locks it.
-  if (job.status === JOB_STATUS.ABORTED) {
+  if (isNonMovement(job.status)) {
     return (
       <div className="min-h-screen bg-background">
         <AppHeader title="Inspection unavailable" showBack onBack={() => navigate(`/jobs/${jobId}`)} />
         <div className="p-4 flex flex-col items-center text-center gap-3 py-16">
           <AlertTriangle className="w-10 h-10 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">Collection aborted</p>
+          <p className="text-sm font-medium text-foreground">{job.status === JOB_STATUS.CANCELLED ? "Job cancelled" : "Collection aborted"}</p>
           <p className="text-[13px] text-muted-foreground max-w-xs">
             This job is closed. Pickup and delivery inspections cannot be started or submitted.
           </p>

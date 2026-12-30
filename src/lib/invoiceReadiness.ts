@@ -110,6 +110,7 @@ export interface AbortInvoiceInfo {
  * (null while not approved), otherwise the job's agreed price.
  */
 export function invoiceableAmount(job: Pick<InvoiceReadinessJob, "status" | "total_price" | "abort">): number | null {
+  if (job.status === "cancelled") return 0;
   if (job.status === "aborted") {
     const a = job.abort;
     if (!a || a.reopened_at || a.finance_status !== "approved" || a.approved_amount == null) return null;
@@ -180,6 +181,12 @@ export function evaluateInvoiceReadiness(
       code: "already_invoiced",
       message: "Already invoiced",
     });
+  }
+
+  if (job.status === "cancelled") {
+    const message = "Cancelled jobs have no customer charge and cannot be invoiced.";
+    blockers.push({ code: "wrong_status", message });
+    return { ready: false, primaryReason: message, blockers, warnings, alreadyInvoiced, evidenceLevel: "not_applicable" };
   }
 
   // 1b. Abort exception — its own rules, no POD / evidence requirements.

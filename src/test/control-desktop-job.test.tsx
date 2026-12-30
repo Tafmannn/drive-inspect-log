@@ -225,7 +225,7 @@ describe("everything an admin can do is still here", () => {
   it("changes status, aborts and deletes from one place", async () => {
     h.changeStatus.mockResolvedValue(undefined); h.remove.mockResolvedValue(undefined);
     await open(BEFORE);
-    const admin = async () => { fireEvent.click((await more()).getByRole("menuitem", { name: "Change status, abort or delete" })); return within(await screen.findByRole("dialog")); };
+    const admin = async () => { fireEvent.click((await more()).getByRole("menuitem", { name: "Change status, cancel, abort or delete" })); return within(await screen.findByRole("dialog")); };
     fireEvent.click((await admin()).getByText("Set in transit"));
     await waitFor(() => expect(h.changeStatus).toHaveBeenCalledWith({ jobId: "j1", newStatus: "in_transit" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -236,13 +236,13 @@ describe("everything an admin can do is still here", () => {
   it("leaves for the list after deleting", async () => {
     h.remove.mockResolvedValue(undefined);
     await open(BEFORE);
-    fireEvent.click((await more()).getByRole("menuitem", { name: "Change status, abort or delete" }));
+    fireEvent.click((await more()).getByRole("menuitem", { name: "Change status, cancel, abort or delete" }));
     fireEvent.click(await screen.findByText("Delete it"));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("/control/jobs"));
   });
   it("does not offer an abort once the vehicle has been collected", async () => {
     await open(ROAD);
-    fireEvent.click((await more()).getByRole("menuitem", { name: "Change status, abort or delete" }));
+    fireEvent.click((await more()).getByRole("menuitem", { name: "Change status, cancel, abort or delete" }));
     await screen.findByText("Set in transit");
     expect(screen.queryByText("Abort it")).toBeNull();
   });
@@ -298,10 +298,11 @@ describe("money", () => {
 });
 
 describe("a cancelled job", () => {
-  it("can still be priced and have its evidence completed, as on a phone", async () => {
+  it("shows zero charge without pricing or new evidence actions", async () => {
     await open({ ...ROAD, status: "cancelled" });
-    expect(screen.getByRole("button", { name: "Edit price" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Add damage" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit price" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Add damage" })).toBeNull();
+    expect(screen.getByText("£0.00")).toBeTruthy();
     expect(screen.queryByText("On track")).toBeNull();
   });
 });

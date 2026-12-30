@@ -13,7 +13,7 @@ import { useActiveJobs, useAdminChangeStatus, useDeleteJob } from "@/hooks/useJo
 import { toast } from "@/hooks/use-toast";
 import { evaluateExecutableState } from "@/lib/executionRanking";
 import { canOverrideFrom } from "@/lib/jobStatusOverride";
-import { JOB_STATUS } from "@/lib/statusConfig";
+import { JOB_STATUS, isNonMovement } from "@/lib/statusConfig";
 import { quiet } from "../JobAdvice";
 import type { DeskJob } from "./jobFacts";
 import { statusWords } from "./story";
@@ -32,8 +32,8 @@ export function JobActions({ job, here, editHref, podHref, backTo, onAbort }: { 
   // An admin can carry on while the driver has another job in progress, but is told about it.
   const can = evaluateExecutableState(job, (active ?? []).filter((j) => j.driver_id !== null && j.driver_id === job.driver_id));
   const cta = derivePrimaryCta(job.status, job.has_pickup_inspection, job.has_delivery_inspection);
-  const inspect = (can.state === "executable" || !!can.activeJobRef) && LABEL[cta.label] ? cta : null;
-  const hasPod = job.status !== JOB_STATUS.ABORTED && (job.has_pickup_inspection || job.has_delivery_inspection);
+  const inspect = !isNonMovement(job.status) && (can.state === "executable" || !!can.activeJobRef) && LABEL[cta.label] ? cta : null;
+  const hasPod = !isNonMovement(job.status) && (job.has_pickup_inspection || job.has_delivery_inspection);
 
   const onDelete = async () => {
     try {
@@ -44,9 +44,9 @@ export function JobActions({ job, here, editHref, podHref, backTo, onAbort }: { 
       toast({ title: "Delete failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     }
   };
-  const onChangeStatus = async (newStatus: string) => {
+  const onChangeStatus = async (newStatus: string, notes?: string) => {
     try {
-      await changeStatus.mutateAsync({ jobId: job.id, newStatus });
+      await changeStatus.mutateAsync({ jobId: job.id, newStatus, ...(notes ? { notes, expectedUpdatedAt: job.updated_at } : {}) });
       toast({ title: `Status changed to ${statusWords(newStatus)}` });
       setAdmin(false);
     } catch (e) {
@@ -57,7 +57,7 @@ export function JobActions({ job, here, editHref, podHref, backTo, onAbort }: { 
 
   return (
     <div className="flex shrink-0 gap-2">
-      <Button asChild variant="outline" size="sm" className={`${quiet} bg-card`}><Link to={editHref}>Edit job</Link></Button>
+      {job.status !== JOB_STATUS.CANCELLED && <Button asChild variant="outline" size="sm" className={`${quiet} bg-card`}><Link to={editHref}>Edit job</Link></Button>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className={`${quiet} gap-1 bg-card`}>More <ChevronDown aria-hidden className="h-3.5 w-3.5" /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-[264px] rounded-[10px] p-1.5 [&_[role=menuitem]:focus]:bg-primary-soft [&_[role=menuitem]:focus]:text-foreground [&_[role=menuitem]]:rounded-md [&_[role=menuitem]]:py-2 [&_[role=menuitem]]:text-[13px]">
@@ -71,17 +71,17 @@ export function JobActions({ job, here, editHref, podHref, backTo, onAbort }: { 
           )}
           {hasPod && <DropdownMenuItem asChild><Link to={podHref}>Open POD</Link></DropdownMenuItem>}
           <DropdownMenuItem asChild><Link to={`/expenses?jobId=${job.id}&${from}`}>Expenses</Link></DropdownMenuItem>
-          <DropdownMenuItem asChild><Link to="/control/invoice-prep">Invoice preparation</Link></DropdownMenuItem>
+          {job.status !== JOB_STATUS.CANCELLED && <DropdownMenuItem asChild><Link to="/control/invoice-prep">Invoice preparation</Link></DropdownMenuItem>}
           <DropdownMenuSeparator />
           {/* Opened after the menu has closed, so the two never fight over focus. */}
-          <DropdownMenuItem onSelect={() => window.setTimeout(() => setAdmin(true), 0)}>Change status, abort or delete</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => window.setTimeout(() => setAdmin(true), 0)}>Change status, cancel, abort or delete</DropdownMenuItem>
           {isSuperAdmin && canOverrideFrom(job.status) && <DropdownMenuItem asChild><Link to={`/super-admin/jobs/${job.id}/corrections`}>Advanced corrections</Link></DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={admin} onOpenChange={setAdmin}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Change {job.vehicle_reg}</DialogTitle><DialogDescription>This job is marked {statusWords(job.status)}.</DialogDescription></DialogHeader>
-          <JobAdminControls jobId={job.id} jobStatus={job.status} onChangeStatus={onChangeStatus} onDelete={onDelete} onAbort={isAbortEligible(job) ? () => { setAdmin(false); onAbort(); } : undefined} />
+          <JobAdminControls key={job.id + job.updated_at} hasInspection={job.has_pickup_inspection || job.has_delivery_inspection} jobId={job.id} jobStatus={job.status} onChangeStatus={onChangeStatus} onDelete={onDelete} onAbort={isAbortEligible(job) ? () => { setAdmin(false); onAbort(); } : undefined} />
         </DialogContent>
       </Dialog>
     </div>

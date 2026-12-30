@@ -83,12 +83,16 @@ serve(async (req) => {
     const { data: job } = await admin
       .from("jobs")
       .select(
-        "id, org_id, client_id, external_job_number, vehicle_reg, vehicle_make, vehicle_model, pickup_city, pickup_postcode, delivery_city, delivery_postcode, delivery_contact_name, delivery_contact_email, pickup_contact_name, pickup_contact_email, completed_at",
+        "id, org_id, status, client_id, external_job_number, vehicle_reg, vehicle_make, vehicle_model, pickup_city, pickup_postcode, delivery_city, delivery_postcode, delivery_contact_name, delivery_contact_email, pickup_contact_name, pickup_contact_email, completed_at",
       )
       .eq("id", jobId)
       .maybeSingle();
     if (!job || (!caller.isSuperAdmin && job.org_id !== caller.orgId)) {
       return fail(403, "FORBIDDEN", `You can't send a ${short} for this job.`);
+    }
+
+    if (job.status === "cancelled" || job.status === "aborted") {
+      return fail(409, "NO_MOVEMENT", "No collection or delivery report is available for this job.");
     }
 
     const { data: client } = job.client_id

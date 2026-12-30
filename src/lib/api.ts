@@ -264,10 +264,11 @@ export async function deleteJob(jobId: string): Promise<void> {
   const fromStatus = job.status;
   const { error } = await supabase.from('jobs').update({
     is_hidden: true,
-    status: 'archived',
+    // Archiving must not turn a cancelled booking back into a chargeable quote.
+    status: fromStatus === JOB_STATUS.CANCELLED ? JOB_STATUS.CANCELLED : 'archived',
   }).eq('id', jobId);
   if (error) throw error;
-  await logJobActivity(jobId, 'job_deleted', fromStatus, 'archived', 'Soft-deleted by admin');
+  await logJobActivity(jobId, 'job_deleted', fromStatus, fromStatus === JOB_STATUS.CANCELLED ? JOB_STATUS.CANCELLED : 'archived', 'Soft-deleted by admin');
 }
 
 // ─── Admin Status Change ─────────────────────────────────────────────
@@ -276,6 +277,7 @@ export async function adminChangeStatus(
   jobId: string,
   newStatus: string,
   notes?: string,
+  expectedUpdatedAt?: string,
 ): Promise<Job> {
   const job = await getJob(jobId);
   const fromStatus = job.status;
@@ -307,6 +309,14 @@ export async function adminChangeStatus(
       await logJobActivity(jobId, 'admin_status_change', JOB_STATUS.READY_FOR_PICKUP, JOB_STATUS.ASSIGNED, notes || 'Reopened and assigned');
     }
     return await getJob(jobId);
+  }
+
+  if (newStatus === JOB_STATUS.CANCELLED) {
+    // The trigger records the reason and closes pending requests in this same write.
+    // Compare the revision displayed when the office opened the confirmation.
+    if (!expectedUpdatedAt || expectedUpdatedAt !== job.updated_at) throw new Error("STALE_JOB_STATE");
+    if (!notes || !/^Cancelled by (Axentra|Client)($| — )/.test(notes)) throw new Error("CANCELLATION_SOURCE_REQUIRED");
+    return updateJob(jobId, { status: JOB_STATUS.CANCELLED, cancellation_reason: notes }, expectedUpdatedAt);
   }
 
   const updates: Partial<Job> = { status: newStatus as JobStatusValue };

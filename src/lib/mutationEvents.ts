@@ -77,7 +77,11 @@ const ADMIN_OPERATIONAL_KEYS: QueryKey[] = [
 const EVENT_INVALIDATIONS: Record<EventClass, QueryKey[]> = {
   driver_assignment_changed: ADMIN_OPERATIONAL_KEYS,
   inspection_submitted: ADMIN_OPERATIONAL_KEYS,
-  job_status_changed: ADMIN_OPERATIONAL_KEYS,
+  job_status_changed: [
+    ...ADMIN_OPERATIONAL_KEYS, ["aborts"], ["driver-performance"], ["jobs-master"],
+    ["run-order-jobs"], ["control-super-kpis"], ["control", "commandPalette", "jobs"],
+    ["portal", "jobs"], ["portal", "job"],
+  ],
   pod_approved: ADMIN_OPERATIONAL_KEYS,
   evidence_resolved: ADMIN_OPERATIONAL_KEYS,
   evidence_override_applied: ADMIN_OPERATIONAL_KEYS,

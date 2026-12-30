@@ -15,9 +15,9 @@ describe("isJobLockedForDriver", () => {
     expect(isJobLockedForDriver(null, driver)).toBe(false);
     expect(isJobLockedForDriver(undefined, driver)).toBe(false);
   });
-  it("says 'Job completed' for completed jobs and 'Job closed' otherwise", () => {
+  it("distinguishes cancelled and completed jobs from generic closure", () => {
     expect(lockedJobHeading("completed")).toBe("Job completed");
-    expect(lockedJobHeading("cancelled")).toBe("Job closed");
+    expect(lockedJobHeading("cancelled")).toBe("Job cancelled");
     expect(lockedJobHeading("archived")).toBe("Job closed");
   });
   it("does not lock in-flight or pending-review jobs for drivers", () => {

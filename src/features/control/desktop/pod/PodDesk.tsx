@@ -101,6 +101,7 @@ function Layout({ state, jobId, retry, ready }: PodDeskProps) {
   if (ready) return <ReadyPod ready={ready} retry={retry} />;
   if (state === "loading") return <Page title="Proof of delivery" panelLabel="Checks and sending" panel={<PanelLoading />}><Loading rows={8} /></Page>;
   if (state === "failed") return <Page title="Proof of delivery"><Failed noun="this proof of delivery" retry={retry} /></Page>;
+  if (state === "cancelled") return <Page title="Job cancelled" detail="A cancelled job has no proof of delivery."><Go to={`/jobs/${jobId}`} main>Open job</Go></Page>;
   if (state === "aborted") return <Page title="There is no proof of delivery" detail="The collection was aborted, so nothing was delivered. What happened is on the job."><Go to={`/jobs/${jobId}`} main>Open job</Go></Page>;
   return <Page title="Job not found" detail="It has been removed, or you don't have access to it."><Go to="/control/jobs">All jobs</Go></Page>;
 }

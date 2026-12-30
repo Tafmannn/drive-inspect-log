@@ -96,6 +96,12 @@ export function useSingleInvoice(jobId: string | undefined) {
           const { data: jobData, error: jobError } = await supabase.from("jobs").select("*").eq("id", jobId).single();
           if (jobError || !jobData) throw jobError ?? new Error("Job not found");
           if (jobData) {
+            if (jobData.status === JOB_STATUS.CANCELLED) {
+              setJob(jobData as Job);
+              setLoadError(true);
+              setLineItems([]);
+              return;
+            }
             const j = await withPricingOne(jobData as Job);
             setJob(j);
             const linked = (j as { client_id?: string | null }).client_id ?? null;

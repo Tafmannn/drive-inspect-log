@@ -19,7 +19,7 @@ import {
 import { Search, Filter, ChevronRight, Archive, RotateCcw, ArrowUp, ArrowDown } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import type { Job } from "@/lib/types";
-import { JOB_STATUS } from "@/lib/statusConfig";
+import { JOB_STATUS, customerCharge } from "@/lib/statusConfig";
 import { useJobMaster } from "@/hooks/useJobMaster";
 import { TONE_CLASS, jobStatusTone } from "@/lib/statusTones";
 
@@ -181,8 +181,8 @@ export function JobMasterList() {
                       {showPriority(job.priority) && (
                         <Badge variant="outline" className={`text-[12px] ${priorityColor(job.priority)}`}>{job.priority}</Badge>
                       )}
-                      {job.total_price != null && (
-                        <span className="ml-auto text-[13px] font-medium tabular-nums">£{job.total_price.toFixed(2)}</span>
+                      {customerCharge(job) != null && (
+                        <span className="ml-auto text-[13px] font-medium tabular-nums">£{customerCharge(job)!.toFixed(2)}</span>
                       )}
                     </div>
                     <p className="mt-1.5 truncate text-sm font-medium">{job.client_name || job.pickup_company || "—"}</p>
@@ -261,7 +261,7 @@ export function JobMasterList() {
                     <TableCell className="text-[13px]" onClick={() => navigate(`/jobs/${job.id}`)}>{job.pickup_city}</TableCell>
                     <TableCell className="text-[13px]" onClick={() => navigate(`/jobs/${job.id}`)}>{job.delivery_city}</TableCell>
                     <TableCell className="text-[13px] text-right font-medium" onClick={() => navigate(`/jobs/${job.id}`)}>
-                      {job.total_price != null ? `£${job.total_price.toFixed(2)}` : "—"}
+                      {customerCharge(job) != null ? `£${customerCharge(job)!.toFixed(2)}` : "—"}
                     </TableCell>
                     <TableCell>
                       {showArchived ? (
