@@ -127,7 +127,7 @@ export function evidenceState(row: {
   return "complete";
 }
 
-export function isReadyForClosure(row: ClosureReviewRow) {
+export function isReadyForClosure(row: Pick<ClosureReviewRow, "evidence" | "missingPickupInspection" | "signaturesUnknown">) {
   return row.evidence === "complete" && !row.missingPickupInspection && !row.signaturesUnknown;
 }
 
@@ -217,6 +217,19 @@ export function buildSignatureMap(
 
 type ReviewJob = Omit<ClosureReviewRow, "status" | "resolvedDriverName" | "band" | "hasCustomerSignature" | "hasDriverSignature" | "evidence" | "missingPickupInspection" | "missingDeliveryInspection" | "isStale"> & { status: string; driver_profiles: { display_name: string | null; full_name: string } | null };
 
+function reviewEvidence(job: Pick<ReviewJob, "id" | "has_pickup_inspection" | "has_delivery_inspection">, sigs: SignatureMap | null) {
+  const hasCustomerSignature = sigs?.[job.id]?.customer ?? false;
+  const hasDriverSignature = sigs?.[job.id]?.driver ?? false;
+  return {
+    hasCustomerSignature,
+    hasDriverSignature,
+    signaturesUnknown: sigs === null,
+    evidence: evidenceState({ has_delivery_inspection: job.has_delivery_inspection, hasCustomerSignature, hasDriverSignature }),
+    missingPickupInspection: !job.has_pickup_inspection,
+    missingDeliveryInspection: !job.has_delivery_inspection,
+  };
+}
+
 function deriveRow({ driver_profiles: profile, ...job }: ReviewJob, band: ClosureReviewRow["band"], sigs: SignatureMap | null = {}): ClosureReviewRow {
   const status = [...CLOSURE_REVIEW_STATUSES, RECENTLY_COMPLETED_STATUS].find(value => value === job.status);
   if (!status) throw new Error("Unexpected review status.");
@@ -224,19 +237,12 @@ function deriveRow({ driver_profiles: profile, ...job }: ReviewJob, band: Closur
   const resolvedDriverName = profile
     ? (profile.display_name || profile.full_name || job.driver_name)
     : (job.driver_name || null);
-  const hasCustomerSignature = sigs?.[job.id]?.customer ?? false;
-  const hasDriverSignature = sigs?.[job.id]?.driver ?? false;
   return {
     ...job,
     status,
     resolvedDriverName,
     band,
-    hasCustomerSignature,
-    hasDriverSignature,
-    signaturesUnknown: sigs === null,
-    evidence: evidenceState({ has_delivery_inspection: job.has_delivery_inspection, hasCustomerSignature, hasDriverSignature }),
-    missingPickupInspection: !job.has_pickup_inspection,
-    missingDeliveryInspection: !job.has_delivery_inspection,
+    ...reviewEvidence(job, sigs),
     isStale: hoursInState > STALE_HOURS,
   };
 }
@@ -254,6 +260,16 @@ async function readSignatures(ids: string[]) {
     Object.assign(sigs, buildSignatureMap(inspections));
   }
   return sigs;
+}
+
+/** Count only active review jobs using the same evidence checks as POD Review. */
+export async function countReadyForClosure() {
+  const jobs = await readPages((first, last) => supabase.from("jobs")
+    .select("id, has_pickup_inspection, has_delivery_inspection", { count: "exact" })
+    .eq("is_hidden", false).in("status", [...CLOSURE_REVIEW_STATUSES])
+    .order("id").range(first, last));
+  const signatures = await readSignatures(jobs.map(job => job.id));
+  return jobs.filter(job => isReadyForClosure(reviewEvidence(job, signatures))).length;
 }
 
 export function useClosureReviewQueue() {

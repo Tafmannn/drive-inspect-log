@@ -93,12 +93,12 @@ describe("evidence acknowledgements", () => {
     expect(h.rpc).toHaveBeenCalledWith("acknowledge_attention_exception", { p_exception_id: "evidence:job-1", p_job_id: "job-1", p_note: "Missing evidence dismissed by admin" });
   });
   it("does not hide expired or incorrectly linked evidence", async () => {
-    const like = vi.fn().mockResolvedValue({ data: [
-      { exception_id: "evidence:a", job_id: "a", snoozed_until: null },
-      { exception_id: "evidence:b", job_id: "b", snoozed_until: "2000-01-01" },
-      { exception_id: "evidence:other", job_id: "c", snoozed_until: null }
+    const range = vi.fn().mockResolvedValue({ count: 3, data: [
+      { id: "0", exception_id: "evidence:a", job_id: "a", snoozed_until: null },
+      { id: "1", exception_id: "evidence:b", job_id: "b", snoozed_until: "2000-01-01" },
+      { id: "2", exception_id: "evidence:other", job_id: "c", snoozed_until: null }
     ], error: null });
-    h.from.mockReturnValue({ select: () => ({ like }) });
+    h.from.mockReturnValue({ select: () => ({ like: () => ({ order: () => ({ range }) }) }) });
     expect(await listAcknowledgedEvidenceJobIds()).toEqual(new Set(["a"]));
   });
   it("propagates an unauthorised acknowledgement error", async () => {

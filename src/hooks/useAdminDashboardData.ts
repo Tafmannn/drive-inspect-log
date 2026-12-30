@@ -1,6 +1,8 @@
 /**
  * Admin Dashboard – supplemental data hooks.
  */
+import { readPages } from "@/features/control/dispatchQueues";
+import { JOB_STATUS, PENDING_STATUSES } from "@/lib/statusConfig";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getComplianceCounts } from "@/lib/onboardingApi";
@@ -16,23 +18,17 @@ export function useAdminMissingEvidence() {
     queryFn: async () => {
       const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
 
-      const { data, error } = await supabase
+      const jobs = await readPages((first, last) => supabase
         .from("jobs")
-        .select("id")
+        .select("id", { count: "exact" })
         .eq("is_hidden", false)
-        .in("status", ["completed", "delivery_complete", "pod_ready"])
-        .gte("updated_at", weekAgo)
-        .or("has_pickup_inspection.eq.false,has_delivery_inspection.eq.false");
-
-      if (error) throw error;
-      const ids = (data ?? []).map((r) => r.id as string);
-      let dismissed: Set<string> = new Set();
-      try {
-        dismissed = await listAcknowledgedEvidenceJobIds();
-      } catch {
-        /* non-fatal */
-      }
-      return ids.filter((id) => !dismissed.has(id)).length;
+        .in("status", [JOB_STATUS.COMPLETED, ...PENDING_STATUSES])
+        .gt("updated_at", weekAgo)
+        .or("has_pickup_inspection.eq.false,has_delivery_inspection.eq.false")
+        .order("id").range(first, last));
+      if (!jobs.length) return 0;
+      const dismissed = await listAcknowledgedEvidenceJobIds();
+      return jobs.filter(job => !dismissed.has(job.id)).length;
     },
     staleTime: 30_000,
   });

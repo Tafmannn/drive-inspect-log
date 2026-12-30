@@ -27,6 +27,7 @@ function makeBuilder() {
     like: vi.fn(() => builder),
     order: vi.fn(() => builder),
     limit: vi.fn(() => builder),
+    range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
     then: (onFulfilled: (v: unknown) => unknown) =>
       Promise.resolve({ data: mockJobs, error: null }).then(onFulfilled),
   };

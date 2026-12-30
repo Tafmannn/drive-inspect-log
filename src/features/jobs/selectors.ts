@@ -15,6 +15,7 @@
  */
 import { TONE_HEX } from "@/lib/statusTones";
 import {
+  JOB_STATUS,
   getStatusStyle,
   ACTIVE_STATUSES,
   PENDING_STATUSES,
@@ -140,7 +141,7 @@ export function groupJobsByQueue<T extends DispatchJob>(
     if (pending) out.review.push(row);
     if (terminal) out.completed.push(row);
     if (
-      (terminal || pending) &&
+      (row.status === JOB_STATUS.COMPLETED || pending) &&
       isMissingEvidence(row) &&
       new Date(row.updated_at).getTime() > evidenceCutoff
     ) {

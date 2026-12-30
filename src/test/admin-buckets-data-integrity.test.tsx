@@ -23,6 +23,9 @@ const h = vi.hoisted(() => {
     terminalIds: [] as string[],
     /** ids returned for the blocked-evidence query (uses .or) */
     blockedIds: [] as string[],
+    review: [] as { id: string; has_pickup_inspection: boolean; has_delivery_inspection: boolean }[],
+    signatures: [] as { id: string; job_id: string; customer_signature_url: string | null; driver_signature_url: string; inspected_at: string }[],
+    signatureError: false,
     jobsListError: null as null | { message: string },
     headCount: 0 as number,
     headError: null as null | { message: string },
@@ -35,7 +38,7 @@ const h = vi.hoisted(() => {
   function builder(table: string) {
     const q: any = { table, head: false, isOr: false, inArgs: null as null | unknown[], range: null as null | [number, number] };
     const self: any = {
-      select: (_c: string, o?: { head?: boolean }) => ((q.head = !!o?.head), self),
+      select: (cols: string, o?: { head?: boolean }) => ((q.head = !!o?.head), (q.cols = cols), self),
       eq: () => self, not: () => self, is: () => self, gte: () => self, lt: () => self, gt: () => self,
       order: () => self, limit: () => self,
       or: () => ((q.isOr = true), self),
@@ -55,7 +58,15 @@ const h = vi.hoisted(() => {
       case "jobs":
         if (q.head) return { count: state.headError ? null : state.headCount, error: state.headError };
         if (state.jobsListError) return { data: null, error: state.jobsListError };
+        if (q.cols?.includes("has_pickup_inspection")) {
+          expect(q.inArgs).toEqual(["pod_ready", "delivery_complete"]);
+          return { data: state.review, count: state.review.length, error: null };
+        }
         return { data: page(q.isOr ? state.blockedIds : state.terminalIds, q.range), error: null };
+      case "inspections": {
+        const signatures = state.signatures.filter(row => inSet.has(row.job_id));
+        return { data: signatures, count: signatures.length, error: state.signatureError ? { message: "offline" } : null };
+      }
       case "job_pricing":
         return { data: state.pricing.filter((p) => inSet.has(p.job_id)), error: null };
       case "invoice_items":
@@ -90,13 +101,37 @@ const ids = (n: number, p = "j") => Array.from({ length: n }, (_, i) => `${p}${i
 
 beforeEach(() => {
   Object.assign(h.state, {
-    terminalIds: [], blockedIds: [], jobsListError: null, headCount: 0, headError: null,
+    terminalIds: [], blockedIds: [], review: [], signatures: [], signatureError: false, jobsListError: null, headCount: 0, headError: null,
     pricing: [], invoiceItems: [], legacyInvoices: [], invoiceError: null, rangesAsked: [],
   });
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 describe("Admin Home bucket counts", () => {
+  it("keeps a signed review job ready when three completed jobs lack inspections", async () => {
+    h.state.headCount = 1;
+    h.state.blockedIds = ["done1", "done2", "done3"];
+    h.state.review = [{ id: "review", has_pickup_inspection: true, has_delivery_inspection: true }];
+    h.state.signatures = [{ id: "s1", job_id: "review", customer_signature_url: "c", driver_signature_url: "d", inspected_at: "2026-12-01" }];
+    expect(await buckets()).toMatchObject({ blocked_evidence: 3, ready_to_close: 1 });
+  });
+
+  it("uses the latest delivery signatures and requires pickup even after an acknowledgement", async () => {
+    h.state.headCount = 2;
+    h.state.review = [
+      { id: "unsigned", has_pickup_inspection: true, has_delivery_inspection: true },
+      { id: "no-pickup", has_pickup_inspection: false, has_delivery_inspection: true },
+    ];
+    const signed = { id: "s1", job_id: "unsigned", customer_signature_url: "c", driver_signature_url: "d", inspected_at: "2026-12-01" };
+    h.state.signatures = [
+      signed, { ...signed, id: "s2", customer_signature_url: null, inspected_at: "2026-12-02" },
+      { ...signed, id: "s3", job_id: "no-pickup" },
+    ];
+    expect((await buckets()).ready_to_close).toBe(0);
+    h.state.signatureError = true;
+    expect((await buckets()).ready_to_close).toBeNull();
+  });
+
   it("excludes jobs that already have a non-cancelled invoice", async () => {
     h.state.terminalIds = ["a", "b", "c", "d"];
     h.state.pricing = ["a", "b", "c", "d"].map((job_id) => ({ job_id, total_price: 100 }));

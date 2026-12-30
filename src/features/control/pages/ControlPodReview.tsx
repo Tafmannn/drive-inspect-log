@@ -192,6 +192,7 @@ export function ControlPodReview() {
   const renderCard = useCallback((r: ClosureReviewRow) => <PodReviewCard row={r} actions={actions} />, [actions]);
 
   const rowsFor = (f: ClosureStatusFilter) => selectClosureRows(data, f, search);
+  const filteredRows = view === "all" ? [] : rowsFor(view);
   const pickupOnly = rowsFor("all").filter(row => row.evidence === "complete" && row.missingPickupInspection);
   const missingSignatures = data?.signaturesUnknown ? undefined : data?.queue.filter((r) => r.evidence === "missing_signatures").length;
   const ready = data?.signaturesUnknown ? undefined : data?.queue.filter(isReadyForClosure).length;
@@ -264,11 +265,11 @@ export function ControlPodReview() {
       ) : (
         <ControlSection
           title={viewLabel}
-          description={isLoading ? "Loading…" : `${rowsFor(view).length} jobs`}
+          description={isLoading ? "Loading…" : `${filteredRows.length} ${filteredRows.length === 1 ? "job" : "jobs"}`}
           flush
         >
           <ResponsiveList<ClosureReviewRow>
-            rows={rowsFor(view)}
+            rows={filteredRows}
             columns={columns}
             loading={isLoading}
             emptyMessage={data?.signaturesUnknown && (view === "ready" || view === "missing_signatures") ? "Waiting for signature checks." : "No jobs in this view."}

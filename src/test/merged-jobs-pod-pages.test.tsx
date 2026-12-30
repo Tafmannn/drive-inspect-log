@@ -232,6 +232,7 @@ describe("POD review screen", () => {
 
   it("Confirm completes the job through the server RPC", async () => {
     renderAt("/control/pod-review?view=ready", "/control/pod-review", <ControlPodReview />);
+    expect(screen.getByText("1 job")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /^confirm$/i }));
     await waitFor(() => expect(h.complete).toHaveBeenCalledWith("c", "Confirmed via POD review"));
   });

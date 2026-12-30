@@ -85,6 +85,16 @@ export async function logClientEvent(
   }
 }
 
+// Browsers dispatch these layout notifications without a thrown exception.
+// Preserve the diagnostic, but don't count it as an application crash.
+export function windowErrorSeverity(event: Pick<ErrorEvent, "message" | "error">): LogSeverity {
+  if (event.error == null && (
+    event.message === "ResizeObserver loop completed with undelivered notifications." ||
+    event.message === "ResizeObserver loop limit exceeded"
+  )) return "info";
+  return "error";
+}
+
 /**
  * Capture unhandled promise rejections and errors globally
  */
@@ -93,7 +103,7 @@ export function installGlobalErrorHandlers(): void {
   void getDeviceInfo(); // ready before any error, so a crash and quick reload still gets logged
 
   window.addEventListener("unhandledrejection", (e) => {
-    logClientEvent("unhandled_promise_rejection", "error", {
+    void logClientEvent("unhandled_promise_rejection", "error", {
       message: e.reason?.message ?? String(e.reason),
       source: "ui",
       type: "unknown",
@@ -102,7 +112,7 @@ export function installGlobalErrorHandlers(): void {
   });
 
   window.addEventListener("error", (e) => {
-    logClientEvent("uncaught_error", "error", {
+    void logClientEvent("uncaught_error", windowErrorSeverity(e), {
       message: e.message,
       source: "ui",
       type: "unknown",
