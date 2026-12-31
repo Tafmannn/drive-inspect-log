@@ -34,7 +34,7 @@ The `git.deploymentEnabled` rules use Vercel's documented minimatch branch patte
 - Existing branches with outdated `vercel.json` may still trigger deployments until updated from `main`; monitor their first push after rollout.
 - This is not a rate limiter, GitHub commit limiter or approval-gate replacement. Repeated pushes to `main` or `deploy-preview/*` still deploy.
 - Cancelling/skipping an already-created build need not refund any deployment allowance. Read actual usage/plan limits in Vercel before assuming budget is available.
-- Existing GitHub Actions validation workflows stay in place, and frontend deployment does not apply Supabase migrations.
+- Existing GitHub Actions validation workflows stay in place, and Vercel itself does not apply Supabase migrations; Supabase's GitHub integration does, on the same merge (see below).
 
 ## Previews never reach production data by accident
 
@@ -46,13 +46,15 @@ A Vercel production build must target the production project. Production builds 
 
 ## Releasing database migrations and Edge Functions
 
-Merging to `main` deploys only the web app. Migrations and Edge Functions are released separately, from `main`, with **Actions → Production database and functions release**:
+**Merging to `main` also releases them.** Supabase's GitHub integration applies new migrations and deploys Edge Functions to production about a minute after a merge (seen on 30 December 2026: all 26 functions were updated 52 seconds after the web deploy, and production's migration list matched Git). So a merge that contains a migration is a production database change and needs the owner's approval as one.
+
+**Actions → Production database and functions release** is the manual route, with a dry run and an approval step. It is for re-running or repairing a release, or for every release if the owner turns off production deploys in the Supabase integration. As of 31 December 2026 it fails because its credentials have expired (`docs/ai/KNOWN_ISSUES.md`, KI-1 and KI-2).
 
 1. Write migrations **expand-first**, so the app currently live keeps working before and after they apply.
-2. Merge the migration PR. Its CI ran every SQL test on a copy of production's schema (see below).
-3. Run the release workflow. Leave the boxes unticked to see the dry run, then run it again with **apply migrations** ticked.
-4. Tick **deploy functions** when `supabase/functions` changed. `verify_jwt` for every function comes from `supabase/config.toml` (all `false`, matching production; a unit test enforces that every function is declared).
-5. Merge app code that depends on the new schema only after step 3.
+2. Merge the migration PR once the owner approves the release. Its CI ran every SQL test on a copy of production's schema (see below).
+3. Check that production's migration list matches Git. If you use the workflow instead, leave the boxes unticked to see the dry run, then run it again with **apply migrations** ticked.
+4. Check the Edge Functions too when `supabase/functions` changed (in the workflow, tick **deploy functions**). `verify_jwt` for every function comes from `supabase/config.toml` (all `false`, matching production; a unit test enforces that every function is declared).
+5. Merge app code that depends on the new schema only after step 3 confirms it.
 
 Never apply repository migrations with the Supabase MCP `apply_migration` tool or the SQL editor. They record a different version, and production then disagrees with Git.
 

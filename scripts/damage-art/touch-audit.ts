@@ -4,7 +4,7 @@
  * rule and wheel-arch holes as hitTest.resolveTap), then reports, per panel,
  * the radius of the largest circle that fits inside its visible region.
  *
- *   npx vite-node scripts/damage-art/touch-audit.ts -- [phoneWidth=390] [minRadiusPx=7]
+ *   npx vite-node -c scripts/vite-node.config.mjs scripts/damage-art/touch-audit.ts -- [phoneWidth=390] [minRadiusPx=7]
  */
 import { BODY_TYPES } from "../../src/features/damage/bodyTypes";
 import { getDiagram, VIEW_IDS } from "../../src/features/damage/geometry/views";

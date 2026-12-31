@@ -147,12 +147,12 @@
 - [ ] Per-day rows show first/last activity, job count, mileage, expenses
 - [ ] CSV export downloads correctly
 
-## 10. Authentication (Disabled State)
+## 10. Authentication
 
-- [ ] No login screen appears
-- [ ] App functions normally as driver role
-- [ ] AuthContext provides correct defaults
-- [ ] Admin Dashboard accessible without login
+- [ ] Signed out, every page leads to the login screen
+- [ ] A driver sees only their own jobs and can't open `/control`
+- [ ] An admin can open `/control`; a client is sent to `/portal`
+- [ ] Signing out returns to the login screen
 
 ## 11. CSV Exports
 

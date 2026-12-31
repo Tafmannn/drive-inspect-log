@@ -2,7 +2,7 @@
  * For each of the 45 views at a 390px phone: share of the vehicle's visible
  * area where a tap opens the "Which panel?" chooser, and which panels can't
  * be reached by any tap (directly or via the chooser).
- *   npx vite-node scripts/damage-art/prompt-rate.ts -- [phone=390]
+ *   npx vite-node -c scripts/vite-node.config.mjs scripts/damage-art/prompt-rate.ts -- [phone=390]
  */
 import { BODY_TYPES } from "../../src/features/damage/bodyTypes";
 import { getDiagram, VIEW_IDS } from "../../src/features/damage/geometry/views";

@@ -1,7 +1,7 @@
 /**
  * CLI for the axentra-offer-check skill.
  *
- *   npx vite-node scripts/offer-check.ts -- <offer.json> [--policy <policy.json>] [--json]
+ *   npx vite-node -c scripts/vite-node.config.mjs scripts/offer-check.ts -- <offer.json> [--policy <policy.json>] [--json]
  *
  * <offer.json> is one OfferInput object, or an array of them for a chain of
  * back-to-back jobs (see src/lib/offerEvaluator.ts). No network, no DB.
@@ -23,7 +23,7 @@ const policyPath = policyIdx >= 0 ? args[policyIdx + 1] : ".claude/skills/axentr
 const offerPath = args.find((a, i) => !a.startsWith("--") && (policyIdx < 0 || i !== policyIdx + 1));
 
 if (!offerPath) {
-  console.error("usage: npx vite-node scripts/offer-check.ts -- <offer.json> [--policy <policy.json>] [--json]");
+  console.error("usage: npx vite-node -c scripts/vite-node.config.mjs scripts/offer-check.ts -- <offer.json> [--policy <policy.json>] [--json]");
   process.exit(2);
 }
 

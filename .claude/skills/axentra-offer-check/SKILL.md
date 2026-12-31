@@ -19,7 +19,7 @@ Deterministic calculator: `src/lib/offerEvaluator.ts` (tested in `src/test/offer
    - If the user gives only estimates, keep them, set `startConfirmed:false` where relevant, and say the figures are estimates.
    - **Fuel.** Each client is set to either `recharged` (the client pays fuel on top, so it is not our cost) or `included` (the price already covers fuel, so it IS our cost). Look it up read-only, never guess it: `select name, company, fuel_policy from clients where company ilike '%<name>%' or name ilike '%<name>%'` (Supabase SQL, read-only). Then pass `loaded.fuelPolicy: "recharged"` or `"included"`. For `included`, ask for the fuel cost and pass `loaded.fuelCost`. If the client is not in the system (a new customer or a platform job with no client record), ask the user which applies; do not assume. `fuelPaidByClient: true` still works as an explicit "this one is recharged"; if it contradicts an `included` client the script warns, so repeat that warning.
 2. **Write the JSON** (one object, or an array for a chain in driving order) to the scratchpad and run:
-   `npx vite-node scripts/offer-check.ts -- <file.json>` (add `--json` for machine-readable output).
+   `npx vite-node -c scripts/vite-node.config.mjs scripts/offer-check.ts -- <file.json>` (add `--json` for machine-readable output).
 3. **Report** in 3–5 lines: verdict, contribution and £/hour vs target, dead-time share, and the **target price** to counter with when the verdict is NEGOTIATE. Repeat any `Missing:` and `Warnings:` lines verbatim. If PROVISIONAL, say it must not be treated as a firm plan.
 
 ## Rules

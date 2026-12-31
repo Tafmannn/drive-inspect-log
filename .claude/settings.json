@@ -16,5 +16,39 @@
         "repo": "abdiraimov-otabek/dashboard-design-skill"
       }
     }
+  },
+  "permissions": {
+    "allow": [
+      "Bash(node scripts/dev/doctor.mjs)",
+      "Bash(node scripts/dev/doctor.mjs --json)",
+      "Bash(node scripts/dev/check.mjs)",
+      "Bash(node scripts/dev/check.mjs --quick)",
+      "Bash(node scripts/dev/handover.mjs)",
+      "Bash(scripts/dev/local-stack.sh status)",
+      "Bash(npm test)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run build)",
+      "Bash(node scripts/check-vercel-deployment-policy.mjs)"
+    ],
+    "ask": [
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * main)",
+      "Bash(gh pr merge *)",
+      "Bash(gh workflow run *)",
+      "Bash(vercel *)",
+      "Bash(npx vercel *)",
+      "Bash(supabase link *)",
+      "Bash(supabase db push *)",
+      "Bash(supabase functions deploy *)",
+      "Bash(supabase secrets *)"
+    ],
+    "deny": [
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./.env.staging)"
+    ]
   }
 }

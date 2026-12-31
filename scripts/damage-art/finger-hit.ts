@@ -2,7 +2,7 @@
  * Fingertip hit rate for panels narrower than a fingertip, at a 390px phone:
  * aim at each tiny panel's anchor, scatter taps over a 7px-radius disc, count
  * taps that give that panel (directly, or as an option in the chooser).
- *   npx vite-node scripts/damage-art/finger-hit.ts -- [phone=390]
+ *   npx vite-node -c scripts/vite-node.config.mjs scripts/damage-art/finger-hit.ts -- [phone=390]
  */
 import { BODY_TYPES } from "../../src/features/damage/bodyTypes";
 import { getDiagram, VIEW_IDS } from "../../src/features/damage/geometry/views";

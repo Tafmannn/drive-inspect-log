@@ -53,7 +53,7 @@ Static suites run anywhere (laptop, CI, container). Live suites require a
 | 07 | TypeScript type-check | static | 🔒 | `tsc --noEmit` clean |
 | 08 | Production build | static | 🔒 | `vite build` succeeds |
 | 09 | Unit / regression tests | static | 🔒 | `vitest run` green (incl. storage path authz, 0-byte guard) |
-| 10 | Committed-secret scan | static | 🔒 | No PEM keys / service-role keys / SA JSON committed; `.env` untracked |
+| 10 | Committed-secret scan | static | 🔒 | No PEM keys / service-role keys / SA JSON committed; tracked `.env` holds public values only |
 | 11 | Dependency vulnerability audit | static | | `npm audit` summary (advisory) |
 | 16 | ESLint (lint backlog ratchet) | static | | `npm run lint`; WARNING while a backlog exists, PASS when clean. Promote to 🔒 once errors reach 0 |
 | 12 | RLS helpers — runtime proof | **live** | 🔒 | Forged-metadata super-admin returns false on the real DB |
