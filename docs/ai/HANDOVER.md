@@ -8,7 +8,7 @@ The current handover only: replace it, don't add to it. History is in Git. Start
 ```
 TASK: Development environment and shared knowledge
 OWNER: Claude Code
-STATUS: TESTED on Linux. Not yet run on the MacBook. Not pushed, merged or deployed.
+STATUS: TESTED on Linux. Not yet run on the MacBook. Pushed for review; not merged or deployed.
 BRANCH: claude/inspiring-shannon-nseewj
 BASE COMMIT: 80c8d7fc (main)
 LATEST COMMIT: the tip of the branch (git log -1)
